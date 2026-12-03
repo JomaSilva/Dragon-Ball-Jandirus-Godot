@@ -2675,6 +2675,27 @@ public static class Catalogo
 	public static string? CorDoContornoAlterna(FormaDef? d) => ParDoContorno(d).Alterna;
 
 	/// <summary>
+	/// (2026-11-14, o pedido 234) O CONTORNO DESTA FORMA SAI NA COR DA AURA DO PERSONAGEM? -- o dono: *"Faça o contorno no personagem da
+	/// forma potential unleashed ser da mesma cor da aura"*. A chama do Potential Unleashed (o `mistico`) ja e a do jogador
+	/// (<see cref="ChamaDoJogador"/>); o contorno dele era o lilas da propria entrada (o `_ => d.Aura` do <see cref="ParDoContorno"/>).
+	///
+	/// SO ELE, e a derivacao e a do proprio <see cref="ParDoContorno"/>: a linha do Mistico ABAIXO do corte do ki divino maduro -- a Fera
+	/// (acima do corte) continua com o azul e o roxo dela. O Frost Demon e a God Fury, que tambem acendem a chama do jogador, NAO entram:
+	/// o pedido nomeia uma forma. Quem resolve a COR e o cliente, que tem a cor pessoal do corpo em maos (`World.CorDoContornoDe`); o
+	/// hexa da <see cref="CorDoContorno"/> fica de reserva pra o corpo montado sem o node `Aura` (em jogo, nenhum).
+	/// </summary>
+	public static bool ContornoNaCorDaAura(FormaDef? d) => d is { Linha: LinhaDeForma.Mistico } && d.PedeGodKi < GodkiRoyalePct;
+
+	/// <summary>
+	/// (2026-11-15, o pedido 234c) OS ANEIS DE CHOQUE E O CLARAO DA CENA DESTA FORMA SAEM NA COR DA AURA DO PERSONAGEM? -- o Potential
+	/// Unleashed (o dono, *"Sim, pôr"*) e, depois, as formas do Frost Demon (perguntado *"Levo os anéis das cenas do Frost Demon pra cor
+	/// da aura também?"*: *"Sim, levar"*). A linha do Frost Demon inteira, e nao um degrau: e a derivacao que o <see cref="ChamaDoJogador"/>
+	/// ja usa pra ela. O CONTORNO do Frost Demon NAO entra (<see cref="ContornoNaCorDaAura"/> continua so do Potential Unleashed), nem a
+	/// God Fury, que nao foi pedida.
+	/// </summary>
+	public static bool AneisNaCorDaAura(FormaDef? d) => ContornoNaCorDaAura(d) || d is { Linha: LinhaDeForma.FrostDemon };
+
+	/// <summary>
 	/// O PAR: a cor do contorno e, quando ele oscila, a outra ponta. Fonte unica das duas irmas
 	/// publicas -- ver <see cref="CorDoContornoAlterna"/> pra o porque de nao serem dois `switch`.
 	///
@@ -2701,6 +2722,8 @@ public static class Catalogo
 		// (`GodkiRoyalePct`). Nao ha `if` por id em lugar nenhum desta funcao e este nao seria o
 		// primeiro. O Mistico fica abaixo do corte -- ele nao pede ki divino nenhum (`PedeGodKi`
 		// = -1) -- e continua seguindo a aura.
+		// (2026-11-14, o pedido 234) ...a aura DA ENTRADA dele, que virou a RESERVA: em jogo o contorno do Mistico sai na cor da aura do
+		// PERSONAGEM -- ver `ContornoNaCorDaAura`.
 		//
 		// TETO CONHECIDO, igual ao de `NasceDaRaiva`: se um dia entrar um terceiro degrau nesta
 		// linha acima do Beast, ele ja nasce oscilando. Quem inserir que decida de novo.

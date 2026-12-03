@@ -78,6 +78,9 @@ namespace Jandirus.Client;
 /// E OS SEIS QUE NENHUMA BANCADA PUNHA NA TELA -- a gota do transe, a nevoa de altitude, a nebulosa do Ultra Instinto, a
 /// tela do embate, o planeta visto do espaco e o estouro dele: quatro nem na lista estavam, como o borrao, e os outros
 /// dois estavam nela pelo engano dos do ki. Ver <see cref="AtosDaGota"/>.
+///
+/// E A ESFERA DE CORES INVERTIDAS DAS ESTREIAS LENDARIAS (2026-11-17, o pedido 236), que nasceu fora daqui: o shader dela era lido do
+/// disco no quadro em que a primeira estreia lendaria nascia, e a pipeline montada no do primeiro desenho. Ver <see cref="AtosDaEsfera"/>.
 /// ================================================================================================
 ///
 /// ============================ EM OUTRA THREAD, E ISSO NAO E ENFEITE ============================
@@ -190,6 +193,19 @@ public partial class Aquecimento : Node
 
 	/// <summary>Quantos itens ja foram recolhidos -- pra bancada e pro log.</summary>
 	public static int Prontos => _presos.Count;
+
+	/// <summary>
+	/// A fila ja recolheu este caminho e o esta segurando? Pra bancada: o `ResourceLoader.HasCached` nao serve de regua pro que a FILA
+	/// pediu, porque o que alguem carregou por fora (um ato do ensaio) continua no cache ate o coletor do .NET soltar o embrulho dele.
+	/// </summary>
+	public static bool SeguraDeTeste(string caminho) => _presos.Exists(r => r.ResourcePath == caminho);
+
+	/// <summary>
+	/// (2026-11-20, o pedido 239) Quantos dos recursos que a fila segura sao REPETIDOS -- o mesmo caminho recolhido mais de uma vez. Pra
+	/// bancada (`--diagabertura`, a unica que ve as duas filas): a das aparencias repete uma folha da primeira, e o <see cref="Pedir"/>
+	/// nao a pede de novo.
+	/// </summary>
+	public static int RepetidosDeTeste => _presos.Count - _presos.Select(r => r.ResourcePath).Distinct(StringComparer.Ordinal).Count();
 
 	/// <summary>
 	/// Quantos itens foram PEDIDOS ao todo -- publico pra bancada dizer "x de y".
@@ -739,6 +755,72 @@ public partial class Aquecimento : Node
 	];
 
 	/// <summary>
+	/// (2026-11-17, o pedido 236) A ESFERA DE CORES INVERTIDAS DAS ESTREIAS LENDARIAS, pelo motivo da gota e da nevoa: e um quad de tela
+	/// cheia que so nasce na primeira estreia lendaria que o processo ve, e a pipeline dele so era montada no quadro do primeiro desenho
+	/// -- 24,9 ms com o driver de video frio, contra 8 dos vizinhos (a conta esta no `Transformacao.EnsaiarAEsfera`). O arquivo do shader
+	/// entra na primeira fila por uma linha propria do <see cref="_Ready"/>. SEM GEMEA ILUMINADA: o quad nao recebe luz nenhuma (a
+	/// `LightMask` zero da receita dele), entao os dois lados do palco montam a mesma pipeline, a do item sem luz -- a unica que o jogo
+	/// usa. SEM RODADA DE INJECAO na `--diagestouro`: a regua e a contraprova sao do `--diagcutscene` (o C14) e do ciclo dele.
+	/// </summary>
+	private static readonly (string Nome, Action<Node2D, Vector2> Monta)[] AtosDaEsfera =
+	[
+		("a esfera invertida", Transformacao.EnsaiarAEsfera),
+	];
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) O FUNDO DA ESTREIA DO SSJ2, pelo motivo da esfera de cima: e um quad que so nasce na primeira estreia
+	/// do SSJ2 que o processo ve, e o primeiro uso dele caia inteiro no quadro do beat zero dela -- 22 a 30 ms de trabalho contra um
+	/// teto de 16,7, com uma pipeline 2D nascendo, em 51 de 51 rodadas da `--diagestouro --temas` (a conta esta no
+	/// `FundoDaEstreia.Ensaiar`). O arquivo do shader entra na primeira fila por uma linha propria do <see cref="_Ready"/>. SEM GEMEA
+	/// ILUMINADA, como a esfera: a cortina nao recebe luz (a `LightMask` zero da receita dela). SEM RODADA DE INJECAO: a regua e a da
+	/// `--diagestouro --temas` (o primeiro desenho do fundo, e a fila segurando o shader), e a contraprova e do ciclo dela.
+	/// </summary>
+	private static readonly (string Nome, Action<Node2D, Vector2> Monta)[] AtosDoFundo =
+	[
+		("o fundo da estreia", FundoDaEstreia.Ensaiar),
+	];
+
+	/// <summary>
+	/// (2026-11-19, o pedido 238) OS QUATRO QUADROS DAS ESTREIAS DIVINAS -- a coluna de luz e o branco com a sombra do -Sign-, a galaxia do
+	/// Perfected, o fogo em volta do Ultra Ego --, pelo motivo do fundo de cima: cada um e um quad que so nasce no beat dele, na
+	/// primeira estreia divina que o processo ve (a de quem vira e a de quem esta perto: a cinematica e do mundo), e o primeiro uso do
+	/// shader caia inteiro nesse quadro (a conta esta no `Transformacao.EnsaiarAEstreiaDivina`). Os quatro arquivos entram na primeira
+	/// fila por uma linha propria do <see cref="_Ready"/>. SEM GEMEA ILUMINADA (a `LightMask` zero da receita deles) e SEM RODADA DE
+	/// INJECAO: a regua e a da `--diagestouro --avulsos` (o primeiro desenho de cada um nas tres estreias de verdade, e a fila
+	/// segurando os arquivos), e a contraprova e do ciclo dela.
+	/// </summary>
+	private static readonly (string Nome, Action<Node2D, Vector2> Monta)[] AtosDaEstreiaDivina =
+	[
+		("os quadros da estreia divina", Transformacao.EnsaiarAEstreiaDivina),
+	];
+
+	/// <summary>
+	/// (2026-11-20, o pedido 239) O VENTO NA COPA: o shader de todo tile de vegetacao (`VentoNaVegetacao`). Nenhum ato o desenhava, e
+	/// arvore nao se ve do berco de planeta nenhum -- a pipeline dele nascia no meio do jogo, na primeira arvore que entrava na tela, e a
+	/// gemea iluminada na primeira arvore com luz em cima (a conta esta no `VentoNaVegetacao.Ensaiar`). COM GEMEA ILUMINADA: o tile recebe
+	/// luz, e o ato e desenhado dos dois lados do palco, como os de ki. O arquivo do shader entra na primeira fila por uma linha propria
+	/// do <see cref="_Ready"/>. SEM RODADA DE INJECAO: a regua e a da `--diagestouro --avulsos` (a primeira arvore na tela, sem luz e
+	/// com luz, e a fila segurando o arquivo), e a contraprova e do ciclo dela.
+	/// </summary>
+	private static readonly (string Nome, Action<Node2D, Vector2> Monta)[] AtosDoVento =
+	[
+		("o vento na copa", VentoNaVegetacao.Ensaiar),
+	];
+
+	/// <summary>
+	/// (2026-11-30, o pedido 273) A LAVA ACESA: o material de todo tile de lava (`LavaAcesa`), um `CanvasItemMaterial` `unshaded` de mistura
+	/// comum. Nenhum ato desenhava um assim -- os de ki sao `unshaded` e SOMAM (`BlendMode.Add`), e o motor gera outro shader pra eles --,
+	/// e a pipeline dele nascia no quadro em que a primeira lava do processo entrava na tela: a chegada num Vulcanico, no Inferno, numa
+	/// caverna. SEM GEMEA ILUMINADA: `unshaded`, como a nebulosa, entao os dois lados do palco montam a mesma. SEM ARQUIVO NA FILA: o
+	/// shader e gerado pelo motor, e quem o segura e o proprio material, estatico. A regua e a A0 da `--diaglava` (o primeiro desenho com o
+	/// material da lava nao monta pipeline nenhuma), e a contraprova e o ciclo dela.
+	/// </summary>
+	private static readonly (string Nome, Action<Node2D, Vector2> Monta)[] AtosDaLava =
+	[
+		("a lava acesa", LavaAcesa.Ensaiar),
+	];
+
+	/// <summary>
 	/// AS FOLHAS DE CHAMA: a aura de cada LINHA de forma, que a cinematica, a carga de ki e o node `Aura` desenham
 	/// pela mesma `SpriteDeAura`. Entram na primeira fila, com a <see cref="Lista"/>.
 	///
@@ -761,6 +843,46 @@ public partial class Aquecimento : Node
 		foreach (Jandirus.Core.Forms.FolhaDeAura folha in Enum.GetValues<Jandirus.Core.Forms.FolhaDeAura>())
 			if (SpriteDeAura.CaminhoDa(folha) is { } caminho) yield return caminho;
 	}
+
+	/// <summary>
+	/// (2026-11-19, o pedido 238) AS FOLHAS DE BICHO (`Animais.Folhas`, as de `Assets/Sprites/DU/Mobs/`): a de cada especie da fauna, que
+	/// o `CharacterVisual` pede ao `FolhasPresas` quando veste o corpo. Entram na primeira fila, com a <see cref="Lista"/> -- e nao na
+	/// das aparencias, que quem entra correndo nem chega a pedir.
+	///
+	/// LIDA DO DISCO NA HORA, cada uma custava a thread principal 2,7 a 4,2 ms em media, no quadro em que o primeiro bicho da especie era
+	/// vestido: medido na `--diagestouro --avulsos` em 2026-11-19, com um bicho de cada uma das nove especies nascendo junto, ela esperou
+	/// 37,4 e 24,7 ms pelas nove folhas (duas corridas). O tempo parado do Guldo, medido na mesma rodada, NAO entrou no aquecimento: o
+	/// primeiro uso dele nao engasga (ver o `RoboDoPrimeiroEstouro.Avulsos.cs`).
+	///
+	/// A LISTA SAI DO CORE, como a das chamas sai do simbolo: folha nova no `Animais.Folhas` entra aqui sozinha.
+	/// </summary>
+	private static IEnumerable<string> FolhasDeBicho()
+	{
+		for (int i = 0; i < Jandirus.Core.Npc.Animais.Folhas.Length; i++) yield return Jandirus.Core.Npc.Animais.CaminhoDaFolha(i);
+	}
+
+	/// <summary>
+	/// (2026-11-20, o pedido 239) AS FOLHAS DE CORPO DE RAMO PROPRIO (`VisualCatalog.FolhasDeRamoProprio`): a de todo corpo que o
+	/// `CorpoSprite` resolve fora do `visual.json` -- o bebe, o Neo Tuffle, as 54 formas do Frost, o Cell Jr e os degraus do bio-androide,
+	/// o Majin da saga e o Kid Boo, o Patriarca, a 18, a tropa do Freeza, os capangas dele e os do Babidi, o Bills, o Whis e o
+	/// Interceptador. Entram na primeira fila, com as de bicho e pelo mesmo motivo: a fila das aparencias so traz o catalogo, e nem
+	/// chega a ser pedida por quem entra correndo.
+	///
+	/// LIDA DO DISCO NA HORA, cada uma custava a thread principal 3 a 7,5 ms no quadro em que o primeiro corpo dela era vestido, e elas
+	/// chegam juntas. Medido na `--diagestouro --avulsos` em 2026-11-20, um figurante por folha, grupo a grupo (a rodada `ma3`, duas
+	/// corridas): a tropa do Freeza (seis folhas) 20,2 e 19,9 ms; o Cui e as Forcas Ginyu 10,2 e 10,0; o Pui Pui, o Dabura e o Babidi
+	/// 15,1 e 14,9; o bio-androide e o Cell Jr 19,3 e 19,1; o Majin da saga e o Kid Boo 37,4 e 37,5 (as quatro da saga sao as maiores:
+	/// 512 x 480); o Patriarca, a 18, o Bills, o Whis, o Interceptador, os bebes e o Neo Tuffle 29,9 e 29,6; e as formas do Frost, de
+	/// dezoito em dezoito, 68 a 81. Com elas na fila, 0,0 a 0,2 ms por grupo.
+	///
+	/// O QUE CUSTA: 84 folhas, 1,8 MB de arquivo e 26,5 MB de textura que ficam na memoria desde o lobby (16 MB sao as formas do
+	/// Frost) -- as mesmas que a `FolhasPresas` seguraria pelo resto do processo depois da primeira vez. E nao atrasam a entrada: quem
+	/// fecha a primeira fila continua sendo o tileset (com elas, o login de bancada esperou por 1 recurso de 317 a 337 ms; sem elas,
+	/// de 306 a 406).
+	///
+	/// A LISTA SAI DO CORE, de um metodo que mora ao lado do `CorpoSprite`: ramo novo la, folha nova aqui.
+	/// </summary>
+	private static IEnumerable<string> FolhasDeCorpoProprio() => Jandirus.Core.Appearance.VisualCatalog.FolhasDeRamoProprio();
 
 	/// <summary>
 	/// O QUE A CINEMATICA USA DEPOIS DE NASCER E NAO DEPENDE DE QUEM SE TRANSFORMA: as duas crateras e a fumaca que o
@@ -1020,6 +1142,16 @@ public partial class Aquecimento : Node
 				if (!SemEnsaioDaChamaDivinaDeTeste) atos.AddRange(AtosDaChamaDivina);
 				if (!SemEnsaioDaNevoaDeTeste) atos.AddRange(AtosDaNevoa);
 				if (!SemEnsaioDoEmbateDeTeste) atos.AddRange(AtosDoEmbate);
+				// (a esfera invertida das estreias lendarias, com os outros quads de tela cheia: ver `AtosDaEsfera`)
+				atos.AddRange(AtosDaEsfera);
+				// (o fundo da estreia do SSJ2, ao lado dela: ver `AtosDoFundo`)
+				atos.AddRange(AtosDoFundo);
+				// (os quatro quadros das estreias divinas, com os outros quads: ver `AtosDaEstreiaDivina`)
+				atos.AddRange(AtosDaEstreiaDivina);
+				// (o tile de vegetacao com o vento na copa: ver `AtosDoVento`)
+				atos.AddRange(AtosDoVento);
+				// (o tile de lava com luz propria, ao lado dele: ver `AtosDaLava`)
+				atos.AddRange(AtosDaLava);
 				atos.AddRange(Atos);
 				if (!SemEnsaioDosRaiosDeTeste) atos.AddRange(AtosDosRaios);
 				_atos = [.. atos];
@@ -1155,13 +1287,18 @@ public partial class Aquecimento : Node
 	/// <summary>Poe na fila o que existir, sem nunca deixar um caminho ruim derrubar o jogo.</summary>
 	private void Pedir(IEnumerable<string> caminhos)
 	{
+		// (2026-11-20, o pedido 239) O QUE A FILA JA ENTREGOU, lido uma vez por chamada: perguntar o caminho a cada recurso seguro, a cada
+		// item pedido, seriam umas 75 mil chamadas ao motor no quadro em que a fila das aparencias e pedida (331 itens contra 226).
+		var entregues = new HashSet<string>(_presos.Select(r => r.ResourcePath), StringComparer.Ordinal);
 		foreach (string caminho in caminhos)
 		{
 			// ARQUIVO QUE NAO EXISTE NAO E MOTIVO DE PARAR O JOGO. Isto aqui e uma OTIMIZACAO: se
 			// alguem renomear um shader, o caminho de producao continua carregando pelo nome novo e
 			// o unico prejuizo e voltar ao tempo de antes. Um erro fatal aqui seria trocar um
 			// engasgo por uma tela preta.
-			if (_faltando.Contains(caminho)) continue;
+			// (2026-11-20, o pedido 239) NEM O QUE ESTA NA FILA, NEM O QUE ELA JA ENTREGOU: a fila das aparencias repete uma folha da
+			// primeira -- a do Dabura e corpo do catalogo e tambem folha de corpo de ramo proprio (`FolhasDeCorpoProprio`).
+			if (_faltando.Contains(caminho) || entregues.Contains(caminho)) continue;
 			if (!ResourceLoader.Exists(caminho)) { _falharam.Add(caminho + " (nao existe)"); continue; }
 			if (ResourceLoader.LoadThreadedRequest(caminho) != Error.Ok) { _falharam.Add(caminho + " (recusado)"); continue; }
 			_faltando.Add(caminho);
@@ -1209,6 +1346,31 @@ public partial class Aquecimento : Node
 		if (!SemEnsaioDaGotaDeTeste) Pedir([GotaNaTela.CaminhoDoShader]);
 		if (!SemEnsaioDaNevoaDeTeste) Pedir([NevoaDeAltitude.CaminhoDoShader]);
 		if (!SemEnsaioDoPlanetaDeTeste) Pedir([PlanetaDesenhado.CaminhoDaAgonia, PlanetaDesenhado.CaminhoDoEstouro]);
+		// (2026-11-17, o pedido 236) E O SHADER DA ESFERA DE CORES INVERTIDAS, na mesma fila e pelo mesmo motivo: sem ele a primeira estreia
+		// lendaria do processo lia o arquivo do disco no quadro em que nascia. Ver `AtosDaEsfera`.
+		Pedir([Transformacao.CaminhoDoShaderDaEsfera]);
+		// (2026-11-17, o pedido 237) E O DO FUNDO DA ESTREIA DO SSJ2, pelo mesmo motivo: a primeira estreia do SSJ2 do processo o lia do
+		// disco no quadro do beat zero dela. Ver `AtosDoFundo`.
+		Pedir([FundoDaEstreia.CaminhoDoShader]);
+		// (2026-11-19, o pedido 238) E OS QUATRO DAS ESTREIAS DIVINAS, pelo mesmo motivo: cada um era lido do disco no beat que acendia o
+		// primeiro quad dele. Ver `AtosDaEstreiaDivina`.
+		Pedir(Transformacao.ShadersDaEstreiaDivina);
+		// (2026-11-19, o pedido 238) E AS FOLHAS DE BICHO, na mesma fila: sem elas o primeiro bicho de cada especie que o cliente via lia a
+		// folha do disco pela thread principal, no quadro em que o corpo era vestido -- ver `FolhasDeBicho`.
+		Pedir(FolhasDeBicho());
+		// (2026-11-20, o pedido 239) E AS FOLHAS DE CORPO DE RAMO PROPRIO, na mesma fila e pelo mesmo motivo das de bicho: o corpo de quem
+		// nao vem do catalogo de aparencia (a tropa do Freeza, as Forcas Ginyu, o bio-androide, as formas do Frost...) lia a folha do
+		// disco no quadro em que o primeiro aparecia -- ver `FolhasDeCorpoProprio`.
+		Pedir(FolhasDeCorpoProprio());
+		// (2026-11-20, o pedido 239) E AS DUAS FOLHAS DAS ESFERAS DO ULTIMATO (o sol da Supernova e a Death Ball, que a esfera rosa do Kid
+		// Boo tambem usa): a `SupernovaDesenhada` as lia do disco no quadro em que o chefe erguia a esfera. A do sol fazia desse quadro
+		// um de 22,0 e 24,5 ms (hoje 8,6 a 13,9); a da Death Ball, pequena, nao engasgava (8,7 e 9,4 ms) e vem junto por ser a mesma porta.
+		Pedir([SupernovaDesenhada.FolhaDoSol, SupernovaDesenhada.FolhaDaDeathBall]);
+		// (2026-11-20, o pedido 239) E O SHADER DO VENTO NA COPA, que o `World` so lia na entrada no mundo: com ele aqui o ensaio do lobby
+		// desenha o tile de vegetacao antes de a primeira arvore entrar na tela (ver `AtosDoVento`), e a fila o SEGURA -- carregado so
+		// pelo ato, o shader morreria com o palco, e com ele as pipelines que o ensaio montou (nao medido: depende de quando o coletor
+		// do .NET solta o embrulho; e por isso a regua desta linha e o `SeguraDeTeste`, e nao o cache do Godot).
+		Pedir([VentoNaVegetacao.CaminhoDoShader]);
 		// E OS SONS DE GESTO, na mesma fila: o rasgo da corrida, o Zanzoken, a decolagem e o pouso, o Kiai -- ver
 		// `SonsDeGesto`. (Na rodada de injecao deles ficam de fora, como os de cima nas delas.)
 		if (!SonsPresos.SemSegurarDeTeste) Pedir(SonsDeGesto());

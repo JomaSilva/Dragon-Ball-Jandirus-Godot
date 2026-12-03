@@ -543,6 +543,17 @@ public static class VerbosDoJogo
 			"Poe no chao todo mundo da SUA zona. Voce fica de pe.",
 			() => C?.SendVerbo("admin_kb_todos")));
 
+		// (2026-11-26, o pedido 257) AS FERRAMENTAS DE TESTE QUE NAO PEDEM DIGITACAO. As outras (ler e escrever a ficha, dar item e zeni,
+		// ir a um planeta, criar NPC, acertar a hora) pedem argumento e sao comandos do chat: `/get`, `/set`, `/giveitem`, `/planet`,
+		// `/npc`, `/settime`... -- o `/help` lista. Ver `Server/GameServer.AdminFerramentas.cs`.
+		Verbos.Registrar(new Verbo("God Mode", Verbos.Admin,
+			"Liga ou desliga o modo deus do alvo marcado: nada o fere, ele nao cai, e o Ki e o vigor nao acabam. Sem alvo, o seu. Sai com o relog.",
+			() => C?.SendVerbo("admin_deus", (C?.AlvoId ?? 0).ToString())));
+
+		Verbos.Registrar(new Verbo("Revive Everyone", Verbos.Admin,
+			"Poe de pe todo jogador morto do servidor.",
+			() => C?.SendVerbo("admin_reviver_todos")));
+
 		// ---------------------------------------------------------- ir e trazer
 		Verbos.Registrar(new Verbo("Go To Target", Verbos.Admin,
 			"Vai ate o alvo marcado.",
@@ -694,6 +705,22 @@ public static class VerbosDoJogo
 		Verbos.Registrar(new Verbo("Release Weather", Verbos.Admin,
 			"Solta o ceu desta zona: o clima volta a ser sorteado pelo relogio do mundo.",
 			() => C?.SendVerbo("admin_clima_natural")));
+
+		// (2026-11-25, o pedido 254) O CEU LIMPO NUM CLIQUE. O dono: *"Sim, por o verbo"*. E o mesmo `admin_clima "Limpo"` que o
+		// seletor do cartao "Clima deste planeta" manda (o pedido 253): o ceu fica limpo, cravado por 20 min. NAO e o de cima: soltar
+		// devolve o ceu ao sorteio, que pode cair em chuva no bloco seguinte -- e nao tira a chuva natural.
+		Verbos.Registrar(new Verbo("Clear Weather", Verbos.Admin,
+			"Limpa o ceu desta zona por 20 min: nenhum clima cai, e nada encobre a lua.",
+			() => C?.SendVerbo("admin_clima", "Limpo")));
+
+		// (2026-11-26, o pedido 257) OS NPCS QUE UM ADMIN CRIOU (o comando `/npc` do chat): apagar o marcado, ou todos.
+		Verbos.Registrar(new Verbo("Delete Target NPC", Verbos.Admin,
+			"Apaga o NPC marcado, se ele foi criado por um admin (o comando /npc do chat).",
+			() => C?.SendVerbo("admin_npc_apagar", (C?.AlvoId ?? 0).ToString())));
+
+		Verbos.Registrar(new Verbo("Delete Admin NPCs", Verbos.Admin,
+			"Apaga todos os NPCs criados por admin (o comando /npc do chat).",
+			() => C?.SendVerbo("admin_npcs_apagar")));
 
 		// ============================ A DESTRUICAO DE PLANETA, PELO LADO DO ADMIN ============================
 		// Os quatro que faltavam pro sistema fechar. O `Restore Planet` e o `Restaurar_Planeta` do

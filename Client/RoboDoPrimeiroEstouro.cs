@@ -720,13 +720,22 @@ namespace Jandirus.Client;
 ///     ... --scripts --semsegurarosscripts
 ///                                      O DEFEITO INJETADO NOS SCRIPTS (`Aquecimento.SemSegurarOsScriptsDeTeste`, ligado
 ///                                      pelo `Boot`): o jogo de antes. As quatro pernas da regua tem que REPROVAR
-///     --diagestouro --avulsos --mudezteste --vooteste
+///     --diagestouro --avulsos --mudezteste --vooteste --semfauna
 ///                                      OS PRIMEIROS USOS AVULSOS, um gesto por vez: a gota do transe, o estouro de
 ///                                      planeta, a nebulosa do Ultra Instinto, a nevoa de altitude (o corpo decola), a
 ///                                      tela do embate (um ZanzoClash de verdade: e pra ele o `--mudezteste`) e o
 ///                                      planeta visto do espaco. Os quatro do chao se repetem com uma luz acesa em cima
 ///                                      do corpo. Nenhuma pipeline nasce em nenhum dos onze quadros, e o shader de cada
-///                                      um ja veio do lobby. Ver o arquivo `RoboDoPrimeiroEstouro.Avulsos.cs`
+///                                      um ja veio do lobby. (2026-11-19, o pedido 238) E, entre o embate e o espaco, as
+///                                      tres estreias divinas de verdade (os quatro quads delas: nenhuma pipeline nasce),
+///                                      o tempo parado (so medido) e o zoologico (as folhas de bicho: e pra ele o
+///                                      `--semfauna`). (2026-11-20, o pedido 239) E a arvore (o vento nas copas, sem luz
+///                                      e com luz), o desfile dos corpos de folha propria e as tres esferas do ultimato.
+///                                      (2026-11-21, o pedido 240) E a chegada em grupo: o quadro em que cada grupo do
+///                                      desfile entra na tela, pelo que custa fora do script (a fila de chamadas adiadas,
+///                                      o preparo do desenho, a textura da luz da aura), e a memoria da aba People gravada
+///                                      uma vez por quadro.
+///                                      Ver o arquivo `RoboDoPrimeiroEstouro.Avulsos.cs`
 ///     ... --avulsos --driverfrio Gota+EstouroDePlaneta+NebulosaDaForma+Altitude+Embate+PlanetaMorrendo
 ///                                      O DRIVER DE VIDEO NUNCA VIU NENHUM DOS SEIS: a regua tem que PASSAR (o ensaio
 ///                                      pagou no lobby as onze pipelines)
@@ -792,6 +801,9 @@ public partial class RoboDoPrimeiroEstouro : Node
 	private int _passo;
 
 	private const double Paciencia = 150;
+
+	/// <summary>O teto do quadro inteiro que o relatorio tirou da base (duas voltas do monitor perdidas): a rodada dos avulsos cobra por ele a chegada de um grupo.</summary>
+	private double _tetoDoQuadroDaBase;
 
 	private int _alvo, _tiro, _tiros, _estouros;
 	private readonly HashSet<ulong> _estourosVistos = [];
@@ -910,8 +922,9 @@ public partial class RoboDoPrimeiroEstouro : Node
 		OuvirOsSons();
 		// (com `--scripts` na linha, uma sonda conta cada script de node que o motor carrega, quadro a quadro: ver `OuvirOsScripts`)
 		OuvirOsScripts();
-		// (a rodada dos temas parte em pedacos o `_Process` de cada cinematica que ela toca: ver `AoMedirPedaco`)
-		if (_temas) Transformacao.EspiaoDePedaco += AoMedirPedaco;
+		// (a rodada dos temas parte em pedacos o `_Process` de cada cinematica que ela toca: ver `AoMedirPedaco`. E a dos avulsos, desde
+		// 2026-11-19: ela toca as tres estreias divinas, e o quadro de um beat que reprovar tem de dizer que pedaco custou)
+		if (_temas || _avulsos) Transformacao.EspiaoDePedaco += AoMedirPedaco;
 		if (C is { } cli)
 		{
 			cli.TiroNasceu += AoNascerTiro;
@@ -1099,7 +1112,10 @@ public partial class RoboDoPrimeiroEstouro : Node
 
 	private int _tema, _faixasDeMenu;
 
-	/// <summary>Quanto custou abrir e fechar o painel de pause pela primeira vez, no lobby, em ms. Ver <see cref="PrepararOsTemas"/>.</summary>
+	/// <summary>
+	/// Quanto custou ABRIR o painel de pause pela primeira vez, no lobby, em ms -- quem o fecha, quadros depois, e o
+	/// <see cref="FecharOPainelDoLobby"/>. Ver <see cref="PrepararOsTemas"/>.
+	/// </summary>
 	private double _painelNoLobby = -1;
 
 	/// <summary>As faixas de menu que este processo ja tem na memoria, ou ja pediu a thread de carga: nao servem pra medir leitura.</summary>
@@ -1150,20 +1166,52 @@ public partial class RoboDoPrimeiroEstouro : Node
 		// A primeira abertura do processo custa 5 a 18 ms a mais que as seguintes -- medido em 2026-10-08, com a
 		// faixa ja na memoria nas duas: 7,8 a 21,6 ms de trabalho no ESC 1 contra 2,2 a 3,7 no ESC 2 -- e esse custo
 		// e do painel, nao da trilha. Deixado no ESC 1 ele encostava a perna do quadro da regua no teto, e uma
-		// corrida em quatro reprovava por ele. Pago aqui (4,6 a 6,7 ms pra abrir e fechar, que saem no relatorio),
-		// o ESC 1 custa 4,0 a 9,0 ms de trabalho.
+		// corrida em quatro reprovava por ele. Pago aqui (4,6 a 6,7 ms pra abrir e fechar, na medida de 2026-10-08; desde
+		// 2026-11-17 o numero que sai no relatorio e so o da abertura -- 7,6 e 8,1 ms na rodada c18 --, que o fecho ficou
+		// pro `FecharOPainelDoLobby`), o ESC 1 custa 4,0 a 9,0 ms de trabalho.
+		//
+		// (2026-11-17, o pedido 237) ...E FICA ABERTO ATE SER DESENHADO. Aberto e fechado na mesma chamada, o painel nunca chegava a
+		// tela no lobby: a arrumacao dos controles e o primeiro desenho dele -- trabalho adiado, que roda depois do ultimo `_Process`
+		// e fica fora dos dois cronometros da regua -- continuavam no ESC 1, e so apareciam no quadro inteiro dele: 20,6 ms de
+		// mediana nas 42 rodadas de 2026-11-16/17 sem outro motivo (11,7 deles fora do script e do desenho medido, contra 5,2 no
+		// ESC 3, que abre o painel ja desenhado), e duas delas acima do teto de 26,6 (27,3 e 30,2). Quem fecha e o
+		// `FecharOPainelDoLobby`, quadros depois.
 		if (PauseMenu.Instancia is { } pause)
 		{
 			ulong t0 = Time.GetTicksUsec();
 			pause.Abrir();
-			pause.Fechar("bancada: o primeiro uso do painel, no lobby");
 			_painelNoLobby = (Time.GetTicksUsec() - t0) / 1000.0;
+			_painelAbertoNoQuadro = _quadros.Count;
+			_desenhadosAoAbrirOPainel = Engine.GetFramesDrawn();
 		}
 
 		// A RODADA DE INJECAO: o defeito entra aqui, no lobby, antes de a entrada no mundo pedir faixa nenhuma.
 		// Sai no `finally` da conferencia e, se a janela for fechada na mao, no `_ExitTree`.
 		if (_semThreadDeCarga) AudioDirector.SemThreadDeCargaDeTeste = true;
 	}
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) O PAINEL DE PAUSE QUE O <see cref="PrepararOsTemas"/> ABRIU NO LOBBY FECHA AQUI, depois de
+	/// <see cref="QuadrosDoPainelNoLobby"/> quadros na tela: o primeiro desenho dele fica pago antes do ESC 1. Chamado no fim de cada
+	/// quadro, ate fechar.
+	/// </summary>
+	private void FecharOPainelDoLobby()
+	{
+		if (_painelAbertoNoQuadro < 0 || _painelFechadoNoQuadro >= 0 || _quadros.Count - _painelAbertoNoQuadro < QuadrosDoPainelNoLobby) return;
+		_painelFechadoNoQuadro = _quadros.Count;
+		// O QUE O MOTOR DIZ, e nao a conta deste robo: quantos quadros ele DESENHOU desde a abertura, e se o painel ainda estava aberto.
+		_desenhadosComOPainel = PauseMenu.Instancia is { Aberto: true } ? Engine.GetFramesDrawn() - _desenhadosAoAbrirOPainel : 0;
+		PauseMenu.Instancia?.Fechar("bancada: o primeiro uso do painel, no lobby");
+	}
+
+	/// <summary>Quantos quadros o painel de pause fica aberto no lobby antes de fechar: dois desenhos dele.</summary>
+	private const int QuadrosDoPainelNoLobby = 2;
+
+	/// <summary>O quadro em que o painel de pause abriu no lobby, e o quadro em que fechou; -1 enquanto nao.</summary>
+	private int _painelAbertoNoQuadro = -1, _painelFechadoNoQuadro = -1;
+
+	/// <summary>O contador de quadros desenhados do motor quando o painel abriu, e quantos ele desenhou com o painel aberto.</summary>
+	private int _desenhadosAoAbrirOPainel, _desenhadosComOPainel;
 
 	/// <summary>
 	/// A PROXIMA FAIXA DE MENU DO SACO PASSA A SER UMA QUE ESTE PROCESSO AINDA NAO LEU -- grande, se ainda houver
@@ -1490,6 +1538,9 @@ public partial class RoboDoPrimeiroEstouro : Node
 		// A ESTREIA COM TEMPESTADE SEGURA A RODADA ATE O PRIMEIRO RELAMPAGO DELA (a do `ssj1`: ele cai entre 1,0 e 2,0 s de
 		// cena, e cortada com um segundo e meio a cena o perdia em duas corridas de tres): ver `EsperandoORelampago`.
 		if (EsperandoORelampago()) return;
+		// (2026-11-17, o pedido 237) E A QUE VAI SOLTAR OS PRIMEIROS RAIOS DE CORPO SEGURA A RODADA ATE ELES SAIREM (a do `ssj2`, aos
+		// 4,0 s desde o preludio): ver `EsperandoOsRaiosDeCorpo`.
+		if (EsperandoOsRaiosDeCorpo()) return;
 		if (_t < 1.5) return;
 		_t = 0;
 
@@ -1642,6 +1693,22 @@ public partial class RoboDoPrimeiroEstouro : Node
 	{
 		if (_acabou) return;
 
+		// (o painel de pause que a rodada dos temas abriu no lobby fecha depois de desenhado: ver `FecharOPainelDoLobby`)
+		FecharOPainelDoLobby();
+
+		// (2026-11-17, o pedido 237) UM CORPO NOVO ENTROU NA ZONA NESTE QUADRO? O quadro ganha o rotulo: montar um corpo remoto custa
+		// ao cliente uns 5 ms de script e uma volta do monitor no desenho, e sem nome esse quadro era o "(sem rotulo)" da lista do
+		// fim -- e, caindo no quadro de uma regua, a reprovacao dela. E o relogio do sossego da zona: ver `AZonaSossegou`.
+		int remotos = World.Instancia?.CorposRemotosDeTeste ?? 0;
+		if (remotos > _corposRemotos)
+		{
+			Marcar($"corpo novo na zona (+{remotos - _corposRemotos})");
+			_ultimoCorpoNovoAos = _vida;
+			if (_baseDe >= 0 && _baseAte < 0) _corposNovosNaBase += remotos - _corposRemotos;
+			else if (_baseAte >= 0) _corposNovosDepoisDaBase += remotos - _corposRemotos;
+		}
+		_corposRemotos = remotos;
+
 		// O ESTOURO NASCEU NESTE QUADRO? Lido aqui, no fim, porque quem o solta e o `World`, que roda depois do robo.
 		// SO COM BOLA NO AR: a pergunta varre os filhos da camada de atores, e feita em todo quadro o lixo dela
 		// entraria na conta do coletor que a propria bancada imprime.
@@ -1763,9 +1830,74 @@ public partial class RoboDoPrimeiroEstouro : Node
 
 	private void Virar(int proximo) { _passo = proximo; _t = 0; }
 
+	/// <summary>
+	/// (2026-11-17, o pedido 237) A ZONA DA BANCADA PAROU DE NASCER? A rodada dos temas so comeca a base depois de
+	/// <see cref="SossegoDaZona"/> segundos sem nenhum corpo novo na zona.
+	///
+	/// ============================ O MUNDO DA BANCADA NASCIA DURANTE A MEDIDA ============================
+	/// O processo hospeda o servidor (`--host`), e na partida ele povoa o mundo: os cidadaos do plano, um por tique, e os bichos do
+	/// planeta de quem entrou, um por segundo ate o estoque (16). Cada corpo que nasce na zona do jogador e um `RemotePlayer` que
+	/// o CLIENTE monta e veste no quadro em que o retrato chega -- uns 5 ms de script, e uma volta do monitor no desenho -- e a
+	/// base desta rodada comecava aos 5 s, no meio disso. Medido nas 51 rodadas de 2026-11-16/17:
+	///   * os gestos saem em multiplos de 1,5 s e o bicho nasce de segundo em segundo, na mesma fase: o quadro do ESC 1 (9 das 11
+	///     reprovacoes dele) e o do nascimento da primeira cinematica (as 4 dele) caiam em cima de um corpo novo;
+	///   * a porta das folhas cronometra o vestir de quem entra: "a thread principal nao esperou por folha nenhuma" reprovou 39
+	///     das 51 pelas folhas de bicho (2,5 a 6,5 ms na Terra) e pelas roupas do Rei e do Principe (20 a 23 em Vegeta), com as
+	///     da propria cena em 0,0;
+	///   * e os "2 quadros da base acima do teto" de toda rodada eram os dois bichos nascidos dentro dela.
+	/// Nada disso e do efeito que a regua mede. A espera custa uns 15 s por rodada.
+	///
+	/// O SOSSEGO E DA ZONA DO CLIENTE (`World.CorposRemotosDeTeste`, anotado quadro a quadro no <see cref="NoFimDoQuadro"/>), e nao
+	/// um prazo: o plano de povoamento cresce (148 cidadaos em 2026-10-09, 468 hoje), e um numero de segundos escrito aqui
+	/// envelheceria calado. A FILA DO POVOAMENTO DO SERVIDOR NAO ENTRA NA ESPERA -- com bicho na zona o sossego so chega depois de
+	/// ela esvaziar --, e e conferida quando a espera acaba (<see cref="RelatarOPalcoParado"/>): o primeiro nascimento de cada
+	/// planeta levanta o habitat dele, 20 a 36 ms de thread principal que cairiam num quadro qualquer da rodada.
+	/// ====================================================================================================
+	/// </summary>
+	private bool AZonaSossegou(Jandirus.Server.GameServer srv)
+	{
+		if (_zonaSossegada) return true;
+		if (_vida - _ultimoCorpoNovoAos < SossegoDaZona) return false;
+		_zonaSossegada = true;
+		// O QUE O SERVIDOR DIZ NA HORA EM QUE A ESPERA ACABA: a fila do povoamento, que a espera nao olha e a regua cobra.
+		_porNascerAoAssentar = srv.PorNascerNoPovoamentoDeTeste;
+		return true;
+	}
+
+	/// <summary>Quantos segundos sem corpo novo na zona a rodada dos temas espera antes da base: dois bichos e meio.</summary>
+	private const double SossegoDaZona = 2.5;
+
+	/// <summary>Quantos corpos remotos a zona tinha no quadro anterior, e quando (na vida da bancada) entrou o ultimo novo.</summary>
+	private int _corposRemotos;
+	private double _ultimoCorpoNovoAos;
+
+	/// <summary>Quantos corpos novos entraram na zona enquanto a base era medida, e depois dela.</summary>
+	private int _corposNovosNaBase, _corposNovosDepoisDaBase;
+
+	/// <summary>A espera do sossego ja acabou, e quantos cidadaos o servidor ainda tinha por nascer naquele instante.</summary>
+	private bool _zonaSossegada;
+	private int _porNascerAoAssentar = -1;
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) AS REGUAS DO PALCO PARADO, na rodada dos temas, e as duas medem o MUNDO e nao a espera: quando
+	/// ela acabou o servidor ja tinha o mundo nascido, e nenhum corpo novo entrou na zona enquanto a base era medida. Sem a espera
+	/// as duas reprovam: aos 5 s ha centenas de cidadaos na fila, e os bichos nascem de segundo em segundo dentro da base. Ver
+	/// <see cref="AZonaSossegou"/>.
+	/// </summary>
+	private void RelatarOPalcoParado()
+	{
+		Conferir(_porNascerAoAssentar == 0,
+				 $"o mundo da bancada ja tinha NASCIDO quando a zona sossegou: a fila do povoamento do servidor vazia ({_porNascerAoAssentar} cidadao(s) por nascer)");
+		Conferir(_corposNovosNaBase == 0,
+				 $"...e a BASE e de um mundo parado: nenhum corpo novo entrou na zona enquanto ela era medida ({_corposNovosNaBase})");
+		Nota($"depois da base, {_corposNovosDepoisDaBase} corpo(s) novo(s) entraram na zona (cada um deixa o rotulo `corpo novo na zona` no quadro dele)");
+	}
+
 	private void Assentar(World mundo, Jandirus.Server.GameServer srv, GameClient cli)
 	{
 		if (_t < 3 || mundo.PosicaoLocal is null) return;
+		// (2026-11-17, o pedido 237) NA RODADA DOS TEMAS A BASE SO COMECA COM A ZONA SOSSEGADA: ver `AZonaSossegou`.
+		if (_temas && !AZonaSossegou(srv)) return;
 
 		// MEIO-DIA E CEU LIMPO, a nao ser que a rodada seja a da noite: a hora e o clima sao sorteados, e chuva
 		// escurece o bastante pra acender as luzes de ki -- que mudam COMO o efeito e desenhado.
@@ -2130,11 +2262,14 @@ public partial class RoboDoPrimeiroEstouro : Node
 		double tetoDeTrabalho = baseTrabalho + FolgaDoEfeito, tetoDoNascimento = baseTrabalho + FolgaDoNascimento;
 		// DUAS VOLTAS DO MONITOR PERDIDAS, no maximo: 3,2 quadros da base (27 ms num monitor de 120 Hz).
 		double tetoDoQuadro = baseTotal * 3.2;
+		_tetoDoQuadroDaBase = tetoDoQuadro;
 		int acima = trabalhos.FindAll(x => x > tetoDeTrabalho).Count;
 		Nota($"BASE ({trabalhos.Count} quadros parado): trabalho mediano {baseTrabalho:0.0} ms (p95 {trabalhos[(int)(trabalhos.Count * 0.95)]:0.0},"
 			 + $" pior {trabalhos[^1]:0.0}), quadro inteiro mediano {baseTotal:0.0} ms | TETOS: trabalho {tetoDeTrabalho:0.0} ms num efeito e"
 			 + $" {tetoDoNascimento:0.0} no nascimento de um tiro, quadro inteiro {tetoDoQuadro:0.0} ms"
 			 + $" | {acima} quadro(s) da base acima do teto de trabalho");
+		// (a rodada dos temas so comeca a base com a zona sossegada: ver `AZonaSossegou`)
+		if (_temas) RelatarOPalcoParado();
 
 		// ---- CADA COISA MEDIDA ----
 		for (int n = 0; n < _eventos.Count; n++)
@@ -2231,9 +2366,18 @@ public partial class RoboDoPrimeiroEstouro : Node
 
 		Conferir(_atrasos.Count == 6 && _temasDaRodada.Count == 6,
 				 $"os seis temas da rodada entraram no ar -- tres vezes o ESC, tres estreias ({_atrasos.Count} de 6, {_temasDaRodada.Count} pedido(s))");
-		Nota(_painelNoLobby >= 0
-			? $"o primeiro uso do painel de pause foi pago no lobby, sem musica: {_painelNoLobby:0.0} ms pra abrir e fechar"
-			: "o painel de pause NAO foi aberto no lobby (nao havia menu la): o ESC 1 paga o primeiro uso dele");
+		// (2026-11-17, o pedido 237) ...E DESENHADO LA: dois quadros na tela, no minimo, antes de fechar. Ver `FecharOPainelDoLobby`.
+		if (_painelNoLobby >= 0)
+			Conferir(_desenhadosComOPainel >= 2,
+					 $"o primeiro uso do painel de pause foi pago no lobby, sem musica, e ele foi DESENHADO la: {_painelNoLobby:0.0} ms pra abrir, e "
+				   + (_painelFechadoNoQuadro < 0 ? "nunca fechou" : $"o motor desenhou {_desenhadosComOPainel} quadro(s) com ele aberto antes de fechar"));
+		else
+			Nota("o painel de pause NAO foi aberto no lobby (nao havia menu la): o ESC 1 paga o primeiro uso dele");
+		// (2026-11-17, o pedido 237) E O SHADER DO FUNDO DA ESTREIA ESTA NA FILA DO LOBBY: e ela que o segura ate a primeira estreia do
+		// `ssj2` -- sem ela o arquivo morre com o palco do ensaio, e a pipeline que o ato montou vai junto. Ver `Aquecimento.AtosDoFundo`.
+		if (_semEnsaio == null)
+			Conferir(Aquecimento.SeguraDeTeste(FundoDaEstreia.CaminhoDoShader),
+					 "o aquecimento SEGURA o shader do fundo da estreia do `ssj2`: a fila do lobby o pediu, e ele nao volta do disco na estreia");
 
 		Nota("A ESPERA, FAIXA A FAIXA -- o que a thread principal esperou pelo arquivo, o que gastou ligando o tocador, e quando a faixa entrou no ar:");
 		foreach ((int evento, string rotulo) in _temasDaRodada)

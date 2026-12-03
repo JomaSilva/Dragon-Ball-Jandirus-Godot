@@ -96,7 +96,7 @@ public partial class GameServer
 		if (lembranca != null)
 		{
 			clone.Ficha.Race = clone.Race;
-			clone.Ficha.BP = Math.Max(lembranca.PoderVisto > 0 ? lembranca.PoderVisto : dono.Ficha.expressedBP, 1);
+			clone.Ficha.BP = Math.Max(lembranca.PoderVisto > 0 ? lembranca.PoderVisto : dono.Ficha.ExpressoSemAVelhice, 1);
 			clone.Ficha.Statify();
 			clone.Ficha.Ki = clone.Ficha.MaxKi;
 			clone.Ficha.PowerLevel();
@@ -197,7 +197,7 @@ public partial class GameServer
 	///
 	/// ============================ A RACA E A IDADE ENTRAM, E ELAS FALTAVAM ============================
 	/// `Fighter.Race` e `Fighter.Idade` nao eram copiados, e nenhum dos dois e enfeite:
-	/// `PowerLevel` calcula `AgeDiv = DivisorDeIdade(Race, Idade)` (`Fighter.Power.cs:70`), entao o
+	/// `PowerLevel` calcula `AgeDiv = PoderDaIdade(Race, Idade, dead)` (`Fighter.Power.cs`), entao o
 	/// reflexo de um Namekiano de 300 anos vinha com o divisor de um generico de 18. Ninguem veria
 	/// isso como erro; veria como "meu clone e mais fraco do que eu" -- que e o sintoma mais dificil
 	/// de rastrear que este sistema pode ter.
@@ -214,9 +214,11 @@ public partial class GameServer
 		Fighter reflexo = corpo.Ficha;
 		reflexo.Race = dono.Race;
 		reflexo.Class = dono.Class;
-		reflexo.Idade = dono.Idade;
+		reflexo.Idade = dono.IdadeDaCopia;
 
-		reflexo.BP = Math.Max(dono.expressedBP, 1);
+		// (2026-12-02, o pedido 281) sem a velhice do dono: o reflexo tem a idade dele e a sente pela propria ficha (2026-12-03, o pedido
+		// 282: a velhice inteira, a queda lenta depois do auge tambem)
+		reflexo.BP = Math.Max(dono.ExpressoSemAVelhice, 1);
 		reflexo.BPMod = dono.BPMod;
 
 		reflexo.physoff = dono.physoff; reflexo.physdef = dono.physdef; reflexo.technique = dono.technique;
@@ -494,6 +496,13 @@ public partial class GameServer
 		// Sem esta guarda o reflexo era um absurdo escrito: um feixe so nasce de quem age, e numa
 		// zona congelada NINGUEM age -- procurar raio inimigo ali e procurar o que nao pode existir.
 		if (MenteDormindo(npc)) return;
+
+		// (2026-11-05, o pedido 230) O TEMPO PARADO DO GULDO: no planeta dele o NPC nao pensa nem anda, e quem parou o tempo tem o ramo dele --
+		// ver `GameServer.TempoParado.cs`
+		if (TempoParadoPara(npc)) { LargarOInput(npc); return; }
+		if (TicarQuemParaOTempo(npc, dt)) return;
+		// (2026-11-13, o pedido 232h) O BABIDI nao decide nada: ele segue o Fat Boo -- ver `GameServer.Babidi.cs`
+		if (SeguindoOBoo(npc, dt)) return;
 
 		// DAQUI PRA BAIXO E DECISAO, e o contador marca a fronteira. Ver <see cref="_decisoesDaMente"/>:
 		// ele e o unico instrumento que separa "desligada" de "chamada de vez em quando", que sao as
@@ -1158,7 +1167,7 @@ public partial class GameServer
 			&& _players.TryGetValue(fera.PresaEngajada, out ServerPlayer? antes)
 			&& antes.Id != fera.Id && antes.Zone.Hash == fera.Zone.Hash
 			&& !antes.Ficha.dead && !antes.Ficha.KO && (!soJogadores || EhJogador(antes))
-			&& !EhCopiaDeG12(antes.Id, fera.Id)
+			&& !EhCopiaDeG12(antes.Id, fera.Id) && !ReferenceEquals(antes, _babidi)
 			&& Jandirus.Core.Social.Fusao.DistanciaEmTilesDoDm(fera.Pos, antes.Pos, ZoneCollision.TileSize) <= raio
 			&& (!macaco || LinhaDeVisaoLivre(fera, antes)))
 			return antes;
@@ -1177,6 +1186,9 @@ public partial class GameServer
 			if (EhCopiaDeG12(o.Id, fera.Id)) continue;
 			// (2026-10-18) O OLHO DE QUEM OBSERVA UMA NAVE nao e presa: ninguem o ve, e o corpo dele esta na ponte -- ver `GameServer.NaveObservar.cs`.
 			if (EhOlhoDeFora(o)) continue;
+			// (2026-11-13, o pedido 232) O BABIDI NAO E PRESA: o laco do macaco nao pergunta se da pra atacar (logo abaixo), e o escudo dele
+			// dura o Fat Boo inteiro -- o macaco o adotaria, por estar mais perto, e passaria a furia socando o ar ao lado do Boo.
+			if (ReferenceEquals(o, _babidi)) continue;
 			// `!M.attackable` -- so a furia pergunta (`lssjbuff.dm:618`); o laco do macaco nao (`Oozaru.dm:191`).
 			if (!macaco && o.Combate is { Intocavel: true }) continue;
 			if (Jandirus.Core.Social.Fusao.DistanciaEmTilesDoDm(fera.Pos, o.Pos, ZoneCollision.TileSize) > raio) continue;

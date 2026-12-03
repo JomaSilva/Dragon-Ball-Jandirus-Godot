@@ -26,6 +26,10 @@ namespace Jandirus.Client;
 /// As fotos (`user://estreia-*.png`) sao medidas contra a foto de antes do efeito, no mesmo ponto da tela: o chao muda de lugar pra lugar,
 /// e o que se pergunta e o que o efeito MUDOU nele.
 ///
+/// (2026-11-19, o pedido 238) O PALCO E ESVAZIADO antes do E1, do E4 e do E5, como o da `--diagcena`: a conta de crateras desta bancada e
+/// a dos PEDIDOS de cratera da zona inteira, e um par de habitantes treinando em qualquer canto da Terra a sujava -- o E3c e o E4f
+/// reprovavam com crateras que cena nenhuma daqui plantou, e passavam na rodada seguinte. Ver <see cref="EsvaziarOPalco"/>.
+///
 ///     Godot --janela -- --host --rede 11310 --campoteste 12 --horateste 0.5 --semfauna --diagestreiadivina --raca Human --conta bancada_estreia --nome Estreia
 /// </summary>
 public partial class RoboDaEstreiaDivina : Node
@@ -155,6 +159,7 @@ public partial class RoboDaEstreiaDivina : Node
 		// numa TEMPESTADE ao meio-dia: o chao ja escuro, e nenhum ponto do anel mais escuro). O mesmo remedio do robo das subzonas.
 		Jandirus.Server.GameServer.Instance?.ForcarClima(cli.Zone, Jandirus.Core.World.TipoDeClima.Limpo, 1200, 1, "robo da estreia divina");
 		await Segundos(4.0);
+		await OMundoAcabouDeNascer();
 		Node2D? corpo = mundo.CorpoDeTeste(cli.LocalId);
 		CharacterVisual? vis = corpo?.GetNodeOrNull<CharacterVisual>("Visual");
 		Checa("(montagem) o corpo do robo esta na tela, com o boneco", corpo != null && vis != null);
@@ -166,6 +171,7 @@ public partial class RoboDaEstreiaDivina : Node
 
 		// ======================================================== E1. o -Sign-, na tela de quem vira
 		Nota("---- E1. o -Sign- na tela de quem vira ----");
+		await EsvaziarOPalco("E1", cli);
 		int crateras0 = Crateras();
 		_cena = Transformacao.Rodar(atores, corpo, sign, eSign, souEu: true);
 		await AteOSegundo(1.5);
@@ -322,6 +328,8 @@ public partial class RoboDaEstreiaDivina : Node
 
 		// ======================================================== E4. o Perfected
 		Nota("---- E4. o Perfected ----");
+		await EsvaziarOPalco("E4", cli);
+		int crateras4 = Crateras();
 		_cena = Transformacao.Rodar(atores, corpo, perfeito, ePerf, souEu: true);
 		await AteOSegundo(1.5);
 		Image? p0 = await Foto("perfeito-0-antes");
@@ -380,12 +388,14 @@ public partial class RoboDaEstreiaDivina : Node
 		await Ate(() => !IsInstanceValid(_cena) || !_cena.Rodando, 4);
 		Descartar(_cena);
 		_cena = null;
-		Checa("E4f. ...e o Perfected tambem nao abre o chao: a virada dele nao plantou cratera", Crateras() == crateras0,
-			  $"{Crateras() - crateras0} cratera(s)");
+		Checa("E4f. ...e o Perfected tambem nao abre o chao: a virada dele nao plantou cratera", Crateras() == crateras4,
+			  $"{Crateras() - crateras4} cratera(s)");
 		await Segundos(0.5);
 
 		// ======================================================== E5. o Ultra Ego
 		Nota("---- E5. o Ultra Ego ----");
+		await EsvaziarOPalco("E5", cli);
+		int crateras5 = Crateras();
 		_cena = Transformacao.Rodar(atores, corpo, ego, eEgo, souEu: true);
 		await AteOSegundo(1.5);
 		Image? u0 = await Foto("ego-0-antes");
@@ -441,7 +451,8 @@ public partial class RoboDaEstreiaDivina : Node
 		await Ate(() => !IsInstanceValid(_cena) || !_cena.Rodando, 4);
 		Descartar(_cena);
 		_cena = null;
-		Checa("E5f. **SO O ULTRA EGO ABRE O CHAO**: a virada dele plantou a cratera", Crateras() > crateras0, $"{Crateras() - crateras0} cratera(s)");
+		Checa("E5f. **SO O ULTRA EGO ABRE O CHAO**: a virada dele plantou a cratera -- UMA, a do beat da virada, e nenhuma outra chegou do mundo",
+			  Crateras() == crateras5 + 1, $"{Crateras() - crateras5} cratera(s)");
 
 		Encerrar(_falha == 0 ? 0 : 1);
 	}
@@ -456,6 +467,77 @@ public partial class RoboDaEstreiaDivina : Node
 		&& Math.Abs(e.SegundosAteAVirada - dm.SegundosAteAVirada) < 1e-9
 		&& dm.Beats.All(b => e.Beats.Any(x => Math.Abs(x.Em - b.Em) < 1e-9 && (x.Faz & (b.Faz & ~Efeito.AuraGrande)) == (b.Faz & ~Efeito.AuraGrande)
 											   && x.Fala == b.Fala && x.Narra == b.Narra && x.Som == b.Som));
+
+	/// <summary>
+	/// (2026-11-19, o pedido 238) O MUNDO ACABOU DE NASCER, antes da primeira limpeza do palco. O servidor desta bancada povoa o mundo na
+	/// partida, um cidadao por tique (uns 16 s pros 468 do plano), e limpar o palco antes de a fila acabar deixa pra tras quem ainda vai
+	/// nascer na zona -- ver o `RoboDeCena.Preparar`, de onde esta espera veio. Com prazo: uma fila que nao esvazia nao pode deixar a
+	/// bancada parada, sem veredito.
+	/// </summary>
+	private async Tarefa OMundoAcabouDeNascer()
+	{
+		if (Jandirus.Server.GameServer.Instance is not { Running: true } srv) return;
+		bool noPrazo = await Ate(() => srv.PorNascerNoPovoamentoDeTeste <= 0, PrazoDoMundo);
+		// REGUA DE GUARDA, lida de novo na hora em que a espera acaba: com a espera ela so reprova se a fila estourar o prazo -- e, sem a
+		// espera, sempre (quatro segundos depois de o mundo chegar ha centenas na fila).
+		int porNascer = srv.PorNascerNoPovoamentoDeTeste;
+		Checa("(montagem) o mundo acabou de nascer antes da primeira limpeza do palco", porNascer == 0,
+			  $"{porNascer} cidadao(s) na fila do povoamento{(noPrazo ? "" : $", passados os {PrazoDoMundo:0} s do prazo")}");
+	}
+
+	/// <summary>
+	/// (2026-11-19, o pedido 238) NINGUEM MAIS NA ZONA, antes do E1, do E4 e do E5 -- o `EsvaziarOPalco` do `RoboDeCena`, pelas mesmas
+	/// portas do servidor (`GameServer.CenaPalco.cs`). Sem a limpeza dos decalques de la: aqui regua nenhuma le decalque vivo, so o
+	/// contador de pedidos.
+	///
+	/// ============================ AS CRATERAS QUE NENHUMA CENA DAQUI PLANTOU ============================
+	/// O que o E3c, o E4f e o E5f contam e o contador de PEDIDOS de cratera (`Decalques.CraterasDeTeste`), e o servidor manda todo
+	/// decalque a todo jogador da ZONA, a qualquer distancia: um par de habitantes treinando em qualquer canto da Terra (o treino em
+	/// par da rotina dura ate 60 s) plantava cratera na conta desta bancada. O E3c e o E4f cairam com 6 crateras na r8 do `ag/cinema`
+	/// (2026-11-17) e com 4 na r5 do `ag/acabaestreia` (2026-10-25), e passaram na rodada seguinte; o E5f, que so pedia "mais que
+	/// antes", passava com elas.
+	///
+	/// A LIMPEZA E CONFERIDA, como la: um corpo de bancada posto a <see cref="TilesDoVizinho"/> tiles, com uma esfera na mao, tem de ter
+	/// saido do mundo quando ela volta, e a esfera com ele; e da segunda limpeza em diante so ele sai -- ninguem voltou pra zona (a
+	/// bancada roda com `--semfauna`, e a manutencao do povoamento e de 5 em 5 minutos). A regua dos tiros so reprova aqui por defeito
+	/// da porta do servidor: a contraprova dela e a do ciclo da `--diagcena`.
+	///
+	/// DEPOIS DELA, UM SEGUNDO E MEIO: o que ja vinha pela rede quando o povo saiu (um estouro, uma marca) chega antes de a base das
+	/// crateras ser lida -- e quem a le e quem chama, logo depois. E folga, sem contraprova: em localhost o pacote chega em poucos
+	/// quadros, e sem espera nenhuma ele cairia depois da base.
+	/// ====================================================================================================
+	/// </summary>
+	private async Tarefa EsvaziarOPalco(string bloco, GameClient cli)
+	{
+		if (Jandirus.Server.GameServer.Instance is not { Running: true } srv)
+		{
+			Checa($"{bloco}. (montagem) o palco fica SEM POVO antes da cena", false, "nao ha servidor neste processo: suba com `--host`");
+			return;
+		}
+
+		int vizinho = srv.PalcoC_Vizinho(cli.LocalId, TilesDoVizinho);
+		bool comEsfera = srv.PalcoC_VizinhoAtira(vizinho);
+		int sairam = srv.PalcoC_SemPovo(cli.LocalId);
+		Checa($"{bloco}. (montagem) o palco fica SEM POVO antes da cena -- o corpo de bancada posto a {TilesDoVizinho} tiles saiu do mundo com a limpeza",
+			  vizinho != 0 && !srv.PalcoC_NoMundo(vizinho), $"{sairam} corpo(s) sem cliente sairam da zona");
+		int semDono = srv.PalcoC_TirosSemDono(cli.LocalId);
+		Checa($"{bloco}. (montagem) ...e os TIROS de quem saiu saem junto -- a esfera que o vizinho de bancada segurava nao ficou no ar",
+			  comEsfera && semDono == 0, $"a esfera nasceu: {(comEsfera ? "sim" : "NAO")}; {semDono} tiro(s) sem dono na zona");
+		// DA SEGUNDA LIMPEZA EM DIANTE NAO HA MAIS QUEM TIRAR: quem sai e so o vizinho que esta propria limpeza pos.
+		if (_limpezas++ > 0)
+			Checa($"{bloco}. (montagem) e NINGUEM VOLTOU pra zona desde a limpeza anterior -- so o vizinho de bancada saiu agora", sairam == 1,
+				  $"{sairam} corpo(s)");
+		await Segundos(1.5);
+	}
+
+	/// <summary>Quantas vezes o palco ja foi limpo nesta rodada.</summary>
+	private int _limpezas;
+
+	/// <summary>A que distancia do robo o vizinho de bancada e posto, em tiles: a do `RoboDeCena` -- fora da tela, e alem dos 30 tiles de uma limpeza de perto.</summary>
+	private const int TilesDoVizinho = 40;
+
+	/// <summary>Ate quando a bancada espera a fila do povoamento esvaziar, em segundos.</summary>
+	private const double PrazoDoMundo = 60;
 
 	/// <summary>Quantas crateras o mundo desta tela ja plantou (as pequenas e as grandes).</summary>
 	private static int Crateras() => Decalques.CraterasDeTeste + Decalques.CraterasGrandesDeTeste;

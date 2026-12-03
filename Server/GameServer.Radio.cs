@@ -89,10 +89,10 @@ public partial class GameServer
 	/// <summary>O despacho do `C2S.VozDeRadio`. Irmao do `case Protocol.C2S.Voz`, e com o mesmo mute vindo de fora.</summary>
 	private void VozDeRadioChegou(NetPeer peer, LiteNetLib.Utils.NetDataReader reader)
 	{
-		if (!FioDoRadio.LerQuadroDeQuemFala(reader, _quadroDeVoz, out ushort seq, out int tam)) return;
+		if (!FioDoRadio.LerQuadroDeQuemFala(reader, _quadroDeVoz, out ushort seq, out int tam, out int cauda)) return;
 		if (!_byPeer.TryGetValue(peer, out ServerPlayer? quem)) return;
-		if (_vozRedeLigada) VozPelaRedeRuim(quem, seq, _quadroDeVoz, tam, peloRadio: true);
-		else RecebiVozDeRadio(quem, seq, _quadroDeVoz, tam, EstaCalado(quem), RelogioDaVoz());
+		if (_vozRedeLigada) VozPelaRedeRuim(quem, seq, _quadroDeVoz, tam, peloRadio: true, cauda: cauda);
+		else RecebiVozDeRadio(quem, seq, _quadroDeVoz, tam, EstaCalado(quem), RelogioDaVoz(), cauda);
 	}
 
 	/// <summary>
@@ -103,7 +103,7 @@ public partial class GameServer
 	/// O TEMPO ENTRA COMO PARAMETRO, como na <see cref="VozLocal.Torneira"/>: a ordem em que as transmissoes
 	/// abriram decide quem cabe no teto de vozes, e a bancada precisa dize-la sem esperar relogio nenhum.
 	/// </summary>
-	private void RecebiVozDeRadio(ServerPlayer a, ushort seqDoFalante, byte[] dados, int tam, bool calado, long agora)
+	private void RecebiVozDeRadio(ServerPlayer a, ushort seqDoFalante, byte[] dados, int tam, bool calado, long agora, int cauda = 0)
 	{
 		if (!_torneirasDoRadio.TryGetValue(a.Id, out VozLocal.Torneira? torneira))
 			_torneirasDoRadio[a.Id] = torneira = new VozLocal.Torneira();
@@ -128,7 +128,9 @@ public partial class GameServer
 		var w = _relayDoRadio;
 		w.Reset();
 		w.Put((byte)Protocol.S2C.VozDeRadio);
-		FioDoRadio.EscreverQuadroPraQuemOuve(w, a.Id, seq, dados, tam);
+		// (pedido 235e) com a copia do quadro anterior, se o falante mandou (os `cauda` bytes logo depois do quadro)
+		FioDoRadio.EscreverQuadroPraQuemOuve(w, a.Id, seq, dados, tam, cauda);
+		if (cauda > 0) _copiasDeRadio[a.Id] = _copiasDeRadio.GetValueOrDefault(a.Id) + 1;
 
 		foreach (ServerPlayer o in _ouvintesDoRadio)
 		{
@@ -205,6 +207,7 @@ public partial class GameServer
 	{
 		_torneirasDoRadio.Remove(id);
 		_transmissoes.Remove(id);
+		_copiasDeRadio.Remove(id);
 	}
 
 	// =====================================================================
@@ -255,6 +258,10 @@ public partial class GameServer
 	// A BANCADA LE DAQUI
 	// =====================================================================
 	/// <summary>Quantos quadros de radio deste falante a torneira recusou. So a bancada le.</summary>
+	/// <summary>(pedido 235e) Quantos quadros de radio de cada falante passaram pelo relay COM a copia do anterior. So bancada.</summary>
+	private readonly Dictionary<int, int> _copiasDeRadio = [];
+	public int CopiasDeRadioDeTeste(int id) => _copiasDeRadio.GetValueOrDefault(id);
+
 	public int QuadrosDeRadioRecusadosDeTeste(int id) =>
 		_torneirasDoRadio.TryGetValue(id, out VozLocal.Torneira? t) ? t.Recusados : 0;
 

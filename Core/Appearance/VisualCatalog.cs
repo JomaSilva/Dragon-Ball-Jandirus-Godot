@@ -432,6 +432,14 @@ public sealed class VisualCatalog
         // faixa reservada -- ver `Npc.FolhasDaTropa`.
         if (Npc.FolhasDaTropa.FolhaDoCorpo(ap.Corpo) is { } folhaDaTropa) return folhaDaTropa;
 
+        // (2026-11-05, o pedido 230) E O CUI E AS FORCAS GINYU de folha propria (o Cui, o Ginyu, o Burter e o Guldo), pelo mesmo caminho: a folha
+        // do personagem num indice reservado -- ver `Npc.CapangasDoFreeza`.
+        if (Npc.CapangasDoFreeza.FolhaDoCorpo(ap.Corpo) is { } folhaDoCapanga) return folhaDoCapanga;
+
+        // (2026-11-13, o pedido 232) E O PUI PUI, O DABURA E O BABIDI, pelo mesmo caminho: a folha do personagem num indice reservado -- ver
+        // `Npc.CapangasDoBabidi`.
+        if (Npc.CapangasDoBabidi.FolhaDoCorpo(ap.Corpo) is { } folhaDoBabidi) return folhaDoBabidi;
+
         // ============================ E O BILLS E O WHIS, UMA FOLHA POR PERSONAGEM ============================
         // A "raca" de cada um (fora do `races.json`, como a do bicho) E a chave da folha dele. A diferenca pro bicho
         // e so a de cima: a do Bills vem sem roupa, e ele VESTE a peca dele pela camada de roupa de todo corpo.
@@ -449,6 +457,40 @@ public sealed class VisualCatalog
             : Math.Clamp(ap.Corpo, 0, lista.Count - 1);
 
         return lista[Math.Clamp(i, 0, lista.Count - 1)];
+    }
+
+    /// <summary>
+    /// (2026-11-20, o pedido 239) AS FOLHAS DE CORPO QUE O <see cref="CorpoSprite"/> DEVOLVE POR UM RAMO PROPRIO, na ordem dos ramos dele: o
+    /// bebe, o Neo Tuffle, as formas do Frost, o Cell Jr e os degraus do bio-androide, o Majin da saga e o Kid Boo, o Patriarca, a 18, a
+    /// tropa do Freeza, os capangas dele e os do Babidi, o Bills, o Whis e o Interceptador. (A de bicho tem a lista dela,
+    /// <see cref="Npc.Animais.Folhas"/>, e a do droide do super computador e um corpo do catalogo.)
+    ///
+    /// QUEM A LE E O CLIENTE: nenhuma delas vem do `visual.json` (a do Dabura e a unica que tambem esta la), e por isso o aquecimento
+    /// do lobby, que so trazia o catalogo, nao as trazia -- a folha era lida do disco, pela thread principal, no quadro em que o
+    /// primeiro corpo dela aparecia. Medido em 2026-11-20 pela `--diagestouro --avulsos`: 3 a 7,5 ms por folha, e elas chegam juntas (a
+    /// tropa que desembarca sao seis: 20 ms num quadro so).
+    ///
+    /// QUEM ACRESCENTAR UM RAMO AO `CorpoSprite` ACRESCENTA A FOLHA AQUI. A mesma bancada cobra o de indice reservado: ela varre o
+    /// `CorpoSprite` pelos indices de corpo e reprova a folha de fora do catalogo que nao desfilou la (o `GameServer.GruposDoDesfile`).
+    /// </summary>
+    public static IEnumerable<string> FolhasDeRamoProprio()
+    {
+        yield return CorpoDeBebeM;
+        yield return CorpoDeBebeF;
+        yield return CorpoDoNeoTuffle;
+        foreach (string forma in Races.FormasDeFrost.Catalogo) yield return Races.FormasDeFrost.Caminho(forma);
+        yield return Npc.TorneioDoCell.FolhaDoCellJr;
+        foreach (string degrau in Races.BioAndroids.Corpos) yield return degrau;
+        foreach (string forma in Races.SagaDoMajin.Corpos) yield return forma;
+        yield return Races.SagaDoMajin.FolhaDaFormaPura;
+        yield return Npc.Patriarca.Folha;
+        yield return Npc.Androides.FolhaDa18;
+        foreach (string folha in Npc.FolhasDaTropa.Folhas) yield return folha;
+        foreach (string folha in Npc.CapangasDoFreeza.Folhas) yield return folha;
+        foreach (string folha in Npc.CapangasDoBabidi.Folhas) yield return folha;
+        if (Npc.BillsEWhis.FolhaDoCorpo(Npc.BillsEWhis.RacaDoBills) is { } bills) yield return bills;
+        if (Npc.BillsEWhis.FolhaDoCorpo(Npc.BillsEWhis.RacaDoWhis) is { } whis) yield return whis;
+        if (Tech.Companheiros.FolhaDoCorpo(Tech.Companheiros.RacaDoInterceptador) is { } interceptador) yield return interceptador;
     }
 
     /// <summary>
@@ -482,6 +524,9 @@ public sealed class VisualCatalog
         && !OlhosNaFolhaDaRaca(raca)
         // (2026-10-24) E A FOLHA DA ANDROIDE 18, que ja traz os olhos ciano dela -- o mesmo defeito do Saibaman, numa folha so (`Npc.Androides`).
         && Npc.Androides.FolhaDoCorpo(ap.Corpo) == null
+        // (2026-11-13, o pedido 232) E AS FOLHAS DO PUI PUI, DO DABURA E DO BABIDI, que ja trazem o rosto: os olhos de gente cairiam em cima dos
+        // olhos amarelos do Pui Pui e acima dos verdes do Dabura -- ver `Npc.CapangasDoBabidi`.
+        && !Npc.CapangasDoBabidi.EhCorpoReservado(ap.Corpo)
         && (!Races.BioAndroids.EhBio(raca) || Races.BioAndroids.CorpoTemRosto(ap.Corpo));
 
     /// <summary>
@@ -497,6 +542,15 @@ public sealed class VisualCatalog
     /// antes. Lido pela <see cref="OlhosNaFolhaDaRaca"/>. Falso em jogo, sempre.
     /// </summary>
     public static bool SaibamanComOlhosDeGenteDeTeste;
+
+    /// <summary>
+    /// (2026-11-05, o pedido 230h) A PELE CRAVADA DE UM NPC NUMA RACA SEM COR LIVRE -- o Jeice, de corpo de humano e pele VERMELHA (o dono:
+    /// *"usa o body de um humano mas com pele vermelha"*). O jogador dessas racas nunca tem `CorPele` (o <see cref="Sanear"/> a zera); o NPC so
+    /// a tem quando o molde crava a `corDaPele`, escrita DEPOIS do saneamento (`GameServer.AparenciaDeNpc`). A tela a pinta em MATIZ, como a
+    /// forma que pinta o corpo inteiro (o Orange): a sombra da folha fica, e a cor e a dela. Nula = a pele da folha (ou a cor livre, que e da
+    /// <see cref="TintaDoCorpo"/>).
+    /// </summary>
+    public Rgb? PeleEmMatiz(Appearance ap, string raca) => CorposDe(raca).CorLivre ? null : ap.CorPele;
 
     /// <summary>
     /// Como tingir o corpo. Duas coisas diferentes:

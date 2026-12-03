@@ -299,7 +299,47 @@ public partial class GameServer
 			falas = Pedir(pl, "planeta_nomear", "Terra Dois");
 			Checa("**O ADMIN BATIZA QUALQUER PLANETA**, ate um do mapa: a Terra passa a se chamar \"Terra Dois\" na boca do servidor",
 				  NomeDoPlaneta("Earth") == "Terra Dois" && NomeDoMundo(terra) == "Terra Dois"
-				  && Disse(falas, $"{pl.Name} batizou um mundo: Terra agora se chama Terra Dois!"), Ultimos(falas));
+				  && Disse(falas, "Terra agora se chama Terra Dois!"), Ultimos(falas));
+			// (2026-11-27, o pedido 260) O BATISMO PELO DIREITO DE ADMIN NAO DIZ QUEM BATIZOU. O dono, perguntado se os atos de admin
+			// creditados ao personagem do admin passam a sair sem o nome ("Renomear planeta pelo direito de admin: sai 'Fulano batizou um
+			// mundo'"): *"Sim, sem o nome"*. O anuncio e o "por quem" do livro, que e o que viaja pro cartao "Nome deste planeta" de todo
+			// mundo. (A regua de cima conferia o anuncio assinado: a forma exata do anuncio passou pra de baixo.)
+			// O JOGO DE ANTES, medido aqui em 2026-11-27 (a rodada `nc1`: estas reguas sobre o jogo intocado, duas vezes): o servidor
+			// inteiro leu "Padrinho batizou um mundo: Terra agora se chama Terra Dois!", o livro guardou o por quem "Padrinho" (no mundo
+			// que o admin descobriu, o mesmo), e as duas frases novas saiam em portugues pra quem joga em ingles.
+			Checa("(o pedido 260) **O BATISMO PELO DIREITO DE ADMIN SAI SEM O NOME DE QUEM BATIZOU**: o servidor inteiro le \"um mundo foi batizado: Terra agora se chama Terra Dois!\", e nenhuma linha traz o nome do admin",
+				  falas.Contains("um mundo foi batizado: Terra agora se chama Terra Dois!") && !falas.Exists(f => f.Contains(pl.Name, StringComparison.Ordinal)),
+				  Ultimos(falas));
+			Checa("(o pedido 260) **...E O LIVRO DOS NOMES NAO GUARDA QUEM BATIZOU** (o \"por quem\" que viaja pro cartao \"Nome deste planeta\" de todo mundo)",
+				  _batismos.De(ChaveDe(terra)) is { Nome: "Terra Dois", PorQuem: "" }, $"por quem: '{_batismos.De(ChaveDe(terra))?.PorQuem}'");
+
+			// O ADMIN QUE TAMBEM E O DESCOBRIDOR (o host pisou primeiro no mundo gerado da carta, na familia 2): o direito que vale pra ele e
+			// o de admin (o `Batismo.DireitoDe` olha o admin antes), e a resposta do dono foi tomada ao pe da letra -- sai sem assinatura
+			// tambem. Medido pra ficar dito ao dono.
+			if (AcharPlanetaGerado(SeedDoUniverso) is { } descoberto)
+			{
+				ZoneKey zDescoberto = Espaco.ZonaDe(descoberto);
+				MoveToZone(pl.Id, zDescoberto, new Vec2(0, 0));
+				falas = Pedir(pl, "planeta_nomear", "Mundo Achado");
+				NomeDePlaneta? doDescoberto = _batismos.De(ChaveDe(zDescoberto));
+				Checa("(o pedido 260; medido, a escolha a confirmar) O ADMIN QUE TAMBEM E O DESCOBRIDOR DO MUNDO BATIZA SEM ASSINATURA: o livro nao guarda o nome dele, e o anuncio e o sem nome",
+					  doDescoberto is { Nome: "Mundo Achado", PorQuem: "" } && doDescoberto.Descobridor == pl.Name
+					  && falas.Exists(f => f.StartsWith("um mundo foi batizado: ", StringComparison.Ordinal))
+					  && !falas.Exists(f => f.Contains(" batizou um mundo", StringComparison.Ordinal)),
+					  $"nome '{doDescoberto?.Nome}', por quem '{doDescoberto?.PorQuem}', descobridor '{doDescoberto?.Descobridor}' | {Ultimos(falas)}");
+				MoveToZone(pl.Id, terra, PontoDeNascimento(terra));
+			}
+			else Checa("(montagem) ha um planeta gerado na carta pro batismo do admin que tambem e o descobridor", false);
+
+			// AS DUAS FRASES NOVAS TEM INGLES, pelo tradutor do jogo com o dicionario do disco: o anuncio sem assinatura e a nota do cartao
+			// "Nome deste planeta" (`Client/MenuJogo.Mundo.cs`) pro batismo que chega sem o "por quem".
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			foreach ((string emPortugues, string emIngles) in new[]
+			{
+				("um mundo foi batizado: Mundo de Bancada agora se chama Bancadia!", "a world has been named: Mundo de Bancada is now called Bancadia!"),
+				("Nome original: Mundo de Bancada.", "Original name: Mundo de Bancada."),
+			})
+				Checa($"(o pedido 260) EM INGLES, \"{emPortugues}\" sai \"{emIngles}\"", ingles.Traduzir(emPortugues) == emIngles, ingles.Traduzir(emPortugues));
 			Checa("...e os OUTROS planetas do mapa continuam com o nome deles (Vegeta e Vegeta; a Terra era \"Terra\")",
 				  NomeDoPlaneta("Vegeta") == "Vegeta" && NomeDeCatalogo("Earth") == "Terra");
 

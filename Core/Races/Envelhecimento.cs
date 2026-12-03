@@ -32,11 +32,77 @@ public static class Envelhecimento
 	public const double IdadeAdulta = 25;
 
 	/// <summary>
-	/// De quanto o tempo de vida passa do auge. `Aging.dm:45-47`: "LIFESPAN = peak * 1.5 -- o
-	/// DeclineMod e calibrado (100/peak) pra o Body cair de 25 a 0 em exatamente peak*0.5 anos =>
-	/// morte de velhice em peak*1.5".
+	/// De quanto o tempo de vida passa do auge. `Aging.dm:45-47`: "LIFESPAN = peak * 1.5". (2026-12-02, o pedido 281) O lifespan
+	/// deixou de ser a morte certa do DM (o `Body` que zerava): e dali que comeca o sorteio de hora em hora
+	/// (<see cref="ChanceDeMorrerDeVelhice"/>) e o peso no poder (<see cref="PoderNoFimDaVida"/>).
 	/// </summary>
 	public const double VidaAlemDoAuge = 1.5;
+
+	// =====================================================================
+	// A VELHICE DO PEDIDO 281 (dono, 2026-12-02)
+	// =====================================================================
+	// *"faca com q o personagem envelheca 1 ano a cada 6h ingame apos a criacao (envelhece mesmo offline)"*, *"quando ele atinge a idade de
+	// lifespan ... a cada 1 hora no jogo, o server vai checar se ele vai morrer pela idade, ao atingir o lifespan ele so tem 10% de chance
+	// de morrer, mas a cada 1 ano a mais essa chance sobe 5%"*, *"ao sair da idade apice, os ganhos de bp caem, porem ele ganha um desconto
+	// em todos os custos de ki"* e *"um debuff no bp ... tendo o limite em 90% de debuff (x0.1 no bp)"*. As horas sao de RELOGIO de verdade
+	// (UTC), nao do relogio do jogo. Cada numero mora aqui, e so aqui.
+	//
+	// (2026-12-03, o pedido 282) A QUEDA DE PODER PELA IDADE FOI REFEITA. O dono: *"apos passar a idade auge, o poder vai caindo lentamente a
+	// cada ano do personagem, ate ele atingir a idade de lifespan, entao o humano por exemplo com 50 anos ele ainda teria 100% (1x) do bp
+	// maximo dele, durante esses 25 anos ate o lifespan ele vai perdendo 0,4% ate chegar em perder 10% (0,9x) do bp maximo, ao qual seria
+	// justamente na idade do lifespan (outras racas teriam quedas diferentes pq depende da distancia entre o auge pro lifespan ja q ele tem
+	// q cair 10% entre essa diferenca, oq falei de 0,4% e pro caso do humano) ao atingir o lifespan ai comeca a usar a funcao nova q fizemos
+	// q vai perdendo 5% ao ano"*. Do auge ao lifespan uma linha reta de 1 a 0,90 (`PoderDaVelhice`); do lifespan em diante o peso do 281
+	// (`PoderNoFimDaVida`), sem mudar. A curva antiga de declinio do DM (o velho descendo ate 0,75, em `DivisorDeIdade`) saiu.
+
+	/// <summary>(2026-12-02, o pedido 281) Um ano de idade a cada 6 horas de relogio de verdade, com o personagem dentro ou fora do jogo.</summary>
+	public const long MsPorAno = 6L * 60 * 60 * 1000;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O "mes" da idade -- o decimo de ano que `ServerPlayer.MesesDaIdade` ja guardava (0 a 9) -- em relogio de
+	/// verdade: 36 minutos.
+	/// </summary>
+	public const long MsPorMes = MsPorAno / World.Calendario.MesesPorAno;
+
+	/// <summary>(2026-12-02, o pedido 281) De quanto em quanto tempo NO JOGO quem chegou ao fim da vida e sorteado: uma hora de relogio.</summary>
+	public const long MsEntreSorteios = 60L * 60 * 1000;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O MAIOR PASSO que o relogio do sorteio aceita de uma vez: um minuto. O tique que o conta roda a 5 Hz; um
+	/// passo maior que isto e o servidor PARADO (o PC do anfitriao que dormiu, o processo suspenso), e servidor parado nao e tempo no jogo
+	/// -- sem o teto, a volta dele sortearia de uma vez todas as horas que passou dormindo.
+	/// </summary>
+	public const long MaiorPassoDoSorteioMs = 60L * 1000;
+
+	/// <summary>(2026-12-02, o pedido 281) A chance de morrer em cada sorteio no ano em que chega ao lifespan: *"so tem 10% de chance"*.</summary>
+	public const double ChanceNoFimDaVida = 0.10;
+
+	/// <summary>(2026-12-02, o pedido 281) Quanto a chance sobe por ano inteiro alem do lifespan: *"a cada 1 ano a mais essa chance sobe 5%"*.</summary>
+	public const double ChancePorAnoAlem = 0.05;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O peso no poder no ano em que chega ao lifespan (10% a menos), e quanto ele sobe por ano inteiro alem
+	/// (*"tb vai subindo com cada ano acima do lifespan"* -- o mesmo passo da chance, leitura de quem desenhou, a confirmar com o dono).
+	/// (2026-12-03, o pedido 282) Os 10% sao tambem o TOTAL que a queda lenta entre o auge e o lifespan alcanca no lifespan (*"ate chegar em
+	/// perder 10% (0,9x) do bp maximo"*): repartidos pelos anos da raca (<see cref="QuedaPorAnoNoDeclinio"/>), as duas pontas se encontram.
+	/// </summary>
+	public const double DebuffNoFimDaVida = 0.10;
+	public const double DebuffPorAnoAlem = 0.05;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O MENOR poder que a idade deixa: *"tendo o limite em 90% de debuff (x0.1 no bp)"*. (2026-12-03, o pedido
+	/// 282) Mora dentro do <see cref="PoderNoFimDaVida"/>: so ele desce tanto, e a velhice nao se multiplica mais por outra curva.
+	/// </summary>
+	public const double PisoDoPoderNaVelhice = 0.10;
+
+	/// <summary>(2026-12-02, o pedido 281) Os ganhos de BP de quem passou do auge: *"os ganhos de bp caem"* -- 25% a menos (a confirmar).</summary>
+	public const double GanhoDepoisDoAuge = 0.75;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) Todo custo de Ki de quem passou do auge: *"um desconto em todos os custos de ki, pra demonstrar sabedoria
+	/// da idade"* -- 25% a menos (a confirmar).
+	/// </summary>
+	public const double KiDepoisDoAuge = 0.75;
 
 	/// <summary>
 	/// O AUGE DE CADA RACA, em anos. Tabela literal do `race_peak_age` (Aging.dm:50-75).
@@ -81,8 +147,8 @@ public static class Envelhecimento
 	public static bool NaoEnvelhece(string raca) => AugeDaRaca(raca) <= 0;
 
 	/// <summary>
-	/// Quantos anos esta raca vive, no total. Auge vezes <see cref="VidaAlemDoAuge"/>.
-	/// Zero para quem nao envelhece.
+	/// O LIFESPAN desta raca, em anos: auge vezes <see cref="VidaAlemDoAuge"/>. Zero para quem nao envelhece.
+	/// (2026-12-02, o pedido 281) Nao e mais a idade da morte certa: e onde comecam o sorteio e o peso no poder.
 	/// </summary>
 	public static double TempoDeVida(string raca)
 	{
@@ -106,20 +172,23 @@ public static class Envelhecimento
 	/// <summary>
 	/// O DIVISOR DE PODER POR IDADE -- o `AgeDiv` que entra no `netBuff` (Stats.dm:230-255).
 	///
-	/// ============================ A CURVA, E POR QUE ELA E UMA SO ============================
-	/// Ha tres faixas da vida e uma unica formula, e isso nao e economia de codigo -- e o que faz a
-	/// curva ser CONTINUA nas duas pontas.
+	/// ============================ A CURVA DA CRIANCA ============================
+	/// Ha duas faixas da vida aqui:
 	///
-	///   * CRIANCA (ate os 25): a razao e `idade / 25`, entao ela sobe de 0 a 1 conforme o corpo
-	///     cresce.
-	///   * ADULTO (25 ate o auge): a razao e exatamente 1.
-	///   * VELHO (do auge em diante): a razao e `auge / idade`, entao ela DESCE de 1 conforme os
-	///     anos passam do auge -- a mesma escada, descida.
+	///   * CRIANCA (ate a idade adulta, o menor entre 25 e o auge): a razao e `idade / adulta`,
+	///     entao ela sobe de 0 a 1 conforme o corpo cresce.
+	///   * ADULTO (dali em diante): a razao e exatamente 1.
 	///
 	/// A formula `(-0,5r + 2)(0,5r + 1) - 1,25` transforma essa razao no multiplicador. Em r = 1
-	/// ela vale 1 exatamente ((1,5)(1,5) - 1,25), e e por isso que o adulto nao sente nada e as
-	/// emendas nao tem degrau. Nas pontas ela vale 0,75: um recem-nascido e um ancia bem passado
-	/// batem com 3/4 do poder que o BP deles diria.
+	/// ela vale 1 exatamente ((1,5)(1,5) - 1,25), e e por isso que o adulto nao sente nada e a
+	/// emenda nao tem degrau. Em r = 0 ela vale 0,75: o recem-nascido bate com 3/4 do poder que o
+	/// BP dele diria.
+	///
+	/// (2026-12-03, o pedido 282) O DM tinha uma terceira faixa, a do VELHO (razao `auge / idade`
+	/// depois do auge, descendo ate 0,75), e ela SAIU daqui: o dono refez a queda de poder pela
+	/// idade (*"Reformule essa equacao antiga e a nova tambem"*). A velhice inteira mora agora em
+	/// <see cref="PoderDaVelhice"/> -- 1 ate o auge, linha reta ate 0,90 no lifespan, e dali o peso
+	/// do <see cref="PoderNoFimDaVida"/> --, e o <see cref="PoderDaIdade"/> multiplica as duas.
 	///
 	/// O DM tem um `if(tmpdeclinediv != 1)` em volta da atribuicao. Ele nao muda resultado nenhum
 	/// (a formula ja devolve 1 nesse ponto) -- e desvio pra pular conta, e aqui nao vale a pena.
@@ -130,95 +199,129 @@ public static class Envelhecimento
 		if (NaoEnvelhece(raca)) return 1;
 
 		double auge = AugeDaRaca(raca);
-		double razao = idade <= IdadeAdulta ? idade / IdadeAdulta
-					 : idade >= auge ? auge / idade
-					 : 1;
+		// (2026-12-02, o pedido 281) A RACA QUE CHEGA AO AUGE ANTES DOS 25 (so o Saibaman: auge 10) ESTA CRESCIDA NO AUGE: a regua do
+		// crescimento e o menor dos dois. Com os 25 de todo mundo ela nunca valia 1 em vida (0,91 no auge, e o jogador nao nasce depois
+		// dele), e o NPC e o companheiro, que nasciam com 25 pra valer 1, estariam dez anos alem do lifespan dela (15) pela regra nova.
+		// Eles passaram a nascer no auge (`NoMaximoOAuge`) e continuam valendo 1.
+		double adulta = Math.Min(IdadeAdulta, auge);
+		double razao = idade <= adulta ? idade / adulta : 1;
 
 		return (-0.5 * razao + 2) * (0.5 * razao + 1) - 1.25;
 	}
 
+	// =====================================================================
+	// AS PERGUNTAS DA VELHICE (2026-12-02, o pedido 281) -- todas DERIVADAS da idade, nada guardado: qualquer coisa que ponha a idade de
+	// volta abaixo do auge (a juventude das Esferas, o Restore_Youth, o admin) desfaz tudo de uma vez. A raca imortal (auge 0) nunca
+	// passa de nada.
+	// =====================================================================
+
 	/// <summary>
-	/// A IDADE DO CORPO (`Body` do DM), que e outra coisa da idade em anos.
-	///
-	/// Ela cresce junto com a idade ate os 25 e ali TRAVA -- um adulto de 30 e um de 300 tem o
-	/// mesmo corpo. Depois do auge ela DESCE, e e essa descida que mata de velhice: quando chega a
-	/// zero o personagem morre e so a reencarnacao devolve (`aged_out` no DM).
-	///
-	/// A queda e calibrada pra levar exatamente meio auge: `DeclineMod = 100 / auge` faz o corpo ir
-	/// de 25 a 0 em `auge * 0,5` anos, fechando a morte em `auge * 1,5` -- o
-	/// <see cref="TempoDeVida"/>.
+	/// (2026-12-02, o pedido 281) SAIU DO APICE? -- *"quando personagem ... sai do apice de idade dele (a depender da raca, como saiyajin q o
+	/// apice sai dps dos 80)"*: aos 80 o Saiyajin ainda esta no auge, aos 81 saiu. O `>` estrito tambem deixa de fora o NPC sorteado
+	/// no auge exato (`SorteioDeNpc`, que sorteia ate o auge inclusive). E a porta do cabelo branco, do ganho menor e do Ki mais barato.
 	/// </summary>
-	public static double IdadeDoCorpo(string raca, double idade)
+	public static bool PassouDoAuge(string raca, double idade) => !NaoEnvelhece(raca) && idade > AugeDaRaca(raca);
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) A IDADE, MAS NUNCA ALEM DO AUGE da raca (a imortal fica como esta). E o teto da juventude e da idade de
+	/// fabrica (o NPC sorteado, o companheiro): o Saibaman tem auge 10 e lifespan 15, e os 25 de adulto o poriam dez anos alem da vida --
+	/// a 40% do poder (o peso do lifespan dez anos alem: 1 - (0,10 + 10 x 0,05); desde 2026-12-03, o pedido 282, sem a curva antiga que o
+	/// levava a 36%). E tambem como o morto conta a idade no poder (<see cref="PoderDaIdade"/>).
+	/// </summary>
+	public static double NoMaximoOAuge(string raca, double idade) => NaoEnvelhece(raca) ? idade : Math.Min(idade, AugeDaRaca(raca));
+
+	/// <summary>(2026-12-02, o pedido 281) CHEGOU AO LIFESPAN? -- *"quando ele atinge a idade de lifespan"*: idade >= <see cref="TempoDeVida"/>.</summary>
+	public static bool ChegouAoFimDaVida(string raca, double idade) => !NaoEnvelhece(raca) && idade >= TempoDeVida(raca);
+
+	/// <summary>(2026-12-02, o pedido 281) Quantos anos INTEIROS ele ja passou do lifespan (zero no proprio ano em que chega, e abaixo dele).</summary>
+	public static int AnosAlemDaVida(string raca, double idade) =>
+		ChegouAoFimDaVida(raca, idade) ? (int)Math.Floor(idade - TempoDeVida(raca)) : 0;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) A CHANCE DE MORRER EM CADA SORTEIO DE HORA EM HORA: 10% no lifespan, mais 5% por ano inteiro alem, ate
+	/// 100% (o lifespan + 18). Zero abaixo do lifespan. Substitui a morte CERTA do DM (o `Body < 0.1` em auge x 1,5).
+	/// </summary>
+	public static double ChanceDeMorrerDeVelhice(string raca, double idade) =>
+		ChegouAoFimDaVida(raca, idade) ? Math.Min(1, ChanceNoFimDaVida + ChancePorAnoAlem * AnosAlemDaVida(raca, idade)) : 0;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O PESO DO LIFESPAN NO PODER: x0,90 no ano em que chega, 5% a menos por ano inteiro alem, e nunca abaixo
+	/// de x0,10 (*"tendo o limite em 90% de debuff"*). 1 abaixo do lifespan.
+	/// </summary>
+	public static double PoderNoFimDaVida(string raca, double idade) =>
+		ChegouAoFimDaVida(raca, idade)
+			? Math.Max(PisoDoPoderNaVelhice, 1 - (DebuffNoFimDaVida + DebuffPorAnoAlem * AnosAlemDaVida(raca, idade)))
+			: 1;
+
+	/// <summary>
+	/// (2026-12-03, o pedido 282) QUANTO A RACA PERDE DE PODER POR ANO entre o auge e o lifespan: os 10% do lifespan
+	/// (<see cref="DebuffNoFimDaVida"/>) repartidos pela distancia entre os dois -- *"outras racas teriam quedas diferentes pq depende da
+	/// distancia entre o auge pro lifespan"*. Humano (50/75) 0,004 (os *"0,4%"* do dono), Saiyajin (80/120) 0,0025, Saibaman (10/15) 0,02.
+	/// Zero pra raca imortal.
+	/// </summary>
+	public static double QuedaPorAnoNoDeclinio(string raca) =>
+		NaoEnvelhece(raca) ? 0 : DebuffNoFimDaVida / (TempoDeVida(raca) - AugeDaRaca(raca));
+
+	/// <summary>
+	/// (2026-12-03, o pedido 282) A VELHICE NO PODER, inteira: 1 ate o auge (inclusive); DEPOIS do auge e antes do lifespan uma linha reta
+	/// de 1 a 0,90 (*"vai caindo lentamente a cada ano do personagem, ate ele atingir a idade de lifespan"* -- Humano de 60: 0,96); do
+	/// lifespan em diante o <see cref="PoderNoFimDaVida"/> (*"ai comeca a usar a funcao nova q fizemos q vai perdendo 5% ao ano"*). As duas
+	/// pontas se encontram em 0,90: o Humano de 74 vale 0,904 e o de 75, 0,90. 1 pra raca imortal.
+	/// </summary>
+	public static double PoderDaVelhice(string raca, double idade)
 	{
-		if (NaoEnvelhece(raca)) return IdadeAdulta;
+		if (!PassouDoAuge(raca, idade)) return 1;
+		if (ChegouAoFimDaVida(raca, idade)) return PoderNoFimDaVida(raca, idade);
+		return 1 - QuedaPorAnoNoDeclinio(raca) * (idade - AugeDaRaca(raca));
+	}
 
-		double auge = AugeDaRaca(raca);
-		if (idade <= IdadeAdulta) return idade;
-		if (idade < auge) return IdadeAdulta;
+	/// <summary>(2026-12-02, o pedido 281) O multiplicador dos ganhos de BP pela idade: <see cref="GanhoDepoisDoAuge"/> depois do auge, 1 antes.</summary>
+	public static double GanhoDaIdade(string raca, double idade) => PassouDoAuge(raca, idade) ? GanhoDepoisDoAuge : 1;
 
-		double declinioPorAno = 100 / auge;
-		return IdadeAdulta - (idade - auge) * 0.5 * declinioPorAno;
+	/// <summary>(2026-12-02, o pedido 281) O multiplicador de todo custo de Ki pela idade: <see cref="KiDepoisDoAuge"/> depois do auge, 1 antes.</summary>
+	public static double KiDaIdade(string raca, double idade) => PassouDoAuge(raca, idade) ? KiDepoisDoAuge : 1;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O EFEITO INTEIRO DA IDADE NO PODER -- o `Fighter.AgeDiv`. (2026-12-03, o pedido 282) A curva da crianca
+	/// (<see cref="DivisorDeIdade"/>, que sobe ate a idade adulta e dali vale 1) vezes a velhice (<see cref="PoderDaVelhice"/>, que vale 1
+	/// ate o auge e dali desce). As duas nunca se sobrepoem -- a idade adulta e no maximo o auge (o Saibaman, crescido aos 10, passa do auge
+	/// aos 11) --, entao o produto e sempre uma delas e o resto 1: nao ha piso aqui (o de x0,10 mora no <see cref="PoderNoFimDaVida"/>) nem
+	/// pergunta pela raca imortal (as duas ja devolvem 1 pra ela). Humano: 18 -> 0,9804; 60 -> 0,96; 75 -> 0,90; 76 -> 0,85; 91 -> 0,10.
+	///
+	/// O MORTO PERDE OS DEBUFFS DA VELHICE (*"enquanto morto ele perde os debuffs de idade"*): pra ele a idade conta no maximo como o auge,
+	/// o que tira a velhice inteira de uma vez. O crescimento da crianca continua valendo pro morto -- nao e velhice.
+	/// </summary>
+	public static double PoderDaIdade(string raca, double idade, bool morto)
+	{
+		if (morto) idade = NoMaximoOAuge(raca, idade);
+		return DivisorDeIdade(raca, idade) * PoderDaVelhice(raca, idade);
 	}
 
 	/// <summary>
-	/// Morreu de velhice? E o `Body < 0.1` do `AgeCheck` (Aging.dm:176-178) -- SO DEPOIS DO AUGE. O corpo de quem ainda cresce tambem e
-	/// pequeno (ele E a idade, ver <see cref="IdadeDoCorpo"/>), e o DM nunca viu um de zero: la todo mundo nascia com 1 ano
-	/// (`startingage`, `CharacterCreation.dm:41-44`). O filho nasce com 0 (pedido do dono, 2026-10-17), e sem a porta do auge morreria de
-	/// velhice no primeiro login.
-	/// </summary>
-	public static bool MorreuDeVelhice(string raca, double idade) =>
-		!NaoEnvelhece(raca) && idade > AugeDaRaca(raca) && IdadeDoCorpo(raca, idade) < 0.1;
-
-	/// <summary>
-	/// COMO O JOGADOR LE A PROPRIA IDADE. Serve a criacao (que precisa explicar o teto) e a ficha.
+	/// COMO O JOGADOR LE A PROPRIA IDADE. Serve a criacao (que precisa explicar o teto) e a ficha. (2026-12-02, o pedido 281) O declinio
+	/// comeca DEPOIS do auge (<see cref="PassouDoAuge"/>), e o lifespan ganhou a fase dele.
 	/// </summary>
 	public static string Fase(string raca, double idade)
 	{
 		if (NaoEnvelhece(raca)) return "não envelhece";
-		double auge = AugeDaRaca(raca);
-		if (idade <= IdadeAdulta) return "ainda crescendo";
-		return idade >= auge ? "em declínio" : "no auge";
+		// (o fim da vida e o declinio vem ANTES do crescimento: o Saibaman passa do auge aos 11 e chega ao lifespan aos 15)
+		if (ChegouAoFimDaVida(raca, idade)) return "no fim da vida";
+		if (PassouDoAuge(raca, idade)) return "em declínio";
+		return idade <= IdadeAdulta && idade < AugeDaRaca(raca) ? "ainda crescendo" : "no auge";
 	}
 
 	// =====================================================================
-	// O CALENDARIO (dono, 2026-10-17)
+	// O RELOGIO DA IDADE (2026-12-02, o pedido 281)
 	// =====================================================================
 	/// <summary>
-	/// DEFEITO INJETADO (bancada `--calendarioteste`): o calendario nao envelhece ninguem -- o port de antes, em que so a Sala do Tempo e
-	/// o Growth Spurt mexiam na idade. Lido por <see cref="ContarMeses"/>. Falso em jogo, sempre.
+	/// (2026-12-02, o pedido 281) QUANTOS MESES DE IDADE (36 min cada, <see cref="MsPorMes"/>) correram desde o instante ja contado ate
+	/// agora, em ms de relogio UTC. O relogio que volta nao desenvelhece ninguem: zero. O resto do mes fica com quem chama (o carimbo anda
+	/// so os meses inteiros).
 	/// </summary>
-	public static bool CalendarioParadoDeTeste;
+	public static long MesesCorridos(long contadoAteMs, long agoraMs) => agoraMs <= contadoAteMs ? 0 : (agoraMs - contadoAteMs) / MsPorMes;
 
 	/// <summary>
-	/// O CALENDARIO ENVELHECE -- o `AgeCheck` que o `Years()` chama a cada mes pra todo mundo no jogo (`WorldClock.dm:86-92`) e que o
-	/// login chama (`Login.dm:345`): `Age += Year - LastYear` (`Aging.dm:143-146`), um decimo de ano por mes vivido. O dono: *"a idade
-	/// avança quando apssar 1 ano ingame"*.
-	///
-	/// ============================ A IDADE DO PORT E INTEIRA, E OS DECIMOS MORAM EM `meses` ============================
-	/// `ServerPlayer.Idade` e um inteiro -- o mesmo numero que o DM mostrava (`round(Age)`, `Statistics.dm:13`) --, e os decimos do
-	/// `Age` do DM ficam em `meses`, de 0 a 9. O ano entra quando o personagem completa dez meses: cada um faz aniversario contado de
-	/// quando nasceu, e nao todo mundo junto no 1 de Luty.
-	///
-	/// QUEM NAO ENVELHECE DEIXA O TEMPO PASSAR POR ELE (`envelhece` falso): o morto e o Deus da Destruicao com o titulo
-	/// (`if(!dead && !IsAVampire && !god_is_god(src))`, `Aging.dm:145`) -- o mes e contado, a idade nao anda, e ninguem recupera depois
-	/// os meses em que estava morto. (O vampiro do DM nao existe no port.)
-	///
-	/// O RELOGIO QUE ANDOU PRA TRAS nao desenvelhece ninguem: a conta espera o calendario passar de novo do mes ja contado -- o
-	/// `if(SAge <= newage)` do DM (`:144`), que guarda contra o `Year` mexido pelo admin.
-	/// ====================================================================================================================
-	/// </summary>
-	/// <param name="mesContado">O ultimo mes do calendario ja contado (o `LastYear` do DM).</param>
-	/// <param name="mesAgora">O mes do calendario de agora.</param>
-	public static ContaDosMeses ContarMeses(int idade, int meses, long mesContado, long mesAgora, bool envelhece)
-	{
-		if (mesAgora <= mesContado) return new(idade, meses, mesContado, 0);
-		if (!envelhece || CalendarioParadoDeTeste) return new(idade, meses, mesAgora, 0);
-		(int novaIdade, int novosMeses, int anos) = MaisMeses(idade, meses, mesAgora - mesContado);
-		return new(novaIdade, novosMeses, mesAgora, anos);
-	}
-
-	/// <summary>
-	/// MESES DE IDADE A MAIS: os do calendario, e os de fora dele -- o `Age += 0.1` do Growth Spurt do Saibaman e do Toque do Tempo
+	/// MESES DE IDADE A MAIS: os do relogio, e os de fora dele -- o `Age += 0.1` do Growth Spurt do Saibaman e do Toque do Tempo
 	/// (`saibaman.dm`), que e exatamente um mes. Dez meses viram um ano.
 	/// </summary>
 	public static (int Idade, int Meses, int AnosFechados) MaisMeses(int idade, int meses, long quantos)
@@ -228,9 +331,3 @@ public static class Envelhecimento
 		return (idade + anos, (int)(total % World.Calendario.MesesPorAno), anos);
 	}
 }
-
-/// <summary>
-/// A CONTA DOS MESES DE UM PERSONAGEM (<see cref="Envelhecimento.ContarMeses"/>): a idade e os meses de agora, o mes do calendario ate o
-/// qual ja se contou, e quantos anos fecharam nesta conta.
-/// </summary>
-public readonly record struct ContaDosMeses(int Idade, int Meses, long MesContado, int AnosFechados);

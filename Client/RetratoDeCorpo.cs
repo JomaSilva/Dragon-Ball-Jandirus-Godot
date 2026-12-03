@@ -30,6 +30,11 @@ namespace Jandirus.Client;
 ///
 /// Um campo visual novo cai em uma das tres por construcao. Nao ha como acrescenta-lo sem ele
 /// entrar aqui -- e e isso, e nao o numero de checagens, que era o pedido.
+///
+/// (2026-11-23, o pedido 241) UMA EXCECAO ENTRE OS FILHOS, e so uma: o filho INVISIVEL dos dois
+/// efeitos de forma (`Raios/Fogo` e `Nebulosa/Quad`) nao entra. Ele so existe no processo que ja
+/// viu o efeito aceso, e invisivel nao desenha. No lugar dele entra, em toda amostra, um numero:
+/// o recheio esta desenhando ou nao -- ver `Filhos`.
 /// ==========================================================================================
 ///
 /// ============================ POR QUE MIN E MAX, E NAO O VALOR ============================
@@ -118,6 +123,10 @@ public sealed class RetratoDeCorpo
 	/// </summary>
 	private static readonly HashSet<string> DivergemDeProposito = ["Nebulosa/Quad~semente"];
 
+	// (2026-11-23, o pedido 241) E O RECHEIO APAGADO DOS DOIS EFEITOS DE FORMA: o filho invisivel de um `RaiosDaForma` ou de uma
+	// `NebulosaDaForma` fica fora do retrato (e a visibilidade dele entra como numero). Nao e uma lista de chaves porque quem decide
+	// e a visibilidade na hora da amostra -- a regra e o porque dela estao em `Filhos`.
+
 	// =====================================================================
 	// COLHER
 	// =====================================================================
@@ -150,9 +159,22 @@ public sealed class RetratoDeCorpo
 	/// </summary>
 	private void Filhos(Node no, string caminho)
 	{
+		// (2026-11-22, o pedido 241) O RECHEIO APAGADO E HISTORIA, E NAO DESENHO -- a unica excecao entre os filhos (ver o cabecalho e a
+		// secao "O QUE NAO SE COMPARA"). O emissor dos raios e o quad da nebulosa so nascem quando o efeito acende pela primeira vez
+		// NAQUELE processo: o dono que ja passou por uma forma com raio (ou por um beat de raio de uma cinematica) tem o `Raios/Fogo`,
+		// invisivel, e quem entrou depois nao tem. O filho INVISIVEL de um desses dois nodes nao desenha nada, e fica fora do retrato;
+		// visivel -- o efeito aceso, ou os raios que ainda se dissipam no ar depois de apagado -- entra como todo node.
+		bool recheio = no is RaiosDaForma or NebulosaDaForma;
+		// ...E QUEM PISCA NAO PASSA CALADO. Com o filho invisivel de fora, o retrato so guardaria as amostras em que o efeito desenha:
+		// o corpo alheio que apagasse numa parte da janela sairia igual ao do dono, aceso o tempo todo. Por isso a visibilidade do
+		// recheio entra em TODA amostra como numero -- 0 = nao desenha (nunca montado, ou invisivel), 1 = desenha: quem nunca acendeu
+		// e quem ja apagou dao 0 nos dois lados, e quem pisca abre a faixa de 0 a 1.
+		if (recheio) Numero(caminho + " (recheio desenha)", RecheioDesenha(no) ? 1 : 0);
+
 		Dictionary<string, int>? contagem = null;
 		foreach (Node f in no.GetChildren())
 		{
+			if (recheio && f is CanvasItem { Visible: false }) continue;
 			string nome = f.Name.ToString();
 			if (nome.StartsWith('@'))
 			{
@@ -164,6 +186,17 @@ public sealed class RetratoDeCorpo
 			}
 			Andar(f, caminho.Length == 0 ? nome : caminho + "/" + nome);
 		}
+	}
+
+	/// <summary>
+	/// O recheio de um efeito de forma esta DESENHANDO? O emissor dos raios e o quad da nebulosa sao os unicos filhos desses dois
+	/// nodes que desenham (os tocadores do estalo, que cada rajada pendura no node dos raios, sao som).
+	/// </summary>
+	private static bool RecheioDesenha(Node efeito)
+	{
+		foreach (Node f in efeito.GetChildren())
+			if (f is GpuParticles2D { Visible: true } or Sprite2D { Visible: true }) return true;
+		return false;
 	}
 
 	private void Andar(Node no, string caminho)

@@ -277,8 +277,11 @@ public partial class Fighter
 	/// formas e dos passivos, o voo, o nado, a corrida e o dash, a guarda e a esquiva, o soco, a transmissao, as tecnicas de custo em fatia
 	/// do tanque. NAO entra no Ki que tiram DELE (a estocada do bio, a mordida, o membro decepado), no excesso de carga que escorre (nao e
 	/// uso, e a fisica da carga), nem no Ki que ele passa a outro corpo (o que sai tem de ser o que chega).
+	///
+	/// (2026-12-02, o pedido 281) ...e a SABEDORIA DA IDADE: depois do auge todo custo de Ki vale x0,75 (`Envelhecimento.KiDaIdade`). E um
+	/// bonus, entao fica com o morto e multiplica com o dele (0,75 x 0,75).
 	/// </summary>
-	public double FatorDeKiDoEstado => dead ? KiDoMorto : 1;
+	public double FatorDeKiDoEstado => (dead ? KiDoMorto : 1) * Races.Envelhecimento.KiDaIdade(Race, Idade);
 
 	/// <summary>O quanto do custo de Ki o morto paga (o pedido 220: 25% a menos).</summary>
 	public const double KiDoMorto = 0.75;

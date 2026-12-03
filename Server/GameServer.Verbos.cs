@@ -1,4 +1,5 @@
-﻿using Jandirus.Core.World;
+﻿using Jandirus.Core.Verbos;
+using Jandirus.Core.World;
 using Jandirus.Net;
 using LiteNetLib;
 
@@ -121,7 +122,16 @@ public sealed partial class GameServer
 		// O BANCO ANTES DO RESTO. Sao tres comandos com prefixo proprio e uma guarda so (estar
 		// perto de um caixa), entao eles moram num arquivo separado -- ver GameServer.Banco.cs.
 		if (ComandoDeBanco(pl, cmd, arg)) return;
-		if (ComandoDeTorneio(pl, cmd, arg)) return;
+		// (2026-11-26, o pedido 257) O COMANDO DE ADMIN QUE MORA FORA DO FUNIL (os `trn_*` de admin, o `sdb_reset`) deixa o rastro dos
+		// outros -- o `admin.log` e o aviso que so os outros admins leem --, DEPOIS de rodar, como no funil. Quais sao, diz a tabela
+		// (`ComandosDeAdmin.ForaDoFunil`); ate aqui eles nao deixavam rastro nenhum. A agenda dos torneios sem argumento so consulta, e
+		// fica de fora como as consultas do funil.
+		bool deAdminDeFora = ComandosDeAdmin.ForaDoFunil(cmd) && EhAdmin(pl) && !(cmd == "trn_agenda" && arg.Trim().Length == 0);
+		if (ComandoDeTorneio(pl, cmd, arg))
+		{
+			if (deAdminDeFora) RastroDeAdmin(pl, cmd, arg);
+			return;
+		}
 
 		// OS QUATRO VERBOS DE FIXTURE DA BANCADA DO EMBARQUE, e so com a flag: sem ela este `if` e
 		// falso antes de olhar o `cmd`, e um cliente mexido que os mande num servidor de verdade cai
@@ -169,7 +179,11 @@ public sealed partial class GameServer
 		// nao meia duzia de `case`. Sao DOIS e nao um porque no original tambem sao: a esfera comum
 		// se carrega na mao, a Super tem o tamanho de um planetoide e se reivindica parado.
 		if (ComandoDeEsferas(pl, cmd, arg)) return;
-		if (ComandoDeSuperEsferas(pl, cmd, arg)) return;
+		if (ComandoDeSuperEsferas(pl, cmd, arg))
+		{
+			if (deAdminDeFora) RastroDeAdmin(pl, cmd, arg);
+			return;
+		}
 
 		// AS PORTAS DOS CARGOS: prefixo `cargo_`, arquivo proprio (`GameServer.CargoPortas.cs` e
 		// `GameServer.CargoDuelo.cs`) pela mesma razao do banco -- nomeacao, sucessao e duelo formal
@@ -254,7 +268,23 @@ public sealed partial class GameServer
 			// (`GameServer.Admin.cs`). Uma tecla que caisse nele seria um atalho que pula o portao.
 			// ==========================================================================================
 			// (o possuido nao passa: `RecusarFormaSemAsRedeas`, `GameServer.Validacoes.cs`)
-			case "forma": if (!RecusarFormaSemAsRedeas(pl)) TransformarPara(pl, arg); break;
+			// (2026-11-29, o pedido 267) E NO MEIO DA CENA DE TRANSFORMACAO A TECLA DE FORMA NAO FAZ NADA, seja qual for a forma pedida -- outra,
+			// a mesma, a base --, e sem frase nenhuma: o dono, perguntado o que o C duplo e a tecla de forma deviam fazer ali, *"Ignorar,
+			// como o X"*. (Quem perdeu as redeas continua ouvindo a recusa de cima, como antes.) Ver `NoMeioDaTransformacao`.
+			// MEDIDO ANTES (2026-11-29, a sonda do pedido 266, duas corridas de cada): na cena curta do Super Saiyajin, a tecla do Super
+			// Saiyajin 2 com 50% de maestria ou mais (que entra sem cena) ZERAVA a tranca da cena em curso -- o corpo solto no servidor aos
+			// 1,5 s e o boneco preso na tela ate os 10 s, pra terminar com o cabelo do Super Saiyajin e o servidor no Super Saiyajin 2; e
+			// na cena curta do Super Saiyajin 2 a tecla do Super Saiyajin (com ele em 50% de maestria ou mais) DESCIA a forma sem passar
+			// pela tecla X -- o servidor no Super Saiyajin e o boneco com o cabelo e as faiscas do Super Saiyajin 2.
+			// E NAS REGUAS NOVAS, no jogo de antes: (2026-11-29, as rodadas `va1` e `va2`, duas corridas de cada, iguais) -- na bancada,
+			// aos 2 s da cena curta do Super Saiyajin a tecla do Super Saiyajin 2 entrava nele e a tranca ia dos 8 s que restavam a zero, a da
+			// mesma forma respondia "voce ja esta em Super Saiyajin." e o `forma base` voltava ao normal; aos 2 s da cena curta do Super
+			// Saiyajin 2 a tecla do Super Saiyajin descia pra ele, e a tranca ia de 4 s a zero. No robo, um segundo e meio depois da tecla o
+			// servidor estava na outra forma e fora de cena, com a cena ainda correndo no boneco.
+			// (2026-11-29, o pedido 268) "sem frase nenhuma" deixou de valer: o primeiro gesto de forma ignorado de cada cena -- esta tecla,
+			// o C duplo ou o X -- avisa (o dono: *"Mostrar a frase"*); ver `IgnoradoPelaTransformacao`. A ORDEM DO `&&` PASSOU A IMPORTAR:
+			// as redeas primeiro -- quem nao manda no corpo ouve a recusa de sempre e nao gasta o aviso da cena.
+			case "forma": if (!RecusarFormaSemAsRedeas(pl) && !IgnoradoPelaTransformacao(pl)) TransformarPara(pl, arg); break;
 
 			// OS GRAUS DO SSJ NO CAMINHO DA TECLA C -- liga, desliga e conta em que pe ficou. Mora
 			// junto do `knockback` la embaixo por parentesco: os dois sao preferencia de JOGADOR

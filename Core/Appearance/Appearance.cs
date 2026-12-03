@@ -219,6 +219,13 @@ public sealed class Appearance
     public bool SemSangue;
 
     /// <summary>
+    /// (2026-11-05, o pedido 230i) O CORPO 20% MAIOR (o Recoome): fato do molde que o servidor manda no bit 3 do segundo byte de marcas do
+    /// `S2C.PeerLook`, e a tela desenha pelo `CharacterVisual.PorteDoCorpulento`. Ver `Npc.MoldeDeNpc.Corpulento`.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Corpulento;
+
+    /// <summary>
     /// (2026-10-18) ESTE CORPO ACABOU DE NASCER: o filho Humano, Saiyajin ou meio-Saiyajin de dois jogadores anda como BEBE na
     /// primeira hora de jogo (`Races.Filhos.NasceBebe`). O dono: *"na forma de bebe eles so vao ser o sprite sem overlay"* -- o corpo
     /// vira a folha do bebe (`VisualCatalog.CorpoSprite`) e o boneco nao veste nada por cima (`CharacterVisual.Escondida`).
@@ -239,6 +246,18 @@ public sealed class Appearance
 
     /// <summary>O branco-acinzentado do cabelo possuido -- SOMADO ao molde quase preto do cabelo, como toda cor de cabelo.</summary>
     public static readonly Rgb CinzaDoTuffle = new(196, 196, 204);
+
+    /// <summary>
+    /// (2026-12-02, o pedido 281) ESTE CORPO PASSOU DO AUGE DA RACA: o dono -- *"quando personagem ... sai do apice de idade dele ... o
+    /// cabelo dele fica branco"*. Branco de uma vez (<see cref="BrancoDaVelhice"/>), de toda raca, o Saiyajin tambem, vivo ou morto. Irmao
+    /// do <see cref="CabeloDoTuffle"/>: o bit 4 do segundo byte de marcas do `S2C.PeerLook`, e quem sabe e o servidor (a idade dos outros
+    /// nao vem ao cliente). A cor escolhida na criacao continua no disco, intocada: a juventude a devolve sozinha.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CabeloDeVelho;
+
+    /// <summary>(2026-12-02, o pedido 281) O branco do cabelo de quem passou do auge -- somado ao molde, como o do Tuffle.</summary>
+    public static readonly Rgb BrancoDaVelhice = new(236, 236, 240);
 
     /// <summary>
     /// (2026-10-20) ESTE CORPO E O DE UM NEO TUFFLE, NO PROPRIO CORPO: o dono -- *"faca com q os neotuffle tenham esse sprite (`Bebi 1
@@ -276,8 +295,10 @@ public sealed class Appearance
         CapaceteDoRelogio = CapaceteDoRelogio,
         Gigante = Gigante,
         SemSangue = SemSangue,
+        Corpulento = Corpulento,
         Bebe = Bebe,
         CabeloDoTuffle = CabeloDoTuffle,
+        CabeloDeVelho = CabeloDeVelho,
         CorpoDoTuffle = CorpoDoTuffle,
     };
 }
@@ -393,6 +414,29 @@ public static class CorDeAura
     }
 
     private static byte Canal(Random r) => (byte)Math.Min(255, PicoDaFolha + r.Next(0, 256));
+
+    /// <summary>
+    /// (2026-11-14, o pedido 233) A COR INDIVIDUAL MAIS VIVA, NO MESMO TOM -- o dono: *"a cor [...] vem bem fraca"*; perguntado o que
+    /// fazer com a cor sorteada clara (metade branca, o resto pastel), respondeu *"Mais vivas, mesmo tom"*. O sorteio NAO muda (a
+    /// distribuicao e a do DM, e a raridade e dela): o que muda e a tinta com que a chama do personagem e DESENHADA -- a de carga, a
+    /// luz dela e as cenas que mostram a cor da aura (o cliente aplica a conta num lugar so, o `Aura.CorDaChamaDe`). A saturacao e
+    /// esticada ate o fim da
+    /// faixa do sorteio -- o canal mais fraco possivel (o <see cref="PicoDaFolha"/>, 200) vira zero -- e o brilho sobe ao maximo: cada
+    /// canal fica a <c>255 - K * 255 * (max - c) / max</c>, com <c>K = 255 / (255 - 200)</c>. E uma conta afim nos canais, entao o TOM
+    /// e o mesmo; o branco (os tres iguais) continua branco, e o quase-branco continua quase-branco -- a raridade nao muda.
+    ///
+    /// COR FORA DA FAIXA DO SORTEIO SAI COMO ENTROU (algum canal abaixo do <see cref="PicoDaFolha"/>): ela nao veio do sorteio -- e o azul
+    /// de reserva do cliente (`Aura.CorDoKiCru`, de quem ainda nao tem ficha) ou uma cor cravada por bancada --, e nela nao ha
+    /// compressao nenhuma pra desfazer. Sem esta guarda o azul de reserva viraria um azul escuro que ninguem pediu.
+    /// </summary>
+    public static Rgb Viva(Rgb cor)
+    {
+        int max = Math.Max(cor.R, Math.Max(cor.G, cor.B));
+        if (Math.Min(cor.R, Math.Min(cor.G, cor.B)) < PicoDaFolha) return cor;
+        double k = 255.0 / (255 - PicoDaFolha);
+        byte Esticar(byte c) => (byte)Math.Clamp(Math.Round(255 - k * 255.0 * (max - c) / max), 0, 255);
+        return new Rgb(Esticar(cor.R), Esticar(cor.G), Esticar(cor.B));
+    }
 
     /// <summary>
     /// A COR A PARTIR DA SEMENTE DE UM CORPO -- a de um personagem salvo ou a de um NPC (que e o

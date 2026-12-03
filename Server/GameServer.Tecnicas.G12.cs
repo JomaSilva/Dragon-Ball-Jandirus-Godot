@@ -1776,8 +1776,10 @@ public sealed partial class GameServer
 			Livro = new SkillBook(),
 		};
 		Fighter c = copia.Ficha;
-		c.Race = d.Race; c.Class = d.Class; c.Idade = d.Idade;
-		c.BP = Math.Max(d.expressedBP / 2, 1);   // `z.BP = expressedBP/2`
+		c.Race = d.Race; c.Class = d.Class; c.Idade = d.IdadeDaCopia;
+		// `z.BP = expressedBP/2` -- (2026-12-02, o pedido 281) sem a velhice do dono: a copia tem a idade dele e a sente sozinha (2026-12-03,
+		// o pedido 282: a velhice inteira, a queda lenta depois do auge tambem)
+		c.BP = Math.Max(d.ExpressoSemAVelhice / 2, 1);
 		c.BPMod = d.BPMod;
 		c.physoff = d.physoff; c.physdef = d.physdef; c.technique = d.technique;
 		c.kioff = d.kioff; c.kidef = d.kidef; c.kiskill = d.kiskill; c.speed = d.speed; c.magiskill = d.magiskill;

@@ -163,6 +163,11 @@ public partial class GameServer
 		// esta conectada".
 		_logados.Clear();
 		_contas.Clear();
+		// (2026-11-23, o pedido 243) ...e quem estava NO MEIO do login (a conta da senha rodando fora da thread do jogo) e quem
+		// esperava a vez na gravacao periodica: os dois sao desta subida, e o id de um corpo se reusa na seguinte. Ver
+		// `GameServer.LoginForaDoTique.cs` e `GameServer.GravacaoPeriodica.cs`.
+		_loginsEmCurso.Clear();
+		_aGravar.Clear();
 
 		// 2. O POVOAMENTO. Os habitantes sairam com o `_players.Clear()`, e o relogio da manutencao continuava
 		// contando de onde estava: o mundo da proxima subida ficava SEM NINGUEM por ate cinco minutos

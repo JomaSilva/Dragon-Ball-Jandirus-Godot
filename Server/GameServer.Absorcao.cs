@@ -235,9 +235,16 @@ public partial class GameServer
 
 		// A VITIMA TEM QUE ESTAR NOCAUTEADA E VIVA -- `if(M.KO && !M.dead)`. Morto nao serve: nao ha biomassa viva pra reescrever. E TEM QUE
 		// SER OUTRO CORPO: o reflexo da mente e a copia do Split Form nao sao biomassa de ninguem (`CorpoDerivado`, `GameServer.Validacoes.cs`).
-		ServerPlayer? alvo = AlvoDeTecnica(pl, RaioDaAbsorcao, o => o.Ficha.KO && !o.Ficha.dead && !CorpoDerivado(o));
+		// (2026-11-13, os pedidos 232j e 232k) E O CHEFE DA CADEIA QUE AINDA TEM FORMA POR VIR FICA DE FORA (o Boo antes do Kid, o Freeza de
+		// Namek, o Cell) -- o dono: *"Sim, recusar"*, *"Sim, estender"*. A execucao mata pulando o seguro que o faz subir de forma em vez de
+		// morrer (`ChefeQueNaoSeAbsorve`); quem so tinha ele ao lado ouve a recusa dele.
+		ServerPlayer? alvo = AlvoDeTecnica(pl, RaioDaAbsorcao, o => o.Ficha.KO && !o.Ficha.dead && !CorpoDerivado(o) && !ChefeQueNaoSeAbsorve(o));
 		if (alvo == null)
-		{ Avisar(pl, "o alvo precisa estar NOCAUTEADO, vivo, e ao seu lado."); return; }
+		{
+			ServerPlayer? oChefe = AlvoDeTecnica(pl, RaioDaAbsorcao, o => o.Ficha.KO && !o.Ficha.dead && ChefeQueNaoSeAbsorve(o));
+			Avisar(pl, oChefe != null ? RecusaDaAbsorcaoDe(oChefe) : "o alvo precisa estar NOCAUTEADO, vivo, e ao seu lado.");
+			return;
+		}
 
 		// O ANDROIDE DE ABSORCAO E MAQUINA POR DENTRO (o dono: *"nao funciona em androides de absorçao de energia, mas em androides de energia
 		// infinita funciona"*). O de energia infinita passa -- e e o atalho da escada (`ContarAbsorcaoDoBio`).

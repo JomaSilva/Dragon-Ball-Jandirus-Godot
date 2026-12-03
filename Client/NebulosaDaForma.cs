@@ -104,7 +104,7 @@ public partial class NebulosaDaForma : Node2D
 	///
 	/// Inteiro por obrigacao e nao por gosto: este projeto liga `snap_2d_vertices_to_pixel`
 	/// (`project.godot:42`) e meio pixel aqui sai multiplicado pela escala do quad -- e o tombo do
-	/// `Centered` que este arquivo ja pagou uma vez (ver o `_Ready`). E ele e tambem a ORIGEM do campo
+	/// `Centered` que este arquivo ja pagou uma vez (ver o `Garantir`). E ele e tambem a ORIGEM do campo
 	/// de distancia: o texel (0,0) da textura E este pixel do personagem, e um deslocamento fracionario
 	/// entre os dois faria a mascara nascer meio pixel fora do boneco -- justamente o erro que uma
 	/// mascara colada na silhueta denuncia e uma elipse folgada escondia.
@@ -147,11 +147,15 @@ public partial class NebulosaDaForma : Node2D
 	/// <see cref="RaiosDaForma.CorDeTeste"/>: escrever num uniform que nao existe e SILENCIOSO no
 	/// Godot, entao um campo responderia o que <see cref="Definir"/> pediu e nao o que o shader
 	/// recebeu. Pra bancada.
+	///
+	/// SEM RECHEIO ELA NAO O MONTA, e responde zero -- nao ha uniform, nem nuvem. (A bancada de dois processos le esta porta, o
+	/// <see cref="LadoDeTeste"/> e a <see cref="PosicaoDoQuadDeTeste"/> em TODO corpo: montar ao ler deixaria o corpo de um processo
+	/// com um filho que o do outro nao tem.)
 	/// </summary>
-	public float ForcaDeTeste => (float)_tinta.GetShaderParameter("forca");
+	public float ForcaDeTeste => _tinta == null ? 0f : (float)_tinta.GetShaderParameter("forca");
 
 	/// <inheritdoc cref="Carga"/>
-	public float CargaDeTeste => (float)_tinta.GetShaderParameter("carga");
+	public float CargaDeTeste => (float)Tinta.GetShaderParameter("carga");
 
 	/// <summary>
 	/// UMA DAS QUATRO CORES, LIDA DO MATERIAL. Pra bancada, e pelo mesmo motivo da
@@ -166,7 +170,7 @@ public partial class NebulosaDaForma : Node2D
 	/// </summary>
 	public Color? CorDeTeste(string uniform)
 	{
-		Variant v = _tinta.GetShaderParameter(uniform);
+		Variant v = Tinta.GetShaderParameter(uniform);
 		return v.VariantType == Variant.Type.Nil ? null : v.AsColor();
 	}
 
@@ -177,12 +181,15 @@ public partial class NebulosaDaForma : Node2D
 	/// </summary>
 	public float? NumeroDeTeste(string uniform)
 	{
-		Variant v = _tinta.GetShaderParameter(uniform);
+		Variant v = Tinta.GetShaderParameter(uniform);
 		return v.VariantType == Variant.Type.Nil ? null : v.AsSingle();
 	}
 
-	/// <summary>O lado do quad em pixels de mundo, ja com a escala aplicada. Pra bancada.</summary>
-	public float LadoDeTeste => _quad.Scale.X;
+	/// <summary>
+	/// O lado do quad em pixels de mundo, ja com a escala aplicada. Pra bancada. SEM RECHEIO ELA NAO O MONTA (ver a
+	/// <see cref="ForcaDeTeste"/>) e responde o lado que o quad de nascimento teria: o da caixa do fallback.
+	/// </summary>
+	public float LadoDeTeste => _quad == null ? CaixaDoQuad().Lado : _quad.Scale.X;
 
 	/// <summary>
 	/// A CHAVE DA POSE que o campo desenha agora. Pra bancada, e ela existe pra um requisito que nenhuma
@@ -192,16 +199,16 @@ public partial class NebulosaDaForma : Node2D
 	/// e estavel e a folga e sempre 5). O que muda a cada passo do boneco e o DESENHO dentro do quad, e a
 	/// chave e a unica coisa que distingue um quadro de caminhada do seguinte sem comparar bitmaps.
 	/// </summary>
-	public long PoseDeTeste => _pose;
+	public long PoseDeTeste { get { Garantir(); return _pose; } }
 
 	/// <summary>
 	/// O `ZIndex` DO QUE DESENHA, lido do <c>Sprite2D</c> e nao do <see cref="Camada"/>. Pra bancada.
 	///
 	/// Ela e a OUTRA PONTA do pedido do dono: a nuvem por cima do corpo (que e ordem de irmao) e ainda
 	/// assim ATRAS do cenario (que e este zero -- z vence Y-sort). Ler o const responderia o que eu quis;
-	/// ler o node responde o que esta desenhando, que e o que a arvore pode ter mudado desde o `_Ready`.
+	/// ler o node responde o que esta desenhando, que e o que a arvore pode ter mudado desde o `Garantir`.
 	/// </summary>
-	public int CamadaDeTeste => _quad.ZIndex;
+	public int CamadaDeTeste => Quad.ZIndex;
 
 	/// <summary>
 	/// A FOLGA DESENHADA, em pixels de mundo: a MAIOR distancia entre um pixel de nuvem e o boneco. Pra
@@ -236,6 +243,7 @@ public partial class NebulosaDaForma : Node2D
 	{
 		get
 		{
+			Garantir();
 			if (_imagemDoCampo is not { } img) return 0f;
 
 			int n = img.GetWidth();
@@ -284,6 +292,7 @@ public partial class NebulosaDaForma : Node2D
 	{
 		get
 		{
+			Garantir();
 			if (_imagemDoCampo is not { } img) return Vector2.Zero;
 			(Vector2I min, Vector2I max) = CaixaDoAlfaDoCampo(img);
 			return max.X < min.X ? Vector2.Zero
@@ -310,6 +319,7 @@ public partial class NebulosaDaForma : Node2D
 	{
 		get
 		{
+			Garantir();
 			if (_imagemDoCampo is not { } img) return float.NaN;
 			(Vector2I min, Vector2I max) = CaixaDoAlfaDoCampo(img);
 			if (max.X < min.X) return float.NaN;
@@ -347,13 +357,24 @@ public partial class NebulosaDaForma : Node2D
 	/// </summary>
 	/// <summary>
 	/// O CENTRO do quad no mundo -- e centro, nao `GlobalPosition`, desde que a ancora foi pro canto
-	/// (ver `_Ready`). Ler o `GlobalPosition` aqui devolveria o canto superior esquerdo e a bancada
+	/// (ver `Garantir`). Ler o `GlobalPosition` aqui devolveria o canto superior esquerdo e a bancada
 	/// acusaria "o quad esta 48 px fora do corpo" justamente depois do conserto que o centrou.
 	///
 	/// Sai da transformada aplicada ao meio do retangulo local (0..1), entao acompanha escala e
 	/// rotacao sozinha em vez de somar meio lado na mao.
+	///
+	/// SEM RECHEIO ELA NAO O MONTA (ver a <see cref="ForcaDeTeste"/>) e responde o centro que o quad de nascimento teria: a mesma
+	/// conta, com a caixa do fallback no lugar do `Position` e do `Scale` do node.
 	/// </summary>
-	public Vector2 PosicaoDoQuadDeTeste => _quad.GetGlobalTransform() * new Vector2(0.5f, 0.5f);
+	public Vector2 PosicaoDoQuadDeTeste
+	{
+		get
+		{
+			if (_quad != null) return _quad.GetGlobalTransform() * new Vector2(0.5f, 0.5f);
+			(Vector2I canto, int lado) = CaixaDoQuad();
+			return GetGlobalTransform() * (canto + new Vector2(lado, lado) * 0.5f);
+		}
+	}
 
 	/// <summary>
 	/// O RETANGULO DO QUAD EM PIXEL DE TELA, ja com camera e zoom aplicados. Pra bancada, e ela
@@ -365,8 +386,8 @@ public partial class NebulosaDaForma : Node2D
 	{
 		get
 		{
-			Transform2D t = _quad.GetGlobalTransformWithCanvas();
-			// O retangulo local vai de 0 a 1 (ancora no canto -- ver `_Ready`), entao o meio dele e
+			Transform2D t = Quad.GetGlobalTransformWithCanvas();
+			// O retangulo local vai de 0 a 1 (ancora no canto -- ver `Garantir`), entao o meio dele e
 			// (0,5, 0,5) passado pela transformada. Esta conta ASSUMIA o quad centrado e por isso
 			// respondia "192x192 com centro no corpo" enquanto a foto mostrava a nuvem 51 px fora --
 			// era a bancada confirmando a suposicao de quem a escreveu em vez de medir o desenho.
@@ -419,8 +440,8 @@ public partial class NebulosaDaForma : Node2D
 	/// </summary>
 	private void Afinar(string uniform, bool ligado, float valor)
 	{
-		if (ligado) _tinta.SetShaderParameter(uniform, valor);
-		else _tinta.SetShaderParameter(uniform, default);
+		if (ligado) Tinta.SetShaderParameter(uniform, valor);
+		else Tinta.SetShaderParameter(uniform, default);
 	}
 
 	/// <summary>
@@ -496,8 +517,8 @@ public partial class NebulosaDaForma : Node2D
 	/// </summary>
 	public void AfinarDeTeste(string uniform, float? valor)
 	{
-		if (valor is { } v) _tinta.SetShaderParameter(uniform, v);
-		else _tinta.SetShaderParameter(uniform, default);
+		if (valor is { } v) Tinta.SetShaderParameter(uniform, v);
+		else Tinta.SetShaderParameter(uniform, default);
 	}
 
 	/// <summary>
@@ -521,7 +542,7 @@ public partial class NebulosaDaForma : Node2D
 	/// adensa mais ao carregar" -- que e exatamente a familia de ramificacao que esta assinatura existe
 	/// pra proibir.
 	///
-	/// A `semente` fica de fora, e ela e a unica: ela e por CORPO de proposito (ver `_Ready`) --
+	/// A `semente` fica de fora, e ela e a unica: ela e por CORPO de proposito (ver `Garantir`) --
 	/// compara-la seria cobrar que dois lutadores desenhem a mesma voluta no mesmo quadro, que e
 	/// exatamente o estroboscopio sincronizado que ela existe pra evitar.
 	///
@@ -538,6 +559,7 @@ public partial class NebulosaDaForma : Node2D
 	/// </summary>
 	public string AssinaturaDeTeste()
 	{
+		Garantir();
 		var partes = new List<string>();
 		foreach (Variant item in _tinta.Shader.GetShaderUniformList())
 		{
@@ -549,8 +571,36 @@ public partial class NebulosaDaForma : Node2D
 		return string.Join(";", partes);
 	}
 
+	/// <summary>
+	/// (2026-11-22, o pedido 241) O NODE NASCE VAZIO E PARADO: o quad, o material e a geometria so nascem quando a nuvem acende pela
+	/// primeira vez (<see cref="Garantir"/>). Eles nasciam com TODO corpo que entrava na tela -- e quase ninguem no jogo esta em Ultra
+	/// Instinto: 0,09 a 0,12 ms de script por corpo no quadro da chegada, medido na `--diagestouro --avulsos` em 2026-11-22.
+	/// </summary>
 	public override void _Ready()
 	{
+		// APAGADO NAO PROCESSA. Ver o fim do `Definir`.
+		SetProcess(false);
+	}
+
+	/// <summary>O recheio ja foi montado? Pra bancada -- e esta porta NAO monta. Ver <see cref="Garantir"/>.</summary>
+	public bool MontadoDeTeste => _tinta != null;
+
+	/// <summary>O material da nuvem, com o recheio montado se ainda nao estava: pras portas de bancada que leem dele.</summary>
+	private ShaderMaterial Tinta { get { Garantir(); return _tinta; } }
+
+	/// <inheritdoc cref="Tinta"/>
+	private Sprite2D Quad { get { Garantir(); return _quad; } }
+
+	/// <summary>
+	/// O RECHEIO -- o quad, o material, a semente e a geometria de nascimento --, montado UMA vez, por quem precisa dele primeiro: o
+	/// <see cref="Definir"/> que acende, ou uma porta de bancada. Era o `_Ready` deste node, letra por letra, e DEIXA O NODE COMO ELE
+	/// NASCIA: com a geometria do fallback (o `Modelar` sem boneco), porque o `_Ready` rodava antes de o boneco ser vestido. Quem
+	/// acende remodela logo em seguida com a silhueta de verdade (o `SeguirOBoneco` do `Definir`), como sempre.
+	/// </summary>
+	private void Garantir()
+	{
+		if (_tinta != null) return;
+
 		_tinta = new ShaderMaterial { Shader = GD.Load<Shader>(CaminhoDoShader) };
 
 		_quad = new Sprite2D
@@ -601,19 +651,16 @@ public partial class NebulosaDaForma : Node2D
 
 		// A GEOMETRIA JA SAI DAQUI COM VALOR, e nao so quando alguem acender: a bancada le
 		// <see cref="LadoDeTeste"/> e <see cref="FolgaDeTeste"/> num corpo que nunca se transformou, e
-		// um quad de escala zero devolveria "folga 0 px" -- um verde vazio. Aqui o boneco ainda nao tem
-		// folha (este node nasce antes do `VestirCorpoInteiro`), entao vale o fallback; o
-		// <see cref="Definir"/> remodela quando a forma acende.
-		Modelar();
+		// um quad de escala zero devolveria "folga 0 px" -- um verde vazio. E a geometria DO FALLBACK, sem
+		// boneco: a que este trecho dava quando rodava no `_Ready` (o node nasce antes do `VestirCorpoInteiro`,
+		// e o boneco ainda nao tinha folha). O <see cref="Definir"/> remodela quando a forma acende.
+		Modelar(semBoneco: true);
 
 		// A CARGA NASCE ESCRITA, e nao herdada do padrao do `.gdshader`: a `CargaDeTeste` le do MATERIAL
 		// (ver `ForcaDeTeste` pro porque), e um uniform que ninguem escreveu devolve Variant nulo. A
 		// bancada leria zero por "nao ha valor" em vez de por "esta em repouso" -- duas coisas
 		// diferentes com a mesma cara, que e como um sensor morto passa verde.
 		_tinta.SetShaderParameter("carga", 0f);
-
-		// APAGADO NAO PROCESSA. Ver o fim do `Definir`.
-		SetProcess(false);
 	}
 
 	/// <summary>A paleta da nuvem do ensaio. Nao importa qual: cor e VALOR, e nao muda shader nem pipeline.</summary>
@@ -621,12 +668,13 @@ public partial class NebulosaDaForma : Node2D
 
 	/// <summary>
 	/// O ENSAIO DO LOBBY (ver `Aquecimento.AtosDaNebulosa`): uma nuvem de verdade -- o mesmo node, o mesmo
-	/// <see cref="_Ready"/>, o mesmo <see cref="Definir"/> -- ACESA num palco fora da tela, pra a pipeline do
+	/// <see cref="Garantir"/>, o mesmo <see cref="Definir"/> -- ACESA num palco fora da tela, pra a pipeline do
 	/// `NebulosaDaForma.gdshader` ser montada ALI, e nao no quadro em que o primeiro Ultra Instinto do processo acende.
 	///
 	/// O QUAD NASCE INVISIVEL COM CADA CORPO, e era isso que escondia a conta: o shader esta na fila de carga do
 	/// aquecimento desde que nasceu, o material dele e criado na entrada, e a pipeline so era montada no primeiro
-	/// DESENHO -- o instante em que a forma assume.
+	/// DESENHO -- o instante em que a forma assume. (Desde o pedido 241 o quad e o material so nascem no primeiro acender -- o
+	/// <see cref="Garantir"/> --, e este ensaio passa por ele do mesmo jeito.)
 	///
 	/// MEDIDO em 2026-10-09 pela `--diagestouro --avulsos`, o quadro em que a primeira nuvem do processo acende, com uma
 	/// pipeline montada nele: 15 a 17 ms com o cache de shader do DRIVER de video quente (1,3 de tela), e 74 a 81 com ele frio
@@ -648,7 +696,7 @@ public partial class NebulosaDaForma : Node2D
 	public static void Ensaiar(Node2D pai, Vector2 onde)
 	{
 		var nuvem = new NebulosaDaForma { Name = "NebulosaDoEnsaio", Position = onde };
-		pai.AddChild(nuvem);   // o `_Ready` de producao: o quad e o material nascem nele, apagados
+		pai.AddChild(nuvem);   // (o recheio de producao nasce no `Definir` de baixo: ver `Garantir`)
 		nuvem.Definir(PaletaDoEnsaio);
 	}
 
@@ -730,9 +778,10 @@ public partial class NebulosaDaForma : Node2D
 	///      mesmo numero.
 	/// ================================================================================================
 	/// </summary>
-	private void Modelar()
+	private void Modelar(bool semBoneco = false)
 	{
-		if (Boneco() is { } vis) vis.SilhuetaDesenhada(_camadas);
+		// (`semBoneco`: a geometria de NASCIMENTO, que e a do fallback -- ver o `Garantir`)
+		if (!semBoneco && Boneco() is { } vis) vis.SilhuetaDesenhada(_camadas);
 		else _camadas.Clear();
 
 		(Vector2I canto, int lado) = CaixaDoQuad();
@@ -1130,6 +1179,11 @@ public partial class NebulosaDaForma : Node2D
 	public void Definir(Jandirus.Core.Forms.PaletaDeNebulosa? paleta)
 	{
 		bool ligado = paleta is not null;
+		// (2026-11-22, o pedido 241) QUEM NUNCA ACENDEU NAO TEM O QUE APAGAR: o corpo que chega numa forma sem nuvem recebe este
+		// `Definir(null)` na chegada, e montar o recheio so pra escrever `forca = 0` nele seria cobrar a conta que o `Garantir`
+		// existe pra nao cobrar. (Ele ja esta apagado de nascenca: sem processo, `_ligada` falso e `_carga` zero.)
+		if (!ligado && _tinta == null) return;
+		Garantir();
 		if (paleta is { } p)
 		{
 			// `new Color(hexa)` aceita o hexa SEM `#` (e com), que e o formato em que o Core guarda cor
@@ -1181,10 +1235,10 @@ public partial class NebulosaDaForma : Node2D
 		if (!_ligada) return;
 
 		float v = ativa ? Mathf.Max(forca, 0f) : 0f;
-		// A `CargaVisual` repinta TODO QUADRO enquanto o C esta segurado (a chama dela pulsa), e o valor
-		// muda a cada um -- entao a comparacao aqui nao economiza o caso comum. Ela existe pro caso
-		// contrario: o corpo parado, que recebe `Carga(false, 0)` a cada snapshot e nao pode pagar uma
-		// escrita de uniform por isso.
+		// A `CargaVisual` repinta TODO QUADRO enquanto o C esta segurado. Ate o pedido 233 (2026-11-14) a chama dela
+		// pulsava e o valor mudava a cada quadro; agora sao dois numeros parados (a carga comum e a sobrecarga), e a
+		// comparacao aqui poupa a escrita nos dois casos: no corpo carregando, e no corpo parado, que recebe
+		// `Carga(false, 0)` a cada snapshot e nao pode pagar uma escrita de uniform por isso.
 		if (Mathf.IsEqualApprox(v, _carga)) return;
 		_carga = v;
 		_tinta.SetShaderParameter("carga", v);
@@ -1196,7 +1250,7 @@ public partial class NebulosaDaForma : Node2D
 	/// <inheritdoc cref="Carga"/>
 	private bool _ligada;
 
-	/// <inheritdoc cref="_Ready"/>
+	/// <inheritdoc cref="Garantir"/>
 	private static ImageTexture QuadBranco()
 	{
 		Image img = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);

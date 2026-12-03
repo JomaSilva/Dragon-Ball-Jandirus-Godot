@@ -146,8 +146,8 @@ public partial class MenuJogo
 
 	/// <summary>
 	/// A LINHA COM BARRA: rotulo/valor em cima e uma barra fina embaixo, cheia na razao dada. E como
-	/// se le vida, Ki, maestria e atributo de relance -- o numero continua la (e e ele que a bancada
-	/// le), a barra e o que o olho pega antes de ler.
+	/// se le vida, Ki e maestria de relance -- o numero continua la (e e ele que a bancada
+	/// le), a barra e o que o olho pega antes de ler. (Os atributos sairam daqui em 2026-12-01: o diagrama do pedido 278.)
 	///
 	/// `teto` acima de 1 e o trilho do Ki: a barra tem pra onde crescer alem do tanque, como a do HUD.
 	///

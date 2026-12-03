@@ -87,8 +87,9 @@ public sealed partial class GameServer
 		// bancada de FOTO precisa de um palco sem chuva de sangue passando na frente do assunto (as
 		// primeiras fotos do cabelo sairam ilegiveis por isso).
 		//
-		// Os dois caminhos continuam distintos e nenhum chamador mudou: todos os que passam `Limpo`
-		// passam `0` junto (conferido: `AdminClimaNatural`, e os tres da morte de planeta).
+		// Os dois caminhos continuam distintos: o `Limpo` com `0` cancela (`AdminClimaNatural`, e os tres
+		// da morte de planeta) e o `Limpo` COM PRAZO crava o ceu aberto -- as bancadas de foto e, desde
+		// 2026-11-25 (o pedido 253), o "ceu limpo" do painel de admin (`AdminClima`).
 		// `Clima.De` ja sabia tratar um forcado `Limpo` -- ele devolve `Tipo = Limpo`, que nao desenha
 		// nada; era so aqui que ele nunca chegava a ser gravado.
 		// ==================================================================================================================
@@ -103,9 +104,25 @@ public sealed partial class GameServer
 		// O MAIS FORTE VENCE, e não o mais recente. Dois SSJ subindo junto não podem fazer o céu
 		// piscar entre as duas tempestades; e um SSJ1 chegando depois de um SSJ3 não tem por que
 		// aliviar o temporal que o outro abriu.
+		//
+		// ============================ A DESTRUICAO PASSA POR CIMA DE QUALQUER OUTRO CLIMA FORCADO (os pedidos 255 e 256) ============================
+		// O dono, do ceu limpo (2026-11-25): *"Sim, passa por cima"*; e dos outros climas (2026-11-26): *"Sim, de qualquer um"*. O clima
+		// do admin entra por 20 min com ate 100% de forca, e esta guarda RECUSAVA o ceu da destruicao de planeta, que comeca no piso da
+		// agonia (0,516) com prazo mais curto (370 s): o planeta morria debaixo do ceu que o admin tinha deixado. Medido pelo
+		// `--diagadmin`, com o defeito religado -- com o ceu limpo do "Clear Weather" e com a nevasca a 100%: o "Destroy This Planet"
+		// pos o planeta a agonizar e o ceu do cliente continuou o que era.
+		//
+		// A REGRA ESTA NO FUNIL, e nao na porta do admin: em jogo, clima forcado que dura e segura so o admin poe (o Super Shenron
+		// forca 30 s; as transformacoes, nada), e quem vier a forcar clima (uma tecnica, um ritual) herda isto -- nenhum clima segura o
+		// ceu do fim do mundo. O QUE NAO MUDA, medido na mesma bancada: entre DOIS ceus de destruicao a guarda de sempre continua
+		// valendo (em jogo os estagios da morte lenta e a explosao foram feitos pra nunca cair nela -- a rampa e uma so, ver
+		// `GameServer.Destruicao.cs` --, e o admin que force o proprio tipo `Destruicao` mais forte fica com o ceu que pediu), e nenhum
+		// OUTRO pedido mais fraco e mais curto desfaz um forcado.
+		// ==============================================================================================================================
 		double agora = TempoDoMundo;
 		if (_climaForcado.TryGetValue(zona.Hash, out ClimaForcado atual) && atual.Vivo(agora)
-			&& atual.Forca > forca && atual.Ate >= agora + segundos) return;
+			&& atual.Forca > forca && atual.Ate >= agora + segundos
+			&& (tipo != TipoDeClima.Destruicao || atual.Tipo == TipoDeClima.Destruicao || ClimaForcadoSeguraADestruicaoDeTeste)) return;
 
 		var novo = new ClimaForcado
 		{
@@ -240,6 +257,19 @@ public sealed partial class GameServer
 	private const double SegundosDoClimaDeAdmin = 20 * 60;
 
 	/// <summary>
+	/// DEFEITO INJETADO (robo `--diagadmin`, os passos do "ceu limpo"): o `admin_clima` volta a recusar o "Limpo" como nome que nao
+	/// conhece -- o jogo de antes do pedido 253. Lido pelo <see cref="AdminClima"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool LimpoRecusadoDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (robo `--diagadmin`, os passos da destruicao): o clima forcado mais forte e mais longo volta a RECUSAR o ceu da
+	/// destruicao de planeta -- o jogo de antes do pedido 255, em que nem o ceu limpo cedia. Serve aos dois contra-exemplos: o do ceu
+	/// limpo (o pedido 255) e o da nevasca (o pedido 256). Lido pelo <see cref="ForcarClima"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool ClimaForcadoSeguraADestruicaoDeTeste;
+
+	/// <summary>
 	/// O `Force Weather` DO PAINEL DE ADMIN: escolhe um clima e ele cai nesta zona agora.
 	///
 	/// ============================ ISTO NÃO É PORT, É FERRAMENTA ============================
@@ -266,18 +296,35 @@ public sealed partial class GameServer
 			return;
 		}
 
-		if (!Enum.TryParse(nome, ignoreCase: true, out TipoDeClima tipo))
+		// ============================ "LIMPO" E UM CLIMA QUE SE PEDE (2026-11-25, o pedido 253) ============================
+		// O dono: *"o verb de adm de limpar o clima n ta funcionando"*. O cartao do painel oferece o "ceu limpo" no seletor desde
+		// 2026-09-04 (o pedido dele: *"limpar qualquer clima e deixar sem efeito de clima pra deixar a lua livre"*) e o Forcar o manda
+		// como manda os outros, "Limpo|forca" -- e este verbo respondia "nao conheco o clima 'Limpo'. Os que existem: Limpo, Nublado,
+		// ...": a pergunta de baixo era `tipo == Limpo`, e o `Limpo` e ao mesmo tempo o que o `DoNomeDoDm` devolve pro nome que nao
+		// traduz E o tipo que se pediu. Medido em 2026-11-25 pelo `--diagadmin`, com o defeito religado: com o ceu nublado forcado,
+		// escolher "ceu limpo" e apertar Forcar deixou o nublado onde estava.
+		//
+		// Agora o que decide e se o NOME foi conhecido. O ceu limpo forcado ja existia no `ForcarClima` (o `Limpo` com prazo CRAVA o
+		// ceu aberto: e o que as bancadas de foto usam); faltava esta porta deixar passar.
+		// ==================================================================================================================
+		bool conhecido = Enum.TryParse(nome, ignoreCase: true, out TipoDeClima tipo);
+		if (!conhecido)
+		{
 			tipo = Clima.DoNomeDoDm(nome);
+			conhecido = tipo != TipoDeClima.Limpo;
+		}
 
-		if (tipo == TipoDeClima.Limpo)
+		if (!conhecido || (LimpoRecusadoDeTeste && tipo == TipoDeClima.Limpo))
 		{
 			Avisar(adm, $"nao conheco o clima '{nome}'. Os que existem: "
 						+ string.Join(", ", Enum.GetNames<TipoDeClima>()));
 			return;
 		}
 
+		// (pedido 253) O CEU LIMPO NAO TEM FORCA: entra sempre com 1 -- a que nenhum pedido mais fraco desfaz (no `ForcarClima` o mais
+		// forte vence) --, e a resposta nao fala dela. A regua do cartao fica onde o admin a deixou, pro proximo clima.
 		double forca = 1;
-		if (partes.Length > 1 && double.TryParse(partes[1], System.Globalization.NumberStyles.Float,
+		if (tipo != TipoDeClima.Limpo && partes.Length > 1 && double.TryParse(partes[1], System.Globalization.NumberStyles.Float,
 												 System.Globalization.CultureInfo.InvariantCulture, out double f))
 			forca = Math.Clamp(f, 0.05, 1);
 
@@ -289,7 +336,8 @@ public sealed partial class GameServer
 		// nome DELE que o aviso diz, pra quem forcou saber que mexeu no planeta inteiro. Ver `GameServer.SubZonas.cs`.
 		ZoneKey ceu = PlanetaDoCorpo(adm);
 		ClimaDoPlaneta daqui = ClimaDaZona(ceu);
-		bool estranho = Array.IndexOf(daqui.Permitidos, tipo) < 0;
+		// (pedido 253) ...e o ceu limpo nao e "clima que nao cai aqui": ele nao esta na lista de planeta nenhum, e e o ceu de todos.
+		bool estranho = tipo != TipoDeClima.Limpo && Array.IndexOf(daqui.Permitidos, tipo) < 0;
 
 		ForcarClima(ceu, tipo, SegundosDoClimaDeAdmin, forca, $"admin {adm.Name}");
 

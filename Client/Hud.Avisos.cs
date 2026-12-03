@@ -122,13 +122,14 @@ public partial class Hud
 		//   * SEM COMIDA: o estomago vazio, que nao devolve vigor nenhum (`Nutricao.Digerir` sai na entrada) -- so com o vigor fora do cheio:
 		//     quem o tem travado no cheio (o Majin, o androide de energia infinita, o morto) nao precisa de comida pra ele.
 		// So com a ficha ja chegada (`VigorMax`/`NutricaoMax` acima de zero). O EXAUSTO no vermelho do perigo (ele trava o T); o SEM
-		// COMIDA na cor da barra de nutricao, logo acima. (Desenho meu, minimo: duas linhas de texto, sem icone nem barra nova.)
+		// COMIDA na cor da barra de nutricao, logo acima -- desde o pedido 277 (2026-12-01) o laranja do painel de luta, e nao mais o
+		// amarelo-trigo. (Desenho meu, minimo: duas linhas de texto, sem icone nem barra nova.)
 		// =========================================================================================================================
 		if (!AvisosDoVigorMudosDeTeste && f.VigorMax > 0)
 		{
 			if (!Jandirus.Core.Stats.Cansaco.AguentaTreinar(f.Vigor, f.VigorMax, pesoDoTreino, Jandirus.Core.Stats.Cansaco.SegundosDoPasseDoTreino))
 				l.Add((AvisoDeExausto, Tema.Perigo));
-			if (f.NutricaoMax > 0 && f.Nutricao <= 0 && f.Vigor < f.VigorMax) l.Add((AvisoDeSemComida, Tema.Nutricao));
+			if (f.NutricaoMax > 0 && f.Nutricao <= 0 && f.Vigor < f.VigorMax) l.Add((AvisoDeSemComida, Tema.NutricaoDeLuta));
 		}
 		return l;
 	}

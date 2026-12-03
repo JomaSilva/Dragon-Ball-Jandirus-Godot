@@ -207,7 +207,8 @@ public partial class CharacterVisual : Node2D
 		UniFlashCor = "flash_cor", UniContornoCor = "contorno_cor", UniFlash = "flash", UniAchatar = "achatar",
 		UniEmpurrao = "empurrao", UniContorno = "contorno", UniAuraCor = "aura_cor", UniAura = "aura",
 		UniQuadroMin = "quadro_min", UniQuadroMax = "quadro_max", MetaSync = "sync",
-		UniFeridaModo = "ferida_modo", UniAmpSoltoTem = "amp_solto_tem", UniAmpSolto = "amp_solto", MetaSolto = "solto";
+		UniFeridaModo = "ferida_modo", UniAmpSoltoTem = "amp_solto_tem", UniAmpSolto = "amp_solto", MetaSolto = "solto",
+		UniKaioken = "kaioken", MetaSemRubro = "sem_rubro";
 
 	/// <summary>
 	/// A ANIMACAO QUE ESTA TOCANDO no corpo agora. So pras bancadas.
@@ -319,8 +320,12 @@ public partial class CharacterVisual : Node2D
 	/// Agora todas as camadas ficam em z 0 e a pilha e a ORDEM NA ARVORE de nodes (ver
 	/// <see cref="Reordenar"/>). Assim o personagem inteiro ocupa um unico degrau de z e o Y
 	/// decide, que era a intencao desde o comeco.
+	///
+	/// <paramref name="doPersonagem"/> (2026-12-01, o pedido 279): a camada e o personagem (o corpo, o cabelo, a roupa, o que ele usa) e
+	/// avermelha com o Kaio-ken, ou e coisa por cima ou por baixo dele (o efeito da forma, a aureola, o barco) e nao avermelha nunca.
+	/// Ver <see cref="Kaioken"/>.
 	/// </summary>
-	private AnimatedSprite2D NovaCamada(int ordem)
+	private AnimatedSprite2D NovaCamada(int ordem, bool doPersonagem = true)
 	{
 		var s = new AnimatedSprite2D
 		{
@@ -348,6 +353,11 @@ public partial class CharacterVisual : Node2D
 
 		// A CAMADA QUE NASCE DENTRO DE UMA FORMA QUE ESTICA O CORPO ja nasce esticada -- ver `AplicarOPorte`.
 		if (!Mathf.IsEqualApprox(_porte, 1f)) PorNoPorte(s);
+
+		// (2026-12-01, o pedido 279) E A QUE NASCE COM O KAIO-KEN ACESO JA NASCE AVERMELHADA (o scouter posto no meio da luta, o rabo
+		// que rebrota) -- menos a que nao e do personagem, que nasce marcada pra nunca levar o rubro. Ver `Kaioken`.
+		if (!doPersonagem) s.SetMeta(MetaSemRubro, true);
+		else if (_noKaioken) Avermelhar(s);
 
 		AddChild(s);
 		_camadas.Add(s);
@@ -763,7 +773,11 @@ public partial class CharacterVisual : Node2D
 		// nao aceita a cor escolhida, e a base dela e o desenho.
 		// (2026-10-18) MENOS O CORPO QUE O NEO TUFFLE VESTE: o cabelo dele fica branco-acinzentado em toda raca, o Saiyajin inclusive -- a cor
 		// nao e escolha de ninguem, e a marca da posse (`Appearance.CabeloDoTuffle`).
+		// (2026-12-02, o pedido 281) E MENOS QUEM PASSOU DO AUGE DA RACA: *"o cabelo dele fica branco"*, de uma vez, o Saiyajin tambem
+		// (`Appearance.CabeloDeVelho`, o bit 4 do segundo byte de marcas). Depois do Tuffle (a posse manda) e antes do `CabeloNatural`.
+		// O rabo nao muda.
 		CamadaTingida.Cabelo => _ficha is { CabeloDoTuffle: true } ? Tinta.DaFicha(Appearance.CinzaDoTuffle)
+			: _ficha is { CabeloDeVelho: true } ? Tinta.DaFicha(Appearance.BrancoDaVelhice)
 			: _ficha is { } f && !VisualCatalog.CabeloNatural(_racaDaFicha) ? Tinta.DaFicha(f.CorCabelo) : Tinta.Nenhuma,
 		CamadaTingida.Olho => _ficha is { } f2 ? Tinta.DaFicha(f2.CorOlho) : Tinta.Nenhuma,
 		CamadaTingida.Rabo => !RaboSemACorDoCabeloDeTeste && _ficha is { CorCabelo: { } cc }
@@ -808,6 +822,15 @@ public partial class CharacterVisual : Node2D
 		{
 			corpo.SelfModulate = new Color(brilho, brilho, brilho);
 			Tingir(corpo, Tinta.De(new Color(pele), matiz: true));
+			return;
+		}
+
+		// (2026-11-05, o pedido 230h) A PELE CRAVADA DO NPC numa raca sem cor livre (o Jeice vermelho), em MATIZ como a forma de cima -- ver
+		// `VisualCatalog.PeleEmMatiz`. Uma forma que pinta o corpo passa por cima dela.
+		if (_ficha is { } fp && _catalogoDaFicha?.PeleEmMatiz(fp, _racaDaFicha) is { } cravada)
+		{
+			corpo.SelfModulate = new Color(brilho, brilho, brilho);
+			Tingir(corpo, Tinta.DaFicha(cravada, matiz: true));
 			return;
 		}
 
@@ -899,7 +922,9 @@ public partial class CharacterVisual : Node2D
 	{
 		// (2026-10-15) E A FORMA GIGANTE POR CIMA DA FORMA: o corpo inteiro dobra -- ver `PorteDoGigante`.
 		float porte = (float)Jandirus.Core.Forms.Catalogo.PorteDaForma(_formaVestida)
-						* (_ficha is { Gigante: true } && !GiganteSoNoServidorDeTeste ? PorteDoGigante : 1f);
+						* (_ficha is { Gigante: true } && !GiganteSoNoServidorDeTeste ? PorteDoGigante : 1f)
+						// (2026-11-05, o pedido 230i) E O CORPO 20% MAIOR do molde (o Recoome) -- ver `PorteDoCorpulento`
+						* (_ficha is { Corpulento: true } ? PorteDoCorpulento : 1f);
 		if (Mathf.IsEqualApprox(porte, _porte)) return;
 		_porte = porte;
 		foreach (AnimatedSprite2D s in _camadas)
@@ -922,6 +947,12 @@ public partial class CharacterVisual : Node2D
 	/// (`Appearance.Gigante`, o bit 6 das marcas do `S2C.PeerLook`).
 	/// </summary>
 	public const float PorteDoGigante = 2f;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230i) O PORTE DO CORPO 20% MAIOR -- o Recoome, o dono: *"com escala de tamanho 20% maior q uma pessoa normal"*. Chega
+	/// pela ficha (`Appearance.Corpulento`, o bit 3 do segundo byte de marcas do `S2C.PeerLook`) e cresce pelos pes, como o gigante.
+	/// </summary>
+	public const float PorteDoCorpulento = 1.2f;
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--diagv030`): o boneco ignora a Forma Gigante -- o buff liga no servidor e o desenho fica
@@ -1513,7 +1544,8 @@ public partial class CharacterVisual : Node2D
 			if (camada != null) { Descartar(camada); camada = null; }
 			return;
 		}
-		camada ??= NovaCamada(ordem);
+		// (o barco nao e o personagem: e a unica coisa "que se usa" que o Kaio-ken nao avermelha -- ver `Kaioken`)
+		camada ??= NovaCamada(ordem, doPersonagem: ordem != OrdemDoBarco);
 		Trocar(camada, folha);
 	}
 
@@ -1746,7 +1778,7 @@ public partial class CharacterVisual : Node2D
 		// `overlayList` DEPOIS de cabelo e roupa, entao ela desenha por ultimo; e o pixel dela mora
 		// nas quatro primeiras linhas do tile, que e onde o cabelo tambem mora. Poe-la por baixo a
 		// esconderia atras de qualquer penteado alto -- justamente o Super Saiyajin 3.
-		_aureola ??= NovaCamada(12);
+		_aureola ??= NovaCamada(12, doPersonagem: false);
 		Trocar(_aureola, SpriteDaAureola);
 	}
 
@@ -2377,6 +2409,48 @@ public partial class CharacterVisual : Node2D
 	}
 
 	// =====================================================================
+	// O RUBRO DO KAIO-KEN (o pedido 279, 2026-12-01)
+	// =====================================================================
+	/// <summary>
+	/// O VERMELHO QUE O PERSONAGEM VESTE COM O KAIO-KEN ACESO: a cor da luz do Kaio-ken (<see cref="Aura.CorDoKaioken"/>) e, no alfa, a
+	/// FORCA da mistura -- o uniform `kaioken` do `Personagem.gdshader`, onde estao a conta e o porque dela. Com 0,7 o corpo fica vermelho
+	/// como na foto que o dono mandou (o Goku do anime) e o cabelo claro ainda se separa do rosto; com 0,85 os dois viravam uma mancha so
+	/// (previa de 2026-12-01 sobre duas fotos do rosto do painel: uma de cabelo preto, outra de cabelo claro).
+	/// </summary>
+	public static readonly Color RubroDoKaioken = new(Aura.CorDoKaioken, 0.7f);
+
+	/// <summary>Este boneco esta avermelhado pelo Kaio-ken? Ver <see cref="Kaioken"/>.</summary>
+	private bool _noKaioken;
+
+	/// <summary>
+	/// O KAIO-KEN DESTE CORPO ACENDEU (OU APAGOU) -- o dono: *"...personagens ao utilizarem qualquer kaioken (mesmo em blue ou na base)
+	/// fiquem com a cor do personagem (cabelo, corpo, roupas etc) avermelhado pra mostrar q esta no kaioken, alem da aura vermelha q ja
+	/// tem no jogo"*. Quem chama e o `World.MarcarKaioken`, na virada do bit do snapshot, pro meu corpo e pro dos outros.
+	///
+	/// O QUE AVERMELHA E O PERSONAGEM: o corpo, o corpo da forma, o rabo, a roupa, o cabelo, os olhos e o que ele usa (pesos, luvas,
+	/// botas, scouter, capacete). O que NAO e ele fica na cor que tem: os efeitos da forma por cima do corpo (as coladas e a silhueta de
+	/// luz da cinematica -- na foto do dono as faiscas continuam amarelas), a aureola do morto e o barco. Quem decide e a camada, no
+	/// NASCIMENTO (<see cref="NovaCamada"/>): a marca fica nela, e a varredura daqui e o nascimento dela perguntam a mesma coisa
+	/// (<see cref="RubroDa"/>).
+	///
+	/// AS FOTOS DESTE CORPO LEVAM O RUBRO (a miragem, o rastro de corrida e o rosto do painel -- `Fotografar` e `PilhaDeFrente`). Os
+	/// pedacos do Majin desfeito nao (nascem do corpo que caiu, e o Kaio-ken apaga no nocaute), nem o membro arrancado que fica no chao.
+	/// </summary>
+	public void Kaioken(bool ligado)
+	{
+		_noKaioken = ligado;
+		foreach (AnimatedSprite2D s in _camadas) Avermelhar(s);
+	}
+
+	/// <summary>O rubro que esta camada veste AGORA: o do Kaio-ken aceso nas camadas do personagem; nenhum (tudo zero) nas outras, e apagado.</summary>
+	private Color RubroDa(AnimatedSprite2D s) => _noKaioken && !s.HasMeta(MetaSemRubro) ? RubroDoKaioken : default;
+
+	private void Avermelhar(AnimatedSprite2D s)
+	{
+		if (s.Material is ShaderMaterial m) m.SetShaderParameter(UniKaioken, RubroDa(s));
+	}
+
+	// =====================================================================
 	// A IMAGEM REMANESCENTE (Zanzoken)
 	// =====================================================================
 	/// <summary>
@@ -2475,9 +2549,10 @@ public partial class CharacterVisual : Node2D
 			{
 				// A COR DESTA CAMADA, INTEIRA: a tinta (cor e modo, o par) e o modulate. Ver o cabecalho
 				// da `FotografarBorrado`.
+				// (2026-12-01, o pedido 279) ...E O RUBRO DO KAIO-KEN: o rastro de quem corre com ele aceso e vermelho como o corpo.
 				Tinta t = s.Material is ShaderMaterial mb ? Tinta.Do(mb) : Tinta.Nenhuma;
 				Color node = s.Modulate * s.SelfModulate;
-				BorraoDirecional.Aplicar(q, rumo, forca, t.Cor, t.Modo, new Vector3(node.R, node.G, node.B));
+				BorraoDirecional.Aplicar(q, rumo, forca, t.Cor, t.Modo, new Vector3(node.R, node.G, node.B), RubroDa(s));
 			}
 			else if (comTinta && s.Material is ShaderMaterial m)
 			{
@@ -2486,6 +2561,9 @@ public partial class CharacterVisual : Node2D
 				// PRETO. Ler e escrever um `Tinta` nao deixa nenhuma das duas metades pra tras.
 				var mat = new ShaderMaterial { Shader = ShaderTinta };
 				Tinta.Do(m).Escrever(mat);
+				// (2026-12-01, o pedido 279) ...E O RUBRO DO KAIO-KEN VAI JUNTO: a foto de quem esta com ele aceso e vermelha como o
+				// corpo, e a miragem do `Zanzoken` o le deste material pra leva-lo ao dela.
+				mat.SetShaderParameter(UniKaioken, RubroDa(s));
 				q.Material = mat;
 			}
 			copia.AddChild(q);
@@ -3132,8 +3210,8 @@ public partial class CharacterVisual : Node2D
 			// CAMADA MORTA SE SUBSTITUI EM VEZ DE SE REUSAR: uma troca de aparencia (`Vestir`) pode
 			// derrubar nodes por baixo desta lista, e escrever num node liberado e o mesmo erro de
 			// cima pelo outro lado.
-			if (i < _coladas.Count && !IsInstanceValid(_coladas[i])) _coladas[i] = NovaCamada(OrdemDaColada);
-			else if (i >= _coladas.Count) _coladas.Add(NovaCamada(OrdemDaColada));
+			if (i < _coladas.Count && !IsInstanceValid(_coladas[i])) _coladas[i] = NovaCamada(OrdemDaColada, doPersonagem: false);
+			else if (i >= _coladas.Count) _coladas.Add(NovaCamada(OrdemDaColada, doPersonagem: false));
 			AnimatedSprite2D s = _coladas[i];
 			s.SpriteFrames = frames;
 
@@ -3320,7 +3398,7 @@ public partial class CharacterVisual : Node2D
 		}
 
 		if (_silhuetaDeCena != null && !IsInstanceValid(_silhuetaDeCena)) _silhuetaDeCena = null;
-		_silhuetaDeCena ??= NovaCamada(OrdemDaSilhuetaDeCena);
+		_silhuetaDeCena ??= NovaCamada(OrdemDaSilhuetaDeCena, doPersonagem: false);
 		Trocar(_silhuetaDeCena, caminho);
 
 		// SEM TINTA: a folha ja e branco-ciano desenhado. `Tinta.Nenhuma` e SOMA com zero -- ver o

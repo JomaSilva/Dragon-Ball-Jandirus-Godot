@@ -475,6 +475,7 @@ public partial class RoboDeTrilha : Node
 		Conferir(fora == 0, $"{saidas.Count} sorteios da musica dos planetas e todos sairam de `Planet Ambience Music` ({fora} de fora)");
 		Conferir(espiouOutra == 0, $"...o que o `ProximaDePlaneta` ESPIA e o que o `Planeta` entrega ({espiouOutra} diferente(s))");
 		Conferir(SaiEmRodadas(saidas, planetas), "...e o saco sai em RODADAS: cada volta entrega a pasta inteira, uma vez cada faixa");
+		DevolverOSacoDosPlanetas(planetas);
 
 		(string Zona, bool Casa, string Trecho)[] temas =
 		[
@@ -489,6 +490,37 @@ public partial class RoboDeTrilha : Node
 		}
 		Conferir(Trilha.MusicaDe("Earth").Length == 0 && Trilha.MusicaDe("Namek").Length == 0 && Trilha.MusicaDe("Afterlife").Length == 0,
 				"a Terra, Namek e o Outro Mundo NAO tem tema proprio: la toca a musica dos planetas");
+	}
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) O SACO DOS PLANETAS VOLTA PRO PONTO EM QUE O JOGO O DEIXOU: logo depois da faixa que esta no ar.
+	///
+	/// ============================ A BANCADA SORTEAVA DO SACO DO JOGO, E DEIXAVA ELE EM OUTRO LUGAR ============================
+	/// A faixa dos planetas que toca na chegada saiu deste mesmo saco, e os sorteios do roteiro 0 o adiantam duas rodadas e
+	/// pouco. A "seguinte" que o jogo pede quando ela acaba (o roteiro 1) deixava de ser a vizinha dela na rodada e podia ser ELA
+	/// DE NOVO -- uma vez em cada tantas quantas faixas a pasta tem (21) --, e "a faixa dos planetas ACABOU e entrou a SEGUINTE
+	/// do rodizio" reprovava o jogo por um sorteio da bancada (2026-11-17, a rodada c15: `King Kai...` -> `King Kai...`). O saco
+	/// nunca repete duas seguidas, nem na virada de rodada; a regra so nao vale pra quem mexe nele no meio.
+	///
+	/// O CONTRA-EXEMPLO E FEITO AQUI MESMO: o saco e levado primeiro ao PIOR ponto -- a seguinte dele e a propria faixa do ar --,
+	/// e a entrega dela e a linha do conserto. Sem essa linha a regua de baixo reprova em toda rodada, e nao uma em 21.
+	/// ====================================================================================================
+	/// </summary>
+	private void DevolverOSacoDosPlanetas(List<string> planetas)
+	{
+		string noAr = AudioDirector.Instance?.FaixaDeTeste ?? "";
+		if (!planetas.Contains(noAr))
+		{
+			Nota("  --     (a faixa do ar nao e do rodizio dos planetas: o saco deles nao tem pra onde voltar)");
+			return;
+		}
+
+		// (duas voltas do saco alcancam qualquer faixa dele)
+		for (int i = 0; i < planetas.Count * 2 && Trilha.ProximaDePlaneta() != noAr; i++) Trilha.Planeta();
+		string entregue = Trilha.Planeta();
+		Conferir(entregue == noAr && Trilha.ProximaDePlaneta() != noAr,
+				 $"o saco dos planetas volta pro ponto em que o jogo o deixou: a SEGUINTE dele nao e a faixa que esta no ar "
+			   + $"(no ar `{noAr.GetFile()}`, a seguinte e `{Trilha.ProximaDePlaneta().GetFile()}`)");
 	}
 
 	/// <summary>A pasta de cima da musica dos planetas e dos temas novos do dono.</summary>
@@ -1301,9 +1333,48 @@ public partial class RoboDeTrilha : Node
 		Nota("  --     (regra do dono: ao acabar o tema da forma, VOLTA PRA MUSICA DE COMBATE.)");
 		Marcar();
 		EntrarNaMente();   // preciso do clone de volta pra ter uma briga em que me transformar
+		// (2026-11-17, o pedido 237) O SOCO SO COMECA LA DENTRO: aqui o corpo so medita. Ver `OMergulhoDoCruzamentoChegou`.
+		Ir(8);
+	}
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) O MERGULHO DO ROTEIRO 5 CHEGOU NA MENTE, e a lembranca esta de pe e marcada? So entao o soco comeca.
+	///
+	/// ============================ O ROTEIRO 5 PASSAVA POR SORTE, E REPROVAVA SEM ELA ============================
+	/// O mergulho deixou de ser instantaneo entre 2026-10-09 e 2026-10-16 (o ultimo log com ele na hora e o primeiro com esta falha): a
+	/// tela ONDULA 1,8 s antes (`DimensaoMental.MsDaOnda`), e quem se mexe no meio da onda deixa de meditar e nao mergulha
+	/// (`GameServer.RecusaDoMergulho`). Este roteiro pedia o mergulho e ligava o soco NO
+	/// MESMO quadro: o `Aproximar` saia andando atras do primeiro corpo do planeta, o servidor derrubava a meditacao (`a meditacao caiu
+	/// em Earth`) e a mente nunca abria. A rodada so passava quando um habitante do berco entrava na briga em 40 s (4 das 12 rodadas de
+	/// 2026-11-17, todas em Vegeta) -- uma briga contra um corpo do planeta, que e o que o cabecalho do `Preparar` diz que esta
+	/// bancada nao faz; sem esse vizinho, "a trilha de batalha voltou ao ar pro roteiro 5" reprovava (8 das 12).
+	///
+	/// A espera e a do `Preparar` (um alvo marcado), com a pergunta que faltava feita ao SERVIDOR: o corpo esta na mente e o alvo e a
+	/// lembranca de pe (`GameServer.MenteDeTeste`). O `Avistou` marca "o primeiro corpo que nao sou eu", e no planeta esse corpo e um
+	/// vizinho qualquer.
+	/// ====================================================================================================
+	/// </summary>
+	private bool OMergulhoDoCruzamentoChegou()
+	{
+		if (_socando) return true;
+		if (C is not { } cli) return false;
+
+		(int lembranca, bool naMente, _) = Jandirus.Server.GameServer.Instance?.MenteDeTeste(cli.LocalId) ?? default;
+		if (!naMente || lembranca == 0 || _alvo != lembranca || cli.AlvoId != lembranca)
+		{
+			if (_t > 30)
+			{
+				Conferir(false, "o mergulho do roteiro 5 chegou na mente e a lembranca apareceu pra socar "
+							  + $"(30s depois: na mente={naMente}, lembranca de pe={lembranca}, alvo marcado={_alvo})");
+				Ir(99);
+			}
+			return false;
+		}
+
 		_socando = true;
 		_proximoSoco = 0;
-		Ir(8);
+		_t = 0;   // os 40 s da tag contam do primeiro soco, e nao do pedido de mergulho
+		return true;
 	}
 
 	// =====================================================================
@@ -1315,6 +1386,8 @@ public partial class RoboDeTrilha : Node
 
 		if (!_cenaPedida)
 		{
+			if (!OMergulhoDoCruzamentoChegou()) return;
+
 			// primeiro a tag: sem ela nao ha cruzamento nenhum, so uma transformacao sozinha
 			if (UltimaDe(AudioDirector.Camada.Combate) is not { } c)
 			{
@@ -1322,6 +1395,11 @@ public partial class RoboDeTrilha : Node
 				return;
 			}
 			Conferir(true, $"a briga recomecou e a trilha de batalha voltou: `{c.Nome}`");
+			// (2026-11-17, o pedido 237) ...E A BRIGA E A DA MENTE, perguntado ao servidor na hora em que a tag sobe: e a regua que
+			// reprova o roteiro de antes, em que o soco comecava na onda do mergulho e a briga, quando havia, era com um vizinho.
+			(int lembranca, bool naMente, _) = Jandirus.Server.GameServer.Instance?.MenteDeTeste(C?.LocalId ?? 0) ?? default;
+			Conferir(naMente && lembranca != 0,
+					 $"...e a briga do roteiro 5 e DENTRO da mente, com a lembranca de pe (na mente={naMente}, lembranca={lembranca})");
 			_faixaAntesDoCruzamento = c.Faixa;   // pra saber, depois, se a que VOLTA e esta mesma
 			if (!EstrearForma("ssj2")) { Ir(99); return; }
 			_cenaPedida = true;

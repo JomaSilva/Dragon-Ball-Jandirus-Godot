@@ -184,6 +184,10 @@ public partial class RoboDoRitualDoKaioshin : Node
 				 $"{L("R5")}. no fim o potencial desperta e o Potential Unleashed e dele -- o chat diz, e o corpo se solta "
 				 + $"[ouvi: {string.Join(" | ", _ditas.TakeLast(3))}]");
 
+		// (2026-11-29, o pedido 267) NO MEIO DA CENA DE TRANSFORMACAO O C DUPLO E IGNORADO: na segunda rodada o servidor ainda pode estar
+		// contando a cena da estreia do Potential Unleashed da primeira (ela prende 14,5 s, e o palco tira a forma sem soltar a cena).
+		bool cenaSolta = await Ate(() => !srv.EmCenaDeTeste(eu), 20);
+		Conferir(cenaSolta, $"{L("R5a")}. (montagem) antes do C o servidor ja soltou o corpo da cena de transformacao anterior");
 		cli.SendTransformar(true);
 		bool virou = await Ate(() => cli.Atributos.FormaAtual == Catalogo.Rede(Catalogo.IdMistico), 8);
 		await Segundos(2.0);

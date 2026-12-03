@@ -605,6 +605,20 @@ public partial class GameClient : Node
 	public event Action<Protocol.Fala, string, string>? Falou;
 
 	/// <summary>
+	/// (2026-11-30, o pedido 269) SO PRA BANCADA (`--diagcutscene`): quantos ouvintes o <see cref="Falou"/> tem agora. A cutscene da primeira
+	/// transformacao se inscreve nele enquanto segura o chat fora da tela (`Transformacao.Cutscene.cs`), e a regua cobra que a cena que
+	/// acaba se desinscreva.
+	/// </summary>
+	internal int OuvintesDaFalaDeTeste => Falou?.GetInvocationList().Length ?? 0;
+
+	/// <summary>
+	/// (2026-11-30, o pedido 269) SO PRA BANCADA (`--diagcutscene`): uma linha de chat entregue aos ouvintes do <see cref="Falou"/> como se
+	/// tivesse chegado do servidor, JA na lingua desta tela. E por onde a frase do gesto ignorado chega a uma cutscene montada sem
+	/// servidor, e chega de novo a uma em que o servidor ja avisou (ele avisa uma vez por cena dele).
+	/// </summary>
+	internal void FalaDeTeste(Protocol.Fala canal, string autor, string texto) => Falou?.Invoke(canal, autor, texto);
+
+	/// <summary>
 	/// A MESMA FALA, e mais o id do corpo de onde ela saiu (0 = nenhum: recado do servidor, OOC). Um evento a parte
 	/// porque so o balao precisa do id (`World.AoFalar`) -- o chat e as dezenas de bancadas que ouvem o `Falou`
 	/// continuam com o trio de sempre.
@@ -624,20 +638,37 @@ public partial class GameClient : Node
 	public event Action<int, ushort, byte, bool, byte[], int>? VozRecebida;
 
 	/// <summary>O quadro de voz que acabou de chegar. Ver o aviso em <see cref="VozRecebida"/>.</summary>
-	private readonly byte[] _vozEntrando = new byte[Jandirus.Core.Social.VozLocal.MaxBytesDeQuadro];
+	private readonly byte[] _vozEntrando = new byte[Jandirus.Core.Social.VozLocal.MaxBytesDePacote];
+
+	/// <summary>Onde comeca e quanto mede, no <see cref="_vozEntrando"/>, a copia do quadro anterior do pacote que esta sendo entregue.</summary>
+	private int _inicioDaCopia, _tamDaCopia;
+
+	/// <summary>
+	/// (pedido 235e) A COPIA DO QUADRO ANTERIOR que veio no pacote de voz (de perto ou de radio) que esta sendo
+	/// entregue AGORA -- vazia quando o pacote nao trouxe. VALE SO DENTRO DO TRATADOR de <see cref="VozRecebida"/> e do
+	/// `VozDeRadioRecebida`: e um pedaco do mesmo buffer reusado. Quem a usa e a fila de jitter de quem ouve, pra por
+	/// o quadro anterior na vaga dele quando o pacote dele se perdeu (`FilaDeJitter.GuardarACopia`).
+	/// </summary>
+	public ReadOnlySpan<byte> CopiaDoQuadroAnterior => _tamDaCopia > 0 ? _vozEntrando.AsSpan(_inicioDaCopia, _tamDaCopia) : default;
+
+	/// <summary>Anota onde ficou a copia: `cauda` e o que o <see cref="FioDoRadio.LerACopia"/> devolveu pro quadro de `tam` bytes.</summary>
+	private void GuardarACopiaQueVeio(int tam, int cauda)
+	{
+		_inicioDaCopia = tam + 1;
+		_tamDaCopia = cauda > 1 ? cauda - 1 : 0;
+	}
 
 	/// <summary>
 	/// MANDA UM QUADRO DE VOZ. **Nao ha destinatario** -- quem ouve e decisao do servidor. Ver
 	/// <see cref="Protocol.C2S.Voz"/>.
 	/// </summary>
-	public void MandarVoz(ushort seq, byte[] dados, int tam)
+	public void MandarVoz(ushort seq, byte[] dados, int tam, byte[]? anterior = null, int tamAnterior = 0)
 	{
 		if (!Connected || tam <= 0 || tam > Jandirus.Core.Social.VozLocal.MaxBytesDeQuadro) return;
 
 		var w = Protocol.Begin(Protocol.C2S.Voz);
-		w.Put(seq);
-		w.Put((byte)tam);
-		w.Put(dados, 0, tam);
+		// (pedido 235e) O MESMO FORMATO DO RADIO, pelo mesmo escritor: sequencia, quadro, e a copia do quadro anterior.
+		FioDoRadio.EscreverQuadroDeQuemFala(w, seq, dados, tam, anterior, tamAnterior);
 		// NAO CONFIAVEL. Quadro perdido se joga fora: retransmitir chega depois do proximo e trava a
 		// fila atras dele. Ver `Protocol.ChannelVoz`.
 		_peer!.Send(w, Protocol.ChannelVoz, DeliveryMethod.Unreliable);
@@ -1521,6 +1552,26 @@ public partial class GameClient : Node
 	public event Action? ContasMudaram;
 
 	/// <summary>
+	/// (2026-11-24, o pedido 246) Um ARQUIVO DE CONTA do servidor que existe e nao abre como conta, como o painel de admin o desenha: o
+	/// nome do arquivo sem o `.json` (o nome da conta esta dentro dele, e nao da pra ler) e se o dono esta no mundo.
+	/// </summary>
+	public readonly record struct ContaIlegivelInfo(string Arquivo, bool Online);
+
+	/// <summary>Os arquivos de conta que nao abrem, como o ultimo `S2C.Contas` os trouxe. Vazia com o servidor de antes, que nao os manda.</summary>
+	public List<ContaIlegivelInfo> ContasIlegiveis { get; private set; } = [];
+
+	/// <summary>
+	/// Só bancada (`--diagadmin`): as duas listas do painel de contas plantadas, pelo mesmo evento que o fio dispara -- pra desenhar o
+	/// servidor que so tem arquivo de conta que nao abre sem estragar a conta de ninguem.
+	/// </summary>
+	public void ContasDeTeste(List<ContaInfo> contas, List<ContaIlegivelInfo> ilegiveis)
+	{
+		Contas = contas;
+		ContasIlegiveis = ilegiveis;
+		ContasMudaram?.Invoke();
+	}
+
+	/// <summary>
 	/// (v0.3.0) O MODO DAS RACAS DO SERVIDOR, como o ultimo `S2C.ModoDeRacas` disse. Nulo = ainda nao perguntado -- so admin o
 	/// recebe, pro cartao da aba Admin. Ver `GameServer.ModoDeRacas.cs`.
 	/// </summary>
@@ -2186,6 +2237,8 @@ public partial class GameClient : Node
 				ap.Bebe = (marcas2 & 1) != 0;
 				ap.CabeloDoTuffle = (marcas2 & 2) != 0;   // o bit 1: o corpo que o Neo Tuffle veste, de cabelo branco-acinzentado
 				ap.CorpoDoTuffle = (marcas2 & 4) != 0;   // (2026-10-20) o bit 2: o Neo Tuffle no proprio corpo, na folha do Baby e careca
+				ap.Corpulento = (marcas2 & 8) != 0;   // (2026-11-05, o pedido 230i) o bit 3: o corpo 20% maior do molde (o Recoome)
+				ap.CabeloDeVelho = (marcas2 & 16) != 0;   // (2026-12-02, o pedido 281) o bit 4: passou do auge da raca, cabelo branco
 				PeerLooked?.Invoke(quem, nome, raca, genero, ap,
 					tipoFus == 0 ? null : (Jandirus.Core.Social.TipoDeFusao)tipoFus);
 				break;
@@ -2286,7 +2339,10 @@ public partial class GameClient : Node
 				if (tam == 0 || tam > Jandirus.Core.Social.VozLocal.MaxBytesDeQuadro
 					|| reader.AvailableBytes < tam) break;
 				reader.GetBytes(_vozEntrando, tam);
-				VozRecebida?.Invoke(quem, seq, dist, parede, _vozEntrando, tam);
+				GuardarACopiaQueVeio(tam, FioDoRadio.LerACopia(reader, _vozEntrando, tam));
+				// (o `finally`: se um tratador estourar, a copia nao pode ficar valendo pro pacote seguinte)
+				try { VozRecebida?.Invoke(quem, seq, dist, parede, _vozEntrando, tam); }
+				finally { _tamDaCopia = 0; }
 				break;
 			}
 
@@ -3000,7 +3056,16 @@ public partial class GameClient : Node
 				for (int i = 0; i < n; i++)
 					lista.Add(new ContaInfo(reader.GetString(48), reader.GetBool(), reader.GetBool(),
 											reader.GetBool(), reader.GetString(160), reader.GetBool()));
+				// (2026-11-24, o pedido 246) OS ARQUIVOS DE CONTA QUE NAO ABREM vem DEPOIS da lista, e so quando ha algum: o servidor
+				// de antes (e o de agora, sem nenhum) fecha o pacote aqui.
+				var ilegiveis = new List<ContaIlegivelInfo>();
+				if (reader.AvailableBytes > 0)
+				{
+					int m = reader.GetUShort();
+					for (int i = 0; i < m; i++) ilegiveis.Add(new ContaIlegivelInfo(reader.GetString(48), reader.GetBool()));
+				}
 				Contas = lista;
+				ContasIlegiveis = ilegiveis;
 				ContasMudaram?.Invoke();
 				break;
 			}

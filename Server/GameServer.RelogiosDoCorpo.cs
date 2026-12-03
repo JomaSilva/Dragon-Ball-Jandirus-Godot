@@ -191,6 +191,15 @@ public partial class GameServer
 			if (_players.ContainsKey(pl.Id)) TickDasRaciais(pl, dt);
 
 		foreach (ServerPlayer pl in _players.Values) Jandirus.Core.Stats.Nutricao.ManterOsInfinitos(pl.Ficha);
+
+		// (2026-11-26, o pedido 257) O MODO DEUS DO ADMIN: o Ki e o vigor voltam cheios no fim do tique, depois de tudo o que os cobrou
+		// (a forma, a carga, o voo, o nado). O Ki acima do teto (a sobrecarga) fica como esta.
+		foreach (ServerPlayer pl in _players.Values)
+		{
+			if (!pl.ModoDeus) continue;
+			if (pl.Ficha.Ki < pl.Ficha.MaxKi) pl.Ficha.Ki = pl.Ficha.MaxKi;
+			pl.Ficha.stamina = pl.Ficha.maxstamina;
+		}
 	}
 
 	/// <summary>

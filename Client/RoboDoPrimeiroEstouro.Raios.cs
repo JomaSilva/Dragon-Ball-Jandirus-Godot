@@ -16,8 +16,8 @@ namespace Jandirus.Client;
 /// ============================ OS TRES QUADROS ============================
 ///   * os FEIXES DO CHAO -- o primeiro beat `Efeito.FeixesNoChao` da primeira cinematica do processo (na encurtada
 ///     do `ssj1`, aos 6 s): oito `Sprite2D` com o `RaioDaForma.gdshader` (`Transformacao.MontarOsFeixes`);
-///   * os PRIMEIROS RAIOS DE CORPO -- o primeiro beat `Efeito.Raios` de uma estreia (na do `ssj2`, o beat zero): a
-///     faisca do `RaiosDaForma`, que e particula e usa o mesmo shader;
+///   * os PRIMEIROS RAIOS DE CORPO -- o primeiro beat `Efeito.Raios` de uma estreia (na do `ssj2`, aos 4,0 s desde o
+///     preludio de 2026-10-24; antes dele, o beat zero): a faisca do `RaiosDaForma`, que e particula e usa o mesmo shader;
 ///   * o PRIMEIRO ANEL DE CHOQUE -- o primeiro beat `Efeito.AnelDeChoque` da primeira cinematica (aos 3 s): o
 ///     `CombatFx.Onda`. Nao e raio de forma; entra porque divide com os dois o defeito do lado escuro (abaixo), e e
 ///     o unico ato antigo do ensaio que esta rodada desenha depois dele.
@@ -138,9 +138,18 @@ public partial class RoboDoPrimeiroEstouro
 	/// <summary>
 	/// QUEM NO ENSAIO DO LOBBY DESENHA O QUE UM QUADRO DA REGUA USA -- e, por tabela, que defeito injetado o reprova
 	/// (<see cref="DefeitoQueReprova"/>). `Antigo` e um ato dos efeitos de ki (so o anel de choque esta nesta regua); os
-	/// seis ultimos sao os da rodada dos avulsos (o arquivo `RoboDoPrimeiroEstouro.Avulsos.cs`).
+	/// seis seguintes ao da chuva sao os da rodada dos avulsos (o arquivo `RoboDoPrimeiroEstouro.Avulsos.cs`), e o `Fundo` e o
+	/// do fundo da estreia do `ssj2` (2026-11-17, o pedido 237: `Aquecimento.AtosDoFundo`, sem rodada de injecao).
+	/// (2026-11-19, o pedido 238) A `EstreiaDivina` e o dos quatro quads das estreias divinas (`Aquecimento.AtosDaEstreiaDivina`, tambem
+	/// sem rodada de injecao). `SemAto` e o de um primeiro uso que nao tem ato no ensaio do lobby: o marrom do tempo parado, que so e
+	/// medido, e (2026-11-20, o pedido 239) as tres esferas do ultimato, cujo primeiro uso e uma folha -- coisa da fila, e nao do palco.
+	/// O `Vento` e o do tile de vegetacao com o vento na copa. (Ver o `RoboDoPrimeiroEstouro.Avulsos.cs`.)
 	/// </summary>
-	private enum AtoDoEnsaio { Antigo, Raios, Relampago, Corpo, Chuva, Gota, EstouroDePlaneta, Nebulosa, Nevoa, Embate, Planeta, ChamaDivina }
+	private enum AtoDoEnsaio
+	{
+		Antigo, Raios, Relampago, Corpo, Chuva, Gota, EstouroDePlaneta, Nebulosa, Nevoa, Embate, Planeta, ChamaDivina, Fundo,
+		EstreiaDivina, SemAto, Vento,
+	}
 
 	/// <summary>
 	/// Quantos quadros A MAIS a regua olha depois dos dois de sempre (o do gesto e o seguinte). A chuva pede: o quadro
@@ -153,7 +162,10 @@ public partial class RoboDoPrimeiroEstouro
 	/// <summary>Os quadros da regua, na ordem em que a rodada chegou neles, cada um com o ato do ensaio que o cobre.</summary>
 	private readonly List<(int Quadro, string Oque, AtoDoEnsaio Ato)> _primeirosDesenhos = [];
 
-	private bool _feixesVistos, _raiosDeCorpoVistos, _anelVisto;
+	private bool _feixesVistos, _raiosDeCorpoVistos, _anelVisto, _fundoVisto;
+
+	/// <summary>Quando (na vida da bancada) o primeiro beat de raios de corpo disparou. Ver <see cref="EsperandoOsRaiosDeCorpo"/>.</summary>
+	private double _raiosDeCorpoAos;
 
 	/// <summary>A estreia em curso, enquanto nenhuma soltou raio de corpo ainda, e quantos beats dela ja foram vistos.</summary>
 	private Transformacao? _cenaDosRaios;
@@ -367,8 +379,10 @@ public partial class RoboDoPrimeiroEstouro
 
 	/// <summary>
 	/// UMA ESTREIA ACABA DE NASCER: enquanto nenhuma cena soltou raio de corpo neste processo, esta passa a ser
-	/// seguida beat a beat. (A do `ssj1` nao solta nenhum no tempo que a rodada lhe da; a do `ssj2` solta no beat
-	/// zero.) E a que tem tempestade segura a rodada ate o primeiro relampago: ver <see cref="SeguirATempestadeDaEstreia"/>.
+	/// seguida beat a beat. (A do `ssj1` nao solta nenhum no tempo que a rodada lhe da; a do `ssj2` abre o fundo da estreia
+	/// no beat zero e solta a faisca aos 4,0 s, quando o preludio acaba -- e segura a rodada ate la: ver
+	/// <see cref="EsperandoOsRaiosDeCorpo"/>.) E a que tem tempestade segura a rodada ate o primeiro relampago: ver
+	/// <see cref="SeguirATempestadeDaEstreia"/>.
 	/// </summary>
 	private void SeguirOsRaiosDaEstreia(World mundo, GameClient cli, string id)
 	{
@@ -400,16 +414,58 @@ public partial class RoboDoPrimeiroEstouro
 		Beat[] beats = cena.CenaDeTeste.Beats;
 		for (int i = _beatsDaCenaDosRaios; i < n && i < beats.Length; i++)
 		{
+			string rotulo = $"{_rotuloDaCenaDosRaios}, beat {i} aos {beats[i].Em:0.00} s [{beats[i].Faz}]";
+			// (2026-11-17, o pedido 237) O PRIMEIRO FUNDO DA ESTREIA do processo e um quadro da regua, como os raios: a cortina e
+			// desenhada neste quadro, e a pipeline dela veio do lobby (`Aquecimento.AtosDoFundo`).
+			if (beats[i].Faz.HasFlag(Efeito.FundoDaEstreia) && !_fundoVisto)
+			{
+				_fundoVisto = true;
+				Marcar("o primeiro fundo da estreia do processo: " + rotulo);
+				_primeirosDesenhos.Add((_quadros.Count, $"o FUNDO DA ESTREIA do processo ({rotulo}: a cortina do `FundoDaEstreia.gdshader`)", AtoDoEnsaio.Fundo));
+			}
 			if (!beats[i].Faz.HasFlag(Efeito.Raios)) continue;
 			_raiosDeCorpoVistos = true;
+			_raiosDeCorpoAos = _vida;
 			_cenaDosRaios = null;
-			string rotulo = $"{_rotuloDaCenaDosRaios}, beat {i} aos {beats[i].Em:0.00} s [{beats[i].Faz}]";
 			Marcar("os primeiros raios de corpo do processo: " + rotulo);
 			_primeirosDesenhos.Add((_quadros.Count, $"os PRIMEIROS RAIOS DE CORPO do processo ({rotulo}: a faisca do `RaiosDaForma`, que e particula)", AtoDoEnsaio.Raios));
 			return;
 		}
 		_beatsDaCenaDosRaios = n;
 	}
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) A ESTREIA QUE VAI SOLTAR OS PRIMEIROS RAIOS DE CORPO SEGURA A RODADA ATE ELES SAIREM -- como a da
+	/// tempestade a segura ate o primeiro relampago (`EsperandoORelampago`). Chamado a cada quadro pelo `AndarNosTemas`, antes do
+	/// gesto seguinte (o corte da cena).
+	///
+	/// ============================ A REGUA DOS RAIOS DE CORPO ESTAVA SEM MEDIDA ============================
+	/// Ate 2026-10-24 a estreia do `ssj2` soltava a faisca no beat zero, e a rodada -- que corta cada estreia um segundo e meio
+	/// depois de nascer -- passava por ele. Nesse dia a estreia ganhou o preludio de 4 s na frente (`Cinematicas.EstreiaDoSsj2`): o
+	/// primeiro beat `Raios` foi pros 4,0 s, a rodada passou a cortar a cena antes dele, e o quadro dos primeiros raios de corpo
+	/// deixou de existir. "A rodada chegou no quadro dos PRIMEIROS RAIOS DE CORPO" reprovou as 51 rodadas de 2026-11-16/17, e a
+	/// regua de custo desse quadro (a pipeline de particula do `RaioDaForma.gdshader`, que o ensaio do lobby desenha) nao foi
+	/// medida em nenhuma. De quebra, o ESC 2 da rodada abria com o fundo da estreia ainda no ar, que apaga toda camada de tela: a
+	/// regua dele media um painel invisivel.
+	///
+	/// SO A CENA QUE TEM UM BEAT `Raios` DENTRO DO PRAZO segura (a do `ssj1` nao tem faisca de corpo). Passado o prazo a rodada
+	/// segue, e quem reprova e o fecho.
+	/// ====================================================================================================
+	/// </summary>
+	private bool EsperandoOsRaiosDeCorpo()
+	{
+		// A FAISCA E PARTICULA, DESENHADA NOS QUADROS SEGUINTES AO BEAT: a cena fica viva por eles, e so entao e cortada.
+		if (_raiosDeCorpoVistos) return _vida - _raiosDeCorpoAos < DepoisDosRaiosDeCorpo;
+		if (_cenaDosRaios is not { } cena || !IsInstanceValid(cena) || cena.IsQueuedForDeletion() || !cena.Rodando) return false;
+		return cena.TempoDeTeste <= PrazoDosRaiosDeCorpo
+			   && Array.Exists(cena.CenaDeTeste.Beats, b => b.Faz.HasFlag(Efeito.Raios) && b.Em <= PrazoDosRaiosDeCorpo);
+	}
+
+	/// <summary>Ate quando, em segundos de cena, a rodada espera o primeiro beat `Raios` de uma estreia (o da do `ssj2` cai aos 4,0).</summary>
+	private const double PrazoDosRaiosDeCorpo = 6.0;
+
+	/// <summary>Quanto a cena dos primeiros raios de corpo fica viva depois do beat, em segundos: os quadros em que a faisca e desenhada.</summary>
+	private const double DepoisDosRaiosDeCorpo = 0.25;
 
 	/// <summary>
 	/// O DEFEITO INJETADO DESTA CORRIDA QUE TIRA DO ENSAIO O QUE O QUADRO USA, ou nulo: e com ele ligado que a regua tem
@@ -457,6 +513,7 @@ public partial class RoboDoPrimeiroEstouro
 			if (!_anelVisto) Conferir(false, "a rodada chegou no quadro do PRIMEIRO ANEL DE CHOQUE (o primeiro beat `AnelDeChoque` da primeira cinematica)");
 			if (!_feixesVistos) Conferir(false, "a rodada chegou no quadro dos FEIXES DO CHAO da primeira cinematica (o primeiro beat `FeixesNoChao` dela)");
 			if (!_raiosDeCorpoVistos) Conferir(false, "a rodada chegou no quadro dos PRIMEIROS RAIOS DE CORPO (o primeiro beat `Raios` de uma estreia)");
+			if (!_fundoVisto) Conferir(false, "a rodada chegou no quadro do FUNDO DA ESTREIA (o beat `FundoDaEstreia` da estreia do `ssj2`)");
 		}
 		if (!semEnsaioNenhum) ConferirQueARodadaChegouNosPrimeirosDesenhos();
 

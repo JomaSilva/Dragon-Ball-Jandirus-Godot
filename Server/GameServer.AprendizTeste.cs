@@ -382,11 +382,33 @@ public partial class GameServer
 		AfirmarApz("R. **A VAGA RECICLADA NAO HERDA O MESTRE**: o personagem que sai da vaga leva o vinculo junto",
 				   !_aprendizes.ContainsKey(a.Assinatura));
 
-		AdminOutorgarCargo(mestre, $"{a.Id}|aprendiz");
+		List<string> aoDar = Ouvir(() => AdminOutorgarCargo(mestre, $"{a.Id}|aprendiz"));
 		bool deu = EAprendizDeKaioshin(a);
-		AdminDestituirCargo(mestre, $"{a.Id}|Kaioshin Apprentice");
+		List<string> aoTirar = Ouvir(() => AdminDestituirCargo(mestre, $"{a.Id}|Kaioshin Apprentice"));
 		AfirmarApz("M. o admin da (\"aprendiz\") e tira (\"Kaioshin Apprentice\") o aprendizado pelo painel de cargo",
 				   deu && !_aprendizes.ContainsKey(a.Assinatura), $"deu {deu}; tirou {!_aprendizes.ContainsKey(a.Assinatura)}");
+		// (2026-11-26, o pedido 258) ...E O APRENDIZ NAO LE QUE FOI UM ADMIN, nem ao ganhar nem ao perder -- o dono, perguntado se as
+		// frases antigas que contam ao jogador que um admin agiu perdem essa mencao: *"Sim, tirar"*.
+		AfirmarApz("M2. **O APRENDIZADO DADO PELO ADMIN CHEGA SEM DIZER QUEM DEU**: o discipulo le \"você é Aprendiz de Kaioshin de <mestre>.\", e nada do que foi dito fala em administrador",
+				   aoDar.Contains($"você é Aprendiz de Kaioshin de {mestre.Name}.") && !Disse(aoDar, "administra"), Ultimos(aoDar));
+		AfirmarApz("M3. **...E O TIRADO PELO ADMIN TAMBEM**: ele le \"Seu aprendizado com o Kaioshin chegou ao fim: o vínculo foi desfeito.\", e nada do que foi dito fala em administrador",
+				   aoTirar.Exists(t => t.StartsWith("Seu aprendizado com o Kaioshin chegou ao fim: o vínculo foi desfeito.", StringComparison.Ordinal)) && !Disse(aoTirar, "administra"),
+				   Ultimos(aoTirar));
+		// ...E O SAVE ANTIGO: o aprendizado que um admin tirou de um corpo sem o dono dentro fica caido no disco, com o motivo, ate o dono
+		// voltar. Um `aprendizes.json` de antes deste pedido traz "decisão administrativa", e a frase seria dita a ele na volta.
+		const string SigDoAntigoApz = "bancada#save-antigo", SigDaRegraApz = "bancada#motivo-de-regra", MotivoDeRegraApz = "o trono do Kaioshin está vago";
+		_aprendizes[SigDoAntigoApz] = new VinculoDeAprendiz { ContaDoMestre = mestre.Conta, NomeDoMestre = mestre.Name, ContaDoAprendiz = "bancada_apz_antigo", NomeDoAprendiz = "Antigo", Caiu = "decisão administrativa" };
+		_aprendizes[SigDaRegraApz] = new VinculoDeAprendiz { ContaDoMestre = mestre.Conta, NomeDoMestre = mestre.Name, ContaDoAprendiz = "bancada_apz_regra", NomeDoAprendiz = "Regra", Caiu = MotivoDeRegraApz };
+		SalvarAprendizes();
+		CarregarAprendizes();
+		string doSaveAntigo = _aprendizes.GetValueOrDefault(SigDoAntigoApz)?.Caiu ?? "(o vinculo nao voltou do disco)";
+		string daRegraNoDisco = _aprendizes.GetValueOrDefault(SigDaRegraApz)?.Caiu ?? "(o vinculo nao voltou do disco)";
+		_aprendizes.Remove(SigDoAntigoApz);
+		_aprendizes.Remove(SigDaRegraApz);
+		SalvarAprendizes();
+		AfirmarApz("M4. **O SAVE ANTIGO NAO TRAZ A MENCAO DE VOLTA**: o vinculo que o disco guardou caido com \"decisão administrativa\" (o motivo de antes) e lido com o motivo de agora, \"o vínculo foi desfeito\"",
+				   doSaveAntigo == "o vínculo foi desfeito", doSaveAntigo);
+		AfirmarApz("M5. (o contra-exemplo) ...e o motivo de REGRA que o disco guardou volta como foi gravado", daRegraNoDisco == MotivoDeRegraApz, daRegraNoDisco);
 
 		Verbo(mestre, AprendizDeKaioshin.VerboNomear, a.Id.ToString());
 		if (_ofertasDeAprendiz.TryGetValue(a.Conta, out (string ContaDoMestre, string NomeDoMestre, long Ate) o))

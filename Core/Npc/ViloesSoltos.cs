@@ -37,7 +37,7 @@ namespace Jandirus.Core.Npc;
 ///     Instantanea; a frase so diz que ele se teleporta -- o pedido 228e): vira um vilao solto como os outros, sumido, e dias depois aparece
 ///     num planeta com povo.
 ///   * TODO CHEFE DE SAGA nasce com a maestria de gravidade de <see cref="MaestriaDeGravidadeDoChefe"/>x -- a invasao de um mundo pesado
-///     nao o esmaga.
+///     nao o esmaga. (2026-11-27, o pedido 261) E SEM o bonus de aclimatacao: a maestria nao vira poder (`Fighter.SemBonusDeAclimatacao`).
 /// ===============================================================================================================================
 /// </summary>
 public static class ViloesSoltos
@@ -81,6 +81,8 @@ public static class ViloesSoltos
 	/// (2026-11-02, o pedido 227n) A MAESTRIA DE GRAVIDADE DE TODO CHEFE DE SAGA: 300x -- *"lembrando q boss de saga devem todos ter maestria
 	/// de 300x gravidade (eles n tem bonus de acllimacao) pra n acabarem morrendo ao invadir um planeta com gravidade mt alta"*. A mais pesada
 	/// que o mundo sorteia e 80x.
+	/// (2026-11-27, o pedido 261) ELA NAO VIRA PODER: o chefe leva junto a marca `Fighter.SemBonusDeAclimatacao`. Sem ela os 300x davam
+	/// +21,06% de poder expresso num chao de 1x (o Bills da Terra em 363 bilhoes no lugar de 300) e +1,13% num de 80x.
 	/// </summary>
 	public const double MaestriaDeGravidadeDoChefe = 300;
 

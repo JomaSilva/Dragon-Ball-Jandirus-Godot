@@ -399,17 +399,15 @@ public sealed partial class GameServer
 			return;
 		}
 
-		pl.Idade = o.Idade;
-		pl.Ficha.Idade = o.Idade;
-		pl.Ficha.Statify();
-		AplicarPoderes(pl);
-		Persistir(pl);
+		// (2026-12-02, o pedido 281) PELA PORTA DA JUVENTUDE DAS ESFERAS (`PorIdade`): zera os meses e o resto do ano no relogio, nunca
+		// passa do auge da raca, e passa pelo gancho de quem escreve a idade -- ele livra da velhice do mesmo jeito.
+		int ficou = PorIdade(pl, o.Idade);
 
 		foreach (ServerPlayer v in ZoneList(pl.Zone.Hash))
-			Avisar(v, $"os anos escorrem de {pl.Name}: o corpo dele volta a ter {o.Idade}.");
+			Avisar(v, $"os anos escorrem de {pl.Name}: o corpo dele volta a ter {ficou}.");
 		if (ofertante != null && ofertante.Zone.Hash != pl.Zone.Hash)
-			Avisar(ofertante, $"{pl.Name} aceitou, e voltou aos {o.Idade} anos.");
-		GD.Print($"[server] {pl.Name} rejuvenesceu pra {o.Idade} anos (oferta de {o.Quem})");
+			Avisar(ofertante, $"{pl.Name} aceitou, e voltou aos {ficou} anos.");
+		GD.Print($"[server] {pl.Name} rejuvenesceu pra {ficou} anos (oferta de {o.Quem})");
 	}
 
 	// =====================================================================

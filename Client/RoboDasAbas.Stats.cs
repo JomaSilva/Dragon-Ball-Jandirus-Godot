@@ -12,7 +12,7 @@ namespace Jandirus.Client;
 /// O QUE ELA AFIRMA, e so pelo que a tela ESCREVEU (nunca pelo que a ficha diz sozinha):
 ///   * a faixa "Battle Power" existe e, sem scouter, diz "???" sem NENHUM digito (o sigilo);
 ///   * "Ki", "Nutrição" e "Poder efetivo" continuam na FORMA que a `--diagbancada` desmonta;
-///   * quatro cartoes, 4 barras de vitais + 8 de atributos (com o trilho do Ki), as pilulas de
+///   * quatro cartoes, 4 barras de vitais (com o trilho do Ki) + os 8 eixos do diagrama de atributos, as pilulas de
 ///     condicao e golpe, e o Estado lendo o cliente (marcos, lugar, cadencia, zeni);
 ///   * alto/medio/baixo de cada atributo bate com a ficha pela MESMA regra -- e a regra invertida
 ///     e reprovada (injecao 1); uma barra escondida derruba a contagem (injecao 2);
@@ -45,7 +45,7 @@ public partial class RoboDasAbas
 	private static readonly Regex FormaDePorcentagem = new(@"^\d+(,\d+)?%", RegexOptions.Compiled);
 
 	private static readonly string[] BarrasDeVitais = ["Vida", "Ki", "Vigor", "Nutrição"];
-	private static readonly string[] BarrasDeAtributos =
+	private static readonly string[] EixosDeAtributos =
 		["Ofensiva Física", "Defesa Física", "Ofensiva de Ki", "Defesa de Ki", "Técnica", "Perícia de Ki", "Velocidade", "Esotérico"];
 
 	private async System.Threading.Tasks.Task F2_Stats(MenuJogo menu, GameClient cli)
@@ -95,7 +95,13 @@ public partial class RoboDasAbas
 		Checa("as 4 barras de vitais existem (ProgressBar com meta 'barra': Vida, Ki, Vigor, Nutrição)",
 			  BarrasDeVitais.All(v => barras.Any(b => b.GetMeta("barra").AsString() == v)),
 			  string.Join(",", barras.Select(b => b.GetMeta("barra").AsString())));
-		Checa("as 8 barras de atributos existem", BarrasDeAtributos.All(a => barras.Any(b => b.GetMeta("barra").AsString() == a)), $"{barras.Count} barras ao todo");
+		// (2026-12-01, o pedido 278) OS ATRIBUTOS SAIRAM DAS BARRAS PRO DIAGRAMA: a mesma cobranca de antes -- os oito, pelo nome, visiveis
+		// na aba --, lida no desenho novo. E as barras de antes nao podem ter ficado: o pedido e "trocar por esse diagrama".
+		List<string> eixos = EixosDoDiagrama(pg);
+		Checa("os 8 eixos do diagrama de atributos existem (um por atributo, com a plaqueta visivel)",
+			  EixosDeAtributos.All(eixos.Contains), $"{eixos.Count} eixo(s): {string.Join(",", eixos)}");
+		Checa("...e nenhuma barra de atributo ficou pra tras (o diagrama entrou NO LUGAR delas)",
+			  !EixosDeAtributos.Any(a => barras.Any(b => b.GetMeta("barra").AsString() == a)), $"{barras.Count} barras ao todo");
 		ProgressBar? bKi = barras.FirstOrDefault(b => b.GetMeta("barra").AsString() == "Ki");
 		Checa("a barra de Ki tem o TRILHO do teto de carga (MaxValue = TrilhoDeKi da ficha), como a do HUD",
 			  bKi != null && Math.Abs(bKi.MaxValue - f.TrilhoDeKi) < 0.01, $"max {bKi?.MaxValue:0.##} / ficha {f.TrilhoDeKi:0.##}");
@@ -301,6 +307,15 @@ public partial class RoboDasAbas
 
 	private static List<ProgressBar> BarrasDaAba(Node pg) =>
 		Todos(pg).OfType<ProgressBar>().Where(b => b.IsVisibleInTree() && b.HasMeta("barra")).ToList();
+
+	/// <summary>
+	/// (2026-12-01, o pedido 278) OS EIXOS DO DIAGRAMA DE ATRIBUTOS que estao na tela: o nome de cada um mora no metadado `linha` da coluna
+	/// da plaqueta dele (e por ele que o `ValorDesenhado` le o valor), e so conta a coluna visivel de um diagrama visivel.
+	/// </summary>
+	private static List<string> EixosDoDiagrama(Node pg) =>
+		Todos(pg).OfType<DiagramaDeAtributos>().Where(d => d.IsVisibleInTree())
+			.SelectMany(d => Todos(d).OfType<VBoxContainer>().Where(v => v.IsVisibleInTree() && v.HasMeta("linha")))
+			.Select(v => v.GetMeta("linha").AsString()).ToList();
 
 	private static List<string> PilulasDaAba(Node pg) =>
 		Todos(pg).OfType<PanelContainer>().Where(p => p.IsVisibleInTree() && p.HasMeta("pilula")).Select(p => p.GetMeta("pilula").AsString()).ToList();

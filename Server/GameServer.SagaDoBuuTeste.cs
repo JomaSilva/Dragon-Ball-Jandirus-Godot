@@ -28,7 +28,17 @@ namespace Jandirus.Server;
 ///   I. O REINICIO: o Kid que fugiu volta no Ceu;
 ///   J. (o pedido 227m) O TEDIO DO KID NO CEU: vinte minutos sem lutar e ele vira um vilao solto, sumido;
 ///   K. (o pedido 228) O KID SOLTO INVADE: a frase diz que ele se teleporta, o jornal conta a invasao (o chat de ninguem), a cena de chegada
-///      so vai pra quem esta no planeta invadido, e o corpo que nasce la e o do Kid -- o mesmo em que ele venceu a saga.
+///      so vai pra quem esta no planeta invadido, e o corpo que nasce la e o do Kid -- o mesmo em que ele venceu a saga;
+///   M. (o pedido 232j) O BOO DA CADEIA NAO SE ABSORVE ANTES DO KID: em pedacos ao lado de um Majin e de um bio-androide, o Fat Boo e o Super
+///      Boo ouvem os dois verbos recusar e continuam no mundo, com a saga em curso (com uma copia do Split Form caida junto, a recusa ainda e a
+///      do Boo); o outro caido ao lado e absorvido pelos dois verbos; e, de contra-exemplo, o Boo de saga que nao e o da cadeia e o Kid se
+///      absorvem -- e a saga acaba no Kid.
+///
+/// (2026-11-13, o pedido 232) O elo do Boo ganhou o Pui Pui e o Dabura antes dele (o Boo e o ULTIMO chefe do elo: a familia A), e o BABIDI
+/// passou a nascer atras do Fat Boo em todo `TickDoBoo` e a morrer na divisao (`GameServer.Babidi.cs`). Aqui a cadeia continua armada so com
+/// o Boo (o `NascerOBooDaBancada`: sem nave, ele nasce como sempre), e o Babidi so passa pela cena -- nasce no primeiro segundo do Boo das
+/// familias C (calado: o relogio do gordo ja vai longe) e H (com a frase da estreia: o Boo acabou de nascer) e morre na divisao delas, com
+/// a frase da morte. Nenhuma regua daqui conta as frases do mundo; as reguas do Babidi sao da `--babiditeste`.
 /// </summary>
 public partial class GameServer
 {
@@ -88,6 +98,7 @@ public partial class GameServer
 			OTedioDoKid(elo, est, ec);
 			OKidSoltoInvade(pl, elo, est, ec);
 			AMorteQueNaoEOFim(pl);
+			OBooNaoSeAbsorve(forjados);
 		}
 		catch (Exception e)
 		{
@@ -100,6 +111,7 @@ public partial class GameServer
 			_fugaDoKid = null;
 			_booViraKid.Clear();
 			foreach (int id in _dentroDoMajin.Keys.ToList()) CuspirTodosDoMajin(id, "");
+			TirarOBabidi();   // (2026-11-13, o pedido 232) o Babidi que seguia o Fat Boo da bancada sai com ele
 			foreach (ServerPlayer c in ChefesNoMundo()) RemoverNpc(c);
 			foreach (ServerPlayer f in forjados)
 				if (_players.ContainsKey(f.Id)) { _players.Remove(f.Id); ZoneList(f.Zone.Hash).Remove(f); }
@@ -153,11 +165,13 @@ public partial class GameServer
 		MoldeDeNpc? m = _moldes!.Get(SagaDoBuu.Molde);
 		EloDaSaga? elo = Array.Find(_cadeia, e => e.Id == "boo");
 		AfirmarBoo("A. **O DADO**: o Majin Boo e Majin, Corrupted Majin, com TRES degraus -- o Fat Boo com os 30 bilhoes de hoje, o Super Boo com 45 e o "
-				   + "Kid Boo com 55 (*\"45b de bp\"*, *\"55b de bp\"*) --, nenhum subindo por dano, e a validacao dos moldes nao reclama; o elo e o da Terra",
+				   + "Kid Boo com 55 (*\"45b de bp\"*, *\"55b de bp\"*) --, nenhum subindo por dano, e a validacao dos moldes nao reclama; o elo e o da Terra, "
+				   + "e o Boo e o ULTIMO chefe dele (desde o pedido 232 o Pui Pui e o Dabura vem antes)",
 				   m is { Tipo: TipoDeNpc.Chefe, Racas: ["Majin"], Classe: "Corrupted Majin" }
 				   && m.Estagios is [{ Bp: 30e9, GatilhoMembro: < 0, CorpoDoBoo: 1 }, { Bp: 45e9, GatilhoMembro: < 0, CorpoDoBoo: 2 }, { Bp: 55e9, CorpoDoBoo: 3 }]
-				   && m.Problemas().Count == 0 && elo is { Planeta: "Earth", Chefes: [{ Molde: SagaDoBuu.Molde }] },
-				   m == null ? "sem molde" : $"{string.Join(" / ", m.Estagios.Select(e => $"{e.Bp:N0} (corpoDoBoo {e.CorpoDoBoo})"))}; problemas: {string.Join(" | ", m.Problemas())}");
+				   && m.Problemas().Count == 0 && elo is { Planeta: "Earth", Chefes: [.., { Molde: SagaDoBuu.Molde }] },
+				   m == null ? "sem molde" : $"{string.Join(" / ", m.Estagios.Select(e => $"{e.Bp:N0} (corpoDoBoo {e.CorpoDoBoo})"))}; problemas: {string.Join(" | ", m.Problemas())}; "
+				   + $"chefes do elo: {string.Join(", ", elo?.Chefes.Select(c => c.Molde) ?? [])}");
 	}
 
 	// =====================================================================
@@ -555,5 +569,200 @@ public partial class GameServer
 				   + "frase da vitoria",
 				   kidMorre && Elo("boo").Fase == FaseDaSaga.Vencida && Disse("MAJIN BOO FOI DESTRUIDO"),
 				   $"morreu {kidMorre}, elo {Elo("boo").Fase}");
+	}
+
+	// =====================================================================
+	// M. O BOO DA CADEIA NAO SE ABSORVE ANTES DO KID (2026-11-13, o pedido 232j)
+	// =====================================================================
+	/// <summary>
+	/// Um corpo de bancada ao lado de outro (do Boo, aqui; do chefe, na familia Q da `--chefesteste`), a tantos tiles pro leste ou pro oeste e
+	/// na altura dele: gente (conta e slot) ou corpo sem dono.
+	/// </summary>
+	private ServerPlayer ForjarAoLadoDe(string nome, string raca, ServerPlayer deQuem, float tilesAoLado, List<ServerPlayer> forjados, bool pessoa = true)
+	{
+		Vec2 onde = deQuem.Pos + new Vec2(tilesAoLado * ZoneCollision.TileSize, 0);
+		var novo = new ServerPlayer
+		{
+			Id = IdBaseDaBancadaDoBoo + forjados.Count, Peer = null, Name = nome, Race = raca, Genero = "Male", Idade = 25,
+			Zone = deQuem.Zone, Pos = onde, Conta = pessoa ? $"bancada_boo_m{forjados.Count}" : "", Slot = pessoa ? 0 : -1,
+			Ficha = new Jandirus.Core.Stats.Fighter { Race = raca, BP = 1_000_000 }, Livro = new Jandirus.Core.Skills.SkillBook(),
+		};
+		novo.Ficha.Class = "Normal";
+		PorNoMundo(novo);
+		novo.Pos = onde;
+		novo.Altitude = deQuem.Altitude;
+		novo.Ficha.Ki = novo.Ficha.MaxKi;
+		novo.Ficha.Tick(agoraMs: NowMs());
+		forjados.Add(novo);
+		return novo;
+	}
+
+	/// <summary>
+	/// O dono, perguntado se a absorcao do Boo da saga antes do Kid Boo devia ser recusada: *"Sim, recusar"*. A absorcao do Majin e a execucao
+	/// do bio-androide matam pulando o seguro que divide o gordo e vira o super em Kid (`Morrer(ignorarSeguro: true)`): o Fat Boo em pedacos
+	/// absorvido fechava a saga ali, sem Super nem Kid. Pelas portas de producao -- o `Desfazer` (o que o golpe letal fora do ki faz no Majin), o
+	/// `UsarHabilidade` dos dois verbos, o `TickDoBoo`, o `MonitorarElos` --, com um Majin e um bio-androide de bancada a um tile do Boo. Os
+	/// contra-exemplos: o outro caido ao lado, o Boo que nao e da cadeia e o Kid continuam se absorvendo.
+	/// </summary>
+	private void OBooNaoSeAbsorve(List<ServerPlayer> forjados)
+	{
+		var terra = ZoneKey.Premade("Earth");
+		if (ZonaCondenada(terra)) RessuscitarPlaneta(terra);
+		(_, _, EstadoDoChefe ec, ServerPlayer? nasceu) = NascerOBooDaBancada();
+		if (nasceu == null) { AfirmarBoo("(montagem) o Boo da familia M nasceu", false); return; }
+		ServerPlayer boo = nasceu;
+		const float T = ZoneCollision.TileSize;
+		string recusa = SagaDoBuu.RecusaDaAbsorcao;
+		ServerPlayer majin = ForjarAoLadoDe("bancada: o Majin que absorve", "Majin", boo, 1, forjados);
+		majin.Livro.Dar(AbsorcaoMajin.Skill);
+		ServerPlayer bio = ForjarAoLadoDe("bancada: o bio-androide que absorve", Jandirus.Core.Races.BioAndroids.Raca, boo, -1, forjados);
+		List<string> Absorver(ServerPlayer quem)
+		{
+			_prontoAbsorver.Remove(quem.Id);   // os 2 s entre um aperto e outro: a bancada nao espera o relogio
+			return Ouvir(() => UsarHabilidade(quem, "absorver"));
+		}
+		bool BooNoMundo() => _players.ContainsKey(boo.Id) && !boo.Ficha.dead && !boo.SumiuAbsorvido && !_npcsPraTirar.Contains(boo);
+		string Tiles(ServerPlayer a, ServerPlayer b) => $"{Vec2.Distance(a.Pos, b.Pos) / T:0.#}";
+
+		// ---- M1: o Fat Boo em pedacos, e o Majin ----
+		boo.Combate.Desfazer();
+		bool emPedacos = boo.Ficha.KO && boo.Combate.Desfeito && !boo.Ficha.dead;
+		List<string> doMajin = Absorver(majin);
+		MonitorarElos();
+		AfirmarBoo("M1. (o pedido 232j) **O MAJIN NAO ABSORVE O FAT BOO DA SAGA** (o dono: *\"Sim, recusar\"*): o Fat Boo da cadeia em pedacos, um Majin a "
+				   + "um tile dele aperta o Absorver -- ouve a recusa, nao ganha poder nem guarda ninguem, e o Boo continua no mundo, vivo e gordo, com a "
+				   + "saga em curso",
+				   emPedacos && Disse(doMajin, recusa) && BooNoMundo() && majin.Ficha.majin_absorb_bp == 0 && AbsorvidosPor(majin.Id).Count == 0
+				   && Elo("boo").Fase == FaseDaSaga.EmCurso && ec.Fase == FaseDoChefe.NoMundo && boo.Papel!.Estagio == SagaDoBuu.DegrauGordo,
+				   $"em pedacos {emPedacos}; o Majin a {Tiles(majin, boo)} tile(s); poder emprestado {majin.Ficha.majin_absorb_bp:N0}; dentro "
+				   + $"{AbsorvidosPor(majin.Id).Count}; Boo no mundo {BooNoMundo()} (morto {boo.Ficha.dead}), degrau {boo.Papel!.Estagio}; elo {Elo("boo").Fase}; "
+				   + $"ouviu: {Ultimos(doMajin)}");
+
+		// ---- M1b: com uma copia do Split Form caida junto, a recusa ainda e a do Boo (a mesma que o bio-androide ouve ali) ----
+		ServerPlayer copia = ForjarAoLadoDe("bancada: uma copia do Split Form", "Human", boo, 1, forjados, pessoa: false);
+		copia.Pos = majin.Pos + new Vec2(0, T);
+		copia.DonoDoClone = majin.Id;
+		copia.Combate.Nocautear(600);
+		bool copiaCaida = CorpoDerivado(copia) && copia.Ficha.KO;
+		List<string> comACopia = Absorver(majin);
+		copia.Combate.Curar();   // de pe, ela sai do crivo das reguas seguintes
+		AfirmarBoo("M1b. **COM UMA COPIA DO SPLIT FORM CAIDA JUNTO, A RECUSA AINDA E A DO BOO**: o Fat Boo em pedacos e uma copia nocauteada, os dois "
+				   + "ao alcance do Majin -- ele ouve a recusa do Boo (um corpo de verdade), e nao a frase de quem so tem uma copia ao lado",
+				   copiaCaida && Disse(comACopia, recusa) && !Disse(comACopia, "Split Form") && BooNoMundo() && majin.Ficha.majin_absorb_bp == 0,
+				   $"a copia caida {copiaCaida}, a {Tiles(majin, copia)} tile(s) do Majin; Boo no mundo {BooNoMundo()}; ouviu: {Ultimos(comACopia)}");
+
+		// ---- M2: ...e o bio-androide ----
+		List<string> doBio = Absorver(bio);
+		bool abriu = _execucoesDoBio.Remove(bio.Id);
+		AfirmarBoo("M2. **NEM O BIO-ANDROIDE O BEBE**: a um tile do mesmo Fat Boo em pedacos, o Absorver do bio-androide ouve a mesma recusa, e a "
+				   + "execucao de cinco segundos nem abre",
+				   Disse(doBio, recusa) && !abriu && bio.Ficha.AbsorbBP == 0 && BooNoMundo(),
+				   $"o bio a {Tiles(bio, boo)} tile(s); execucao aberta {abriu}; poder absorvido {bio.Ficha.AbsorbBP:N0}; Boo no mundo {BooNoMundo()}; "
+				   + $"ouviu: {Ultimos(doBio)}");
+
+		// ---- M3: o outro caido ao lado e absorvido -- o Boo fica de fora do crivo, e nao na frente do verbo ----
+		ServerPlayer caido = ForjarAoLadoDe("bancada: um caido qualquer", "Human", boo, 2.2f, forjados, pessoa: false);
+		caido.Combate.Nocautear(600);
+		List<string> comOutro = Absorver(majin);
+		bool levouOOutro = caido.Ficha.dead && caido.SumiuAbsorvido && majin.Ficha.majin_absorb_bp > 0;
+		_npcsPraTirar.Remove(caido);
+		AfirmarBoo("M3. **O BOO NAO TAPA O VERBO**: com outro corpo nocauteado ao alcance (mais longe que o Boo), o Majin absorve ESSE corpo -- sem "
+				   + "recusa nenhuma --, e o Boo continua no mundo",
+				   levouOOutro && !Disse(comOutro, recusa) && BooNoMundo(),
+				   $"o caido a {Tiles(majin, caido)} tile(s) do Majin, o Boo a {Tiles(majin, boo)}; absorvido {levouOOutro} (morto {caido.Ficha.dead}); poder "
+				   + $"emprestado {majin.Ficha.majin_absorb_bp:N0}; Boo no mundo {BooNoMundo()}; ouviu: {Ultimos(comOutro)}");
+
+		// ---- M3b: ...nem o do bio-androide: a execucao abre no outro caido ----
+		ServerPlayer outro = ForjarAoLadoDe("bancada: outro caido qualquer", "Human", boo, -2.2f, forjados, pessoa: false);
+		outro.Combate.Nocautear(600);
+		List<string> bioComOutro = Absorver(bio);
+		bool noOutro = _execucoesDoBio.TryGetValue(bio.Id, out ExecucaoDoBio? noCaido) && noCaido.Alvo == outro.Id;
+		_execucoesDoBio.Remove(bio.Id);
+		AfirmarBoo("M3b. **...NEM O DO BIO-ANDROIDE**: com outro corpo nocauteado ao alcance dele (mais longe que o Boo), a execucao do bio-androide "
+				   + "abre NESSE corpo -- sem recusa nenhuma --, e o Boo continua no mundo",
+				   noOutro && !Disse(bioComOutro, recusa) && BooNoMundo(),
+				   $"o caido a {Tiles(bio, outro)} tile(s) do bio, o Boo a {Tiles(bio, boo)}; a execucao abriu nele {noOutro}; Boo no mundo {BooNoMundo()}; "
+				   + $"ouviu: {Ultimos(bioComOutro)}");
+		outro.Combate.Curar();   // de pe, ele sai do crivo das reguas seguintes
+
+		// ---- M4: no Super Boo tambem nao ----
+		bool gordoNaoMorre = !boo.Combate.Morrer();   // o ki que mataria o gordo: ele se levanta inteiro, e o proximo segundo o divide
+		TickDoBoo();
+		boo.CenaSegundos = 0;
+		bool virouSuper = boo.Papel!.Estagio == SagaDoBuu.DegrauSuper && !boo.Ficha.dead;
+		boo.Combate.Desfazer();
+		double emprestado = majin.Ficha.majin_absorb_bp;
+		List<string> majinNoSuper = Absorver(majin);
+		List<string> bioNoSuper = Absorver(bio);
+		bool abriuNoSuper = _execucoesDoBio.Remove(bio.Id);
+		MonitorarElos();
+		AfirmarBoo("M4. **NO SUPER BOO TAMBEM NAO**: dividido (pelo ki que mataria o gordo) e de novo em pedacos, o Super Boo ouve os dois verbos "
+				   + "recusar -- o do Majin e o do bio-androide --, e continua no mundo, com a saga em curso",
+				   gordoNaoMorre && virouSuper && boo.Combate.Desfeito && Disse(majinNoSuper, recusa) && Disse(bioNoSuper, recusa) && !abriuNoSuper
+				   && majin.Ficha.majin_absorb_bp == emprestado && BooNoMundo() && boo.Papel.Estagio == SagaDoBuu.DegrauSuper
+				   && Elo("boo").Fase == FaseDaSaga.EmCurso,
+				   $"gordo vivo {gordoNaoMorre}, virou super {virouSuper}, em pedacos {boo.Combate.Desfeito}; execucao aberta {abriuNoSuper}; poder emprestado "
+				   + $"{emprestado:N0} -> {majin.Ficha.majin_absorb_bp:N0}; Boo no mundo {BooNoMundo()}, degrau {boo.Papel.Estagio}; elo {Elo("boo").Fase}; "
+				   + $"o Majin ouviu: {Ultimos(majinNoSuper)} / o bio ouviu: {Ultimos(bioNoSuper)}");
+
+		// ---- M5: o contra-exemplo -- o Boo que NAO e da cadeia se absorve (a regra e da saga, e nao do molde) ----
+		ServerPlayer? livre = NascerNpc(SagaDoBuu.Molde, boo.Zone, majin.Pos + new Vec2(T, 0), 0x7177_7709UL);
+		bool livreDeSaga = false, livreDaCadeia = true, execucaoNoLivre = false, livreAbsorvido = false;
+		List<string> bioNoLivre = [], majinNoLivre = [];
+		if (livre?.Papel != null)
+		{
+			livre.Papel.Estagio = SagaDoBuu.DegrauGordo;
+			EntrarNoDegrau(livre, cura: 0, anunciar: false);
+			livre.Papel.DaSaga = true;   // UM CORPO DE SAGA que nao e o chefe da cadeia -- como o Boo que volta no Inferno e o vilao solto
+			livre.Pos = majin.Pos + new Vec2(T, 0);
+			livre.Altitude = majin.Altitude;
+			livre.Combate.Desfazer();
+			livreDeSaga = EhCorpoDoBoo(livre);
+			livreDaCadeia = EhOBooDaSaga(livre);
+			bio.Pos = livre.Pos + new Vec2(0, T);   // a um tile do Boo livre, e a mais de dois do Boo da cadeia
+			bioNoLivre = Absorver(bio);
+			execucaoNoLivre = _execucoesDoBio.TryGetValue(bio.Id, out ExecucaoDoBio? aberta) && aberta.Alvo == livre.Id;
+			_execucoesDoBio.Remove(bio.Id);
+			emprestado = majin.Ficha.majin_absorb_bp;
+			majinNoLivre = Absorver(majin);
+			livreAbsorvido = livre.Ficha.dead && livre.SumiuAbsorvido && majin.Ficha.majin_absorb_bp > emprestado;
+			_npcsPraTirar.Remove(livre);
+			if (_players.ContainsKey(livre.Id)) RemoverNpc(livre);
+		}
+		AfirmarBoo("M5. (contra-exemplo) **A REGRA E DA CADEIA, E NAO DO MOLDE NEM DO CORPO DE SAGA**: um Fat Boo de saga que NAO e o chefe da cadeia "
+				   + "(como o que volta no Inferno e o vilao solto), em pedacos ao lado dos dois -- a execucao do bio-androide ABRE nele, e o Majin o "
+				   + "absorve, sem recusa nenhuma; o Boo da cadeia continua no mundo",
+				   livre != null && livreDeSaga && !livreDaCadeia && execucaoNoLivre && !Disse(bioNoLivre, recusa) && livreAbsorvido
+				   && !Disse(majinNoLivre, recusa) && BooNoMundo(),
+				   $"nasceu {livre != null}, corpo de saga {livreDeSaga}, da cadeia {livreDaCadeia}; a execucao do bio abriu nele {execucaoNoLivre}; absorvido pelo Majin {livreAbsorvido}; "
+				   + $"poder emprestado {emprestado:N0} -> {majin.Ficha.majin_absorb_bp:N0}; Boo da cadeia no mundo {BooNoMundo()}; o bio ouviu: "
+				   + $"{Ultimos(bioNoLivre)} / o Majin ouviu: {Ultimos(majinNoLivre)}");
+
+		// ---- M6: o contra-exemplo -- o Kid se absorve, e a saga acaba nele ----
+		bool superNaoMorre = !boo.Combate.Morrer();   // o ki que mataria o super: ele vira o Kid no proximo segundo
+		TickDoBoo();
+		bool virouKid = boo.Papel.Estagio == SagaDoBuu.DegrauKid && !boo.Ficha.dead;
+		_fugaDoKid = null;
+		boo.CenaSegundos = 0;
+		boo.Combate.Desfazer();
+		emprestado = majin.Ficha.majin_absorb_bp;
+		List<string> noKid = Absorver(majin);
+		bool kidAbsorvido = boo.Ficha.dead && boo.SumiuAbsorvido && majin.Ficha.majin_absorb_bp > emprestado;
+		// A ORDEM DE PRODUCAO: o absorvido sai do mundo no dreno do fim do tique de combate, e so depois o tique de 1 Hz das sagas olha a
+		// cadeia -- ela fecha o elo pelo ramo do corpo que SUMIU (`MonitorarChefe`), e nao pelo da morte. A frase da vitoria e CONTADA: a
+		// familia H ja a tinha posto na escuta desta bancada.
+		int Vitorias() => EscutaDasSagas?.Count(t => t.Contains("MAJIN BOO FOI DESTRUIDO", StringComparison.Ordinal)) ?? 0;
+		int vitoriasAntes = Vitorias();
+		TirarOsNpcsMortos();
+		bool saiuDoMundo = !_players.ContainsKey(boo.Id);
+		MonitorarElos();
+		int vitoriasDepois = Vitorias();
+		AfirmarBoo("M6. (contra-exemplo) **O KID SE ABSORVE, E A SAGA ACABA NELE**: virado Kid (pelo ki que mataria o super) e em pedacos, o Boo da "
+				   + "cadeia e absorvido pelo Majin sem recusa, sai do mundo sem cadaver no fim do tique -- e o elo fecha vencido, com a frase da vitoria",
+				   superNaoMorre && virouKid && kidAbsorvido && !Disse(noKid, recusa) && saiuDoMundo && Elo("boo").Fase == FaseDaSaga.Vencida
+				   && vitoriasDepois == vitoriasAntes + 1,
+				   $"super vivo {superNaoMorre}, virou kid {virouKid}; absorvido {kidAbsorvido} (morto {boo.Ficha.dead}); poder emprestado {emprestado:N0} -> "
+				   + $"{majin.Ficha.majin_absorb_bp:N0}; saiu do mundo {saiuDoMundo}; elo {Elo("boo").Fase}; a frase da vitoria {vitoriasAntes}x -> {vitoriasDepois}x; "
+				   + $"ouviu: {Ultimos(noKid)}");
 	}
 }

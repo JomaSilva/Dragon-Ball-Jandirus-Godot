@@ -336,6 +336,31 @@ public sealed class MoldeDeNpc
 	public string Corpo = "";
 
 	/// <summary>
+	/// (2026-11-05, o pedido 230h) A COR CRAVADA DA PELE, em [r, g, b] -- o Jeice, de corpo de humano e pele vermelha (o dono: *"usa o body de
+	/// um humano mas com pele vermelha"*). Numa raca de cor livre (Majin, Kai) e a cor dela, SOMADA; numa raca sem cor livre a tela a pinta em
+	/// MATIZ sobre a folha (`VisualCatalog.PeleEmMatiz`). Escrita depois do saneamento (`GameServer.AparenciaDeNpc`). Nula, a pele da folha.
+	/// </summary>
+	public Appearance.Rgb? CorDaPele;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230i) O CORPO 20% MAIOR que o de uma pessoa normal -- o Recoome (o dono: *"com escala de tamanho 20% maior q uma
+	/// pessoa normal"*). Vai no bit 3 do segundo byte de marcas do `S2C.PeerLook`; a tela o desenha pelo `CharacterVisual.PorteDoCorpulento`.
+	/// </summary>
+	public bool Corpulento;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230f) A VELOCIDADE DO PASSO, sobre a do corpo -- o Burter, *"veloz"* (o dono). 1 = a de sempre. Lida no passo da
+	/// IA (`GameServer.PassoDaIa`).
+	/// </summary>
+	public double Velocidade = 1;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230g) QUEM PARA O TEMPO -- o Guldo, *"ele para o tempo no planeta [...] so ele pode se mover"* (o dono): no tique da
+	/// IA dele, com um jogador perto e o folego de volta, ele para o tempo do planeta por 3 s (`GameServer.TempoParado.cs`).
+	/// </summary>
+	public bool ParaOTempo;
+
+	/// <summary>
 	/// (v0.3.0) AS RACAS DOADORAS de um molde Bio-Androide (`"sangueDoBio"`) -- o Cell do anime foi feito do sangue de Goku e
 	/// Vegeta, Piccolo, Freeza e dos humanos. Sozinho um bio nao tem dom nenhum (`Races.SangueDoBio`); e daqui que o NPC
 	/// tira os dele. Vazio em todo molde que nao e bio.
@@ -553,6 +578,8 @@ public sealed class MoldeDeNpc
 			p.Add($"'{Id}': sem estagios, sem bpRelativo e sem bpMax -- este NPC nasceria com BP 0.");
 
 		if (BpMax > 0 && BpMin > BpMax) p.Add($"'{Id}': bpMin maior que bpMax");
+		// (2026-11-05, o pedido 230f) um passo de velocidade zero (ou negativa) deixaria o corpo parado pra sempre
+		if (Velocidade <= 0) p.Add($"'{Id}': velocidade {Velocidade} -- o corpo nao andaria");
 
 		if (Alma && Tipo != TipoDeNpc.Cidadao)
 			p.Add($"'{Id}': alma=true e o tipo e '{Tipo}' -- so habitante nasce alma (o chefe que volta no Inferno nasce pelo "
@@ -665,6 +692,10 @@ public sealed class CatalogoDeMoldes
 				Cabelo = Txt(e, "cabelo"),
 				CorDoCabelo = Cor(e, "corDoCabelo"),
 				Corpo = Txt(e, "corpo"),
+				CorDaPele = Cor(e, "corDaPele"),   // (2026-11-05, o pedido 230h)
+				Corpulento = Bit(e, "corpulento", false),   // (2026-11-05, o pedido 230i)
+				Velocidade = Num(e, "velocidade", 1),   // (2026-11-05, o pedido 230f)
+				ParaOTempo = Bit(e, "paraOTempo", false),   // (2026-11-05, o pedido 230g)
 				SangueDoBio = Lista(e, "sangueDoBio"),
 				Alma = Bit(e, "alma", false),
 				NomesUnicos = Bit(e, "nomesUnicos", false),

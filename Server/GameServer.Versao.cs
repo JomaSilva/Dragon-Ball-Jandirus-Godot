@@ -279,6 +279,11 @@ public partial class GameServer
 		// luta e a volta Super Perfeita, e o Kamehameha da fila vazia. Os jogadores entram pela porta. Ver `GameServer.TorneioDoCellTeste.cs`.
 		// (Aqui no meio, entre duas linhas velhas, e nao no fim: o fim e onde todo agente acrescenta a sua, e a fusao dava conflito.)
 		if (Array.IndexOf(args, "--torneiocellteste") >= 0) RodarBancadaDoTorneioDoCell(porta);
+		// `--cargateste`: (2026-11-23, o pedido 243) A BANCADA DE CARGA -- o servidor dedicado com o mundo povoado e trinta clientes de verdade
+		// andando: o custo do tique bloco a bloco, a gravacao periodica em fila, a conta da senha fora da thread do jogo e a reciclagem de uma
+		// vaga com a pasta de contas cheia. Aqui ela so se LIGA; quem a anda e o `_Process`, um passo por quadro. Ver
+		// `GameServer.CargaTeste.cs`. (Aqui no meio, entre duas linhas velhas, e nao no fim.)
+		if (Array.IndexOf(args, "--cargateste") >= 0) AbrirABancadaDeCarga(porta);
 		// `--niveisteste`: (adendo 18) as skills que nao subiam de nivel -- a Ki Effusion, o Spirit Gun e o Fist, a Rapid
 		// Movement, a lamina/espada/escudo de Ki, o Full Power e o gigante. O jogador entra pela porta. Ver `GameServer.NiveisQueNaoSubiamTeste.cs`.
 		if (Array.IndexOf(args, "--niveisteste") >= 0) RodarBancadaDosNiveis(porta);
@@ -312,6 +317,18 @@ public partial class GameServer
 		// Demon e nasce, e a excecao na criacao que responde com uma recusa (e nao responde a quem ja entrou). Os jogadores entram pela
 		// porta. Ver `GameServer.TelaCinzaTeste.cs`.
 		if (Array.IndexOf(args, "--telacinzateste") >= 0) RodarBancadaDaTelaCinza(porta);
+		// `--loginteste`: (2026-11-23, o pedido 244) a porta do login -- duas grafias que abrem o mesmo arquivo de conta nao entram ao mesmo
+		// tempo, e a conta de arquivo ilegivel e recusada sem ser gravada por cima. Os jogadores entram pela porta. Ver
+		// `GameServer.LoginTeste.cs`. (Aqui no meio, entre duas linhas velhas, e nao no fim.)
+		if (Array.IndexOf(args, "--loginteste") >= 0) RodarBancadaDoLogin(porta);
+		// `--comandosteste`: (2026-11-26, o pedido 257) os comandos de admin do chat -- a tabela (todo comando de admin do servidor tem
+		// linha), a leitura da linha e o completar, e o aviso que so os OUTROS admins leem. Os jogadores entram pela porta. Ver
+		// `GameServer.ComandosTeste.cs`. (Aqui no meio, entre duas linhas velhas, e nao no fim.)
+		if (Array.IndexOf(args, "--comandosteste") >= 0) RodarBancadaDosComandos(porta);
+		// `--ferramentasteste`: (2026-11-26, o pedido 257) as ferramentas de teste do admin -- ler e escrever a ficha, o zeni, os itens, os
+		// lugares, o modo deus, os NPCs, a hora do ceu e os mortos, cada uma com as recusas dela, o que o ALVO le e o aviso da outra
+		// admin. Os jogadores entram pela porta. Ver `GameServer.FerramentasTeste.cs`. (Aqui no meio, entre duas linhas velhas.)
+		if (Array.IndexOf(args, "--ferramentasteste") >= 0) RodarBancadaDasFerramentas(porta);
 		// `--esferamochilateste`: (2026-10-19) as Esferas do Dragao na mochila -- o slot com o sprite do chao, largar uma, a caverna e o
 		// Lookout que sao do planeta, as portas que recusam quem carrega e a invocacao que as tira da mochila. O jogador entra pela porta.
 		// Ver `GameServer.EsferasNaMochilaTeste.cs`.
@@ -319,6 +336,11 @@ public partial class GameServer
 		// `--tuffleteste`: (2026-10-18) o Neo Tuffle -- o laboratorio do Tsufurujin, a conversao, a posse de um jogador nocauteado e a expulsao
 		// quando o corpo cai. Os jogadores entram pela porta. Ver `GameServer.TuffleTeste.cs`.
 		if (Array.IndexOf(args, "--tuffleteste") >= 0) RodarBancadaDoTuffle(porta);
+		// `--babiditeste`: (2026-11-13, o pedido 232) A SAGA MAJIN MELHORADA -- a nave do Babidi no aviso dos 7 dias (obra de cenario que nao quebra
+		// nem se leva), o Pui Pui e o Dabura saindo dela um de cada vez, o Boo que desperta ali pela queda do Dabura, o Babidi atras do Fat Boo
+		// (nada o atinge) e a morte dele na divisao, o reinicio e o save de antes do pedido. O jogador entra pela porta. Ver
+		// `GameServer.SagaDoBabidiTeste.cs`. (Aqui no meio, e nao no fim: o fim e de todo mundo.)
+		if (Array.IndexOf(args, "--babiditeste") >= 0) RodarBancadaDaSagaDoBabidi(porta);
 		// `--aprendizteste`: (2026-10-19) o APRENDIZ DE KAIOSHIN -- o convite pelo cartao, a arvore que abre, o kit que a reconciliacao nao
 		// apaga, os tres por Kaioshin, a queda com o mestre fora do trono e a formatura, a devolucao dos Marcos, o dispensar e o admin.
 		// Os jogadores entram pela porta. Ver `GameServer.AprendizTeste.cs`.
@@ -344,6 +366,18 @@ public partial class GameServer
 		// `--calendarioteste`: (2026-10-17) o calendario e a idade que anda com ele -- a data, o dia e o mes que viram, os meses de quem esta
 		// no jogo e de quem volta, a velhice, a Sala do Tempo por cima. O jogador entra pela porta. Ver `GameServer.CalendarioTeste.cs`.
 		if (Array.IndexOf(args, "--calendarioteste") >= 0) RodarBancadaDoCalendario(porta);
+		// `--idadeteste`: (2026-12-02, o pedido 281) o RELOGIO DA IDADE -- 1 ano a cada 6 h de relogio de verdade desde a criacao, tambem fora do
+		// jogo; o calendario que nao envelhece mais ninguem; quem nao envelhece; a Sala do Tempo por cima; a juventude e os outros escritores
+		// da idade. O jogador entra pela porta. Ver `GameServer.IdadeTeste.cs`.
+		if (Array.IndexOf(args, "--idadeteste") >= 0) RodarBancadaDaIdade(porta);
+		// `--velhiceteste`: (2026-12-02, o pedido 281) O QUE A IDADE FAZ -- o cabelo branco no pacote, os ganhos e o Ki depois do auge, o peso
+		// do lifespan no poder, o sorteio de hora em hora, a morte sem volta no Enma, o morto sem os debuffs, as copias. O jogador entra pela
+		// porta. Ver `GameServer.VelhiceTeste.cs`.
+		if (Array.IndexOf(args, "--velhiceteste") >= 0) RodarBancadaDaVelhice(porta);
+		// `--idadecopiasteste`: (2026-12-02, o pedido 281) A IDADE NOS CORPOS QUE NASCEM DE OUTRO -- o reflexo da Mente, o clone, a copia do
+		// Split Form, a simulacao, o guardiao do Majin, o companheiro, o espirito do cargo e o NPC sorteado: a idade que cada um leva e o
+		// peso do lifespan contado uma vez so. O jogador entra pela porta. Ver `GameServer.IdadeDasCopiasTeste.cs`.
+		if (Array.IndexOf(args, "--idadecopiasteste") >= 0) RodarBancadaDasCopiasDaIdade(porta);
 		// `--formasteclasteste`: (2026-10-23) o C duplo de quem tem ki divino (o botao das formas mortais/divinas, gravado) e a tecla de forma
 		// que vai direto (a divina ja usada; a com 50% de maestria nela). O jogador entra pela porta. Ver `GameServer.FormasTeclasTeste.cs`.
 		if (Array.IndexOf(args, "--formasteclasteste") >= 0) RodarBancadaDasTeclasDeForma(porta);
@@ -361,6 +395,14 @@ public partial class GameServer
 		// cratera, a queda do Raditz que avisa os 7 dias, Nappa e Vegeta em pods separadas, o Vegeta que so observa e Namek que espera. O
 		// jogador entra pela porta. Ver `GameServer.SagaSaiyajinTeste.cs`.
 		if (Array.IndexOf(args, "--saiyajinteste") >= 0) RodarBancadaDaSagaSaiyajin(porta);
+		// `--ginyuteste`: (2026-11-05, o pedido 230) O CUI E AS FORCAS GINYU NA SAGA DO FREEZA -- o marco de 20 mil contado na Terra, os 7 dias,
+		// o Cui com o exercito, a queda dele que chama as Forcas Ginyu, as cinco pods lado a lado, um de cada vez, as folhas e a armadura, o Jeice
+		// vermelho, o Recoome maior, o Burter veloz, o Freeza que aparece depois e a tropa em todas as etapas. O jogador entra pela porta. Ver
+		// `GameServer.SagaGinyuTeste.cs`.
+		if (Array.IndexOf(args, "--ginyuteste") >= 0) RodarBancadaDasForcasGinyu(porta);
+		// `--tempoteste`: (2026-11-05, o pedido 230g) O TEMPO PARADO DO GULDO -- o planeta parado por 3 s, so ele anda, nada mais (o jogador, o
+		// NPC, o tiro), o outro planeta segue, e 10 s sem folego. O jogador entra pela porta. Ver `GameServer.TempoParadoTeste.cs`.
+		if (Array.IndexOf(args, "--tempoteste") >= 0) RodarBancadaDoTempoParado(porta);
 		// `--buuteste`: (2026-11-01, o pedido 218) o MAJIN BOO -- o gordo neutro, a divisao, o Super Boo que nocauteia e absorve com uma imagem
 		// so, o Kid com a esfera rosa e a fuga pro Ceu, e a morte que nao e o fim. O jogador entra pela porta. Ver `GameServer.SagaDoBuuTeste.cs`.
 		if (Array.IndexOf(args, "--buuteste") >= 0) RodarBancadaDoBoo(porta);

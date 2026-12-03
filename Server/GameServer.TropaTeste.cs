@@ -40,8 +40,11 @@ public sealed partial class GameServer
 		if (elo == null) { AfirmarCh("(montagem) a cadeia tem a saga do Freeza de Namek", false); return; }
 		ulong planeta = ZoneKey.Premade(elo.Planeta).Hash;
 
+		// (2026-11-05, o pedido 230) A SAGA DE NAMEK COMECA PELO CUI, e o Freeza vem depois das Forcas Ginyu (pela queda do Ginyu, sem dias): o
+		// botao poe no mundo o chefe que estava a caminho PELOS DIAS -- o primeiro da saga --, e e ele que a regua procura.
+		string primeiro = elo.Chefes[0].Molde;
 		bool FreezaNoPlaneta() => _sagas.Do(elo.Id) is { Fase: FaseDaSaga.EmCurso } e
-			&& e.Chefes.Any(c => c.Molde == "freeza_namek" && c.Fase == FaseDoChefe.NoMundo
+			&& e.Chefes.Any(c => c.Molde == primeiro && c.Fase == FaseDoChefe.NoMundo
 								 && _players.TryGetValue(c.Corpo, out ServerPlayer? f) && f.Zone.Hash == planeta);
 		string Estado() => _sagas.Do(elo.Id) is { } e
 			? $"fase {e.Fase}; " + string.Join(", ", e.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))
@@ -51,10 +54,11 @@ public sealed partial class GameServer
 		SagasLimpas();
 		DispararElo(elo, _sagas.Do(elo.Id)!, "bancada", 0);
 		bool contava = _sagas.Do(elo.Id) is { Fase: FaseDaSaga.Contando } antes
-					   && antes.Chefes.All(c => c.Fase == FaseDoChefe.ACaminho && c.DiasRestantes > 0);
+					   && antes.Chefes.All(c => c.Fase == FaseDoChefe.ACaminho) && antes.Chefes.Find(c => c.Molde == primeiro) is { DiasRestantes: > 0 };
 		List<string> disse = Ouvir(() => VerboDeAdmin(pl, "admin_saga_agora", elo.Id));
 		AfirmarCh("P. **O ADMIN PULA OS DIAS DE AVISO** (o pedido do dono: o chefe de saga nasce agora, sem esperar os dias): a saga do Freeza de "
-				  + "Namek contando os sete dias -> o verb poe o Freeza em Namek na hora, com a saga em curso, e o admin le que ele esta chegando",
+				  + "Namek contando os sete dias -> o verb poe o primeiro dela (o Cui, desde o pedido 230) em Namek na hora, com a saga em curso, e o "
+				  + "admin le que ele esta chegando",
 				  contava && FreezaNoPlaneta() && disse.Exists(f => f.Contains("chegando agora", StringComparison.Ordinal)),
 				  $"contava {contava}; {Estado()}; {Ultimos(disse)}");
 

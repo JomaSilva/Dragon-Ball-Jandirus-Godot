@@ -201,11 +201,15 @@ public partial class GameServer
 			ContarOsDias();
 			ConferirMarcos();
 			MonitorarElos();
+			// (2026-11-13, o pedido 232) A NAVE DO ELO (a do Babidi): de volta depois de um reinicio, fora quando o elo acaba -- ver
+			// `GameServer.NaveDaSaga.cs`
+			TickDasNavesDasSagas();
 			// (2026-10-18) A TROPA DEPOIS DOS CHEFES: o `MonitorarElos` acabou de dizer quem caiu, e a tropa de um chefe que caiu vai embora
 			// neste mesmo tique. Ver `GameServer.TropaDaSaga.cs`.
 			TickDaTropa();
 			// (2026-11-01, o pedido 210) a cena de quem chegou de pod e esperou a vez -- ver `GameServer.SagaSaiyajin.cs`
 			TickDasCenasDePod();
+			TickDasChegadasPelaQueda();   // (2026-11-05, o pedido 230) as Forcas Ginyu, caido o Cui -- ver `GameServer.SagaGinyu.cs`
 		}
 		catch (Exception e) { GD.PushError($"[server] cadeia de sagas quebrou neste tique: {e}"); }
 	}
@@ -308,7 +312,8 @@ public partial class GameServer
 			if (!ContaProMarco(pl, elo.GatilhoRaca)) continue;
 			// (2026-11-01, o pedido 210) ...e, quando o elo pede, SO QUEM ESTA NO PLANETA DELE -- o dono: *"quando um jogador na terra bater 500 de
 			// bp"*. O registro (`MarcoBatidoPor`) sai daqui tambem, entao ele so anota quem bateu o marco la.
-			if (elo.GatilhoNoPlaneta && !pl.Zone.Equals(ZoneKey.Premade(elo.Planeta))) continue;
+			// (2026-11-05, o pedido 230) ...que pode ser OUTRO planeta: o de Namek e contado na Terra (*"e alguem estiver na terra com 20k de bp"*)
+			if (elo.GatilhoNoPlaneta && !pl.Zone.Equals(ZoneKey.Premade(elo.OndeContaOMarco))) continue;
 			return pl;
 		}
 		return null;
@@ -356,7 +361,8 @@ public partial class GameServer
 			if (m == null) { GD.PushError($"[server] saga '{elo.Id}': molde '{c.Molde}' sumiu"); continue; }
 
 			int dias = c.DiasMax > c.DiasMin ? _rng.Next(c.DiasMin, c.DiasMax + 1) : c.DiasMin;
-			primeiraChegada = Math.Min(primeiraChegada, dias);
+			// (2026-11-05, o pedido 230) quem chega pela queda de outro nao entra no aviso: os dias dele nao correm
+			if (c.ChegaQuandoCair.Length == 0) primeiraChegada = Math.Min(primeiraChegada, dias);
 
 			// ============================ AQUI, E SO AQUI, O BP DO CHEFE E DECIDIDO ============================
 			// Com a media de AGORA. Daqui pra frente o vetor e o que manda -- no nascimento (dias
@@ -372,6 +378,10 @@ public partial class GameServer
 
 		if (est.Chefes.Count == 0) { est.Fase = FaseDaSaga.Cancelada; SalvarSagas(); return; }
 		if (primeiraChegada == int.MaxValue) primeiraChegada = 0;
+
+		// (2026-11-13, o pedido 232) A NAVE DO ELO APARECE NO AVISO DO MARCO (a do Babidi -- o dono, perguntado: *"No aviso dos 7 dias"*), antes
+		// de qualquer chegada: quem chega hoje ja sai dela. Ver `GameServer.NaveDaSaga.cs`.
+		ErguerANaveDoElo(elo, est);
 
 		AnunciarNoMundo(elo.AnuncioDoMarco.Replace("{dias}", primeiraChegada.ToString()));
 		GD.Print($"[server] SAGA '{elo.Id}' disparada por {culpado} (BP {bpDoCulpado:N0}) | "
@@ -400,6 +410,9 @@ public partial class GameServer
 			foreach (EstadoDoChefe ec in est.Chefes.ToList())
 			{
 				if (ec.Fase != FaseDoChefe.ACaminho) continue;
+				// (2026-11-05, o pedido 230) quem chega pela queda de outro (as Forcas Ginyu) nao chega pelos dias nem entra no lembrete -- ver
+				// `GameServer.SagaGinyu.cs`
+				if (ChegaPelaQueda(elo, ec)) continue;
 				if (!soAsChegadasDeHoje) ec.DiasRestantes--;
 
 				// (2026-10-19) O CELL A CAMINHO DO TORNEIO DELE: o lembrete e o do torneio, e com a arena ocupada (o torneio de artes marciais
@@ -428,6 +441,9 @@ public partial class GameServer
 	/// <summary>Os chefes que ja disseram ao mundo que esperam o planeta deles voltar (o aviso sai uma vez por espera). So memoria.</summary>
 	private readonly HashSet<EstadoDoChefe> _chefesEsperandoOPlaneta = [];
 
+	/// <summary>Quantas linhas de "espera o planeta voltar" o servidor escreveu no log -- so pras bancadas.</summary>
+	internal int LinhasDaEsperaDoPlanetaDeTeste;
+
 	/// <summary>
 	/// (2026-10-29) A SAGA NUM PLANETA DESTRUIDO ESPERA ELE VOLTAR -- o dono, pedido 151: *"sagas q acontecem em planetas destruidos n
 	/// acontecem, elas esperam o planeta voltar"*. Com o planeta da saga destruido OU explodindo, o chefe continua a caminho: a chegada e
@@ -444,9 +460,14 @@ public partial class GameServer
 			return false;
 		}
 		if (_chefesEsperandoOPlaneta.Add(ec))
+		{
 			AnunciarNoMundo($"{_moldes?.Get(ec.Molde)?.Nome ?? ec.Molde} vinha para {NomeDoPlaneta(elo.Planeta)}, mas o planeta não existe mais "
 						  + "-- a ameaça espera ele voltar.");
-		GD.Print($"[server] SAGA '{elo.Id}': '{ec.Molde}' espera {elo.Planeta} voltar (destruido ou explodindo)");
+			// (2026-11-13, o pedido 232) UMA LINHA POR ESPERA, como o aviso: quem chega pela queda de outro pergunta isto a 1 Hz, e o log
+			// do servidor ganhava uma linha por segundo ate alguem restaurar o planeta -- e a Terra e o planeta que mais se explode.
+			LinhasDaEsperaDoPlanetaDeTeste++;
+			GD.Print($"[server] SAGA '{elo.Id}': '{ec.Molde}' espera {elo.Planeta} voltar (destruido ou explodindo)");
+		}
 		return true;
 	}
 
@@ -495,13 +516,20 @@ public partial class GameServer
 		// (2026-11-01, o pedido 210) QUEM CHEGA DE SPACE POD (o Raditz, o Nappa, o Vegeta) cai num lugar sorteado de terra firme do planeta -- a
 		// escolha do dono -- e sai ao lado da pod. So na CHEGADA: quem volta de um reinicio ou do alem nasce como sempre. Ver
 		// `GameServer.SagaSaiyajin.cs`.
-		Vec2? pod = como == ComoChegou.Agora && Array.Find(elo.Chefes, c => c.Molde == ec.Molde) is { ChegaDePod: true }
-			? PousoDaPodDoChefe(zona) : null;
+		// (2026-11-05, o pedido 230) ...e quem pousa AO LADO de outro (as Forcas Ginyu) cai na fila da pod dele -- ver `GameServer.SagaGinyu.cs`.
+		ChefeDaSaga? daFicha = Array.Find(elo.Chefes, c => c.Molde == ec.Molde);
+		Vec2? pod = como == ComoChegou.Agora && daFicha is { ChegaDePod: true }
+			? (daFicha.PodAoLadoDe.Length > 0 ? PousoNaFilaDasPods(elo, daFicha, zona) : PousoDoPrimeiroDaFila(elo, daFicha, zona)) : null;
 		// (2026-11-01, o pedido 214) QUEM E PLANTADO (os Saibamen do Nappa) brota ao lado de quem o plantou, na fileira dele -- ver
 		// `GameServer.SagaSaiyajin.cs`. Quem volta do alem nasce como sempre.
 		ChefeDaSaga? plantado = Array.Find(elo.Chefes, c => c.Molde == ec.Molde) is { PlantadoPor.Length: > 0 } fp ? fp : null;
 		Vec2? aoPeDeQuemPlantou = plantado != null && como != ComoChegou.Ressurgindo ? PontoDoPlantado(elo, est, plantado, zona) : null;
-		ServerPlayer? npc = NascerNpc(ec.Molde, zona, pod is { } p ? AoLadoDaPod(zona, p) : aoPeDeQuemPlantou ?? PontoDeHabitante(zona, lugar), lugar);
+		// (2026-11-13, o pedido 232) QUEM SAI DA NAVE DO ELO (o Pui Pui, o Dabura e o Boo, da do Babidi) nasce ao lado dela, na vaga dele -- na
+		// chegada e na volta de um reinicio. Quem volta do alem, e o Kid que ja esta no Ceu, nascem como sempre. Ver `GameServer.NaveDaSaga.cs`.
+		Vec2? aoLadoDaNave = !noCeu && como != ComoChegou.Ressurgindo && daFicha is { AoLadoDaNave: true }
+			? PontoAoLadoDaNave(elo, est, daFicha, zona) : null;
+		ServerPlayer? npc = NascerNpc(ec.Molde, zona,
+			pod is { } p ? AoLadoDaPod(zona, p) : aoPeDeQuemPlantou ?? aoLadoDaNave ?? PontoDeHabitante(zona, lugar), lugar);
 		if (npc?.Papel == null)
 		{
 			GD.PushError($"[server] saga '{elo.Id}': o chefe '{ec.Molde}' nao nasceu");
@@ -533,7 +561,12 @@ public partial class GameServer
 		// (2026-11-01, o pedido 210) A POD NO CHAO E A CRATERA, e o chefe que so observa enquanto o parceiro esta de pe (o Vegeta) -- ver
 		// `GameServer.SagaSaiyajin.cs`.
 		if (pod is { } ondeCaiu) PorAPodDoChefe(zona, ondeCaiu);
+		if (pod is { } ondeAnotar && daFicha != null) AnotarAPodDoChefe(elo, daFicha, zona, ondeAnotar, npc);   // (2026-11-05, o pedido 230) a fila das pods
 		ComecarAObservarSeFor(elo, est, ec, npc);
+		// (2026-11-13, o pedido 232) ...e quem saiu da nave espera a vez (se observa) na vaga dele, ao lado dela -- o ponto de espera das pods.
+		// Sem a nave, nada de ponto velho de outro corpo com o mesmo id.
+		if (aoLadoDaNave != null) _esperaNaFila[npc.Id] = npc.Pos;
+		else if (daFicha is { AoLadoDaNave: true }) _esperaNaFila.Remove(npc.Id);
 
 		// O RELOGIO DO ULTIMATO comeca a correr na CHEGADA (o `s1_spawn_time`, BossEvents.dm:466).
 		ec.UltimatoEm = elo.DestroiPlaneta ? _relogioDoMundo + elo.MinutosDeOcio * 60 : 0;
@@ -573,7 +606,8 @@ public partial class GameServer
 		// tiraria a primeira da tela (`World.AoChegarOChefe`). Ver `AnunciarChegadaDePod`.
 		if (como != ComoChegou.Retomando && plantado == null)
 		{
-			if (pod != null) AnunciarChegadaDePod(npc, elo.Planeta, frase);
+			// (2026-11-13, o pedido 232) ...e a de quem saiu da nave tambem: o Pui Pui e o Dabura chegam na mesma virada do dia
+			if (pod != null || aoLadoDaNave != null) AnunciarChegadaDePod(npc, elo.Planeta, frase);
 			else AnunciarChegadaDoChefe(npc, elo.Planeta, frase);
 		}
 
@@ -627,6 +661,10 @@ public partial class GameServer
 	private void RetomarSagas()
 	{
 		AuditarSagasNoBoot();
+		// (2026-11-13, o pedido 232) O ELO QUE JA TINHA DISPARADO ganha os chefes e a nave que o dado ganhou depois, e a nave volta ao lugar
+		// dela ANTES de os chefes voltarem (eles saem dela) -- ver `GameServer.NaveDaSaga.cs`
+		AlinharOsElosAoDadoNovo();
+		TickDasNavesDasSagas();
 
 		int voltaram = 0;
 		foreach (EloDaSaga elo in _cadeia)
@@ -1016,6 +1054,45 @@ public partial class GameServer
 		}
 		return false;
 	}
+
+	// =====================================================================
+	// O CHEFE DA CADEIA COM FORMA POR VIR NAO SE ABSORVE (dono, 2026-11-13, os pedidos 232j e 232k)
+	// =====================================================================
+	/// <summary>
+	/// Perguntado se a absorcao do Boo da saga antes do Kid Boo devia ser recusada, o dono: *"Sim, recusar"* (232j); perguntado se a recusa
+	/// devia valer pro Freeza de Namek e pro Cell antes da ultima forma: *"Sim, estender"* (232k). A absorcao do Majin (`DevorarPeloMajin`) e a
+	/// execucao do bio-androide (`ConsumirPelaExecucao`) matam pela porta que PULA o seguro (`Morrer(ignorarSeguro: true)`, o `buudead` do DM:
+	/// consumido ate a ultima celula) -- e o seguro e justamente o <see cref="NegarMorteDoChefe"/>: o Boo que se divide e vira o Kid, o Freeza
+	/// que se transforma em vez de morrer antes da hora (o dono, 2026-10-18). Nocauteado (o Boo, em pedacos) e absorvido, o chefe morria de
+	/// verdade, o corpo saia do mundo sem cadaver, e a cadeia fechava o elo como vencido ali -- sem as formas seguintes, e no Cell sem a volta
+	/// do Perfeito.
+	///
+	/// A REGRA E DO DADO: o chefe que a CADEIA pos no mundo (o corpo de saga registrado num elo em curso) e que ainda tem um degrau por vir na
+	/// ficha (<see cref="PapelDeNpc.Proximo"/>). Hoje sao tres: o Boo (gordo e super), o Freeza de Namek (as quatro primeiras formas) e o Cell
+	/// (ate o Perfeito). Quem pergunta sao os dois verbos (`AbsorverMajin`, `AbsorverBio`), NO CRIVO DO ALVO: o chefe fica de fora como a copia
+	/// do Split Form (o verbo absorve outro caido que esteja ao lado), e quem tinha ele ali sem mais ninguem pra absorver ouve a recusa dele
+	/// (<see cref="RecusaDaAbsorcaoDe"/>).
+	///
+	/// NA ULTIMA FORMA ELE SE ABSORVE, e a saga acaba nele -- pelo ramo do corpo que SUMIU (<see cref="MonitorarChefe"/>): o absorvido sai do
+	/// mundo no fim do tique de combate, antes de a cadeia olhar pra ele, e o elo fecha com a frase da vitoria, sem a fala da queda e sem o
+	/// heroi (e assim com todo chefe absorvido). O chefe de um degrau so (o Raditz, os capangas) e o corpo de saga que NAO e da cadeia (o que
+	/// volta no Inferno, o vilao solto, a lembranca da mente) continuam se absorvendo: a regra e da cadeia, e nao do molde nem do corpo de saga.
+	/// </summary>
+	private bool ChefeQueNaoSeAbsorve(ServerPlayer o)
+	{
+		if (o.Papel is not { DaSaga: true, Proximo: not null }) return false;
+		foreach (EloDaSaga elo in _cadeia)
+			if (_sagas.Do(elo.Id) is { Fase: FaseDaSaga.EmCurso } est && est.Chefes.Exists(c => c.Corpo == o.Id && c.Fase == FaseDoChefe.NoMundo))
+				return true;
+		return false;
+	}
+
+	/// <summary>
+	/// O que ouve quem so tinha este chefe pra absorver: o Boo tem a frase dele (a carne que se refaz); os outros, a de todo chefe com forma
+	/// por vir, com o nome dele na tela.
+	/// </summary>
+	private string RecusaDaAbsorcaoDe(ServerPlayer chefe) =>
+		EhCorpoDoBoo(chefe) ? SagaDoBuu.RecusaDaAbsorcao : string.Format(Sagas.RecusaDaAbsorcaoDoChefe, NomeVisivel(chefe));
 
 	// =====================================================================
 	// A MORTE DE UM CHEFE

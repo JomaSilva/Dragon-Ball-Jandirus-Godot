@@ -94,11 +94,7 @@ public static class VentoNaVegetacao
 					: null;
 				if (copa is not { } c) c = (0, regiao.Y - 1, regiao.Y - 1);
 
-				var m = new ShaderMaterial { Shader = shader };
-				m.SetShaderParameter(UniQuadros, quadros);
-				m.SetShaderParameter(UniTopo, (c.Topo + 0.5f) / regiao.Y);
-				m.SetShaderParameter(UniPivo, (c.Pivo + 0.5f) / regiao.Y);
-				m.SetShaderParameter(UniPorte, (float)Vento.Porte(c.Pivo - c.Topo));
+				ShaderMaterial m = NovoMaterial(shader, quadros, (c.Topo + 0.5f) / regiao.Y, (c.Pivo + 0.5f) / regiao.Y, (float)Vento.Porte(c.Pivo - c.Topo));
 				dado.Material = m;
 				_materiais.Add(m);
 			}
@@ -107,6 +103,53 @@ public static class VentoNaVegetacao
 		_ventoPosto = double.NaN;
 		Soprar(Vento.Brisa);
 		GD.Print($"[vento] {_materiais.Count} quadro(s) de vegetacao com o vento na copa");
+	}
+
+	/// <summary>
+	/// O MATERIAL DE UM QUADRO DE VEGETACAO: o shader do vento com a fracao da folha que o quadro ocupa, o alto e o pe da copa dele e o
+	/// porte. A receita e uma so, pro tileset e pro <see cref="Ensaiar"/>.
+	/// </summary>
+	private static ShaderMaterial NovoMaterial(Shader shader, Vector2 quadros, float topo, float pivo, float porte)
+	{
+		var m = new ShaderMaterial { Shader = shader };
+		m.SetShaderParameter(UniQuadros, quadros);
+		m.SetShaderParameter(UniTopo, topo);
+		m.SetShaderParameter(UniPivo, pivo);
+		m.SetShaderParameter(UniPorte, porte);
+		return m;
+	}
+
+	/// <summary>O lado do quadro do ensaio, em px: o de um tile do mapa.</summary>
+	private const float LadoDoEnsaio = 32f;
+
+	/// <summary>
+	/// (2026-11-20, o pedido 239) O ENSAIO DO VENTO NA COPA, pro `Aquecimento`: um sprite do tamanho de um tile, com o material de um quadro
+	/// de vegetacao (a receita do <see cref="Preparar"/>) e a brisa de sempre, desenhado no palco do lobby dos dois lados -- o tile de
+	/// vegetacao recebe luz, e o motor monta uma pipeline pro item sem luz e outra pro iluminado.
+	///
+	/// SEM ELE as duas nasciam no meio do jogo: a primeira no quadro em que a primeira arvore entrava na tela (do berco de nenhum planeta
+	/// se ve arvore: era andando), a outra na primeira arvore com luz em cima (de dentro de uma casa, fora do meio-dia; de noite, ao lado
+	/// de uma aura). MEDIDO em 2026-11-20 pela `--diagestouro --avulsos`, duas corridas de cada: com o driver de video quente cada uma
+	/// custa 1,2 a 1,7 ms de tela e ninguem ve; com ele frio -- quem acabou de instalar o jogo, ou trocou de driver -- a primeira custa
+	/// 19,5 e 19,7 ms de tela (quadros de 30,1 e 30,4 ms, contra 8,3 de um quadro parado e um teto de 26,6) e a iluminada 58,8 e 59,6
+	/// (quadros de 64,2 e 65,5).
+	///
+	/// UM QUADRO RECORTADO DE UMA TEXTURA GERADA (a radial das luzes, que o palco do ensaio ja usa), e nao uma folha de arvore: a pipeline e
+	/// do shader e do jeito de desenhar, e nao da textura. Morre com o palco do aquecimento.
+	/// </summary>
+	public static void Ensaiar(Node2D pai, Vector2 onde)
+	{
+		if (ResourceLoader.Load<Shader>(CaminhoDoShader) is not { } shader) return;
+		ShaderMaterial m = NovoMaterial(shader, Vector2.One, 0f, 0.75f, 1f);
+		m.SetShaderParameter(UniAmplitude, (float)Vento.AmplitudePx(Vento.Brisa));
+		m.SetShaderParameter(UniEmpurrao, (float)Vento.EmpurraoPx(Vento.Brisa));
+		pai.AddChild(new Sprite2D
+		{
+			Name = "VentoDoEnsaio",
+			Texture = new AtlasTexture { Atlas = Fogo.Radial(LuzDeKi.RaioDaTextura), Region = new Rect2(64, 64, LadoDoEnsaio, LadoDoEnsaio) },
+			Material = m,
+			Position = onde,
+		});
 	}
 
 	/// <summary>Os pixels RGBA8 da folha, lidos uma vez -- `GetPixel` um a um seria uma chamada por pixel, e sao centenas de milhares.</summary>

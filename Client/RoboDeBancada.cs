@@ -29,7 +29,7 @@ namespace Jandirus.Client;
 ///      prova que a FICHA e uma so -- e a ficha ja era uma so quando o bug estava vivo.
 ///
 ///   3. **TODA REGRA TEM QUE SABER REPROVAR, E ISSO SE PROVA.** Depois da rodada real a bancada INJETA
-///      vinte e dois defeitos conhecidos nas amostras e exige que as regras nomeadas fiquem VERMELHAS. Uma
+///      vinte e tres defeitos conhecidos nas amostras e exige que as regras nomeadas fiquem VERMELHAS. Uma
 ///      regra que nao reprova o proprio defeito que ela existe pra pegar e uma linha verde que nao
 ///      significa nada -- e uma injecao que passa inteira e uma falha DA BANCADA, relatada como tal.
 /// ====================================================================================================
@@ -47,7 +47,7 @@ namespace Jandirus.Client;
 ///
 /// ============================ ELA PRECISA DE JANELA, E ISSO TEM UM CUSTO QUE SE PAGA ============================
 /// Trinta e uma das trinta e duas regras rodam `--headless` sem perder nada: texto de `Label`, valor de
-/// preenchimento e ancoradouro do segmento de sobrecarga sao estado de node, e o Godot os calcula sem
+/// preenchimento e de sobrecarga (o roxo) sao estado de node, e o Godot os calcula sem
 /// tela (medido -- a rodada headless bate numero por numero com a de janela). A UNICA que nao roda e a
 /// F3.1, que pergunta se a barra de nutricao esta DESENHADA DENTRO DA JANELA: sem viewport de verdade
 /// o retangulo dela nasce vazio, e a regra reprova por falta de tela, nao por defeito. Como o pedido
@@ -124,7 +124,7 @@ public partial class RoboDeBancada : Node
 		public bool TemScouter;
 
 		// ---- a HUD desenhada
-		public double HudKi, HudPreench, HudSobrecarga, HudMarca, HudTrilho;
+		public double HudKi, HudPreench, HudSobrecarga, HudTrilho;
 		public double HudNutricao, HudNutPreench, HudNutTrilho;
 		public bool HudNutNaTela;
 		public double HudVidaTrilho, HudVigorTrilho;
@@ -200,8 +200,7 @@ public partial class RoboDeBancada : Node
 			TemScouter = C?.Atributos.Tem(Protocol.Poder.Scouter) ?? false,
 
 			HudKi = Razao(ki.TextoDeTeste), HudPreench = ki.PreenchimentoDeTeste,
-			HudSobrecarga = ki.SobrecargaDeTeste, HudMarca = ki.MarcaDeTeste,
-			HudTrilho = ki.TetoDeTeste,
+			HudSobrecarga = ki.SobrecargaDeTeste, HudTrilho = ki.TetoDeTeste,
 			HudNutricao = Razao(nut.TextoDeTeste), HudNutPreench = nut.PreenchimentoDeTeste,
 			HudNutTrilho = nut.TetoDeTeste, HudNutNaTela = NaTela(nut),
 			HudVidaTrilho = H.BarraDeVida.TetoDeTeste, HudVigorTrilho = H.BarraDeVigor.TetoDeTeste,
@@ -225,8 +224,8 @@ public partial class RoboDeBancada : Node
 		// aberto ENQUANTO o Ki muda: aquele passo reabre por conta propria.
 		m.Fechar();
 
-		Nota($"  --     [{rotulo}]  HUD: Ki {q.HudKi * 100:0.0}% (trilho {q.HudPreench:0.000}, sobra "
-		   + $"{q.HudSobrecarga:0.000})  efetivo {q.HudEfetivo * 100:0.0}%  nutri {q.HudNutricao * 100:0.0}%  "
+		Nota($"  --     [{rotulo}]  HUD: Ki {q.HudKi * 100:0.0}% (amarelo {q.HudPreench:0.000}, roxo "
+		   + $"{q.HudSobrecarga:0.000}, teto {q.HudTrilho:0.###})  efetivo {q.HudEfetivo * 100:0.0}%  nutri {q.HudNutricao * 100:0.0}%  "
 		   + $"BP \"{q.HudBp}\"");
 		Nota($"  --              MENU: Ki {q.MenuKi * 100:0.0}%  efetivo {q.MenuEfetivo * 100:0.0}%  "
 		   + $"mult {q.MenuMult:0.###}x  nutri {q.MenuNutricao * 100:0.0}%   |   FICHA: Ki {q.FiKi * 100:0.0}%  "
@@ -470,10 +469,13 @@ public partial class RoboDeBancada : Node
 		Nota("  --     F1 CONCORDANCIA  as duas telas escrevem o MESMO numero, em Ki baixo, cheio e");
 		Nota("  --        acima de 100%. Reprova quando uma satura, quando uma arredonda diferente da");
 		Nota("  --        outra, e quando a aba fica PRESA no valor antigo. Era o defeito do dono.");
-		Nota("  --     F2 REPRESENTACAO  o DESENHO da barra, nao o texto. Reprova quando o");
-		Nota("  --        preenchimento nao acompanha o valor, quando ele encosta no talo acima de");
-		Nota("  --        100%, quando o segmento de sobrecarga nao aparece, e quando o trilho com");
-		Nota("  --        folga vaza pras barras que nao podem passar de 100%.");
+		// (2026-12-01, o pedido 277) a barra de Ki virou a do Budokai Tenkaichi 3: o AMARELO enche ate os 100% e fica cheio, e o
+		// excedente e o ROXO que cobre o amarelo da esquerda, chegando ao fim no teto de carga. A F2 cobra esse desenho.
+		Nota("  --     F2 REPRESENTACAO  o DESENHO da barra, nao o texto. Reprova quando o AMARELO");
+		Nota("  --        nao acompanha o valor ate 100% ou nao esta cheio acima disso, quando o ROXO");
+		Nota("  --        nao aparece acima de 100%, nao mede o excedente sobre o teto de carga ou ja");
+		Nota("  --        esta no fim, quando o teto que a barra guardou nao e o da ficha, e quando o");
+		Nota("  --        teto vaza pras barras que nao podem passar de 100%.");
 		Nota("  --     F3 NUTRICAO  reprova quando a barra nao esta na tela, quando o texto dela nao e");
 		Nota("  --        o da ficha, e -- a que importa -- quando ela NAO SE MEXE entre cheio e vazio.");
 		Nota("  --     F4 A %  reprova nos DOIS sentidos: se mexer ao transformar, e se NAO se mexer");
@@ -881,58 +883,68 @@ public partial class RoboDeBancada : Node
 				}),
 
 			// ================= F2 -- O DESENHO REPRESENTA (nao satura) =================
-			new("F2.1", "acima de 100% o preenchimento tem FOLGA -- a barra nao esta no talo",
+			// (2026-12-01, o pedido 277) O MODELO DO DESENHO MUDOU, e as regras mudaram com ele, com a mesma dureza: ate aqui a barra de
+			// Ki era um TRILHO do tamanho do teto de carga, com um traco nos 100% e o excedente a direita dele. O dono pediu a do Budokai
+			// Tenkaichi 3: o AMARELO enche ate os 100% e fica CHEIO, e o que passa disso e o ROXO que sobe POR CIMA do amarelo, da
+			// esquerda, e chega ao fim no teto de carga. O "talo" de antes (o desenho parado no de 100%) agora e o ROXO que nao aparece
+			// -- ou que ja esta no fim, que e o mesmo desenho do Ki no teto.
+			new("F2.1", "acima de 100% o amarelo esta CHEIO e o ROXO aparece com FOLGA -- o roxo nao esta no talo",
 				["base-acima"], qs =>
 				{
 					Quadro q = Q(qs, "base-acima");
-					return q.HudPreench is > 0 and < 0.999
-						? (true, $"{q.HudPreench:0.000} do trilho")
-						: (false, $"preenchimento {q.HudPreench:0.000} -- o desenho encostou na ponta");
+					return q.HudPreench >= 0.999 && q.HudSobrecarga is > 0 and < 0.999
+						? (true, $"amarelo {q.HudPreench:0.000}, roxo {q.HudSobrecarga:0.000} do comprimento")
+						: (false, $"amarelo {q.HudPreench:0.000}, roxo {q.HudSobrecarga:0.000} -- "
+								+ (q.HudPreench < 0.999 ? "o amarelo nao esta cheio acima de 100%"
+									: q.HudSobrecarga <= 0 ? "o roxo nao apareceu" : "o roxo encostou no fim"));
 				}),
 
-			new("F2.2", "o preenchimento E o valor sobre o trilho, medido nos tres estados",
+			new("F2.2", "o amarelo E o valor ate 100% (cheio dali pra cima), medido nos tres estados",
 				["base-baixo", "base-cheio", "base-acima"], qs =>
 				{
 					foreach (string r in new[] { "base-baixo", "base-cheio", "base-acima" })
 					{
 						Quadro q = Q(qs, r);
-						double esperado = Math.Clamp(q.FiKi, 0, q.FiTeto) / q.FiTeto;
+						double esperado = Math.Clamp(q.FiKi, 0, 1);
 						if (Math.Abs(q.HudPreench - esperado) > 0.01)
 							return (false, $"[{r}] desenhou {q.HudPreench:0.000} e o valor pedia {esperado:0.000}");
 					}
-					return (true, "o desenho segue o valor, e nao um teto proprio");
+					return (true, "o amarelo segue o valor, e nao um teto proprio");
 				}),
 
-			new("F2.3", "e ele CRESCE de baixo pra cheio e de cheio pra acima de 100%",
+			new("F2.3", "e o desenho CRESCE: o amarelo de baixo pra cheio, e o ROXO de cheio pra acima de 100%",
 				["base-baixo", "base-cheio", "base-acima"], qs =>
 				{
 					double a = Q(qs, "base-baixo").HudPreench;
 					double b = Q(qs, "base-cheio").HudPreench;
-					double c = Q(qs, "base-acima").HudPreench;
+					double rb = Q(qs, "base-cheio").HudSobrecarga;
+					double rc = Q(qs, "base-acima").HudSobrecarga;
 					// E ESTA A REGRA QUE MATA O CORTE NO DESENHO: com o clamp, `cheio` e `acima`
-					// desenhavam o MESMO pixel, e nenhuma leitura de texto separaria os dois.
-					return a < b - 0.01 && b < c - 0.01
-						? (true, $"{a:0.000} -> {b:0.000} -> {c:0.000}")
-						: (false, $"{a:0.000} -> {b:0.000} -> {c:0.000}: o desenho parou de crescer");
+					// desenhavam o MESMO pixel, e nenhuma leitura de texto separaria os dois. No desenho
+					// novo o amarelo esta cheio nos dois de proposito -- o que os separa e o ROXO.
+					return a < b - 0.01 && rb < rc - 0.01
+						? (true, $"amarelo {a:0.000} -> {b:0.000}; roxo {rb:0.000} -> {rc:0.000}")
+						: (false, $"amarelo {a:0.000} -> {b:0.000}; roxo {rb:0.000} -> {rc:0.000}: o desenho parou de crescer");
 				}),
 
-			new("F2.4", "o segmento de sobrecarga so existe acima de 100%, e ele mede o excedente",
+			new("F2.4", "o ROXO so existe acima de 100%, e ele mede o excedente sobre o teto de carga",
 				["base-cheio", "base-acima"], qs =>
 				{
 					Quadro cheio = Q(qs, "base-cheio"), acima = Q(qs, "base-acima");
 					if (cheio.HudSobrecarga > 0.001)
-						return (false, $"a 100% ja havia sobrecarga desenhada ({cheio.HudSobrecarga:0.000})");
-					double esperado = (Math.Min(acima.FiKi, acima.FiTeto) - 1) / acima.FiTeto;
+						return (false, $"a 100% ja havia roxo desenhado ({cheio.HudSobrecarga:0.000})");
+					// de 100% (nada) ao teto de carga (a barra inteira), em linha reta
+					double esperado = (Math.Min(acima.FiKi, acima.FiTeto) - 1) / (acima.FiTeto - 1);
 					return Math.Abs(acima.HudSobrecarga - esperado) <= 0.01 && acima.HudSobrecarga > 0
-						? (true, $"acima de 100% ele ocupa {acima.HudSobrecarga:0.000} do trilho "
+						? (true, $"acima de 100% ele cobre {acima.HudSobrecarga:0.000} do comprimento "
 							   + $"(o excedente pedia {esperado:0.000})")
-						: (false, $"sobrecarga {acima.HudSobrecarga:0.000}, excedente {esperado:0.000}");
+						: (false, $"roxo {acima.HudSobrecarga:0.000}, excedente {esperado:0.000}");
 				}),
 
-			new("F2.5", "e o traco dos 100% cai onde acaba o tanque", ["base-acima"], qs =>
+			new("F2.5", "e o teto de carga que a barra guardou (onde o roxo acaba) e o da ficha", ["base-acima"], qs =>
 				{
 					Quadro q = Q(qs, "base-acima");
-					return Perto(q.HudMarca, 1 / q.FiTeto, 0.005, "marca no trilho");
+					return Perto(q.HudTrilho, q.FiTeto, 0.005, "teto da barra contra o da ficha");
 				}),
 
 			new("F2.6", "o trilho com folga NAO vazou pras barras que nao passam de 100%",
@@ -1240,7 +1252,7 @@ public partial class RoboDeBancada : Node
 	///
 	/// ============================ POR QUE INJETAR NAS AMOSTRAS ============================
 	/// Provar que uma regra reprova exige um mundo em que o defeito exista. Ha dois jeitos: quebrar o
-	/// jogo, compilar, rodar, consertar -- uma vez por defeito, vinte e duas vezes, com outras sessoes
+	/// jogo, compilar, rodar, consertar -- uma vez por defeito, vinte e tres vezes, com outras sessoes
 	/// compilando o mesmo repositorio ao lado; ou reproduzir o defeito no unico lugar em que ele se
 	/// manifesta pra bancada, que e o que as telas ENTREGARAM.
 	///
@@ -1274,8 +1286,8 @@ public partial class RoboDeBancada : Node
 	///
 	/// ============================ E O WIDGET COMO ELE ERA, NAO SO O VALOR CORTADO ============================
 	/// A barra defeituosa nao tinha `Teto`: o trilho acabava em 1,0 e nao havia segmento de sobrecarga
-	/// nenhum -- o `Teto` NASCEU do conserto. Injetar so o `Clamp` num widget que ja tem trilho de 1,4
-	/// daria um desenho a 71% do trilho, com folga, que **nunca existiu na tela do dono**; e uma regra
+	/// nenhum -- o `Teto` NASCEU do conserto. Injetar so o `Clamp` no widget da epoca, que ja tinha trilho
+	/// de 1,4, daria um desenho a 71% do trilho, com folga, que **nunca existiu na tela do dono**; e uma regra
 	/// calibrada contra esse meio-defeito estaria calibrada contra nada.
 	///
 	/// Entao aqui a barra e construida sem teto e alimentada com o valor cortado, que sao as duas
@@ -1284,20 +1296,24 @@ public partial class RoboDeBancada : Node
 	/// escrito, e o excedente sem existir.
 	/// ====================================================================================================
 	///
-	/// A barra nao entra na arvore de proposito: `Teto`, `Valor` e os ancoradouros do segmento de
-	/// sobrecarga sao escritos no `Reaplicar()` do proprio widget, sem depender de layout -- e uma
-	/// barra a mais na tela no meio da rodada estragaria qualquer foto tirada em cima dela.
+	/// A barra nao entra na arvore de proposito: `Teto` e `Valor` sao guardados nos setters do proprio
+	/// widget, e o texto, o amarelo e o roxo saem deles sem depender de layout -- e uma barra a mais
+	/// na tela no meio da rodada estragaria qualquer foto tirada em cima dela.
+	///
+	/// (2026-12-01, o pedido 277) NO DESENHO NOVO o mesmo defeito da: "100%" escrito, o amarelo cheio
+	/// (que a 100% e o certo) e NENHUM roxo, com o teto da barra em 1,0 -- o Ki carregado desenhado
+	/// igual ao Ki cheio, que e a queixa do dono em outra roupa.
 	/// </summary>
 	private static Quadro CortarNaBarraDeVerdade(Quadro q)
 	{
-		var b = new Barra("KI", Tema.Ki);      // sem `Teto`: o trilho acaba em 1,0, como antes
+		// a barra de Ki do painel de luta, como o `PainelDeLuta` a monta, sem `Teto`: o roxo nao tem pra onde ir, como antes do conserto
+		var b = new Barra(Barra.Jeito.Ki, "KI", 180, Tema.KiDeLuta, Tema.KiDeLutaFundo);
 		b.Valor = Math.Clamp(q.FiKi, 0, 1);    // <<< O DEFEITO, na letra em que ele existia
 		Quadro saida = q with
 		{
 			HudKi = Razao(b.TextoDeTeste),
 			HudPreench = b.PreenchimentoDeTeste,
 			HudSobrecarga = b.SobrecargaDeTeste,
-			HudMarca = b.MarcaDeTeste,
 			HudTrilho = b.TetoDeTeste,
 		};
 		b.QueueFree();
@@ -1307,9 +1323,12 @@ public partial class RoboDeBancada : Node
 	private List<Defeito> Defeitos() =>
 	[
 		// ---------------------------------------------------------------- F1 e F2
+		// (2026-12-01, o pedido 277) no desenho novo o widget cortado escreve "100%", fica com o amarelo
+		// cheio e o roxo em zero, e guarda teto 1,0: alem das cinco de antes, a F2.5 (teto da barra 1,0
+		// contra o da ficha, 1,4 a 2,25) e a F2.6 (a propria barra de Ki sem teto) ficam vermelhas.
 		new("corte-em-100", "o bug que o dono relatou: `Mathf.Clamp(value, 0, 1)` no setter da barra "
 						  + "-- corta o desenho E o numero escrito (widget REAL)",
-			["F1.1", "F1.3", "F2.1", "F2.3", "F2.4"],
+			["F1.1", "F1.3", "F2.1", "F2.3", "F2.4", "F2.5", "F2.6"],
 			qs => Mexer(qs, CortarNaBarraDeVerdade, "base-cheio", "base-acima")),
 
 		new("menu-preso", "a aba do menu escreve sempre o mesmo numero, qualquer que seja o Ki",
@@ -1329,14 +1348,28 @@ public partial class RoboDeBancada : Node
 			["F1.5"],
 			qs => Mexer(qs, x => x with { MenuEfetivo = 1.0 })),
 
+		// (2026-12-01, o pedido 277) no desenho novo o amarelo CHEIO acima de 100% e o certo: este defeito
+		// so aparece onde o Ki esta abaixo de 100% (o `base-baixo`), e a F2.1 saiu da lista dele
 		new("barra-cega", "o numero certo e o desenho no talo: a barra ignora o valor e enche sempre",
-			["F2.1", "F2.2", "F2.3"],
+			["F2.2", "F2.3"],
 			qs => Mexer(qs, x => x with { HudPreench = 1.0 })),
 
 		new("sobrecarga-invisivel", "o excedente existe no numero e nao e desenhado -- a barra de quem "
 								  + "esta a 130% fica igual a de quem esta a 100%",
-			["F2.4"],
+			["F2.1", "F2.3", "F2.4"],
 			qs => Mexer(qs, x => x with { HudSobrecarga = 0 })),
+
+		// (2026-12-01, o pedido 277) A VOLTA DO DESENHO DE ANTES: o amarelo dividido pelo teto de carga
+		// (a 100% ele para em 1/teto) e o excedente medido sobre o teto inteiro, a direita do traco. E o
+		// defeito que separa os dois modelos -- e o unico que derruba a metade AMARELA da F2.1.
+		new("modelo-antigo", "a barra voltou ao trilho de antes do pedido 277: a 100% ela fica em 1/teto, "
+						   + "e o excedente cobre (Ki - 1)/teto em vez de (Ki - 1)/(teto - 1)",
+			["F2.1", "F2.2", "F2.4"],
+			qs => Mexer(qs, x => x with
+			{
+				HudPreench = Math.Clamp(x.FiKi, 0, x.FiTeto) / x.FiTeto,
+				HudSobrecarga = x.FiKi > 1 ? (Math.Min(x.FiKi, x.FiTeto) - 1) / x.FiTeto : 0,
+			}, "base-baixo", "base-cheio", "base-acima")),
 
 		new("trilho-pra-todas", "o teto de carga vazou pras barras de vida, vigor e nutricao",
 			["F2.6"],
@@ -1518,7 +1551,7 @@ public partial class RoboDeBancada : Node
 	{
 		Nota("");
 		Nota("=================== AS AMOSTRAS ===================");
-		Nota("amostra              Ki(HUD)  Ki(aba)  trilho  sobra  efet(HUD)  efet(aba)   mult(aba)  nutri  HP");
+		Nota("amostra              Ki(HUD)  Ki(aba)  amarel   roxo  efet(HUD)  efet(aba)   mult(aba)  nutri  HP");
 		foreach (Quadro q in _quadros)
 			Nota($"{q.Rotulo,-19}  {q.HudKi * 100,6:0.0}%  {q.MenuKi * 100,6:0.0}%  {q.HudPreench,6:0.000}  "
 			   + $"{q.HudSobrecarga,5:0.000}  {q.HudEfetivo * 100,8:0.0}%  {q.MenuEfetivo * 100,8:0.0}%  "

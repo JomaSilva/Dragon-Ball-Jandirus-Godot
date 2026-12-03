@@ -432,6 +432,13 @@ public partial class RemotePlayer : Node2D
 	public Vector2 PosicaoExataDeTeste => _exata;
 
 	/// <summary>
+	/// (2026-11-23, o pedido 242) A hora, no relogio do servidor, da ULTIMA amostra que este corpo recebeu (NaN = nenhuma). So bancada: e
+	/// como a `--diagestouro --avulsos` mede que o corpo que nasce pela fila de nascimento carimba a amostra com a hora do retrato que
+	/// trouxe o estado, e nao com a do quadro em que ele nasce -- ver `World.NascerDaFila`.
+	/// </summary>
+	public double HoraDaUltimaAmostraDeTeste => _linha.Count > 0 ? _linha[^1].T : double.NaN;
+
+	/// <summary>
 	/// O QUE ESTE CORPO ESTA FAZENDO -- a resposta do servidor, crua. Ver <see cref="_ocupacao"/>.
 	/// </summary>
 	public Ocupacao Ocupacao => _ocupacao;

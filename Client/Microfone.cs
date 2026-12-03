@@ -324,14 +324,27 @@ public partial class Microfone : Node
 	/// <summary>O quadro que a fonte de teste enche. Reusado pelo mesmo motivo.</summary>
 	private readonly short[] _quadroDeTeste = new short[VozLocal.AmostrasPorQuadro];
 
-	/// <summary>A sequencia que este cliente carimba. O servidor nao a repassa -- ver `S2C.Voz`.</summary>
-	private ushort _seq;
+	/// <summary>
+	/// A sequencia que este cliente carimba na voz de perto. Cada fala nova SALTA (<see cref="VozLocal.SaltoDeFalaNova"/>):
+	/// e assim que quem ouve separa a pausa de quem fala da parada da rede (pedido 235).
+	/// </summary>
+	private readonly VozLocal.ContaDeQuadros _seq = new();
 
 	/// <summary>
 	/// A sequencia dos quadros que saem pelo RADIO do scouter. Propria, e nao a <see cref="_seq"/>: cada caminho
 	/// conta so o que saiu por ele, e quem ouve um dos dois nao ve buraco quando a tecla do outro e solta.
 	/// </summary>
-	private ushort _seqDoRadio;
+	private readonly VozLocal.ContaDeQuadros _seqDoRadio = new();
+
+	/// <summary>Quantos descartes do anel ja viraram vaga vazia na sequencia. Ver <see cref="DespacharOsProntos"/>.</summary>
+	private int _descartadosMarcados;
+
+	/// <summary>
+	/// (pedido 235e) O QUADRO ANTERIOR, comprimido: vai de carona no pacote do quadro seguinte. Se o pacote dele se
+	/// perder (ou o datagrama que levava os dois ultimos), quem ouve ainda o recebe inteiro pelo proximo.
+	/// </summary>
+	private readonly byte[] _anterior = new byte[VozLocal.MaxBytesDeQuadro];
+	private int _tamDoAnterior;
 
 	/// <summary>Estou transmitindo AGORA? E o que acende o sinal sobre a minha propria cabeca.</summary>
 	public static bool Falando { get; private set; }
@@ -359,6 +372,22 @@ public partial class Microfone : Node
 	/// responde. Mesma razao do `AudioDirector.Espiao`.
 	/// </summary>
 	public static Action<int, int>? Espiao;
+
+	/// <summary>
+	/// (pedido 235) A SEQUENCIA de cada quadro que sai pela voz de perto, pra `--diagvoz`: e nela que a fala nova
+	/// aparece (<see cref="VozLocal.SaltoDeFalaNova"/>). Mesma razao do <see cref="Espiao"/>.
+	/// </summary>
+	internal static Action<ushort>? EspiaoDaSequencia;
+
+	/// <summary>
+	/// (pedido 235e) O PACOTE INTEIRO que sai pela voz de perto, pra `--diagvoz`: (sequencia, quadro, tamanho, copia do
+	/// quadro anterior, tamanho da copia -- zero quando o pacote nao leva copia). Os buffers sao os do microfone,
+	/// reusados: quem espia copia na hora.
+	/// </summary>
+	internal static Action<ushort, byte[], int, byte[], int>? EspiaoDoPacote;
+
+	/// <summary>SO BANCADA: por onde a voz sai, sem tecla (a `--diagvoz` nao tem conexao nem o V apertado).</summary>
+	internal static RadioDoScouter.Destino PorOndeDeTeste { set => _porOnde = value; }
 
 	/// <summary>
 	/// ============================ A ONDA CONHECIDA, NO LUGAR DA CAPTURA -- SO BANCADA ============================
@@ -563,7 +592,7 @@ public partial class Microfone : Node
 		if (cru.Length == 0) return;
 
 		_reamostrador.Alimentar(cru, _prontos.Por);
-		_prontos.Despachar(Mandar);
+		DespacharOsProntos();
 	}
 
 	/// <summary>
@@ -576,6 +605,29 @@ public partial class Microfone : Node
 	{
 		_codificador ??= CriarCodificador();
 		while (FonteDeTeste!(_quadroDeTeste)) _prontos.Por(_quadroDeTeste);
+		DespacharOsProntos();
+	}
+
+	/// <summary>
+	/// MANDA O QUE O ANEL JUNTOU NESTA VISITA -- e antes disso deixa na sequencia a vaga de cada quadro que ele
+	/// DERRUBOU (pedido 235). O jogo de quem fala travou 300 ms: 15 quadros fecharam de uma vez, o anel ficou com os
+	/// 5 mais novos e os 10 mais velhos morreram aqui. Sem a vaga deles, os 5 saiam com a sequencia SEGUIDA depois
+	/// de um vao de 300 ms -- que, pra quem ouve, e a assinatura da rede segurando a fala (e a fila dele cresceria
+	/// pra cobrir uma parada que nao existiu). Com a vaga, ele ve o que aconteceu: 10 quadros perdidos.
+	///
+	/// AS VAGAS, E FALA NOVA. Os 5 quadros que sobram foram capturados ate 100 ms antes de sair; so com as vagas,
+	/// quem ouve ainda mediria esses 100 ms como a rede segurando a fala (o atraso cai bem em cima do limite). Com o
+	/// salto de fala nova e o que foi: a fala quebrou aqui, e continua do outro lado do buraco.
+	/// </summary>
+	private void DespacharOsProntos()
+	{
+		int novos = _prontos.Descartados - _descartadosMarcados;
+		_descartadosMarcados = _prontos.Descartados;
+		if (novos > 0)
+		{
+			_seq.Pulou(novos); _seq.Calou();
+			_seqDoRadio.Pulou(novos); _seqDoRadio.Calou();
+		}
 		_prontos.Despachar(Mandar);
 	}
 
@@ -603,6 +655,11 @@ public partial class Microfone : Node
 	private void Mandar(short[] quadro)
 	{
 		if (_codificador == null || GameClient.Instance is not { } cli) return;
+
+		// (pedido 235) O PORTAO FECHADO ENCERRA A FALA nos dois caminhos: o proximo quadro que sair leva o salto de
+		// fala nova. Lido ANTES do `Passa`, e a cada quadro, porque o portao fecha por dois lados -- o silencio
+		// (o hangover acabou num `Passa` anterior) e a tecla que subiu (`Fechar`, que nao passa por aqui).
+		if (!_portao.Aberto) { _seq.Calou(); _seqDoRadio.Calou(); }
 		if (!_portao.Passa(quadro, Boot.Config.LimiarDeVoz)) return;
 		_ganho.Aplicar(quadro);   // DEPOIS do portao: o portao decide no sinal cru, o AGC so levanta o que e voz
 
@@ -610,14 +667,35 @@ public partial class Microfone : Node
 									_comprimido, _comprimido.Length);
 		// O CODIFICADOR PODE DEVOLVER 1 BYTE (o "quadro vazio" do Opus, quando o VBR decide que nao ha
 		// nada). Mandar aquilo seria pagar 33 B de cabecalho pra transmitir nada; e negativo e erro.
-		if (n <= 2) return;
+		if (n <= 2) { _seq.Pulou(); _seqDoRadio.Pulou(); return; }
 
 		Espiao?.Invoke(n, VozLocal.AmostrasPorQuadro);
 
 		// UM QUADRO, CODIFICADO UMA VEZ, POR ATE DOIS CAMINHOS. O codificador tem memoria (cada quadro depende
 		// do anterior), entao nao ha "um Opus por rota": o mesmo pacote sai pela voz de perto, pelo radio do
 		// scouter ou pelos dois -- cada um com a propria sequencia.
-		if (PorPerto) cli.MandarVoz(_seq++, _comprimido, n);
-		if (NoRadio) cli.MandarVozDeRadio(_seqDoRadio++, _comprimido, n);
+		// O CAMINHO QUE NAO MANDOU ESTE QUADRO CALOU (a tecla dele esta solta): quando voltar, e fala nova.
+		// (pedido 235e) E A COPIA DO QUADRO ANTERIOR so vai de carona se este quadro vem COLADO nele neste caminho:
+		// no primeiro quadro de uma fala (ou depois de uma vaga pulada) a vaga anterior nao e a dele.
+		if (PorPerto)
+		{
+			ushort seq = _seq.Proximo();
+			int copia = _seq.ColadoNoAnterior ? _tamDoAnterior : 0;
+			EspiaoDaSequencia?.Invoke(seq);
+			EspiaoDoPacote?.Invoke(seq, _comprimido, n, _anterior, copia);
+			cli.MandarVoz(seq, _comprimido, n, _anterior, copia);
+		}
+		else _seq.Calou();
+
+		if (NoRadio)
+		{
+			ushort seq = _seqDoRadio.Proximo();
+			cli.MandarVozDeRadio(seq, _comprimido, n, _anterior, _seqDoRadio.ColadoNoAnterior ? _tamDoAnterior : 0);
+		}
+		else _seqDoRadio.Calou();
+
+		// O QUADRO DE AGORA E O ANTERIOR DO PROXIMO.
+		Array.Copy(_comprimido, _anterior, n);
+		_tamDoAnterior = n;
 	}
 }

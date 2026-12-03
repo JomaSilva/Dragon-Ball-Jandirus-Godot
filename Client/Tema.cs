@@ -88,6 +88,27 @@ public static class Tema
     public static readonly Color LetraDoBotaoApagado = new("d5d9e3");
     public static readonly Color ContornoDaLetraDoBotao = new("2e1740");
 
+    /// <summary>
+    /// (2026-12-01, o pedido 277) A PALETA DO PAINEL DE LUTA -- o canto de cima a esquerda no jeito da foto do dono (`PainelDeLuta`, `Barra`).
+    /// Sao cores SO DELE: as de cima (<see cref="Vida"/>, <see cref="Ki"/>, <see cref="KiExcesso"/>, <see cref="Vigor"/>,
+    /// <see cref="Nutricao"/>) continuam pintando o menu P e o resto da interface, que o pedido nao mandou mexer.
+    ///
+    /// A VIDA e o verde-agua da barra da foto (o degrade clareia pra ponta) e o PALHA e a ponta clara dela -- a vida que acabou de ser
+    /// perdida. O KI e AMARELO e o que passa dos 100% e ROXO porque o dono pediu assim (*"a barra amarela seria o ki (...) uma barra roxa
+    /// começa a subir cobrindo o amarelo (no estilo q era no budokai tenkaichi 3)"*). O VIGOR continua verde; a NUTRICAO saiu do
+    /// amarelo-trigo pro LARANJA: com o Ki amarelo logo acima, duas barras amarelas na mesma pilha obrigariam a ler o rotulo. A FAIXA e
+    /// o TRILHO sao o azul-noite quase preto da faixa e dos tracos vazios da foto; o RASTRO, o azul-petroleo do risco fino que passa por
+    /// tras do cabelo (135a7a, medido na foto); e o RISCO, o azul do arco debaixo do busto, que vai do rabo (1565a0) a ponta clara
+    /// (58e7f6) -- os dois medidos na foto.
+    /// </summary>
+    public static readonly Color FaixaDeLuta = new("101a2c"), TrilhoDeLuta = new("05080ef0");
+    public static readonly Color VidaDeLuta = new("22e6bc"), VidaDeLutaClara = new("a6fbd6"), VidaPerdida = new("d6dcc0");
+    public static readonly Color KiDeLuta = new("f6e23c"), KiDeLutaFundo = new("a8941a");
+    public static readonly Color KiAlemDoTanque = new("b46bff"), KiAlemDoTanqueFundo = new("5b2aa8");
+    public static readonly Color VigorDeLuta = new("7fd04f"), VigorDeLutaClaro = new("c8f58a");
+    public static readonly Color NutricaoDeLuta = new("f08a2e"), NutricaoDeLutaClara = new("ffc27a");
+    public static readonly Color RastroDeLuta = new("135a7a"), RiscoDeLuta = new("1565a0"), RiscoDeLutaClaro = new("58e7f6");
+
     public const int RaioCanto = 6;
 
     private static Theme? _tema;

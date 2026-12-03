@@ -2115,6 +2115,13 @@ public static class Protocol
     public const string EfeitoDaTravaDeTecnica = "tecnica_preso";
 
     /// <summary>
+    /// (2026-11-05, o pedido 230) O EFEITO DO TEMPO PARADO (`S2C.Efeito`, enquanto durar): o Guldo parou o tempo no planeta -- o cliente para de
+    /// prever o passo e de agir (`LocalPlayer.PorQueNaoAnda`) e pinta o mundo de marrom por baixo da UI (`FiltroDoTempoParado`). Quem manda e o
+    /// `GameServer.TempoParado.cs`. Mesmo canal do `torneio_espera`.
+    /// </summary>
+    public const string EfeitoDoTempoParado = "tempo_parado";
+
+    /// <summary>
     /// A FICHA QUE QUASE NAO MUDA: os oito atributos e o resto do que o painel de status
     /// mostrava. Vai num pacote separado do <see cref="SheetState"/> de proposito -- aquele sai
     /// varias vezes por segundo porque carrega vida e Ki, e atributo so muda quando se treina.
@@ -2130,8 +2137,8 @@ public static class Protocol
         public int Idade;
 
         /// <summary>
-        /// (2026-10-17) OS MESES VIVIDOS RUMO AO PROXIMO ANO, de 0 a 9 -- os decimos do `Age` do DM, que o calendario conta
-        /// (`Envelhecimento.ContarMeses`). O cartao do calendario da aba World diz quanto falta pro aniversario.
+        /// (2026-10-17) OS MESES VIVIDOS RUMO AO PROXIMO ANO, de 0 a 9 -- os decimos do `Age` do DM. (2026-12-02, o pedido 281) Cada um vale
+        /// 36 min de relogio (`Envelhecimento.MsPorMes`). O cartao do calendario da aba World diz quanto falta pro aniversario.
         /// </summary>
         public byte MesesDaIdade;
         public string Raca;
@@ -2221,6 +2228,13 @@ public static class Protocol
         /// </summary>
         public bool TemReputacao;
         public float Reputacao;
+
+        /// <summary>
+        /// (2026-12-02, o pedido 281) O PEDACO DA IDADE no ganho de BP (`Fighter.GanhoDaIdade`): 0,75 depois do auge da raca, 1 antes
+        /// (e no morto). Ja esta dentro de <see cref="GanhoDeTreino"/>; viaja solto pra a pilula "Nx idade" do painel. No FIM do
+        /// pacote, depois da Reputacao.
+        /// </summary>
+        public float IdadeMult;
 
         /// <summary>Quantos kg dos pesos estao NO CORPO agora (`Fighter.Weighted`): a aba Equip escreve "vestindo X kg".</summary>
         public float PesoKg;
@@ -2329,6 +2343,7 @@ public static class Protocol
             w.Put(VigorMult);
             w.Put(Ascensao);
             w.Put(Karma); w.Put(TemReputacao); w.Put(Reputacao);
+            w.Put(IdadeMult);
         }
 
         public static AtributosState Read(NetDataReader r) => new()
@@ -2371,6 +2386,7 @@ public static class Protocol
             Karma = r.GetShort(),
             TemReputacao = r.GetBool(),
             Reputacao = r.GetFloat(),
+            IdadeMult = r.GetFloat(),
         };
 
         private static (ushort, float)[] LerMaestrias(NetDataReader r)

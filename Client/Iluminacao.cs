@@ -10,9 +10,11 @@ namespace Jandirus.Client;
 ///
 ///  1. AMBIENTE (<see cref="CanvasModulate"/>) -- a cor do dia. Multiplica a cena inteira, e
 ///     e o que faz meio-dia parecer meio-dia e meia-noite parecer meia-noite.
-///  2. FONTES DE CENARIO -- fogueira, tocha, lampada, lava. Cada uma e um
+///  2. FONTES DE CENARIO -- fogueira, tocha, lampada. Cada uma e um
 ///     <see cref="PointLight2D"/> plantado onde o mapa disse (`&lt;zona&gt;.luz`), e elas SOMAM
-///     luz por cima do ambiente. E o que faz a fogueira acender a noite.
+///     luz por cima do ambiente. E o que faz a fogueira acender a noite. A LAVA tambem
+///     soma luz, mas nao vem do `.luz`: quem a acende e o `LuzDaLava`, pela mascara das
+///     celulas de lava da zona (2026-12-01, o pedido 275).
 /// O QUE NAO ESTA AQUI: o campo de visao. Ele nao e luz -- e um veu escuro recortado por
 /// raycast, e mora em <see cref="Visao"/>. Vale ler o porque la: uma luz de visao acende
 /// tambem o sprite de quem a carrega, e era isso que fazia o personagem parecer aceso.
@@ -628,6 +630,20 @@ public partial class Fogo : Node2D
     public float Forca = 1f;
     public bool Tremula;
 
+    /// <summary>
+    /// (2026-12-01, o pedido 275) A FORMA DA LUZ quando ela nao e um ponto: a textura pronta no lugar da radial do <see cref="Raio"/>,
+    /// esticada por <see cref="Escala"/> (o `TextureScale`). E a luz da lava (<see cref="LuzDaLava"/>): uma por bloco de 64x64 celulas, com
+    /// a fatia da mascara da lava -- a mesma soma (Add) e a mesma energia de toda fonte de cenario. Nula = a radial de sempre.
+    /// </summary>
+    public Texture2D? Mascara;
+    public float Escala = 1f;
+
+    /// <summary>
+    /// A SOMBRA, ligada em toda fonte de ponto: a fogueira dentro da casa nao pode vazar luz pela parede. A da lava a desliga (pedido 275):
+    /// a sombra do motor sai do CENTRO da luz, e o centro de um bloco de 64 celulas nao e de onde a claridade vem.
+    /// </summary>
+    public bool Sombra = true;
+
     private PointLight2D _luz = null!;
 
     private double _t;
@@ -640,11 +656,12 @@ public partial class Fogo : Node2D
 
         _luz = new PointLight2D
         {
-            Texture = Radial(Raio),
+            Texture = Mascara ?? Radial(Raio),
+            TextureScale = Escala,
             Color = Cor,
             Energy = Forca,
-            // sombra LIGADA: a fogueira dentro da casa nao pode vazar luz pela parede
-            ShadowEnabled = true,
+            // sombra LIGADA nas fontes de ponto -- ver `Sombra`
+            ShadowEnabled = Sombra,
             // O FILTRO VEM DA CONFIGURACAO (baixo/medio/alto). Era fixo em PCF5.
             ShadowFilter = Boot.Config.FiltroDeSombra,
             BlendMode = Light2D.BlendModeEnum.Add,

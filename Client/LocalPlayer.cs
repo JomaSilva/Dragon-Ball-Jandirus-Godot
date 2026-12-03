@@ -954,6 +954,14 @@ public partial class LocalPlayer : Node2D
 	public static bool TravaDoRitualSoNoServidorDeTeste;
 
 	/// <summary>
+	/// (2026-11-05, o pedido 230) NO TEMPO PARADO DO GULDO -- o efeito `Protocol.EfeitoDoTempoParado` que o servidor manda a todo jogador do
+	/// planeta enquanto o tempo esta parado (`GameServer.TempoParado.cs`): o corpo nao anda nem age (*"so ele pode se mover"*), e o cliente
+	/// avisado nem preve o passo que o servidor recusa. O mesmo remedio do torneio e da tecnica, logo acima.
+	/// </summary>
+	private static bool NoTempoParado =>
+		GameClient.Instance?.EfeitosAtivos.Contains(Jandirus.Net.Protocol.EfeitoDoTempoParado) == true;
+
+	/// <summary>
 	/// O EIXO DO RAIO QUE ESTE CORPO SEGURA COM AS MAOS -- a disputa de guarda, do lado sem feixe (nulo fora dela).
 	///
 	/// ============================ O UNICO EMBATE EM QUE O CORPO DA PASSO (dono, 2026-10-12) ============================
@@ -1057,6 +1065,7 @@ public partial class LocalPlayer : Node2D
 		: NaContagemDoTorneio                     ? "na contagem do torneio (a luta comeca no COMECEM!)"
 		: PresoPelaTecnica                        ? "preso pela tecnica (a Genkidama, a Death Ball, uma rajada)"
 		: PresoNoRitual                           ? "no Ritual Mistico do Velho Kaiohshin (o botao do ritual o interrompe)"
+		: NoTempoParado                           ? "o tempo parou (so o Guldo se move)"
 		: NaveSemCombustivel                      ? "a nave esta sem combustivel (E > Abastecer)"
 		: NavePousada                             ? "a nave esta pousada (suba pra decolar)"
 		: ParadoNoEspaco                          ? MotivoNoEspaco
@@ -1765,6 +1774,14 @@ public partial class LocalPlayer : Node2D
 		// servidor recusa tudo isso de qualquer jeito; aqui e pra que o corpo nem TENTE -- o dono via o
 		// boneco andar e ser "teleportado de volta" (2026-09-07). Ver `PorQueNaoAnda`, que zera o passo.
 		// (2026-10-27, o pedido 128) E A CONTAGEM DA MINHA LUTA, do mesmo jeito.
+		// (2026-11-05, o pedido 230) NO TEMPO PARADO NADA SAI DA MAO: o corpo fica como estava (a guarda e a carga nao caem -- o tempo parou com
+		// elas), e o servidor recusa o resto de qualquer jeito. Ver `NoTempoParado`.
+		if (NoTempoParado)
+		{
+			PorAPoseDoCorpo();
+			return;
+		}
+
 		if (TravadoPeloTorneio)
 		{
 			if (_guarda) { _guarda = false; GameClient.Instance?.SendGuard(false); }

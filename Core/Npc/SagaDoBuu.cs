@@ -13,7 +13,10 @@ namespace Jandirus.Core.Npc;
 /// AQUI MORA SO A REGRA E OS NUMEROS: os degraus do molde `majin_boo` (o `npcs.json`), o relogio da divisao, o corpo de cada degrau e as
 /// frases. Quem move o corpo, absorve, joga a esfera e leva o Kid pro Ceu e o `Server/GameServer.SagaDoBuu.cs`.
 ///
-/// O COMECO DA SAGA (o Babidi, os outros guerreiros) fica pra depois -- o dono: *"faça primeiro a parte do buu em si"*.
+/// O COMECO DA SAGA (o Babidi, os outros guerreiros) ficou pra depois -- o dono: *"faça primeiro a parte do buu em si"* -- e veio em
+/// 2026-11-13 (o pedido 232): a nave do Babidi no aviso dos 7 dias, o Pui Pui e o Dabura saindo dela um de cada vez (DADO: o elo `boo` e os
+/// moldes do `npcs.json`, a maquinaria e a de Namek mais a nave, `GameServer.NaveDaSaga.cs`), o Boo despertando ali pela queda do Dabura, e o
+/// BABIDI atras do Fat Boo ate a divisao (<see cref="MoldeDoBabidi"/>, `GameServer.Babidi.cs`).
 /// ==================================================================================================================
 /// </summary>
 public static class SagaDoBuu
@@ -83,4 +86,44 @@ public static class SagaDoBuu
 
 	public const string FraseDaFuga =
 		"o KID BOO jogou uma esfera rosa na Terra e sumiu num instante, rumo ao Céu. Quem quiser acabar com ele vai ter que ir até lá.";
+
+	/// <summary>
+	/// (2026-11-13, o pedido 232j) O QUE OUVE QUEM TENTA ABSORVER O BOO DA CADEIA ANTES DO KID -- o dono, perguntado se a absorcao do Boo da
+	/// saga antes do Kid Boo devia ser recusada: *"Sim, recusar"*. Uma frase so pros dois verbos (o do Majin e o do bio-androide); quem a
+	/// diz, e por que, e o `ChefeQueNaoSeAbsorve` do `Server/GameServer.Sagas.cs` (desde o 232k a regra e de todo chefe da cadeia com forma por
+	/// vir, e os outros ouvem a <see cref="Sagas.RecusaDaAbsorcaoDoChefe"/>).
+	/// </summary>
+	public const string RecusaDaAbsorcao =
+		"o MAJIN BOO não se deixa absorver: a carne dele se refaz antes que você termine. Só o Kid Boo, a última forma dele, pode ser absorvido.";
+
+	// =====================================================================
+	// (2026-11-13, o pedido 232) O BABIDI
+	// =====================================================================
+	/// <summary>
+	/// O MOLDE DO BABIDI (`npcs.json`) -- o dono: *"babidi enquanto o boo esta no fat boo, vai seguir o majin boo, mas ele n é atacavel (vibe
+	/// meio whis com o bills) , ao quando fat boo virar evil boo etc o jogo fala q o majin boo matou o babidi"*. Ele existe enquanto o Boo da
+	/// cadeia esta no mundo no degrau GORDO: anda atras dele, nao luta e nada o atinge; na divisao o Boo o mata. Quem o poe, o move e o tira e
+	/// o `Server/GameServer.Babidi.cs`.
+	/// </summary>
+	public const string MoldeDoBabidi = "babidi";
+
+	/// <summary>A quantos tiles do Boo o Babidi fica (do lado em que ele ja esta), e a folga desse ponto.</summary>
+	public const float TilesDoBabidiAoBoo = 1.5f, FolgaDoBabidiEmTiles = 0.6f;
+
+	/// <summary>A partir de quantos tiles do Boo o Babidi reaparece ao lado dele (ficou pra tras de vez: a agua, uma parede, outra zona).</summary>
+	public const float TilesPraOBabidiSaltar = 14;
+
+	/// <summary>
+	/// Ate quantos segundos do Boo no degrau gordo a chegada do Babidi e a ESTREIA dele (o mundo ouve a <see cref="FraseDoBabidi"/>): depois
+	/// disso ele so esta voltando pro lado do Boo (um reinicio), calado.
+	/// </summary>
+	public const double SegundosDaEstreiaDoBabidi = 5;
+
+	/// <summary>O que o mundo ouve quando o Babidi aparece atras do Boo recem-desperto.</summary>
+	public const string FraseDoBabidi =
+		"O mago BABIDI sai da nave e passa a seguir o Majin Boo, dando ordens. Nenhum golpe o atinge.";
+
+	/// <summary>O que o mundo ouve na divisao, antes da frase dela -- *"o jogo fala q o majin boo matou o babidi"*.</summary>
+	public const string FraseDaMorteDoBabidi =
+		"MAJIN BOO MATOU O BABIDI! Cansado de receber ordens, o Boo acabou com o mago -- e agora ninguém mais manda nele.";
 }

@@ -331,6 +331,20 @@ public partial class RoboDoTorneioDoCell : Node
 				&& Math.Abs(naCena.X - depois.X) < 1 && Math.Abs(naCena.Y - depois.Y) < 1,
 				$"em cena {naCena.EmCena}/{depois.EmCena}; intocavel {depois.Intocavel}; raio na mao {naCena.Canal}/{depois.Canal}; "
 				+ $"andou {Math.Abs(naCena.X - depois.X) + Math.Abs(naCena.Y - depois.Y):0.#} px");
+		// (2026-11-13, o pedido 232k) O CELL DA SAGA NAO SE ABSORVE ANTES DA ULTIMA FORMA -- o dono, perguntado: *"Sim, estender"*. O Semi-Perfeito
+		// da cena vem pro lado do jogador, no chao, e cai pelo nocaute de producao (o palco e o do robo da saga do Babidi); o jogador tem a
+		// absorcao de cauda no livro, e aperta o "Absorver" pela porta do verbo: o jogo recusa com o nome dele, e ele continua ali.
+		(bool armouC, string ouviuC, bool execucaoC, string comoC) = srv.PalcoBB_AbsorverOChefeCaido(eu, "cell");
+		if (execucaoC) srv.PalcoBB_ChefeDePeDeNovo(eu, "cell");   // a execucao que nao devia abrir fecha ja: em cinco segundos ela consumiria o caido
+		yield return 1.2;
+		Fotografar("tc-16b-cell-nao-se-absorve");
+		(_, int degrauDoCaido, _) = srv.PalcoTC_ACaca();
+		Afirmar("TC16b. **O CELL DA SAGA NAO SE ABSORVE ANTES DA ULTIMA FORMA** (o pedido 232k): com o Semi-Perfeito nocauteado a um tile, o "
+				+ "\"Absorver\" do jogador ouve a recusa do jogo com o nome dele, nenhuma execucao abre, e ele continua no mundo e na minha tela",
+				armouC && ouviuC.Contains("não se deixa absorver: ele ainda guarda uma transformação") && !execucaoC
+				&& degrauDoCaido == 1 && mundo.CorpoDeTeste(cell) != null,
+				$"armou {armouC} ({comoC}); execucao aberta {execucaoC}; degrau {degrauDoCaido + 1}; na tela {mundo.CorpoDeTeste(cell) != null}; o servidor disse: {ouviuC}");
+		srv.PalcoBB_ChefeDePeDeNovo(eu, "cell");
 		srv.PalcoTC_LimparACaca();
 		yield return 1.0;
 	}

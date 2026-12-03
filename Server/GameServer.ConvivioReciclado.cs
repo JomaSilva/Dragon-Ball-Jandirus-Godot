@@ -43,6 +43,12 @@ public sealed partial class GameServer
 	internal static bool ConvivioVelhoFicaDeTeste;
 
 	/// <summary>
+	/// DEFEITO INJETADO (bancada `--cargateste`): a reciclagem de uma vaga le e desserializa TODAS as contas do disco -- o jogo de
+	/// antes do pedido 243. Lido pelo <see cref="EsquecerAAssinaturaNoConvivio"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool ConvivioLeAPastaInteiraDeTeste;
+
+	/// <summary>
 	/// A ULTIMA VARREDURA: se rodou, quantas contas leu, quantas fichas tirou e quantas contas regravou. A bancada confere que ela
 	/// RODOU NO BOOT deste processo -- e o que prova que a linha do boot esta la.
 	/// </summary>
@@ -66,8 +72,11 @@ public sealed partial class GameServer
 		foreach (AccountSave viva in _contas.Values.Concat(_logados.Values))
 			fichas += TirarDasListas(viva, sig);
 
+		// (2026-11-23, o pedido 243) SO AS CONTAS QUE CITAM A ASSINATURA: era `_store.Todas()`, a pasta inteira lida e
+		// desserializada na thread do jogo a cada personagem criado, apagado, reencarnado ou absorvido. A assinatura sai no arquivo
+		// entre aspas (e a chave da lista de conhecidos), e e por ela, com as aspas, que o crivo passa. Ver `AccountStore.QueCitam`.
 		if (_store != null)
-			foreach (AccountSave acc in _store.Todas())
+			foreach (AccountSave acc in ConvivioLeAPastaInteiraDeTeste ? _store.Todas() : _store.QueCitam($"\"{sig}\""))
 			{
 				int n = TirarDasListas(acc, sig);
 				if (n == 0) continue;

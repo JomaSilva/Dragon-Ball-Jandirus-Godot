@@ -31,9 +31,14 @@ namespace Jandirus.Client;
 ///      contar tiers.
 /// ==========================================================================================
 ///
-/// O NODE EXISTE SEMPRE E NASCE DESLIGADO -- a mesma regra da <see cref="Aura"/>: montar
-/// GpuParticles2D no meio de uma transformacao custaria um engasgo bem no quadro em que o jogador
-/// esta olhando pro proprio personagem.
+/// O NODE EXISTE SEMPRE E NASCE DESLIGADO -- e, desde 2026-11-22 (o pedido 241), VAZIO: o emissor, os dois materiais e a
+/// textura so nascem no primeiro acender (<see cref="Garantir"/>). Eles nasciam com TODO corpo que entrava na tela, pra a
+/// transformacao nao pagar por um `GpuParticles2D` montado na hora -- so que raio so acende em quem esta numa forma com `Raios`
+/// no catalogo, e quem pagava era todo NPC, todo bicho e todo jogador que chegava: 0,09 a 0,14 ms de script por corpo no quadro
+/// da chegada, medido na `--diagestouro --avulsos` em 2026-11-22. Montar o recheio no acender custa esse mesmo 0,1 ms, uma vez,
+/// so a quem acende (0,12 a 0,14 ms num corpo que ja estava na tela, medido na mesma bancada no dia seguinte). O que engasgava no
+/// primeiro raio do processo era a PIPELINE do shader, e essa quem monta e o ensaio do lobby (<see cref="Ensaiar"/>), e nao o
+/// node de cada corpo -- desde que o shader das particulas continue vivo: ver <see cref="_fisicaPresa"/>.
 /// </summary>
 public partial class RaiosDaForma : Node2D
 {
@@ -71,7 +76,7 @@ public partial class RaiosDaForma : Node2D
 	/// Deixar o 5 aqui seria alocar na GPU um raio que o catalogo nao pode pedir -- e, pior, faria o
 	/// `AmountRatio` nunca chegar a 1 nem na forma mais cheia.
 	///
-	/// O pool e alocado UMA vez, no maximo -- `Amount` nao pode mudar em runtime sem recriar o
+	/// O pool e alocado UMA vez (no primeiro acender -- ver `Garantir`), no maximo -- `Amount` nao pode mudar em runtime sem recriar o
 	/// buffer, e recriar no meio da luta e exatamente o engasgo que este node existe pra evitar.
 	/// O sorteio mexe no `AmountRatio`, que so muda quantos daquele pool saem na rajada.
 	/// </summary>
@@ -123,6 +128,51 @@ public partial class RaiosDaForma : Node2D
 	private ShaderMaterial _tinta = null!;
 	private ParticleProcessMaterial _fisica = null!;
 
+	/// <summary>
+	/// (2026-11-22, o pedido 241) UM MATERIAL DE PARTICULA PRESO PELO PROCESSO INTEIRO -- o primeiro que nascer, que e o do ensaio do
+	/// lobby. O shader das particulas nao e um arquivo: o motor o gera pra cada configuracao de `ParticleProcessMaterial` e o joga fora
+	/// quando o ULTIMO material com ela morre. Enquanto todo corpo nascia com o seu, sempre havia um vivo; com o recheio nascendo so no
+	/// acender, o do ensaio morreria com o palco -- quando o coletor do .NET soltasse o embrulho -- e o primeiro raio depois disso
+	/// geraria e compilaria o shader de novo, no quadro da transformacao. MEDIDO em 2026-11-23 na `--diagestouro --avulsos`, que manda
+	/// o coletor passar e acende o primeiro raio da corrida sozinho num quadro: sem esta linha esse quadro custou 10,4 a 12,8 ms em tres
+	/// de quatro corridas (5 a 8 ms de script a mais; 8,5 na quarta); com ela, 8,1 a 8,6 em oito. E pouco, porque o cache de shader
+	/// do motor estava quente, e nao aparece toda vez -- por isso as reguas desta linha sao duas portas, e nao um cronometro (a mesma
+	/// conta do shader do vento no `Aquecimento`): <see cref="FisicaPresaDeTeste"/> e <see cref="DiferencaDaFisicaPresaDeTeste"/>.
+	/// O PRESO SO SEGURA O SHADER DE QUEM TEM A MESMA CONFIGURACAO. Hoje e a de todo corpo: todo `_fisica` nasce do mesmo bloco do
+	/// <see cref="Garantir"/>, e o <see cref="Definir"/> so reescreve o `scale_max`, que pro shader e um numero. Um `Definir` que
+	/// passasse a por uma curva ou uma flag numa intensidade so criaria outra configuracao -- e a segunda porta, que a bancada le com
+	/// o corpo aceso nas duas intensidades, reprovaria.
+	/// </summary>
+	private static ParticleProcessMaterial? _fisicaPresa;
+
+	/// <summary>PORTA DE BANCADA: o processo esta segurando um material de particula? Ver <see cref="_fisicaPresa"/>.</summary>
+	public static bool FisicaPresaDeTeste => _fisicaPresa != null && IsInstanceValid(_fisicaPresa);
+
+	/// <summary>
+	/// PORTA DE BANCADA: em que propriedades o material de particula DESTE corpo difere do preso (<see cref="_fisicaPresa"/>), fora o
+	/// `scale_max` -- que o <see cref="Definir"/> reescreve por intensidade -- e as de identidade do recurso (`resource_*`). Vazio = a
+	/// mesma configuracao, e e ela que escolhe o shader de particula que o motor gera: o preso mantem vivo o shader deste corpo.
+	/// MONTA o recheio (quando ha material preso pra comparar). Um recurso posto no material -- uma curva, uma textura -- compara por
+	/// REFERENCIA: dois iguais e distintos contam como diferenca.
+	/// </summary>
+	public string DiferencaDaFisicaPresaDeTeste
+	{
+		get
+		{
+			if (_fisicaPresa == null) return "nao ha material preso";
+			ParticleProcessMaterial minha = Fisica;
+			var diferentes = new System.Collections.Generic.List<string>();
+			foreach (Godot.Collections.Dictionary d in minha.GetPropertyList())
+			{
+				string nome = d["name"].AsString();
+				if (nome == "scale_max" || nome.StartsWith("resource_", System.StringComparison.Ordinal)
+					|| (d["usage"].AsInt64() & (long)PropertyUsageFlags.Storage) == 0) continue;
+				if (!object.Equals(minha.Get(nome).Obj, _fisicaPresa.Get(nome).Obj)) diferentes.Add(nome);
+			}
+			return string.Join(", ", diferentes);
+		}
+	}
+
 	private bool _ligado;
 	private int _intensidade;
 
@@ -148,14 +198,18 @@ public partial class RaiosDaForma : Node2D
 	/// </summary>
 	public float AlcanceMaximoDeTeste =>
 		CaixaDeEmissao.Y
-		+ (float)(_fisica.InitialVelocityMax * DuracaoDoRaio)
-		+ TamanhoDoRaio.Y * 0.5f * _fisica.ScaleMax;
+		+ (float)(Fisica.InitialVelocityMax * DuracaoDoRaio)
+		+ TamanhoDoRaio.Y * 0.5f * Fisica.ScaleMax;
 
-	/// <summary>O emissor esta mesmo emitindo? Pra bancada -- `OneShot` desliga sozinho ao acabar.</summary>
-	public bool EmitindoDeTeste => _fogo.Emitting;
+	/// <summary>
+	/// O emissor esta mesmo emitindo? Pra bancada -- `OneShot` desliga sozinho ao acabar. Sem recheio nao ha emissor, e a resposta e
+	/// NAO: esta porta NAO o monta (a bancada de dois processos a le em TODO corpo, e montar ao ler deixaria o corpo de um processo
+	/// com um filho que o do outro nao tem).
+	/// </summary>
+	public bool EmitindoDeTeste => _fogo is { Emitting: true };
 
 	/// <summary>Solta uma rajada AGORA. So pra bancada: em jogo quem dispara e o relogio.</summary>
-	public void DispararDeTeste() => Disparar();
+	public void DispararDeTeste() { Garantir(); Disparar(); }
 
 	/// <summary>Quantos raios sairam na ULTIMA rajada. Pra bancada -- ver `--diagforma`.</summary>
 	public int UltimaRajadaDeTeste { get; private set; }
@@ -177,8 +231,11 @@ public partial class RaiosDaForma : Node2D
 	/// SO VALE COM O NODE LIGADO: `Definir(false, ...)` sai antes de pintar, entao com a faisca
 	/// apagada isto devolve a cor da ULTIMA forma acesa. Quem le pergunta <see cref="VivosDeTeste"/>
 	/// antes.
+	///
+	/// SEM RECHEIO ELA NAO O MONTA (ver <see cref="EmitindoDeTeste"/>) e responde o que o material recem-nascido respondia: o uniform
+	/// que ninguem escreveu volta `Nil`, e `Nil` lido como cor e o preto opaco do motor.
 	/// </summary>
-	public Color CorDeTeste => _tinta.GetShaderParameter("cor").AsColor();
+	public Color CorDeTeste => _tinta == null ? new Color(0, 0, 0) : _tinta.GetShaderParameter("cor").AsColor();
 
 	/// <summary>Com que intensidade a faisca foi ligada. 0 = apagada. Pra bancada.</summary>
 	public int IntensidadeDeTeste => _ligado ? _intensidade : 0;
@@ -187,7 +244,7 @@ public partial class RaiosDaForma : Node2D
 	/// A GROSSURA BASE QUE CHEGOU AO SHADER -- lida do uniform pelo mesmo motivo de <see cref="CorDeTeste"/>.
 	/// NAO e a grossura na tela: o shader ainda multiplica por `afinar` e pelo sorteio por particula.
 	/// </summary>
-	public float GrossuraBaseDeTeste => _tinta.GetShaderParameter("grossura").AsSingle();
+	public float GrossuraBaseDeTeste => Tinta.GetShaderParameter("grossura").AsSingle();
 
 	/// <summary>
 	/// ESTE NODE ESCREVEU ALGUM DOS DOIS BOTOES DA GROSSURA?
@@ -200,8 +257,8 @@ public partial class RaiosDaForma : Node2D
 	/// Um uniform que o material nunca escreveu volta como `Nil` -- e dai que o valor vem do shader.
 	/// </summary>
 	public bool BotoesDaGrossuraIntactosDeTeste =>
-		_tinta.GetShaderParameter("afinar").VariantType == Variant.Type.Nil
-		&& _tinta.GetShaderParameter("variacao_grossura").VariantType == Variant.Type.Nil;
+		Tinta.GetShaderParameter("afinar").VariantType == Variant.Type.Nil
+		&& Tinta.GetShaderParameter("variacao_grossura").VariantType == Variant.Type.Nil;
 
 	/// <summary>
 	/// A FAIXA DE ESCALA QUE O EMISSOR SORTEIA POR PARTICULA -- (min, max). Pra bancada.
@@ -211,7 +268,7 @@ public partial class RaiosDaForma : Node2D
 	/// bancada nao consegue medir a grossura em pixel de mundo -- so a fracao de UV, que nao e o que
 	/// o dono ve --, e nao consegue separar a variacao NOVA (por raio) da que ja vinha do tamanho.
 	/// </summary>
-	public Vector2 EscalaDaParticulaDeTeste => new((float)_fisica.ScaleMin, (float)_fisica.ScaleMax);
+	public Vector2 EscalaDaParticulaDeTeste => new((float)Fisica.ScaleMin, (float)Fisica.ScaleMax);
 
 	/// <summary>
 	/// A LARGURA DO QUAD DE UM RAIO em pixels de mundo, ANTES da escala da particula. Pra bancada.
@@ -242,8 +299,15 @@ public partial class RaiosDaForma : Node2D
 	/// </summary>
 	private int TetoDaIntensidade() => _intensidade == 1 ? 2 : Maximo;
 
-	public override void _Ready()
+	/// <summary>
+	/// (2026-11-22, o pedido 241) O RECHEIO -- o emissor, os dois materiais e a textura do quad --, montado UMA vez, por quem precisa
+	/// dele primeiro: o <see cref="Definir"/> que acende, ou uma porta de bancada. Era o `_Ready` deste node, letra por letra. Ver o
+	/// cabecalho.
+	/// </summary>
+	private void Garantir()
 	{
+		if (_fogo != null) return;
+
 		_tinta = new ShaderMaterial { Shader = GD.Load<Shader>(CaminhoDoShader) };
 
 		_fisica = new ParticleProcessMaterial
@@ -271,6 +335,7 @@ public partial class RaiosDaForma : Node2D
 			ScaleMin = 0.55f,
 			ScaleMax = 1.1f,   // reescrito por intensidade em `Definir`
 		};
+		_fisicaPresa ??= _fisica;
 
 		_fogo = new GpuParticles2D
 		{
@@ -300,18 +365,28 @@ public partial class RaiosDaForma : Node2D
 		AddChild(_fogo);
 	}
 
+	/// <summary>O recheio ja foi montado? Pra bancada -- e esta porta NAO monta. Ver <see cref="Garantir"/>.</summary>
+	public bool MontadoDeTeste => _fogo != null;
+
+	/// <summary>O material do raio, com o recheio montado se ainda nao estava: pras portas de bancada que leem dele.</summary>
+	private ShaderMaterial Tinta { get { Garantir(); return _tinta; } }
+
+	/// <inheritdoc cref="Tinta"/>
+	private ParticleProcessMaterial Fisica { get { Garantir(); return _fisica; } }
+
 	/// <summary>Este node e o do palco do ensaio do lobby, e nao o de um corpo. Ver <see cref="Ensaiar"/>.</summary>
 	private bool _deEnsaio;
 
 	/// <summary>
 	/// O ENSAIO DO LOBBY (ver `Aquecimento.AtosDosRaios`): uma faisca de verdade -- o mesmo node, o mesmo
-	/// <see cref="_Ready"/>, o mesmo <see cref="Definir"/> que o corpo transformado recebe -- solta num palco fora da
+	/// <see cref="Garantir"/>, o mesmo <see cref="Definir"/> que o corpo transformado recebe -- solta num palco fora da
 	/// tela, pra a pipeline do raio desenhado por PARTICULA ser montada ALI, e nao no quadro em que o primeiro corpo do
 	/// processo crepita.
 	///
 	/// O NODE "NASCE DESLIGADO" JUSTAMENTE PRA NAO ENGASGAR NA TRANSFORMACAO (ver o cabecalho), e isso so pagava a
 	/// metade da conta: o emissor e os dois materiais ja existiam, mas a pipeline do shader so e montada quando ele e
-	/// DESENHADO pela primeira vez -- e quem nasce invisivel nao e desenhado.
+	/// DESENHADO pela primeira vez -- e quem nasce invisivel nao e desenhado. (Desde o pedido 241 o emissor e os materiais tambem so
+	/// nascem no acender: a conta que sobra pro corpo e a deles, e nao a da pipeline.)
 	///
 	/// NA INTENSIDADE MAIS ALTA e de qualquer cor: cor, intensidade e quantos raios saem sao VALORES, e nao mudam
 	/// shader nem pipeline. NAO ESTALA: o som de cada rajada e do corpo, e o ensaio cai nos primeiros quadros do mundo
@@ -335,6 +410,11 @@ public partial class RaiosDaForma : Node2D
 
 		if (!_ligado)
 		{
+			// (2026-11-22, o pedido 241) QUEM NUNCA ACENDEU NAO TEM O QUE APAGAR. O corpo que chega numa forma sem raio (um Super
+			// Saiyajin 1, digamos) recebe este `Definir(false, ...)` na chegada: montar o recheio so pra desliga-lo -- e armar o
+			// relogio de baixo -- seria cobrar de novo a conta que o `Garantir` existe pra nao cobrar.
+			if (_fogo == null) return;
+
 			// PARA DE EMITIR, MAS NAO SOME NA HORA: os raios que ja estao no ar terminam de
 			// piscar. Cortar o node inteiro faria a eletricidade sumir num quadro, e sair de uma
 			// forma tem que parecer a energia se dissipando.
@@ -346,6 +426,7 @@ public partial class RaiosDaForma : Node2D
 			return;
 		}
 
+		Garantir();
 		_tinta.SetShaderParameter("cor", cor);
 		_tinta.SetShaderParameter("zigue", 0.22f + _intensidade * 0.09f);
 		// A GROSSURA ESCRITA AQUI E SO A BASE DA FORMA. Quem afina a media e quem espalha um raio do

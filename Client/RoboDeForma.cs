@@ -65,6 +65,29 @@ public partial class RoboDeForma : Node
 	private static readonly Color CorPessoalDeTeste = new("ffd2c8");
 
 	/// <summary>
+	/// (2026-11-14, o pedido 233) A <see cref="CorPessoalDeTeste"/> COMO A CHAMA A MOSTRA: mais viva, no mesmo tom -- escrita A MAO, e
+	/// nao pedida a `Aura.Viva` (a regua que le a conta de producao aprovaria a conta errada). O canal mais alto fica em 255 e os outros
+	/// descem 255/55 vezes a distancia ate ele: 255 - 4,636 x 45 = 46 e 255 - 4,636 x 55 = 0.
+	/// </summary>
+	private static readonly Color CorPessoalVivaDeTeste = new("ff2e00");
+
+	/// <summary>
+	/// (2026-11-14, o pedido 233) A MESMA CONTA, POR EXTENSO, pra cor de um corpo qualquer (a sorteada muda de conta pra conta): a cor de
+	/// fora da faixa do sorteio (algum canal abaixo de 200) sai como entrou. Ver <see cref="CorPessoalVivaDeTeste"/>.
+	/// </summary>
+	private static Color VivaAMao(Color c)
+	{
+		float max = Mathf.Max(c.R, Mathf.Max(c.G, c.B)), min = Mathf.Min(c.R, Mathf.Min(c.G, c.B));
+		if (min < 199.5f / 255f) return c;
+		float Canal(float v) => Mathf.Clamp(Mathf.Round(255f - 255f / 55f * 255f * (max - v) / max) / 255f, 0f, 1f);
+		return new Color(Canal(c.R), Canal(c.G), Canal(c.B), c.A);
+	}
+
+	/// <summary>Um canal e meio de 8 bits de folga: a conta a mao e a de producao arredondam cada uma do seu jeito.</summary>
+	private static bool QuaseAMesmaCor(Color a, Color b) =>
+		Mathf.Abs(a.R - b.R) <= 1.5f / 255f && Mathf.Abs(a.G - b.G) <= 1.5f / 255f && Mathf.Abs(a.B - b.B) <= 1.5f / 255f;
+
+	/// <summary>
 	/// Formas percorridas, da mais fraca a mais forte.
 	///
 	/// AS CINCO QUE ACENDEM RAIO ESTAO TODAS AQUI, e e o ponto: depois do enunciado do dono elas sao
@@ -131,6 +154,9 @@ public partial class RoboDeForma : Node
 		_passos.Add((ok ? "  ok   " : "  FALHA") + "  " + oque);
 		if (!ok) _falhas.Add(oque);
 	}
+
+	/// <summary>O canal de vestir que diz de que fusao o corpo e. Ver a tabela `donoProprio` do <see cref="CadaCanalDaFormaTemUmDono"/>.</summary>
+	private const string CanalDaFusao = "CharacterVisual.MarcarFusao";
 
 	/// <summary>
 	/// O CORPO LOCAL. Estava escrito `... is { } id && id != 0 ? (Node2D?)null : null` -- os DOIS
@@ -1818,26 +1844,57 @@ public partial class RoboDeForma : Node
 		// segura, primeira vez naquela forma), e nao pelo degrau. Aqui a cena e da FORMA -- mas os
 		// PRAZOS sao os de la, os dois, e e isso que esta tabela cobra:
 		//
-		//   * `fd_burst_fx()` (`IcerTransform.dm:186`) -- `spawn(25)`, 2,5 s. E o surto das repeticoes,
+		//   * `fd_burst_fx()` (`IcerTransform.dm:187`) -- `spawn(25)`, 2,5 s. E o surto das repeticoes,
 		//     e e o que as quatro supressoes e a forma base usam: recolher a casca (ou abri-la) nao e
-		//     virar nada, e no DM isso e literalmente mudo pro Frost Demon normal;
-		//   * `fd_grand_cinematic()` (`IcerTransform.dm:196`) -- 16 ciclos de `sleep(10)` mais 12, ou
+		//     virar nada, e no DM isso e literalmente mudo pro Frost Demon normal. (2026-11-17, o pedido
+		//     237) NAO E SONO DA LINHA PRINCIPAL: as cinco linhas dele moram em `OsEfeitosSoltosDoDm`;
+		//   * `fd_grand_cinematic()` (`IcerTransform.dm:192`) -- 16 ciclos de `sleep(10)` mais 12, ou
 		//     seja 280 tiques. **E o mesmo numero do bloco Legendary logo acima, e nao por coincidencia**:
 		//     o proprio DM diz na linha que a proc e a *"receita da lssj_grand_cinematica, recolorida"*.
 		//     Por isso as duas evolucoes saem da MESMA fabrica (`LendaGrande`) e nao de uma copia.
 		// ================================================================================================
-		("frost1",                       25, "IcerTransform.dm:186 (`fd_burst_fx`, spawn(25))"),
-		("frost2",                       25, "IcerTransform.dm:186 (`fd_burst_fx`, spawn(25))"),
-		("frost3",                       25, "IcerTransform.dm:186 (`fd_burst_fx`, spawn(25))"),
-		("frost4",                       25, "IcerTransform.dm:186 (`fd_burst_fx`, spawn(25))"),
-		("frost5",                       25, "IcerTransform.dm:186 (`fd_burst_fx`, spawn(25))"),
-		("frost6",                      280, "IcerTransform.dm:196 (`fd_grand_cinematic`)"),
-		("frost7",                      280, "IcerTransform.dm:196 (`fd_grand_cinematic`)"),
+		("frost6",                      280, "IcerTransform.dm:192 (`fd_grand_cinematic`)"),
+		("frost7",                      280, "IcerTransform.dm:192 (`fd_grand_cinematic`)"),
 
 		// (2026-10-16) A FORMA PURA DO CORRUPTED MAJIN: `for(var/cyc = 1 to 12)` com `sleep(10)` (`MajinSaga.dm:568-572`) -- 120 tiques.
 		// Faltava aqui desde que a saga entrou (a bancada acusava "sem classificacao: majin_pura").
 		("majin_pura",                  120, "Magic/MajinSaga.dm:568 (`for(cyc = 1 to 12)`, sleep(10))"),
 	];
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) O TEMPO DE UM EFEITO SOLTO NAO E CENA: os prazos do port que vem de um `spawn` do DM.
+	///
+	/// ============================ CINCO LINHAS QUE ESTAVAM NA TABELA ERRADA ============================
+	/// O `fd_burst_fx()` (`IcerTransform.dm:178-190`) nao dorme: toca o som, solta o tremor, a onda e a poeira, veste a aura
+	/// vermelha e RETORNA no mesmo tique -- o `spawn(25)` dele so tira a aura 2,5 s depois, em paralelo, e quem o chamou ja pos a
+	/// forma (`fd_form = next`, `:108`). E a regra de inclusao que o cabecalho do <see cref="OsSleepsDoDm"/> escreve ("so o que
+	/// dorme na linha principal conta"), e as cinco linhas entraram la com a linha do Frost Demon (2026-08-14) contra ela.
+	///
+	/// O preco apareceu em duas reguas que perguntam pela MENOR CENA DO DM (`OsSleepsDoDm.Min`): com os 25 tiques do efeito
+	/// na conta ela caiu de 14,5 s pra 2,5 s sem ninguem decidir, e desde entao a bancada reprovava cinco cenas inventadas que
+	/// nunca mudaram (os dois Limit Breaker, 3 s; o Beast, 4 s; a Destroyer, 6 s; o Oozaru, 4 s -- esta, pedido do dono) e o
+	/// teto da encurtada, que e numero do dono. Ver <see cref="AMenorCenaDoDm"/>.
+	///
+	/// O PRAZO DO PORT CONTINUA COBRADO: a cena destas cinco formas prende os 2,5 s do efeito (a regra da casa e que toda forma
+	/// tem cena), e o passo 1 do <see cref="ADuracaoDoDm"/> confere o numero como confere os sonos.
+	/// ====================================================================================================
+	/// </summary>
+	private static readonly (string Cena, int Tiques, string Origem)[] OsEfeitosSoltosDoDm =
+	[
+		("frost1",                       25, "IcerTransform.dm:187 (`fd_burst_fx`, spawn(25))"),
+		("frost2",                       25, "IcerTransform.dm:187 (`fd_burst_fx`, spawn(25))"),
+		("frost3",                       25, "IcerTransform.dm:187 (`fd_burst_fx`, spawn(25))"),
+		("frost4",                       25, "IcerTransform.dm:187 (`fd_burst_fx`, spawn(25))"),
+		("frost5",                       25, "IcerTransform.dm:187 (`fd_burst_fx`, spawn(25))"),
+	];
+
+	/// <summary>
+	/// A MENOR CENA QUE O DM REALMENTE TEM, em segundos: o menor sono da linha principal de uma `proc` de cena (hoje a forma
+	/// pura do Majin, 120 tiques). O tempo de um efeito solto nao entra -- com <paramref name="comOsEfeitosSoltos"/> ele volta a
+	/// entrar, que e a conta de antes do pedido 237 e o defeito que a propria bancada injeta pra provar as duas reguas.
+	/// </summary>
+	private static double AMenorCenaDoDm(bool comOsEfeitosSoltos = false) =>
+		(comOsEfeitosSoltos ? OsSleepsDoDm.Concat(OsEfeitosSoltosDoDm) : OsSleepsDoDm).Min(e => e.Tiques) / TiquesPorSegundoNoDm;
 
 	/// <summary>
 	/// AS CENAS QUE O DM NAO TEM -- invencao deste port, e cada uma sabe por que.
@@ -1985,7 +2042,9 @@ public partial class RoboDeForma : Node
 	/// </summary>
 	private void ADuracaoDoDm()
 	{
-		var porCena = OsSleepsDoDm.ToDictionary(e => e.Cena, e => e);
+		// (2026-11-17, o pedido 237) as duas tabelas de prazo do DM: os sonos da linha principal e o tempo dos efeitos soltos
+		(string Cena, int Tiques, string Origem)[] osPrazosDoDm = [.. OsSleepsDoDm, .. OsEfeitosSoltosDoDm];
+		var porCena = osPrazosDoDm.ToDictionary(e => e.Cena, e => e);
 		var inventadas = AsCenasSemProcNoDm.Select(e => e.Cena).ToHashSet();
 
 		var medidas = new Dictionary<string, Jandirus.Core.Forms.Cinematica>();
@@ -1998,7 +2057,7 @@ public partial class RoboDeForma : Node
 		}
 
 		// --- 1. AS 25 QUE O DM CRONOMETRA -------------------------------------
-		foreach ((string cena, int tiques, string origem) in OsSleepsDoDm)
+		foreach ((string cena, int tiques, string origem) in osPrazosDoDm)
 		{
 			if (!medidas.TryGetValue(cena, out Jandirus.Core.Forms.Cinematica? c))
 			{
@@ -2061,42 +2120,59 @@ public partial class RoboDeForma : Node
 		// ============================ 3. ONDE EU INVENTEI, INVENTEI PRA BAIXO ============================
 		// As oito sem `proc` sao o lugar onde este port escolheu o numero sozinho, e nao ha original pra
 		// conferi-las. O que da pra cobrar e a FORMA da invencao: nenhuma delas pode ser mais longa que a
-		// menor cena que o DM realmente tem (o ritual divino, 145 tiques = 14,5 s).
+		// menor cena que o DM realmente tem (a forma pura do Majin, 120 tiques = 12 s; ate 2026-10-16 era
+		// o ritual divino, 14,5 s).
 		//
 		// A regra existe porque a invencao perigosa e a longa: um surto de 15 s prenderia o corpo de quem
 		// so subiu um degrau JA transformado, e a diferenca entre "cena curta demais" (chato) e "cena longa
 		// demais" (o jogador apanhando parado) e a unica que custa partida.
 		// ==========================================================================================
-		double menorDoDm = OsSleepsDoDm.Min(e => e.Tiques) / TiquesPorSegundoNoDm;
+		double menorDoDm = AMenorCenaDoDm();
 		foreach ((string cena, string porQue) in AsCenasSemProcNoDm)
 		{
 			if (!medidas.TryGetValue(cena, out Jandirus.Core.Forms.Cinematica? c)) continue;
-			// ============================ `&lt;=` E NAO `&lt;`, E O MOTIVO E QUE O PISO MUDOU DE DONO ============================
-			// Este teto era 14,5 s -- "o ritual divino, a menor cena que o DM realmente tem", como diz o
-			// comentario acima. A linha do Frost Demon trouxe o `fd_burst_fx` (`spawn(25)`) e o piso caiu
-			// pra 2,5 s **sem que ninguem tivesse decidido isso**: a menor cena do DM passou a ser um
-			// SURTO e nao uma cinematica.
+			// ============================ `&lt;=` E NAO `&lt;`: O TETO E O PROPRIO NUMERO DA MENOR CENA ============================
+			// **Nenhuma invencao dura MAIS que a menor cena que o DM realmente tem** -- uma invencao com o
+			// prazo exato dela nao passa dela.
 			//
-			// Com `&lt;` estrito a regra ficou contraditoria consigo mesma: as tres cenas raciais que este
-			// port inventou usam EXATAMENTE aquele numero do DM (2,5 s, o `SurtoInstantaneo` do
-			// `Cinematicas.cs`, cuja origem esta escrita la e e o proprio `fd_burst_fx`) -- ou seja, uma
-			// invencao cujo prazo E o da menor cena do original era acusada de passar dela.
-			//
-			// O `&lt;=` diz o que a regra sempre quis dizer: **nenhuma invencao dura MAIS que a menor cena
-			// que o DM realmente tem**. As que ainda estao acima continuam vermelhas, e devem continuar:
-			// elas foram escritas contra um piso de 14,5 s que nao existe mais, e reescolher o prazo
-			// delas (ou separar surto de cinematica na tabela) e decisao de quem desenhou as cenas, nao
-			// desta bancada.
+			// (2026-11-17, o pedido 237) O TETO VOLTOU A SER UMA CENA. De 2026-08-14 ate aqui ele foi 2,5 s:
+			// a linha do Frost Demon tinha posto o `spawn(25)` do `fd_burst_fx` na tabela dos sonos, e a
+			// "menor cena do DM" virou o tempo de um efeito que no DM nao prende ninguem. Cinco invencoes
+			// que nunca mudaram ficaram vermelhas esse tempo todo, a espera de alguem escolher entre
+			// encurta-las e separar o efeito da cena na tabela. Separou-se (`OsEfeitosSoltosDoDm`): encurtar
+			// mexeria no que o jogador ve sem pedido de ninguem, e a do Oozaru e pedido do dono.
 			// ==========================================================================================================
-			Conferir(c.SegundosPreso <= menorDoDm + ToleranciaDoDm,
-					 $"'{cena}' e invencao ({porQue}) e nao passa da menor cena do DM "
-				   + $"({c.SegundosPreso:0.##}s contra {menorDoDm:0.##}s)");
+			AInvencaoNaoPassaDe(cena, porQue, c, menorDoDm);
 		}
 
-		_passos.Add($"  --     {OsSleepsDoDm.Length} cenas cronometradas no DM + {AsCenasSemProcNoDm.Length} "
-				  + $"invencoes declaradas; tolerancia {ToleranciaDoDm:0.##}s "
+		// (2026-11-17, o pedido 237) A CONTRAPROVA: com o tempo dos efeitos soltos de volta na conta (a de antes), a MESMA REGUA --
+		// a de cima, rodada de novo com o outro teto, e nao uma copia da comparacao -- tem de reprovar invencao; senao a separacao
+		// das duas tabelas nao decide nada.
+		double menorComEfeito = AMenorCenaDoDm(comOsEfeitosSoltos: true);
+		List<string> comOEfeito = ReprovadasEm(() =>
+		{
+			foreach ((string cena, string porQue) in AsCenasSemProcNoDm)
+				if (medidas.TryGetValue(cena, out Jandirus.Core.Forms.Cinematica? c)) AInvencaoNaoPassaDe(cena, porQue, c, menorComEfeito);
+		});
+		// (o nome de cada reprovada vem do rotulo da propria regua, que abre com ele entre aspas simples)
+		Conferir(menorComEfeito < menorDoDm && comOEfeito.Count > 0,
+				 "(defeito injetado: o tempo de um efeito solto conta como cena) a mesma regua REPROVA "
+			   + $"{comOEfeito.Count} invencao(oes) com o teto em {menorComEfeito:0.##}s: "
+			   + (comOEfeito.Count == 0 ? "nenhuma" : string.Join(", ", comOEfeito.Select(r => r.Split('\'')[1]))));
+
+		_passos.Add($"  --     {OsSleepsDoDm.Length} cenas cronometradas no DM + {OsEfeitosSoltosDoDm.Length} com o prazo de um "
+				  + $"efeito solto + {AsCenasSemProcNoDm.Length} invencoes declaradas; tolerancia {ToleranciaDoDm:0.##}s "
 				  + $"({ToleranciaDoDm * TiquesPorSegundoNoDm:0.#} tique)");
 	}
+
+	/// <summary>
+	/// A REGUA DAS INVENCOES, com o teto por parametro: nenhuma cena sem `proc` no DM prende o corpo mais tempo que a menor cena que o
+	/// DM realmente tem. E ela mesma, e nao uma copia, que a contraprova do <see cref="ADuracaoDoDm"/> roda com o teto de antes.
+	/// </summary>
+	private void AInvencaoNaoPassaDe(string cena, string porQue, Jandirus.Core.Forms.Cinematica c, double teto) =>
+		Conferir(c.SegundosPreso <= teto + ToleranciaDoDm,
+				 $"'{cena}' e invencao ({porQue}) e nao passa da menor cena do DM "
+			   + $"({c.SegundosPreso:0.##}s contra {teto:0.##}s)");
 
 	// =====================================================================
 	// 2f. O TETO DA ENCURTADA
@@ -2444,12 +2520,25 @@ public partial class RoboDeForma : Node
 
 		// E O TETO DO DONO NAO PODE SER CONFUNDIDO COM CENA. Se ele algum dia coincidir com a duracao de
 		// uma cena do DM, a proxima pessoa vai deriva-lo dela e ele deixa de ser decisao. Dez segundos
-		// ficam com folga abaixo da menor cena que o original tem (o ritual divino, 145 tiques).
-		double menorCena = OsSleepsDoDm.Min(e => e.Tiques) / TiquesPorSegundoNoDm;
+		// ficam com folga abaixo da menor cena que o original tem (a forma pura do Majin, 120 tiques).
+		// (2026-11-17, o pedido 237) A MENOR CENA, e nao o menor numero da tabela: ver `AMenorCenaDoDm`.
+		OTetoDoDonoFicaAbaixoDe(AMenorCenaDoDm());
+		// (a contraprova roda a PROPRIA regua com a menor "cena" de antes, como a das invencoes: ver `ADuracaoDoDm`)
+		double menorCenaComEfeito = AMenorCenaDoDm(comOsEfeitosSoltos: true);
+		List<string> oTetoComOEfeito = ReprovadasEm(() => OTetoDoDonoFicaAbaixoDe(menorCenaComEfeito));
+		Conferir(oTetoComOEfeito.Count > 0,
+				 "(defeito injetado: o tempo de um efeito solto conta como cena) a mesma regua REPROVA o teto do dono "
+			   + $"({Jandirus.Core.Forms.Cinematicas.MaximoDaCurta:0.#}s contra {menorCenaComEfeito:0.##}s)");
+	}
+
+	/// <summary>
+	/// A REGUA DO TETO DO DONO, com a menor cena por parametro: os 10 s da encurtada ficam abaixo da menor cena que o DM tem. E ela
+	/// mesma, e nao uma copia, que a contraprova roda com a menor "cena" de antes (a que contava o tempo de um efeito solto).
+	/// </summary>
+	private void OTetoDoDonoFicaAbaixoDe(double menorCena) =>
 		Conferir(Jandirus.Core.Forms.Cinematicas.MaximoDaCurta < menorCena,
 				 $"e o teto do dono ({Jandirus.Core.Forms.Cinematicas.MaximoDaCurta:0.#}s) nao coincide com "
 			   + $"cena nenhuma do DM -- a menor delas prende {menorCena:0.##}s");
-	}
 
 	// =====================================================================
 	// 2f-quater. A TRANCA COBRE A CENA INTEIRA
@@ -3950,8 +4039,9 @@ public partial class RoboDeForma : Node
 		// E A COR PESSOAL AQUI NAO E O FALLBACK (ver `CorPessoalDeTeste`): com o `Aura.CorDoKiCru` no
 		// lugar dela, estas duas linhas ficariam verdes num jogo em que a cor sorteada nunca saisse do
 		// save.
+		// (2026-11-14, o pedido 233) ...MAIS VIVA: a cor do jogador entra crua e a chama sai na viva (`CorPessoalVivaDeTeste`).
 		Conferir(Aura.CorDaChamaDe(Jandirus.Core.Forms.Catalogo.Def("mistico"), CorPessoalDeTeste)
-					 .IsEqualApprox(CorPessoalDeTeste)
+					 .IsEqualApprox(CorPessoalVivaDeTeste)
 			  && Aura.CorDaChamaDe(Jandirus.Core.Forms.Catalogo.Def("mistico"), CorPessoalDeTeste)
 					 .IsEqualApprox(Aura.CorDaChamaDe(Jandirus.Core.Forms.Catalogo.Def("base"),
 													  CorPessoalDeTeste)),
@@ -4031,7 +4121,9 @@ public partial class RoboDeForma : Node
 		// E O TOM DO MISTICO E A COR PESSOAL DESTE SUJEITO (`ffd2c8`), e nao mais um hexa fixo: e a
 		// unica maneira de esta linha reprovar se a cor sorteada parar de sair do node. A do Beast
 		// continua sendo a declarada na entrada dele -- ele NAO usa a do jogador.
-		foreach ((string id, string tom) in new[] { ("mistico", "ffd2c8"), ("beast", "7d5af0") })
+		// (2026-11-14, o pedido 233) ...MAIS VIVA: a pessoal `ffd2c8` chega ao shader como `ff2e00` (o `CorPessoalVivaDeTeste`, a conta
+		// escrita a mao). A revisao de leitura achou esta linha ainda cobrando a cor crua.
+		foreach ((string id, string tom) in new[] { ("mistico", "ff2e00"), ("beast", "7d5af0") })
 			if (Jandirus.Core.Forms.Catalogo.Def(id) is { } df)
 			{
 				aura.Apagar();
@@ -7299,13 +7391,60 @@ public partial class RoboDeForma : Node
 			 "parado no ar: o mesmo `1,1,1,30` do parado, e ninguem tinha citado"),
 		})
 		{
-			boneco.SetPose(pose);
-			boneco.SetMotion(Jandirus.Core.World.Facing.South, andando);
-			ODonoDoRelogio(boneco, coladas, tag, porque);
+			// ============================ (2026-11-17, o pedido 237) O SOCO EM LACO, SO PRA ESTA MEDIDA ============================
+			// Desde 2026-09-07 o soco toca UMA vez (o `flick`, pedido do dono) e o corpo volta ao parado: dos 2,0 s da janela ele
+			// passava 0,1 s em `attack_south` e 1,9 s em `default_south`, e a medida lia o ciclo de um (antes da janela) e os quadros
+			// do outro (depois dela) -- "3 trocas contra 80 previstas", "o relogio proprio daria 2,4" e "4 contra 160", as tres
+			// vermelhas de toda rodada desde entao, com as camadas em fase na tela.
+			//
+			// A pergunta daqui e de quem e o relogio de cada camada com o corpo EM `attack_*`, e pra ela a pose tem que durar a
+			// janela: o botao da `--diagflick` (`CharacterVisual.SocoTocaUmaVezDeTeste`) a segura. Quem prova que o soco toca uma
+			// vez e a `--diagflick`; quem prova que esta linha decide e a contraprova logo abaixo.
+			// ==============================================================================================================
+			bool atacando = pose == Jandirus.Net.Protocol.Pose.Atacando;
+			if (atacando) CharacterVisual.SocoTocaUmaVezDeTeste = false;
+			try
+			{
+				boneco.SetPose(pose);
+				boneco.SetMotion(Jandirus.Core.World.Facing.South, andando);
+				ODonoDoRelogio(boneco, coladas, tag, porque);
+			}
+			finally { CharacterVisual.SocoTocaUmaVezDeTeste = true; }
+
+			if (!atacando) continue;
+
+			// A CONTRAPROVA: com o soco tocando uma vez dentro da janela (o jogo de hoje), a MESMA medida reprova as partes -- o
+			// corpo e a roupa contados pelo ciclo do ataque com os quadros do parado. A pose volta ao normal antes, senao o
+			// `SetPose(Atacando)` repetido nao recomeca o soco.
+			boneco.SetPose(Jandirus.Net.Protocol.Pose.Normal);
+			List<string> comOSocoDeUmaVez = ReprovadasEm(() =>
+			{
+				boneco.SetPose(pose);
+				boneco.SetMotion(Jandirus.Core.World.Facing.South, andando);
+				ODonoDoRelogio(boneco, coladas, tag, porque);
+			});
+			int partes = comOSocoDeUmaVez.Count(f => f.Contains("anda no relogio do CORPO"));
+			Conferir(partes >= 2,
+					 $"[{tag}] (defeito injetado: o soco tocando uma vez dentro da janela) a mesma medida REPROVA as partes do corpo "
+				   + $"({partes} de {comOSocoDeUmaVez.Count} reprovacao(oes))");
 		}
 
 		boneco.SetPose(Jandirus.Net.Protocol.Pose.Normal);
 		boneco.SetMotion(Jandirus.Core.World.Facing.South, moving: false);
+	}
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) RODA UMA MEDIDA SEM DEIXAR RASTRO NO PLACAR e devolve as reguas que ela reprovou: e como uma
+	/// contraprova pergunta "com o defeito de volta, a mesma medida reprova?" sem escrever outra copia da medida.
+	/// </summary>
+	private List<string> ReprovadasEm(Action medida)
+	{
+		int passos = _passos.Count, falhas = _falhas.Count;
+		medida();
+		List<string> reprovadas = _falhas.GetRange(falhas, _falhas.Count - falhas);
+		_falhas.RemoveRange(falhas, _falhas.Count - falhas);
+		_passos.RemoveRange(passos, _passos.Count - passos);
+		return reprovadas;
 	}
 
 	/// <inheritdoc cref="ODonoDoRelogioDeCadaCamada"/>
@@ -8412,8 +8551,8 @@ public partial class RoboDeForma : Node
 				 $"a chama dele NAO e mais a do SSG -- e a folha colorivel, como a da base (deu "
 			   + $"{Jandirus.Core.Forms.Catalogo.Folha(mis)})");
 		Conferir(Jandirus.Core.Forms.Catalogo.ChamaDoJogador(mis)
-			  && Aura.CorDaChamaDe(mis, CorPessoalDeTeste).IsEqualApprox(CorPessoalDeTeste),
-				 $"-- e a cor dela e a do JOGADOR (a sorteada, ver `CorPessoalDeTeste`) e nao o "
+			  && Aura.CorDaChamaDe(mis, CorPessoalDeTeste).IsEqualApprox(CorPessoalVivaDeTeste),
+				 $"-- e a cor dela e a do JOGADOR (a sorteada, mais viva: ver `CorPessoalVivaDeTeste`) e nao o "
 			   + $"#{mis.Aura} do catalogo (deu #{Aura.CorDaChamaDe(mis, CorPessoalDeTeste).ToHtml(false)})");
 
 		// --- 3. AS MESMAS AUSENCIAS, NUM BONECO ---
@@ -12107,7 +12246,11 @@ public partial class RoboDeForma : Node
 			Mathf.Abs(a.R - b.R) < 0.02f && Mathf.Abs(a.G - b.G) < 0.02f && Mathf.Abs(a.B - b.B) < 0.02f;
 		Color auraDoCorpo = corpo.GetNodeOrNull<Aura>("Aura")?.CorDaChama ?? Aura.CorDoKiCru;
 		var semForma = new Color(Jandirus.Core.Forms.Cinematicas.CorDaCenaSemForma);
-		Conferir(MesmaCor(corDosAneis, auraDoCorpo) && !MesmaCor(corDosAneis, semForma),
+		// (2026-11-14, o pedido 233) A COR DO CORPO AGORA E A VIVA, e uma cor viva PODE calhar de ser o vermelho das cenas sem forma (o
+		// sorteio (255,209,209) vira `ff2a2a`: uma conta em dez mil). Nesse corpo "nao e o vermelho" nao separa nada, e a linha nao o cobra.
+		bool corpoVermelho = MesmaCor(auraDoCorpo, semForma);
+		if (corpoVermelho) _passos.Add("  --     a cor viva deste corpo calhou de ser o vermelho das cenas sem forma: as tres linhas do 'nao e vermelho' nao o cobram");
+		Conferir(MesmaCor(corDosAneis, auraDoCorpo) && (corpoVermelho || !MesmaCor(corDosAneis, semForma)),
 				 $"os aneis de choque da furia saem na cor da aura do PROPRIO corpo ({corDosAneis.ToHtml(false)}; "
 			   + $"aura {auraDoCorpo.ToHtml(false)}), e nao no vermelho das cenas sem forma ({semForma.ToHtml(false)})");
 
@@ -12116,7 +12259,7 @@ public partial class RoboDeForma : Node
 		try
 		{
 			Color comDefeito = Transformacao.CorSemForma(corpo, furia);
-			Conferir(MesmaCor(comDefeito, semForma) && !MesmaCor(comDefeito, auraDoCorpo),
+			Conferir(MesmaCor(comDefeito, semForma) && (corpoVermelho || !MesmaCor(comDefeito, auraDoCorpo)),
 					 "(defeito injetado: a furia volta a cair na cor das cenas sem forma) a cor dos aneis sai VERMELHA "
 				   + $"({comDefeito.ToHtml(false)}) -- a checagem de cima REPROVA");
 		}
@@ -12146,12 +12289,13 @@ public partial class RoboDeForma : Node
 			chamaDaSonda = Math.Max(chamaDaSonda, acesa.ChamaDaCenaDeTeste.ForcaNoMaterialDeTeste ?? 0f);
 		}
 		Color? corDaSonda = acesa.ChamaDaCenaDeTeste.CorNoMaterialDeTeste;
-		Color pessoal = corpo.GetNodeOrNull<Aura>("Aura")?.CorPessoal ?? Aura.CorDoKiCru;
+		// (2026-11-14, o pedido 233) ...MAIS VIVA: a chama da cena sai da mesma conta da carga (`VivaAMao`, por extenso aqui).
+		Color pessoal = VivaAMao(corpo.GetNodeOrNull<Aura>("Aura")?.CorPessoal ?? Aura.CorDoKiCru);
 		acesa.QueueFree();
 		Conferir(chamaDaSonda > 0.1f,
 				 $"(contra-exemplo) a MESMA medida, numa cena sem forma que escreve o beat da chama, le forca acima de "
 			   + $"zero ({chamaDaSonda:0.###}) -- a checagem 'nao acende' sabe reprovar");
-		Conferir(corDaSonda is { } cs && MesmaCor(cs, pessoal) && !MesmaCor(cs, semForma),
+		Conferir(corDaSonda is { } cs && MesmaCor(cs, pessoal) && (corpoVermelho || !MesmaCor(cs, semForma)),
 				 $"...e a chama que uma cena sem forma acende e a do PROPRIO corpo ({corDaSonda?.ToHtml(false) ?? "sem material"}; "
 			   + $"pessoal {pessoal.ToHtml(false)}), nao uma vermelha");
 
@@ -14407,9 +14551,9 @@ public partial class RoboDeForma : Node
 		// falam por contagem. Aqui se afirma o valor -- a chama dele continua sendo o ki cru DEPOIS de a
 		// entrada dele ter passado pelo veneno e voltado.
 		if (Jandirus.Core.Forms.Catalogo.Def(Jandirus.Core.Forms.Catalogo.IdMistico) is { } mis)
-			Conferir(Aura.CorDaChamaDe(mis, CorPessoalDeTeste).IsEqualApprox(CorPessoalDeTeste)
+			Conferir(Aura.CorDaChamaDe(mis, CorPessoalDeTeste).IsEqualApprox(CorPessoalVivaDeTeste)
 				  && mis.Aura == deVerdade[mis.Id],
-					 $"-- e a do Mistico e a cor do jogador #{CorPessoalDeTeste.ToHtml(false)} com a "
+					 $"-- e a do Mistico e a cor do jogador, mais viva (#{CorPessoalVivaDeTeste.ToHtml(false)}), com a "
 				   + $"entrada dele intacta (#{mis.Aura})");
 
 		// ============================ 6. OS DOIS CONTROLES, COM O DEFEITO ARMADO ============================
@@ -14443,7 +14587,7 @@ public partial class RoboDeForma : Node
 			}
 			finally { fera.PedeGodKi = pedeDeVerdade; }
 
-			Conferir(comDefeito.Contains("beast") && chamaComDefeito.IsEqualApprox(CorPessoalDeTeste),
+			Conferir(comDefeito.Contains("beast") && chamaComDefeito.IsEqualApprox(CorPessoalVivaDeTeste),
 					 "CONTROLE: com o `PedeGodKi` da Fera abaixo do corte ela CAI na chama do jogador "
 				   + $"([{string.Join(", ", comDefeito)}]) -- a medida enxerga a regressao que o dono viu");
 			Conferir(fera.PedeGodKi == pedeDeVerdade
@@ -15115,8 +15259,9 @@ public partial class RoboDeForma : Node
 			// `PeerLook` e mora no node. Comparar com o `Aura.CorDoKiCru` passaria a ser comparar com
 			// o FALLBACK -- ou seja, ficaria verde exatamente no dia em que a cor sorteada nao
 			// chegasse.
-			Conferir(aura.CorDaChama.IsEqualApprox(aura.CorPessoal),
-					 $"`{id}` -> base: a cor guardada volta a ser a PESSOAL deste corpo e nao a da "
+			// (2026-11-14, o pedido 233) ...MAIS VIVA: a chama guardada e a pessoal ja pela conta (`VivaAMao`, por extenso aqui).
+			Conferir(QuaseAMesmaCor(aura.CorDaChama, VivaAMao(aura.CorPessoal)),
+					 $"`{id}` -> base: a cor guardada volta a ser a PESSOAL deste corpo (mais viva) e nao a da "
 				   + $"forma ({aura.CorDaChama.ToHtml(false)}, pessoal {aura.CorPessoal.ToHtml(false)})");
 			Conferir(aura.DesenhoDeTeste.FolhaDeTeste == SpriteDeAura.FolhaBase
 				  && carga.DesenhoDeTeste.FolhaDeTeste == SpriteDeAura.FolhaBase
@@ -15584,7 +15729,7 @@ public partial class RoboDeForma : Node
 		//
 		// A decisao foi TIRAR a cor daqui, e nao escolher um laranja melhor: quem passa dos 100% nao
 		// troca de energia, so aperta mais dela no mesmo lugar. O que continua dizendo isso e a FORCA
-		// (pulsa mais forte, e mais rapido) -- ver a ultima medida deste bloco, que existe pra impedir
+		// (a chama mais cheia e a luz mais acesa; ate o pedido 233, de 2026-11-14, ela pulsava) -- ver a ultima medida deste bloco, que existe pra impedir
 		// que "arrumar a cor" acabe apagando a distincao inteira.
 		//
 		// E SOBRECARGA E OUTRO CANAL: `aura_ki`, nao `aura_carga`. Ela vale sem a tecla C
@@ -15631,9 +15776,15 @@ public partial class RoboDeForma : Node
 				 "-- e nem o DESENHO: na base quem desenha a chama e a `CargaVisual`, e ela sozinha");
 
 		Color naBase = ChamaDaCarga() ?? Colors.Black;
-		Conferir(ChamaDaCarga() is { } cb && cb.IsEqualApprox(aura.CorPessoal),
-				 $"na BASE ela sai na cor PESSOAL deste personagem ({naBase.ToHtml(false)}, "
-			   + $"esperado {aura.CorPessoal.ToHtml(false)})");
+		// (2026-11-14, o pedido 233) ...NA COR PESSOAL MAIS VIVA, NO MESMO TOM (`Aura.Viva`; o dono: *"Mais vivas, mesmo tom"*). A cor
+		// guardada no node continua a sorteada (as linhas de baixo); o que mudou e a tinta que a chama de carga usa. Em metade das
+		// rodadas o sorteio e branco e as duas pontas sao brancas: quem prova a conta com uma cor cravada e a `--diagchama` (as 233).
+		// A CONTA ESTA ESCRITA POR EXTENSO NO `VivaAMao` desta classe, e nao pedida a `Aura.Viva` (a regua que le a conta de producao
+		// aprovaria a conta errada).
+		Color vivaDaBase233 = VivaAMao(aura.CorPessoal);
+		Conferir(ChamaDaCarga() is { } cb && QuaseAMesmaCor(cb, vivaDaBase233),
+				 $"na BASE ela sai na cor PESSOAL deste personagem, mais viva ({naBase.ToHtml(false)}, "
+			   + $"esperado {vivaDaBase233.ToHtml(false)}; a sorteada e {aura.CorPessoal.ToHtml(false)})");
 
 		// ============================ E ESSA COR VEIO MESMO DO SERVIDOR ============================
 		// A linha de cima compara a chama com o node, e as duas pontas seriam o FALLBACK num jogo em
@@ -15727,9 +15878,10 @@ public partial class RoboDeForma : Node
 		// carregando -- a queixa teria sido resolvida apagando a informacao em vez da cor errada, e
 		// nada nesta bancada notaria.
 		//
-		// OS DOIS NA MESMA FASE DA ONDA: a forca pulsa, e `Definir` so zera o `_fase` quando a chama
-		// ACENDE. Apagar tudo antes de cada medida poe as duas no mesmo ponto -- senao eu estaria
-		// comparando dois instantes quaisquer de duas senoides e o sinal do resultado seria sorte.
+		// OS DOIS DO MESMO PONTO DE PARTIDA: apagar tudo antes de cada medida vem do tempo em que a forca
+		// pulsava (duas senoides em instantes quaisquer dariam um sinal de sorte). Desde o pedido 233
+		// (2026-11-14) sao dois numeros parados -- 0,85 a carga comum, 1,0 a sobrecarga --, e a medida
+		// continua valendo: a sobrecarga acende MAIS, so que sem onda.
 		//
 		// E RODA AINDA TRANSFORMADO (o `primal_legendary2` continua vestido de proposito, e a volta pra
 		// base ficou pra depois deste bloco): a medida e de ENERGIA DE LUZ, e na base a luz e zero dos
@@ -16722,6 +16874,14 @@ public partial class RoboDeForma : Node
 			("CharacterVisual.MarcarDescontrole", "World.VestirAFormaSemCena", false,
 			 "a aura do Mutante descontrolado; tambem escrita pela virada do pacote (`World.MarcarODescontrole`)"),
 
+			// (2026-11-17, o pedido 237) DE QUE FUSAO O CORPO E, da familia das tres de cima: um fato do CORPO (o tipo da fusao decide
+			// o cabelo do SSJ4 da Danca) que o funil sem cena marca "no mesmo gesto e pelo mesmo motivo" (`World.cs`). A cena nao o
+			// escreve, e nao e esquecimento: ela acha o bit ja posto pelo `World.VestirCorpoInteiro`, que o marca no nascimento do
+			// corpo e em toda troca de aparencia -- por isso sem `SoDele`. O canal nasceu em 2026-08-16, depois desta tabela, e
+			// ficou sem linha desde entao ("sem dono: CharacterVisual.MarcarFusao", em toda rodada).
+			(CanalDaFusao, "World.VestirAFormaSemCena", false,
+			 "de que fusao o corpo e; tambem escrito pelo `World.VestirCorpoInteiro`, de onde a cena o herda"),
+
 			// O INTERRUPTOR DA AURA. Na cena quem faz esse trabalho e a guarda da luz do `Preparar`
 			// (`!ehBase`), e nao um `Apagar` -- por isso ele so aparece de um lado. Sem `SoDele`: e
 			// chamado de varios lugares que nao tem nada com vestir (ver o cabecalho).
@@ -16739,6 +16899,14 @@ public partial class RoboDeForma : Node
 				 $"os dois vestidores escrevem os MESMOS canais, menos os {donoProprio.Length} de dono "
 			   + $"declarado ({soDeUmLado.Length} diferenca(s))"
 			   + (semDono.Length > 0 ? $" -- sem dono: {string.Join(", ", semDono)}" : ""));
+
+		// (2026-11-17, o pedido 237) A CONTRAPROVA DA LINHA DA FUSAO: sem ela na tabela, a mesma conta acusa o canal -- a linha
+		// declara uma diferenca que existe, e nao uma que alguem imaginou.
+		string[] semALinhaDaFusao = [.. soDeUmLado
+			.Where(c => !donoProprio.Any(t => t.Canal != CanalDaFusao && c.StartsWith(t.Canal + " ", StringComparison.Ordinal)))];
+		Conferir(semALinhaDaFusao.Length == semDono.Length + 1 && semALinhaDaFusao.Contains(CanalDaFusao + " (so sem cena)"),
+				 "(defeito injetado: a tabela sem a linha da fusao) a mesma regua REPROVA -- sem dono: "
+			   + (semALinhaDaFusao.Length == 0 ? "nenhum" : string.Join(", ", semALinhaDaFusao)));
 
 		// --- 3: o dono declarado escreve mesmo o canal dele ---
 		// ESTE E O SENTIDO "SUMIU": apagar o `vis.AuraDaForma(...)` do `World.AplicarContorno` deixa o
@@ -17446,7 +17614,7 @@ public partial class RoboDeForma : Node
 	/// Tres consertos, e os tres sao de camera e nao de arte:
 	///   1. MEIO-DIA pelo verb (`admin_meio_dia`), nao pelo `--horateste`: quem roda a bancada sem a
 	///      bandeira ficava com a hora sorteada. E o clima no minimo, pelo mesmo `admin_clima` que a
-	///      `--diagnebulosa` ja usa (nao da pra pedir "limpo" -- ver o comentario de la).
+	///      `--diagnebulosa` ja usa (na epoca nao dava pra pedir "limpo" -- ver o comentario de la).
 	///   2. ANDAR PRA LONGE DA SUJEIRA, que e o unico jeito confiavel: a poeira e local e nao segue o
 	///      corpo, e a cratera e um decalque que NAO evapora (esperar nao resolve o segundo).
 	///   3. LUPA: a tela e 1920x1080 e o raio tem ~1 px de largura. Uma foto de tela inteira nao

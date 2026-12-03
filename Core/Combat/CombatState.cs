@@ -374,7 +374,7 @@ public sealed class CombatState
 	/// `doMundo`; o golpe de outro corpo continua no <see cref="Intocavel"/>.
 	/// </summary>
 	public bool Blindado => Carencia > 0 || Desfeito || Invulneravel || Enterrado || Possuido || EmCinematica?.Invoke() == true
-							|| AoLeme?.Invoke() == true;
+							|| AoLeme?.Invoke() == true || ModoDeus?.Invoke() == true;
 
 	/// <summary>
 	/// (2026-10-19) AO LEME DE UMA NAVE: o casco blinda quem pilota -- a setima razao do <see cref="Intocavel"/> (o dono: *"faça com q
@@ -389,6 +389,14 @@ public sealed class CombatState
 	/// poder apanhar, e a te acordar.
 	/// </summary>
 	public Func<bool>? AoLeme;
+
+	/// <summary>
+	/// (2026-11-26, o pedido 257) **O MODO DEUS DO ADMIN** (`/god`): quem responde e o servidor (`ServerPlayer.ModoDeus`, que nao vai pro
+	/// save). Entra no <see cref="Blindado"/> -- nada fere, nem golpe de outro corpo, nem o mundo, nem o preco de uma tecnica -- e no
+	/// <see cref="Nocautear"/>. Gancho, como o `EmCinematica` e o `AoLeme`: o estado de combate e refeito no login e na troca de corpo, e
+	/// uma resposta derivada nao tem como ficar pra tras.
+	/// </summary>
+	public Func<bool>? ModoDeus;
 
 	/// <summary>
 	/// (2026-10-26) NA ZONA SEGURA DO BERCO DE UM PLANETA -- a oitava razao do <see cref="Intocavel"/> (o pedido 82 do dono: dez tiles em volta do
@@ -776,7 +784,8 @@ public sealed class CombatState
 	public void Nocautear(double segundos, bool porVital = false)
 	{
 		// (2026-10-31, o pedido 205) o corpo de treino nao cai -- nem pelo golpe, nem pela morte negada, nem pelo peteleco
-		if (NaoSeFere) return;
+		// (2026-11-26, o pedido 257) ...nem quem esta no modo deus do admin
+		if (NaoSeFere || ModoDeus?.Invoke() == true) return;
 
 		// ============================ O NOCAUTE DISPERSA A SOBRECARGA ============================
 		// *"Nocaute reseta o ki: ao ser nocauteado, se o ki estiver acima de 100%, ele volta para 100%. Com

@@ -27,6 +27,10 @@ namespace Jandirus.Server;
 ///       (S9 e S10 mudaram de planeta: o mais forte agora esta em planetas com povo, Icer e Arlia.)
 ///   (2026-11-02, o pedido 228d) S18. o Freeza e o Cell soltos nascem na FORMA EXATA em que venceram a saga (o corpo do degrau da vitoria);
 ///       o Boo, na familia K da `--buuteste`.
+///   (2026-11-27, o pedido 261) S14c-S14i. os 300x de chefe NAO VIRAM PODER (o chefe nao tem o bonus de aclimatacao): S14c. o vilao solto,
+///       no planeta que invade; S14d/S14e. o chefe da porta de todo nascimento num chao de 1x e num de 80x -- o expresso e o de quem tem
+///       a gravidade neutra; S14f. a penalidade de um chao acima do que ele domina continua; S14g. sem a marca (o jogo de antes) o mesmo
+///       chefe expressa +21%; S14h/S14i. quem nao e chefe (o jogador, o cidadao) continua com o bonus.
 /// ===============================================================================================================================
 /// </summary>
 public sealed partial class GameServer
@@ -162,10 +166,93 @@ public sealed partial class GameServer
 			ChefeSemMaestriaDeTeste = false;
 			double maestriaSem = semMaestria?.Ficha.GravMastered ?? 0;
 			if (semMaestria != null) RemoverNpc(semMaestria);
-			Checa("(o pedido 227n) S14b. **TODO CHEFE DE SAGA NASCE COM A MAESTRIA DE 300x** (a porta de todo nascimento: a saga, o Inferno, o wipe) -- "
+			Checa("(o pedido 227n) S14b. **TODO CHEFE DE SAGA NASCE COM A MAESTRIA DE 300x** (a porta de todo nascimento: a saga, o Inferno, o Bills e o Whis) -- "
 				  + "e sem a regra (o jogo de antes) a de fabrica", maestria >= ViloesSoltos.MaestriaDeGravidadeDoChefe && maestriaSem < ViloesSoltos.MaestriaDeGravidadeDoChefe,
 				  $"{moldeDoChefe}: {maestria}; sem a regra {maestriaSem}");
 
+			// ============================ S14c-S14i. (o pedido 261) os 300x de chefe NAO VIRAM PODER
+			// O dono, no pedido 227n: "boss de saga devem todos ter maestria de 300x gravidade (eles n tem bonus de acllimacao)". Ate
+			// 2026-11-27 a maestria virava poder. MEDIDO no jogo de antes (a rodada `oc1`, duas vezes: o campo so declarado, sem quem o
+			// leia nem quem o acenda): o Freeza solto, com 300x num chao de 1x, tinha o bonus de gravidade em 1,21059; o `saibaman_1` (1.500
+			// de BP) expressava 1.815 num chao de 1x (1,21x o neutro) e 1.516 num de 80x (bonus 1,011309). As outras quatro ja passavam.
+			//
+			// o poder desta ficha dominando `dominada` num chao de `doChao` -- pelo `PowerLevel` de producao (o `gravBuff` que soma na base)
+			(double Buff, double Expresso) NoChao(Jandirus.Core.Stats.Fighter ficha, double dominada, double doChao)
+			{
+				ficha.GravMastered = dominada;
+				ficha.Planetgrav = doChao;
+				ficha.gravmult = 0;
+				ficha.PowerLevel();
+				return (ficha.gravBuff, ficha.expressedBP);
+			}
+			// ...e a ficha volta a gravidade que tinha (o corpo continua na bancada: o host, o povo)
+			(double Buff, double Expresso) NoChaoEVolta(Jandirus.Core.Stats.Fighter ficha, double dominada, double doChao)
+			{
+				(double guardadaM, double guardadaP, double guardadaG) = (ficha.GravMastered, ficha.Planetgrav, ficha.gravmult);
+				try { return NoChao(ficha, dominada, doChao); }
+				finally
+				{
+					(ficha.GravMastered, ficha.Planetgrav, ficha.gravmult) = (guardadaM, guardadaP, guardadaG);
+					ficha.PowerLevel();
+				}
+			}
+
+			// S14c. o vilao solto de verdade (o Freeza que nasceu na invasao), no chao em que esta: ele domina mais do que o chao pesa
+			corpo?.Ficha.PowerLevel();
+			Checa("(o pedido 261) S14c. **O VILAO SOLTO NAO GANHA PODER DOS 300x** (o dono: eles n tem bonus de aclimatacao): no planeta que invade "
+				  + "ele domina mais do que o chao pesa, e o bonus de gravidade no poder dele e zero",
+				  corpo != null && corpo.Ficha.SemBonusDeAclimatacao && corpo.Ficha.gravFelt > 1 && corpo.Ficha.gravBuff == 1,
+				  $"marca {corpo?.Ficha.SemBonusDeAclimatacao}; maestria {corpo?.Ficha.GravMastered:0.#}x num chao de {corpo?.Ficha.Planetgrav:0.#}x: "
+				  + $"gravFelt {corpo?.Ficha.gravFelt:0.######}, gravBuff {corpo?.Ficha.gravBuff:0.######}");
+
+			// S14d-S14g. o chefe da porta de todo nascimento (o molde da S14b), medido nos chaos que a bancada escolhe
+			ServerPlayer? chefeDoChao = moldeDoChefe == null ? null : NascerNpc(moldeDoChefe, Pre(PatrulhaGalactica.ZonaDaPrisao), new Vec2(0, 0), 0x5017_9A02UL);
+			bool nasceuComAMarca = chefeDoChao?.Ficha.SemBonusDeAclimatacao ?? false;
+			double maestriaDele = chefeDoChao?.Ficha.GravMastered ?? 0;
+			(double Buff, double Expresso) noNeutro = default, noChaoDe1 = default, noChaoDe80 = default, noChaoDe600 = default, semAMarcaEm1 = default;
+			if (chefeDoChao != null)
+			{
+				Jandirus.Core.Stats.Fighter fichaDoChefe = chefeDoChao.Ficha;
+				noNeutro = NoChao(fichaDoChefe, 1, 1);                      // o controle: maestria igual ao chao, a gravidade nao soma nem tira
+				noChaoDe1 = NoChao(fichaDoChefe, maestriaDele, 1);          // a Terra, Namek
+				noChaoDe80 = NoChao(fichaDoChefe, maestriaDele, 80);        // o chao mais pesado que o mundo sorteia (a casa do Bills)
+				noChaoDe600 = NoChao(fichaDoChefe, maestriaDele, 600);      // acima do que ele domina (campos de maquina somados)
+				fichaDoChefe.SemBonusDeAclimatacao = false;                 // o jogo de antes do pedido 261
+				semAMarcaEm1 = NoChao(fichaDoChefe, maestriaDele, 1);
+				RemoverNpc(chefeDoChao);
+			}
+			double bonusDaCurva = Jandirus.Core.Stats.StatCurves.GravFelt(maestriaDele, 1);
+			double penalidadeDaCurva = Jandirus.Core.Stats.StatCurves.GravFelt(maestriaDele, 600);
+			double VezesONeutro(double expresso) => expresso / Math.Max(noNeutro.Expresso, 1);
+			Checa("(o pedido 261) S14d. **O CHEFE DE SAGA NAO TEM O BONUS DE ACLIMATACAO**: nascido pela porta de todo nascimento, com os 300x num chao "
+				  + "de 1x (a Terra, Namek) o poder expresso dele e o MESMO de quem tem a gravidade neutra",
+				  nasceuComAMarca && noNeutro.Expresso > 0 && noChaoDe1.Buff == 1 && Math.Abs(noChaoDe1.Expresso - noNeutro.Expresso) < 0.5,
+				  $"{moldeDoChefe}: marca {nasceuComAMarca}, maestria {maestriaDele:0.#}x; gravBuff {noChaoDe1.Buff:0.######}; expresso {noChaoDe1.Expresso:N0} "
+				  + $"(neutro {noNeutro.Expresso:N0}: {VezesONeutro(noChaoDe1.Expresso):0.####}x)");
+			Checa("(o pedido 261) S14e. ...e num chao de 80x (o mais pesado que o mundo sorteia: a casa do Bills) tambem",
+				  noNeutro.Expresso > 0 && noChaoDe80.Buff == 1 && Math.Abs(noChaoDe80.Expresso - noNeutro.Expresso) < 0.5,
+				  $"gravBuff {noChaoDe80.Buff:0.######}; expresso {noChaoDe80.Expresso:N0} (neutro {noNeutro.Expresso:N0}: {VezesONeutro(noChaoDe80.Expresso):0.####}x)");
+			Checa("(o pedido 261) S14f. ...mas A PENALIDADE CONTINUA: num chao acima do que ele domina (600x) o chefe perde poder como todo corpo",
+				  penalidadeDaCurva < 1 && Math.Abs(noChaoDe600.Buff - penalidadeDaCurva) < 1e-9 && noChaoDe600.Expresso < noNeutro.Expresso,
+				  $"gravBuff {noChaoDe600.Buff:0.######} (a curva da {penalidadeDaCurva:0.######}); expresso {noChaoDe600.Expresso:N0} (neutro {noNeutro.Expresso:N0})");
+			Checa("(o pedido 261) S14g. (o jogo de antes) SEM A MARCA o mesmo chefe ganha o bonus de quem domina 300x num chao de 1x -- os +21% que o "
+				  + "Bills da Terra expressava a mais",
+				  bonusDaCurva > 1.2 && Math.Abs(semAMarcaEm1.Buff - bonusDaCurva) < 1e-9
+					 && Math.Abs(semAMarcaEm1.Expresso - noNeutro.Expresso * bonusDaCurva) < 2.5,   // o expresso arredonda por baixo, dos dois lados
+				  $"gravBuff {semAMarcaEm1.Buff:0.######} (a curva da {bonusDaCurva:0.######}); expresso {semAMarcaEm1.Expresso:N0} ({VezesONeutro(semAMarcaEm1.Expresso):0.####}x o neutro)");
+
+			// S14h/S14i. (guarda) SO O CHEFE: o jogador e o habitante que dominam os mesmos 300x num chao de 1x continuam com o bonus
+			(double Buff, double Expresso) doHostEm1 = NoChaoEVolta(pl.Ficha, ViloesSoltos.MaestriaDeGravidadeDoChefe, 1);
+			double bonusDos300 = Jandirus.Core.Stats.StatCurves.GravFelt(ViloesSoltos.MaestriaDeGravidadeDoChefe, 1);
+			Checa("(o pedido 261) S14h. (guarda) **O JOGADOR CONTINUA COM O BONUS DE ACLIMATACAO**: dominando 300x num chao de 1x, o bonus de gravidade "
+				  + "no poder dele e o da curva", pl.Ficha.BP > 0 && !pl.Ficha.SemBonusDeAclimatacao && bonusDos300 > 1.2 && Math.Abs(doHostEm1.Buff - bonusDos300) < 1e-9,
+				  $"marca {pl.Ficha.SemBonusDeAclimatacao}; gravBuff {doHostEm1.Buff:0.######} (a curva da {bonusDos300:0.######})");
+			(double Buff, double Expresso) doCidadaoEm1 = povo == null ? default : NoChaoEVolta(povo.Ficha, ViloesSoltos.MaestriaDeGravidadeDoChefe, 1);
+			Checa("(o pedido 261) S14i. (guarda) **O HABITANTE QUE NAO E CHEFE TAMBEM**: o cidadao nascido pela mesma porta nao leva a marca, e com 300x "
+				  + "num chao de 1x ganha o bonus", povo != null && povo.Ficha.BP > 0 && povo.Papel?.EhChefe == false && !povo.Ficha.SemBonusDeAclimatacao
+					 && Math.Abs(doCidadaoEm1.Buff - bonusDos300) < 1e-9,
+				  $"cidadao {(povo == null ? "nenhum" : $"chefe {povo.Papel?.EhChefe}, marca {povo.Ficha.SemBonusDeAclimatacao}")}; gravBuff {doCidadaoEm1.Buff:0.######} "
+				  + $"(a curva da {bonusDos300:0.######})");
 			// ============================ S15. (o pedido 227) o vilao solto caca o povo
 			// o host sai do planeta por um instante (sem tique no meio: o corpo fica): sem jogador ali, a presa do chefe e o povo
 			ZoneKey ondeOFreeza = freeza.Zona;

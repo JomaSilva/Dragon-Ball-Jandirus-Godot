@@ -155,6 +155,12 @@ public static class VozLocal
 	/// </summary>
 	public const int MaxBytesDeQuadro = 200;
 
+	/// <summary>
+	/// O MAIOR MIOLO DE UM PACOTE DE VOZ (pedido 235e): o quadro, mais a copia do quadro anterior com o byte do
+	/// tamanho dela. E o tamanho dos buffers por onde o pacote passa inteiro, no cliente e no servidor.
+	/// </summary>
+	public const int MaxBytesDePacote = MaxBytesDeQuadro + 1 + MaxBytesDeQuadro;
+
 	// =====================================================================
 	// O TETO POR FALANTE
 	// =====================================================================
@@ -168,8 +174,14 @@ public static class VozLocal
 	/// duas visitas juntas pela rede ainda caberem. Trezentos ms continuam sendo teto de verdade: um
 	/// cliente modificado guarda no maximo 15 quadros de credito e depois anda a 50 por segundo como
 	/// todo mundo.
+	///
+	/// (pedido 235, 2026-11-15) VINTE E CINCO (500 ms), e nao mais quinze. O balde de 300 ms cobria o engasgo
+	/// do JOGO de quem fala, mas nao o da REDE dele: a rota de quem esta longe para 350, 400 ms e entrega de
+	/// uma vez o que segurou -- 20 quadros no mesmo instante, dos quais 5 morriam aqui, calados, no meio da
+	/// frase. Continua sendo teto (25 quadros de credito, depois 50 por segundo) e continua abaixo da janela
+	/// de quem ouve (as 32 vagas da `FilaDeJitter`): rajada que passa aqui cabe la.
 	/// </summary>
-	public const double RajadaDeQuadros = 15;
+	public const double RajadaDeQuadros = 25;
 
 	/// <summary>
 	/// DEPOIS DE QUANTO SILENCIO ALGUEM DEIXA DE "ESTAR FALANDO", em ms.
@@ -251,6 +263,65 @@ public static class VozLocal
 
 		/// <summary>Esta pessoa esta falando AGORA? Ver <see cref="MsAteCalar"/>.</summary>
 		public bool Falando(long agoraMs) => UltimoQuadro != 0 && agoraMs - UltimoQuadro <= MsAteCalar;
+	}
+
+	// =====================================================================
+	// O COMECO DE FALA, MARCADO NO FIO
+	// =====================================================================
+	/// <summary>
+	/// QUANTO A SEQUENCIA SALTA QUANDO UMA FALA NOVA COMECA: 32 (pedido 235, 2026-11-15).
+	///
+	/// O emissor so manda quadro com voz (o portao do `Microfone`), e a sequencia so andava no que saia. Pra
+	/// quem ouve, entao, a PAUSA de quem fala e a PARADA da rede eram a mesma coisa: um vao no tempo com a
+	/// sequencia seguida. E as duas pedem o contrario uma da outra -- a pausa e pra esquecer (fala nova,
+	/// pre-carga nova), a parada e pra MEDIR (a fila de quem ouve tem que crescer ate cobrir a proxima).
+	///
+	/// Agora cada fala nova (o portao abriu, a tecla foi apertada, o caminho foi ligado) soma este salto antes
+	/// do primeiro quadro. Sequencia seguida depois de um vao passou a querer dizer uma coisa so: a rede
+	/// segurou a MESMA fala. O valor e a janela de reordenacao de quem ouve (`FilaDeJitter.Capacidade`): com um
+	/// salto desse tamanho a fila dele cai sozinha no caminho de "fluxo novo" -- sem pacote novo e sem um
+	/// byte a mais no fio. E fica bem abaixo do <see cref="NumeradorDoRelay.MaiorSaltoHonesto"/>: o servidor
+	/// repassa o salto como ele veio.
+	/// </summary>
+	public const int SaltoDeFalaNova = 32;
+
+	/// <summary>
+	/// O NUMERO DE CADA QUADRO QUE UM CAMINHO MANDA -- a voz de perto tem uma conta, o radio do scouter tem
+	/// outra. Pura (nao sabe o que e microfone), pra a bancada medir o que vai no fio.
+	/// </summary>
+	public sealed class ContaDeQuadros
+	{
+		private ushort _seq;
+		private bool _noAr, _pulou;
+
+		/// <summary>
+		/// (pedido 235e) O quadro que o ultimo <see cref="Proximo"/> numerou vem LOGO DEPOIS do anterior deste caminho --
+		/// sem salto de fala nova e sem vaga pulada no meio? So entao a copia do quadro anterior pode ir de carona no
+		/// pacote: ela e pra vaga `numero - 1`, e tem que ser o quadro que saiu com esse numero.
+		/// </summary>
+		public bool ColadoNoAnterior { get; private set; }
+
+		/// <summary>
+		/// Este caminho NAO mandou o quadro da vez (o portao esta fechado, a tecla subiu, o caminho esta
+		/// desligado): o proximo que sair por ele e fala nova.
+		/// </summary>
+		public void Calou() => _noAr = false;
+
+		/// <summary>
+		/// O quadro existiu e nao saiu (o Opus devolveu vazio no meio da fala, ou o jogo de quem fala engasgou e
+		/// o anel derrubou os mais velhos): a vaga dele fica na conta, e quem ouve a remenda ou a pula -- em vez de
+		/// ler o vao como a rede segurando a fala.
+		/// </summary>
+		public void Pulou(int quantos = 1) { if (_noAr) { _seq = (ushort)(_seq + quantos); _pulou = true; } }
+
+		/// <summary>O numero do quadro que sai AGORA. O primeiro de cada fala leva o <see cref="SaltoDeFalaNova"/>.</summary>
+		public ushort Proximo()
+		{
+			ColadoNoAnterior = _noAr && !_pulou;
+			_pulou = false;
+			if (!_noAr) { _seq = (ushort)(_seq + SaltoDeFalaNova); _noAr = true; }
+			return _seq++;
+		}
 	}
 
 	// =====================================================================

@@ -154,11 +154,24 @@ public partial class GameServer
 	}
 
 	/// <summary>Um quadro de audio saindo da boca do corpo forjado, pelo FUNIL de producao: o do radio, ou o da voz de perto.</summary>
-	internal void TransmitirDeTeste(int id, ushort seq, byte[] dados, int tam, bool peloRadio)
+	internal void TransmitirDeTeste(int id, ushort seq, byte[] dados, int tam, bool peloRadio, byte[]? anterior = null)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? p)) return;
-		if (peloRadio) RecebiVozDeRadio(p, seq, dados, tam, EstaCalado(p), RelogioDaVoz());
-		else RecebiVoz(p, seq, dados, tam, EstaCalado(p));
+
+		// (pedido 235e) O CORPO FORJADO TAMBEM MANDA A COPIA DO QUADRO ANTERIOR, do jeito que ela chega pelo fio: no mesmo
+		// buffer, logo depois do quadro, com o byte do tamanho na frente.
+		int cauda = 0;
+		if (anterior is { Length: > 0 })
+		{
+			var comCopia = new byte[tam + 1 + anterior.Length];
+			Array.Copy(dados, comCopia, tam);
+			comCopia[tam] = (byte)anterior.Length;
+			Array.Copy(anterior, 0, comCopia, tam + 1, anterior.Length);
+			dados = comCopia;
+			cauda = 1 + anterior.Length;
+		}
+		if (peloRadio) RecebiVozDeRadio(p, seq, dados, tam, EstaCalado(p), RelogioDaVoz(), cauda);
+		else RecebiVoz(p, seq, dados, tam, EstaCalado(p), cauda);
 	}
 
 	/// <summary>Gira o botao do scouter do corpo forjado (direto na ficha: ele nao tem mao pra mandar o verbo).</summary>
@@ -607,6 +620,55 @@ public partial class GameServer
 		AfirmarRadio("`S2C.VozDeRadio` vai e volta: opcode, falante, sequencia, tamanho e audio, sem sobrar nem faltar byte",
 			op == (byte)Protocol.S2C.VozDeRadio && leu && falante == 123_456 && seq == 65_535 && tam == audio.Length
 			&& volta.AsSpan(0, tam).SequenceEqual(audio) && r.AvailableBytes == 0, $"falante={falante} seq={seq} tam={tam} sobra={r.AvailableBytes}");
+
+		// ---- (pedido 235e) OS DOIS, COM A COPIA DO QUADRO ANTERIOR NA CAUDA ----
+		var anteriorDoFio = new byte[41];
+		for (int i = 0; i < anteriorDoFio.Length; i++) anteriorDoFio[i] = (byte)(i * 5 + 11);
+		var grande = new byte[VozLocal.MaxBytesDePacote];
+		w = Protocol.Begin(Protocol.C2S.VozDeRadio);
+		FioDoRadio.EscreverQuadroDeQuemFala(w, 7, audio, audio.Length, anteriorDoFio, anteriorDoFio.Length);
+		r = new LiteNetLib.Utils.NetDataReader(w.CopyData());
+		r.GetByte();
+		leu = FioDoRadio.LerQuadroDeQuemFala(r, grande, out seq, out tam, out int cauda);
+		AfirmarRadio("(copia) o quadro de quem fala vai e volta COM a copia do quadro anterior: os dois audios inteiros, sem sobrar byte",
+			leu && seq == 7 && tam == audio.Length && cauda == 1 + anteriorDoFio.Length && grande.AsSpan(0, tam).SequenceEqual(audio)
+			&& FioDoRadio.ACopia(grande, tam, cauda).SequenceEqual(anteriorDoFio) && r.AvailableBytes == 0,
+			$"seq={seq} tam={tam} cauda={cauda} sobra={r.AvailableBytes}");
+
+		// o servidor repassa o MESMO buffer (o quadro e a cauda) pra quem ouve
+		w = Protocol.Begin(Protocol.S2C.VozDeRadio);
+		FioDoRadio.EscreverQuadroPraQuemOuve(w, 9, 8, grande, tam, cauda);
+		r = new LiteNetLib.Utils.NetDataReader(w.CopyData());
+		r.GetByte();
+		var doOuvinte = new byte[VozLocal.MaxBytesDePacote];
+		leu = FioDoRadio.LerQuadroPraQuemOuve(r, doOuvinte, out falante, out seq, out tam, out cauda);
+		AfirmarRadio("(copia) ...e o repasse pra quem ouve leva a copia junto, igual",
+			leu && falante == 9 && seq == 8 && tam == audio.Length && doOuvinte.AsSpan(0, tam).SequenceEqual(audio)
+			&& FioDoRadio.ACopia(doOuvinte, tam, cauda).SequenceEqual(anteriorDoFio) && r.AvailableBytes == 0,
+			$"falante={falante} seq={seq} tam={tam} cauda={cauda} sobra={r.AvailableBytes}");
+
+		// OS CONTRA-EXEMPLOS: sem copia nao ha cauda; e a cauda de tamanho MENTIROSO e ignorada sem derrubar o quadro
+		w = Protocol.Begin(Protocol.C2S.VozDeRadio);
+		FioDoRadio.EscreverQuadroDeQuemFala(w, 7, audio, audio.Length);
+		r = new LiteNetLib.Utils.NetDataReader(w.CopyData());
+		r.GetByte();
+		leu = FioDoRadio.LerQuadroDeQuemFala(r, grande, out seq, out tam, out cauda);
+		AfirmarRadio("(copia, contra-exemplo) o pacote SEM copia e lido como sempre: cauda zero, copia vazia",
+			leu && tam == audio.Length && cauda == 0 && FioDoRadio.ACopia(grande, tam, cauda).IsEmpty, $"tam={tam} cauda={cauda}");
+
+		w = Protocol.Begin(Protocol.C2S.VozDeRadio);
+		FioDoRadio.EscreverQuadroDeQuemFala(w, 7, audio, audio.Length);
+		w.Put((byte)120);
+		w.Put(anteriorDoFio, 0, 10);   // diz 120, traz 10
+		r = new LiteNetLib.Utils.NetDataReader(w.CopyData());
+		r.GetByte();
+		leu = FioDoRadio.LerQuadroDeQuemFala(r, grande, out seq, out tam, out cauda);
+		AfirmarRadio("(copia, contra-exemplo) a cauda de tamanho mentiroso (diz 120, traz 10) e ignorada, e o quadro continua valendo",
+			leu && tam == audio.Length && cauda == 0 && grande.AsSpan(0, tam).SequenceEqual(audio), $"leu={leu} tam={tam} cauda={cauda}");
+
+		// (as medidas da copia, logo acima, reusaram o escritor: o pacote do contra-exemplo e o `S2C.VozDeRadio` de novo)
+		w = Protocol.Begin(Protocol.S2C.VozDeRadio);
+		FioDoRadio.EscreverQuadroPraQuemOuve(w, 123_456, 65_535, audio, audio.Length);
 
 		// O CONTRA-EXEMPLO DA REGUA: o leitor ERRADO no mesmo pacote (o do cliente->servidor, que nao sabe do
 		// `int falante`) nao devolve o que foi escrito. Se devolvesse, "foi e voltou" nao mediria nada.

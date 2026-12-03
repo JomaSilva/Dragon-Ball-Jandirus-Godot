@@ -3614,5 +3614,48 @@ public partial class GameServer
 		AdminBills(pl, "reiniciar");
 		AfirmarBw("`admin_bills reiniciar`: a historia volta a dormir e os dois saem do mundo",
 				  _visita.Fase == FaseDaVisita.Dormindo && _bills.Corpo == null && _whis.Corpo == null && !_cenaDivina && _roteiroDivino.Count == 0);
+		// ---- (2026-11-27, o pedido 260) derrubado PELO COMANDO, o Bills nao e creditado ao personagem do admin ----
+		// O dono, perguntado se os atos de admin creditados ao personagem do admin passam a sair sem o nome ("`/bills avancar`: anuncia
+		// 'BILLS FOI DERRUBADO por Fulano'"): *"Sim, sem o nome"*. A historia de novo, do sono a queda, e desta vez ATE O FIM DA DESPEDIDA
+		// (a passada de cima para na cena, que e o que o `reiniciar` tem de saber desfazer). Antes do comando um desafiante bate no Bills
+		// e fica guardado como o ultimo agressor: o comando tem de ZERAR esse campo, e nao so deixar de escrever o admin nele.
+		// O JOGO DE ANTES, medido aqui em 2026-11-27 (a rodada `nc2`: estas reguas sobre o jogo intocado, duas vezes): a visita guardou
+		// "derrubado por Fulano" (o host, que usa o comando), e o mundo inteiro leu "BILLS FOI DERRUBADO NA TERRA por Fulano!".
+		var doPedido260 = new List<ServerPlayer>();
+		try
+		{
+			AdminBills(pl, "avancar");
+			AdminBills(pl, "avancar");
+			BwPassar(1);
+			ServerPlayer? oBills = _bills.Corpo;
+			bool naTerra = _visita.Fase == FaseDaVisita.NaTerra && oBills != null;
+			ServerPlayer velho = BwForjar("Velho Desafiante", "Human", TerraDaVisita, (oBills?.Pos ?? pl.Pos) + new Vec2(64, 0), 1000, doPedido260);
+			if (oBills != null) MarcarAgressao(oBills, velho);
+			bool guardado = oBills != null && oBills.UltimoAgressor == velho.Id;
+			EscutaDasSagas!.Clear();
+			AdminBills(pl, "avancar");
+			BwPassar(0.1);
+			bool caiu = naTerra && guardado && _visita.Fase == FaseDaVisita.EmCasa;
+			AfirmarBw("(o pedido 260) **O BILLS DERRUBADO PELO COMANDO DE ADMIN NAO E CREDITADO A NINGUEM**: a visita vira 'em casa' com o \"derrubado por\" vazio",
+					  caiu && _visita.DerrubadoPor == "",
+					  $"na Terra: {naTerra}; agressor guardado: {guardado}; fase {_visita.Fase}; derrubado por '{_visita.DerrubadoPor}'");
+			AfirmarBw("(o pedido 260) ...NEM AO PERSONAGEM DO ADMIN que usou o comando",
+					  caiu && _visita.DerrubadoPor != pl.Name, $"caiu pelo comando: {caiu}; derrubado por '{_visita.DerrubadoPor}'");
+			AfirmarBw("(o pedido 260) ...NEM A QUEM TINHA BATIDO NELE ANTES: o comando zera o agressor guardado",
+					  caiu && _visita.DerrubadoPor != velho.Name, $"caiu pelo comando: {caiu}; derrubado por '{_visita.DerrubadoPor}'");
+			BwPassar(BillsEWhis.SegundosNoChao + 1 + BillsEWhis.FalasDaDerrota.Length * BillsEWhis.SegundosEntreFalas + 3);
+			string anuncio = EscutaDasSagas.FirstOrDefault(t => t.StartsWith("BILLS FOI DERRUBADO NA TERRA", StringComparison.Ordinal))
+							 ?? "(o mundo nao ouviu o anuncio da derrota)";
+			AfirmarBw("(o pedido 260) **...E O MUNDO INTEIRO LE \"BILLS FOI DERRUBADO NA TERRA por alguém!\"**, a forma sem nome que o jogo ja tinha",
+					  anuncio.StartsWith("BILLS FOI DERRUBADO NA TERRA por alguém!", StringComparison.Ordinal), anuncio.Length > 70 ? anuncio[..70] : anuncio);
+			AfirmarBw("(o pedido 260) ...sem o nome do admin em anuncio nenhum da despedida",
+					  !anuncio.StartsWith('(') && !EscutaDasSagas.Exists(t => t.Contains(pl.Name, StringComparison.Ordinal)),
+					  string.Join(" | ", EscutaDasSagas.Select(t => t.Length > 70 ? t[..70] : t)));
+		}
+		finally
+		{
+			foreach (ServerPlayer corpo in doPedido260) BwRecolher(corpo);
+			AdminBills(pl, "reiniciar");   // a historia volta a dormir, como a passada de cima a deixou
+		}
 	}
 }

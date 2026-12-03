@@ -235,7 +235,7 @@ public partial class GameServer
 	///
 	/// O `aged_out` (Death.dm:144) JA ENTROU: quem morreu de VELHICE nao volta por meio nenhum, so
 	/// pela reencarnacao do Enma. Este comentario dizia "quando tiver morte por idade, o teste e a
-	/// primeira linha daqui" -- a morte por idade agora existe (ver `ConferirMorteDeVelhice`), e o
+	/// primeira linha daqui" -- a morte por idade agora existe (ver `MorrerDeVelhice`), e o
 	/// teste esta onde ele foi encomendado: no alvo, antes de qualquer cura.
 	/// </summary>
 	private void RessuscitarG4(ServerPlayer pl)
@@ -593,7 +593,11 @@ public partial class GameServer
 
 			pl.Ficha.Ki = cp.Ki;
 			pl.Ficha.stamina = cp.Stamina;
+			// (2026-12-02, o pedido 281) A IDADE DO PONTO, nos DOIS campos (a da ficha faltava: o poder contava a idade de antes ate o
+			// proximo login). O gancho de quem escreve a idade vem depois da vida e da morte do ponto, logo abaixo.
+			int idadeDeAntes = pl.Idade;
 			pl.Idade = cp.Idade;
+			pl.Ficha.Idade = cp.Idade;
 
 			// `dead = cp.dead` -- E ISTO QUE DESFAZ A MORTE. Nos dois sentidos: um ponto cravado
 			// vivo ressuscita, e um ponto cravado MORTO mata de volta quem foi revivido depois.
@@ -604,6 +608,7 @@ public partial class GameServer
 				AjustarGanhoDoRabo(pl);
 			}
 			else if (!pl.Ficha.dead && cp.Morto) pl.Combate.Morrer();   // o prazo sai do gancho `AoMorrer`
+			AIdadeMudou(pl, idadeDeAntes);   // ver `GameServer.Calendario.cs`
 
 			// A VIDA VEM DEPOIS DO REVIVER, e a ordem e o conserto de um defeito de verdade: a
 			// primeira versao escrevia a vida de cada membro ANTES deste bloco, e o `Reviver()`

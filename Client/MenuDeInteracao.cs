@@ -235,6 +235,9 @@ public partial class MenuDeInteracao : CanvasLayer
 	/// <summary>DEFEITO INJETADO (bancada --diagjanelas): a dica "[E] ..." volta a ser desenhada por cima do menu P embutido.</summary>
 	public static bool DicaPorCimaDoMenuDeTeste;
 
+	/// <summary>DEFEITO INJETADO (bancada --diagcutscene): a dica "[E] ..." volta a acender no meio da cutscene da primeira transformacao. Falso em jogo, sempre.</summary>
+	public static bool DicaNaCutsceneDeTeste;
+
 	/// <summary>
 	/// O MENU P EMBUTIDO ESTA EM CIMA DE ONDE A DICA APARECE? Esta camada desenha por cima da dele, e a dica caia em
 	/// cima do rodape do menu ("P FECHA · ESC FECHA · [E] Bank"). E pelo RETANGULO do menu na tela, e nao por "o
@@ -256,7 +259,9 @@ public partial class MenuDeInteracao : CanvasLayer
 		// SOME TAMBEM NO MODO DE CONSTRUIR: ali a tecla E abre a paleta de blocos, entao "[E] Sua porta" mentiria
 		// -- e a dica da porta ou da maquina vizinha caia em cima da linha de motivo da barra de construir.
 		// E SOME EMBAIXO DO MENU P: ver `OMenuCobreADica`.
-		if (_raiz.Visible || (ModoDeConstruir.Ligado && !DicaNoModoDeConstruirDeTeste) || OMenuCobreADica()) { _dica.Visible = false; return; }
+		// E SOME NA CUTSCENE DA PRIMEIRA TRANSFORMACAO (2026-11-17, o pedido 236): a interface esta fora da tela, e a dica acende sozinha, sem
+		// gesto de quem joga -- o adversario que cai nocauteado ao lado poria "[E] revistar ..." por cima da cena.
+		if (_raiz.Visible || (ModoDeConstruir.Ligado && !DicaNoModoDeConstruirDeTeste) || OMenuCobreADica() || (Transformacao.InterfaceForaDaTela && !DicaNaCutsceneDeTeste)) { _dica.Visible = false; return; }
 
 		// O VEICULO VEM PRIMEIRO -- ver `Abrir`.
 		if (VeiculoMontado().Length > 0)

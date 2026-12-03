@@ -1,5 +1,6 @@
 ﻿using Godot;
 using Jandirus.Core.Forms;
+using Jandirus.Core.Verbos;
 using Jandirus.Core.World;
 using Jandirus.Net;
 using LiteNetLib;
@@ -192,7 +193,20 @@ public sealed partial class GameServer
 	private void MandarContas(ServerPlayer pl)
 	{
 		if (!EhAdmin(pl)) return;
-		List<AccountSave> contas = _store?.Todas() ?? [];
+		pl.Peer?.Send(PacoteDeContas(), Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+	}
+
+	/// <summary>
+	/// O PACOTE DA LISTA DE CONTAS (`S2C.Contas`), separado do envio pra bancada ler o que vai pro fio (`--loginteste`).
+	///
+	/// (2026-11-24, o pedido 246) OS ARQUIVOS DE CONTA QUE NAO ABREM VAO NO FIM, e so quando ha algum: quantos, e de cada um o nome do
+	/// arquivo (sem o `.json`) e se o dono esta no mundo. Antes a lista so os deixava de fora, e o painel mostrava um servidor sem a
+	/// conta. DEPOIS da lista, e nao no meio dela, porque o cliente de antes le as contas na forma de sempre e para: o que sobra ele nao
+	/// le. O MOTIVO NAO VIAJA -- ele traz a pasta de saves da maquina, e fica no log do servidor (`ContasDaLista`).
+	/// </summary>
+	internal NetDataWriter PacoteDeContas()
+	{
+		List<AccountSave> contas = ContasDaLista("o painel de admin listou as contas", out List<IlegivelNaLista> ilegiveis);
 
 		var w = Protocol.Begin(Protocol.S2C.Contas);
 		w.Put((ushort)Math.Min(contas.Count, ushort.MaxValue));
@@ -212,7 +226,20 @@ public sealed partial class GameServer
 			w.Put(personagens.Length <= 156 ? personagens : personagens[..156] + "...");
 			w.Put(a.ProximaClasseRara);   // (2026-10-16) a garantia de classe rara pendente -- o painel a mostra e alterna
 		}
-		pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+		if (ilegiveis.Count > 0)
+		{
+			w.Put((ushort)Math.Min(ilegiveis.Count, ushort.MaxValue));
+			foreach (IlegivelNaLista i in ilegiveis.Take(ushort.MaxValue))
+			{
+				// CORTADO NO TAMANHO DO PACOTE, como os personagens acima: o leitor (`GetString(48)`) devolve VAZIO pro nome maior que o
+				// limite, e o arquivo de conta posto a mao na pasta pode ter um nome comprido (o que nasce de um login nao passa de 24
+				// letras: e o teto com que o servidor le o nome no pacote do login). O corte nao parte letra nenhuma no meio: o nome
+				// de arquivo de conta so tem letra, digito e '_', cada um inteiro numa posicao (`AccountStore.AlgumaContaAbre`).
+				w.Put(i.Arquivo.Length <= 48 ? i.Arquivo : i.Arquivo[..45] + "...");
+				w.Put(i.NoMundo);
+			}
+		}
+		return w;
 	}
 
 	/// <summary>
@@ -226,16 +253,90 @@ public sealed partial class GameServer
 	private AccountSave? AcharConta(ServerPlayer adm, string quem) => AcharConta(quem, texto => Avisar(adm, texto));
 
 	/// <summary>O MESMO, pra quem responde fora do jogo: o terminal do servidor dedicado diz no console (`GameServer.Terminal.cs`).</summary>
-	private AccountSave? AcharConta(string quem, Action<string> avisar)
+	private AccountSave? AcharConta(string quem, Action<string> avisar) => AcharConta(quem, avisar, out _);
+
+	/// <summary>
+	/// O MESMO, dizendo a quem chama se a recusa ja disse O QUE HA COM O ARQUIVO da conta: ele existe e nao abre (2026-11-24, o pedido
+	/// 245), ou nao esta na pasta e a conta esta numa COPIA la (2026-11-25, o pedido 252). Nos dois casos quem chama nao emenda "a
+	/// conta nasce no primeiro login" (o `admin` do terminal): o login da conta ilegivel e recusado, e o da conta de arquivo
+	/// renomeado criaria uma conta nova e vazia com esse nome.
+	///
+	/// (2026-11-25, o pedido 252) O dono: *"Sim, avisar"*. A CONTA QUE ESTA NUMA COPIA E DITA, numa fala a mais por arquivo, depois da
+	/// recusa (`AccountStore.CopiasSemAConta`). Medido na `--loginteste` (familia L8) com o defeito religado: com o arquivo da conta
+	/// renomeado, o `admin` do terminal respondia "nao achei conta nem personagem" e "a conta nasce no primeiro login: peca pra pessoa
+	/// entrar uma vez no servidor" -- o caminho pra nascer uma conta vazia com o nome da que esta guardada no arquivo ao lado. E o
+	/// nome que e de um personagem de outra conta E TAMBEM casa com uma copia nao cai mais na outra conta: nada e feito, e a fala diz
+	/// as duas coisas (ver o `AccountStore.Achar`). O comando continua sem mexer em arquivo nenhum -- quem renomeia de volta e o dono
+	/// do servidor.
+	/// </summary>
+	private AccountSave? AcharConta(string quem, Action<string> avisar, out bool arquivoJaDito)
 	{
-		AccountSave? a = _store!.Achar(quem, out List<string> empate);
+		AccountSave? a = _store!.Achar(quem, out List<string> empate, out string? naoAbre, out List<AccountStore.CopiaSemAConta> copias);
+		arquivoJaDito = naoAbre != null || copias.Count > 0;
 		if (a != null) return a;
-		if (empate.Count > 1)
+		if (naoAbre != null)
+			DizerQueAContaNaoAbre(quem, naoAbre, avisar);
+		else if (copias.Count > 0 && empate.Count > 0)
+			avisar($"'{quem}' e o nome de personagem de {empate.Count} conta(s) ({string.Join(", ", empate)}), e a pasta de saves tem uma copia que"
+				   + " tambem traz esse nome -- nada foi feito: use o nome da CONTA do personagem.");
+		else if (empate.Count > 1)
 			avisar($"'{quem}' e o nome de personagem de {empate.Count} contas ({string.Join(", ", empate)})"
 				   + " -- use o nome da CONTA.");
 		else
 			avisar($"nao achei conta nem personagem chamado '{quem}'.");
+		foreach (AccountStore.CopiaSemAConta c in copias) avisar(FraseDaCopia(c));
 		return null;
+	}
+
+	/// <summary>
+	/// (2026-11-25, o pedido 252) AS FRASES DAS COPIAS QUE TRAZEM ESTA CONTA, pras portas que nao passam pelo `AcharConta`: o `--admin`
+	/// da linha de comando (`GameServer.Anfitriao.cs`) e o `calar` do painel num jogador que esta na tela (<see cref="AdminCalar"/>).
+	/// As duas so procuram pelo nome da conta. Vazio quando nao ha copia assim.
+	/// </summary>
+	private List<string> FrasesDaCopiaSemAConta(string quem, bool porPersonagem) =>
+		[.. (_store?.CopiasSemAConta(quem, porPersonagem) ?? []).Select(FraseDaCopia)];
+
+	/// <summary>
+	/// A frase de uma copia, com o fim que cabe AGORA: o da conta com alguem NO MUNDO, ou o da conta livre. Quem esta so na tela de
+	/// selecao nao conta: a saida de la nao grava nada, e o arquivo nao volta.
+	/// </summary>
+	private string FraseDaCopia(AccountStore.CopiaSemAConta c) =>
+		FraseDaCopiaSemAConta(c, ArquivoDeContaEmUso(AccountStore.NomeDeArquivo(c.Conta), soNoMundo: true));
+
+	/// <summary>
+	/// A FRASE DE UMA COPIA. Os tres nomes vem do DISCO (o do arquivo, e o da conta e o do personagem escritos dentro dele): perdem o
+	/// caractere de controle e sao CORTADOS em 48 letras -- a frase vai tambem pro chat de quem apertou o painel, e acima de
+	/// `Protocol.MaxFala` o cliente a recebe VAZIA.
+	///
+	/// O FIM DELA E O QUE FAZER, e muda com alguem NO MUNDO com a conta (entrou antes de o arquivo sair da pasta): o login dela e
+	/// recusado enquanto ele estiver la -- nao nasce conta nova --, e a proxima gravacao (a periodica, ou a saida dele) recria o
+	/// arquivo, a partir da copia viva.
+	/// </summary>
+	private static string FraseDaCopiaSemAConta(AccountStore.CopiaSemAConta c, bool noMundo)
+	{
+		static string Curto(string nome) => SemControle(nome.Length <= 48 ? nome : nome[..45] + "...");
+		string oDela = Curto(AccountStore.NomeDeArquivo(c.Conta)) + ".json";
+		return $"NA PASTA DE SAVES HA UMA COPIA: o arquivo {Curto(c.Arquivo)}.json traz dentro a conta '{Curto(c.Conta)}'"
+			   + (c.Personagem.Length > 0 ? $", que tem um personagem chamado '{Curto(c.Personagem)}'" : "")
+			   + $", e o arquivo dessa conta ({oDela}) NAO esta na pasta. "
+			   + (noMundo ? $"A conta esta EM USO agora: a proxima gravacao dela recria o {oDela}."
+						  : $"Renomeado pra {oDela} ele volta a ser a conta; ate la, entrar com o nome dela cria uma conta NOVA, vazia.");
+	}
+
+	/// <summary>
+	/// (2026-11-24, o pedido 245) O QUE UM COMANDO DE ADMIN RESPONDE A CONTA CUJO ARQUIVO EXISTE E NAO ABRE -- no lugar do "nao achei
+	/// conta" de antes, que mandava procurar o que nao esta perdido. A quem digitou vai o arquivo; o motivo vai so pro log do servidor,
+	/// pela mesma linha do login: a mensagem de erro de leitura traz o caminho inteiro da pasta de saves na maquina (medido em
+	/// 2026-11-24, com o arquivo aberto por outro programa), e quem aperta o painel pode nao ser o dono dela. Nada e gravado: quem
+	/// conserta e o dono do servidor.
+	/// </summary>
+	/// <param name="desfecho">O fim da linha do log: o que nao foi feito, e o que acontece com o arquivo.</param>
+	private void DizerQueAContaNaoAbre(string conta, string porque, Action<string> avisar,
+									   string desfecho = "Nada foi mudado e o arquivo ficou como esta.")
+	{
+		AnotarAContaIlegivel("um comando de admin procurou uma conta", conta, porque, desfecho);
+		avisar($"o arquivo da conta '{conta}' ({AccountStore.NomeDeArquivo(conta)}.json) existe e nao abre como conta -- nada foi mudado."
+			   + " O motivo e o que fazer estao no log do servidor.");
 	}
 
 	/// <summary>Esta conta esta online com poder de admin AGORA? (inclui o host, que nao tem marca no disco)</summary>
@@ -448,9 +549,9 @@ public sealed partial class GameServer
 		// do painel viraria uma linha no `admin.log`.
 		// (v0.3.0) ...e PERGUNTAR o modo das racas tambem nao: so muda-lo (com argumento) vai pro registro.
 		// (2026-11-01, o pedido 213) ...nem perguntar os custos do Outro Mundo.
-		if (cmd != "admin_contas" && cmd != "admin_online" && !(cmd == "admin_modo_racas" && arg.Trim().Length == 0)
-			&& !(cmd == VerboDosCustosDoAlem && arg.Trim().Length == 0))
-			Registrar(pl, arg.Length > 0 ? $"{cmd} [{arg}]" : cmd);
+		bool listar = cmd == "admin_contas" || cmd == "admin_online" || (cmd == "admin_modo_racas" && arg.Trim().Length == 0)
+			|| (cmd == VerboDosCustosDoAlem && arg.Trim().Length == 0);
+		if (!listar) Registrar(pl, arg.Length > 0 ? $"{cmd} [{arg}]" : cmd);
 
 		switch (cmd)
 		{
@@ -478,6 +579,8 @@ public sealed partial class GameServer
 			case "admin_skill_tirar": AdminSkill(pl, arg, dar: false); break;
 			case "admin_cargo_dar": AdminOutorgarCargo(pl, arg); break;
 			case "admin_cargo_tirar": AdminDestituirCargo(pl, arg); break;
+			// (2026-11-26, o pedido 257) o `/takerankfrom` do chat: so o cargo de QUEM FOI DITO -- ver `AdminDestituirCargo`
+			case "admin_cargo_tirar_de": AdminDestituirCargo(pl, arg, soDoAlvo: true); break;
 			case "admin_pm": AdminPm(pl, arg); break;
 
 			// A VALVULA DA SALA DO TEMPO. Ela nao esta aqui por conveniencia de admin: ela E a
@@ -560,12 +663,67 @@ public sealed partial class GameServer
 			//
 			// Os dois passam pelo `Registrar` do topo deste metodo, entao o `admin.log` -- que
 			// SOBREVIVE a limpeza -- guarda quem pediu, quem confirmou e quando.
+			// ---------------------------------------------------------- as ferramentas de teste (2026-11-26, o pedido 257)
+			// O dono: "faca todas as opcoes de debug q sao bons ao qual adms tenham pra testar tudo do jogo e editar oq quiser". Ver
+			// `GameServer.AdminFerramentas.cs`.
+			case "admin_ver": AdminVerCampo(pl, arg); break;
+			case "admin_por": AdminPorCampo(pl, arg); break;
+			case "admin_bp": AdminBp(pl, arg); break;
+			case "admin_topbp": AdminTopBp(pl, arg); break;
+			case "admin_zeni": AdminZeni(pl, arg); break;
+			case "admin_item_dar": AdminDarItem(pl, arg); break;
+			case "admin_item_tirar": AdminTirarItem(pl, arg); break;
+			case "admin_planeta": AdminPlaneta(pl, arg); break;
+			case "admin_tile": AdminTile(pl, arg); break;
+			case "admin_deus": AdminDeus(pl, arg); break;
+			case "admin_npc": AdminNpc(pl, arg); break;
+			case "admin_npc_apagar": AdminApagarNpc(pl, arg); break;
+			case "admin_npcs_apagar": AdminApagarNpcs(pl); break;
+			case "admin_hora": AdminHora(pl, arg); break;
+			case "admin_reviver_todos": AdminReviverTodos(pl); break;
+
 			case "admin_limpar": AdminPrepararLimpeza(pl); break;
 			case "admin_limpar_ja": AdminLimparServidor(pl, arg); break;
 
 			default: return false;
 		}
+		// (2026-11-26, o pedido 257) ...E O AVISO DOS OUTROS ADMINS, depois de o comando rodar. Fora dele o que so LISTA (acima), a
+		// lista das sagas, que o cartao da aba pede sozinho depois de cada gesto, e os tres comandos que JA avisam os outros admins do
+		// jeito deles (a copia da mensagem particular, a mudanca do modo de racas e a dos custos): com o aviso, cada um chegava em dobro.
+		if (!listar && cmd is not ("admin_sagas" or "admin_pm" or "admin_modo_racas" or VerboDosCustosDoAlem)) AvisarOsOutrosAdmins(pl, cmd, arg);
 		return true;
+	}
+
+	/// <summary>
+	/// ============================ SO OS OUTROS ADMINS LEEM QUE UM ADMIN USOU UM COMANDO (2026-11-26, o pedido 257) ============================
+	/// O dono: *"somente outros adms podem ver o aviso no chat q algum adm usou algum comando de adm, os jogadores n sabem e n devem
+	/// saber"*. Uma linha de sistema por comando, pra cada OUTRO admin que esta jogando: quem usou, e o comando como se digita
+	/// (`ComandosDeAdmin.Mostrar`: "/tp Maria", e nao "admin_ir [12]"). Sai do funil, e por isso vale pros dois caminhos -- o botao da
+	/// aba Admin e o comando do chat mandam o mesmo `C2S.Verbo` -- e pros comandos que ainda nao existem.
+	///
+	/// QUEM RECEBE e perguntado NA HORA DE MANDAR, depois de o comando rodar: quem acabou de ser rebaixado por ele ja nao le, e quem
+	/// acabou de ser promovido ja le. So JOGADOR (`Jogadores`): corpo sem dono nao le chat, e o boneco de quem esta ao leme repassaria
+	/// a linha ao dono dele.
+	///
+	/// O TEXTO PASSA PELO `Limpar`: o argumento e do admin que digitou, e com uma quebra de linha dentro ele desenharia, no chat dos
+	/// outros, um aviso falso em nome de quem quisesse.
+	/// ===========================================================================================================================================
+	/// </summary>
+	private void AvisarOsOutrosAdmins(ServerPlayer adm, string cmd, string arg)
+	{
+		string comando = Limpar(ComandosDeAdmin.Mostrar(cmd, arg, id => id == 0 ? adm.Name : _players.GetValueOrDefault(id)?.Name));
+		foreach (ServerPlayer o in Jogadores.ToList())
+			if (o != adm && EhAdmin(o)) Avisar(o, $"[admin] {adm.Name} usou {comando}");
+	}
+
+	/// <summary>
+	/// (pedido 257) O RASTRO de um comando de admin que mora FORA do funil (os `trn_*` de admin, o `sdb_reset`): o `admin.log` e o
+	/// aviso dos outros admins. Quem chama e o `Verbo` (`GameServer.Verbos.cs`), pra quem a tabela disser.
+	/// </summary>
+	private void RastroDeAdmin(ServerPlayer adm, string cmd, string arg)
+	{
+		Registrar(adm, arg.Length > 0 ? $"{cmd} [{arg}]" : cmd);
+		AvisarOsOutrosAdmins(adm, cmd, arg);
 	}
 
 	/// <summary>
@@ -591,9 +749,26 @@ public sealed partial class GameServer
 		return null;
 	}
 
+	/// <summary>
+	/// (2026-11-26, o pedido 257) O ALVO OPCIONAL DE UM VERB DE ADMIN: vazio ou 0 e QUEM USA (o botao sem ninguem marcado, o comando do
+	/// chat sem nome). Senao e quem o <see cref="PorNome"/> achar -- e NULO, ja dito ao admin, se nao achar ninguem.
+	///
+	/// ANTES O QUE NAO SE ACHAVA CAIA EM QUEM USA (`PorNome(alvo) ?? adm`, em dez verbs). O id de quem acabou de sair do jogo -- a lista
+	/// de quem esta online que o chat completa e de quando a linha abriu -- ligava o bit de vilao do PROPRIO admin, ou dava a ele os
+	/// marcos de outro.
+	/// </summary>
+	private ServerPlayer? AlvoOuQuemUsa(ServerPlayer adm, string texto)
+	{
+		string alvo = texto.Trim();
+		if (alvo.Length == 0 || alvo == "0") return adm;
+		ServerPlayer? p = PorNome(alvo);
+		if (p == null) Avisar(adm, $"nao ha ninguem no mundo com o id ou o nome '{alvo}' (quem era pode ter saido).");
+		return p;
+	}
+
 	private void AdminCurar(ServerPlayer adm, string alvo)
 	{
-		ServerPlayer? p = PorNome(alvo) ?? adm;   // sem alvo marcado, cura quem pediu
+		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;   // sem alvo marcado, cura quem pediu
 		Restaurar(p);
 		Avisar(adm, $"{p.Name} curado.");
 		if (p != adm) Avisar(p, "voce se sente inteiro de novo.");
@@ -710,7 +885,7 @@ public sealed partial class GameServer
 
 	private void AdminReviver(ServerPlayer adm, string alvo)
 	{
-		ServerPlayer? p = PorNome(alvo) ?? adm;
+		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;
 		Restaurar(p, reviver: true);
 		Avisar(adm, $"{p.Name} esta de pe.");
 		if (p != adm) Avisar(p, "voce volta a si.");
@@ -780,7 +955,12 @@ public sealed partial class GameServer
 	/// <summary>DERRUBA quem esta jogando, e GRAVA ANTES. O funil do painel e do terminal do servidor dedicado.</summary>
 	private void ExpulsarGravando(ServerPlayer p)
 	{
-		Avisar(p, "voce foi desconectado por um administrador.");
+		// (2026-11-26, o pedido 258) SEM DIZER QUEM DERRUBOU. O dono, perguntado se as frases antigas que contam ao jogador que um admin
+		// agiu perdem essa mencao: *"Sim, tirar"* (a regra de fundo e a do 257: *"os jogadores n sabem e n devem saber"*). Era "voce foi
+		// desconectado por um administrador.", pelas duas portas deste funil -- o painel e o terminal do servidor. (Medido em 2026-11-26, a
+		// `--comandosteste`, duas rodadas: a frase sai na frente da queda e so chegou na conexao do expulso numa delas; quando nao
+		// chega, o que ele ve e o "o servidor encerrou a conexao" do cliente.)
+		Avisar(p, "voce foi desconectado.");
 		// GRAVA ANTES DE DERRUBAR. O `Drop` do evento de desconexao tambem persiste, mas depender
 		// dele e depender de o evento chegar -- e expulsar alguem nunca pode custar o progresso
 		// dele. Salvar duas vezes nao machuca; salvar zero, sim.
@@ -803,21 +983,40 @@ public sealed partial class GameServer
 		if (p != null)
 		{
 			if (!EhPessoa(adm, p)) return;
-			conta = _store?.Carregar(p.Conta);
+			// (2026-11-24, o pedido 245) o arquivo que estragou com o jogador DENTRO e dito como o que e: "nao achei a conta" de quem
+			// esta na tela nao explicava nada. A saida ou a proxima gravacao do personagem regrava o arquivo, a partir da copia viva
+			// (medido em 2026-11-24, a L3n da `--loginteste`), e a linha do log diz isso ao dono no lugar do "ficou como esta".
+			conta = null;
+			if (_store?.AbrirSeForNomeDeConta(p.Conta, out conta, out string naoAbre) == AccountStore.Leitura.Ilegivel)
+			{
+				DizerQueAContaNaoAbre(p.Conta, naoAbre, texto => Avisar(adm, texto),
+									  "Nada foi mudado. O dono da conta esta no jogo: a saida dele, ou a proxima gravacao do personagem, "
+									  + "regrava o arquivo inteiro a partir da copia viva.");
+				return;
+			}
 		}
 		else
 		{
 			conta = AcharConta(adm, alvo);
 			if (conta == null) return;   // o `AcharConta` ja explicou o motivo
 		}
-		if (conta == null) { Avisar(adm, "nao achei a conta desse jogador."); return; }
+		if (conta == null)
+		{
+			Avisar(adm, "nao achei a conta desse jogador.");
+			// (2026-11-25, o pedido 252) ...e se o arquivo dela saiu da pasta com ele dentro e ficou so uma copia, isso e dito. So se
+			// chega aqui com o jogador na tela: sem ele, o `AcharConta` de cima ja explicou e saiu.
+			foreach (string frase in FrasesDaCopiaSemAConta(p!.Conta, porPersonagem: false)) Avisar(adm, frase);
+			return;
+		}
 
 		bool calar = !conta.Calada;
 		MarcarMudez(conta, calar);
 
 		string nome = p?.Name ?? conta.Conta;
 		Avisar(adm, calar ? $"{nome} foi calado." : $"{nome} pode falar de novo.");
-		if (p != null) Avisar(p, calar ? "um administrador te calou." : "voce voltou a poder falar.");
+		// (2026-11-26, o pedido 258) o calado nao le que foi um admin: era "um administrador te calou.". O terminal do servidor tem a
+		// copia dele desta frase (`TerminalCalar`), e ela mudou junto.
+		if (p != null) Avisar(p, calar ? "voce foi calado." : "voce voltou a poder falar.");
 	}
 
 	/// <summary>
@@ -870,7 +1069,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		ServerPlayer? alvo = PorNome(arg.Split('|').First()) ?? adm;
+		if (AlvoOuQuemUsa(adm, arg.Split('|').First()) is not { } alvo) return;
 		alvo.Livro.Conceder(quantos);
 		MandarSkills(alvo, forcar: true);
 		Avisar(adm, $"{alvo.Name} recebeu {quantos} marco(s).");
@@ -886,7 +1085,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void AdminDominarForma(ServerPlayer adm, string alvo)
 	{
-		ServerPlayer? p = PorNome(alvo) ?? adm;
+		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;
 		if (p.Forma.NaBase) { Avisar(adm, $"{p.Name} esta na forma base -- nao ha maestria a dar."); return; }
 
 		p.Forma.Maestria.Por(p.Forma.Atual, 100);
@@ -977,7 +1176,7 @@ public sealed partial class GameServer
 	private void AdminForcarForma(ServerPlayer adm, string arg)
 	{
 		string[] partes = arg.Split('|', 2);
-		ServerPlayer p = (partes.Length > 1 ? PorNome(partes[0]) : null) ?? adm;
+		if ((partes.Length > 1 ? AlvoOuQuemUsa(adm, partes[0]) : adm) is not { } p) return;
 		string texto = (partes.Length > 1 ? partes[1] : partes[0]).Trim();
 
 		if (texto.Length == 0) { ListarFormas(adm); return; }
@@ -1148,7 +1347,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void AdminLiberarKi(ServerPlayer adm, string alvo)
 	{
-		ServerPlayer p = PorNome(alvo) ?? adm;
+		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;
 		// livro de corpo sem dono nao vai pra disco nenhum -- mesma guarda do `admin_skill_dar`
 		if (!EhPessoa(adm, p)) return;
 
@@ -1187,7 +1386,7 @@ public sealed partial class GameServer
 	private void AdminSkill(ServerPlayer adm, string arg, bool dar)
 	{
 		string[] partes = arg.Split('|', 2);
-		ServerPlayer? p = PorNome(partes[0]) ?? adm;
+		if (AlvoOuQuemUsa(adm, partes[0]) is not { } p) return;
 		if (!EhPessoa(adm, p)) return;   // livro de skill de clone nao vai pra disco nenhum
 		string busca = (partes.Length > 1 ? partes[1] : "").Trim();
 		if (busca.Length == 0) { Avisar(adm, "escreva o nome (ou o typepath) da skill."); return; }
@@ -1246,7 +1445,8 @@ public sealed partial class GameServer
 		Outorgar(r, p);
 		Registrar(adm, $"outorgou o cargo '{r.Nome}' a {p.Name} ({p.Conta})");
 		Avisar(adm, $"{p.Name} agora ocupa {r.Nome}.");
-		Avisar(p, $"por decisao de um administrador, voce assume: {r.Nome}.");
+		// (2026-11-26, o pedido 258) quem recebe o cargo nao le que foi um admin: era "por decisao de um administrador, voce assume: X.".
+		Avisar(p, $"voce assume: {r.Nome}.");
 	}
 
 	/// <summary>
@@ -1261,7 +1461,7 @@ public sealed partial class GameServer
 	/// motivo mais comum de precisar disto). Marcar alguem exigiria que a pessoa estivesse em jogo.
 	/// Ver `Destronar` -- ele avisa o mundo, tira o kit e limpa o relogio do titulo em disputa.
 	/// </summary>
-	private void AdminDestituirCargo(ServerPlayer adm, string arg)
+	private void AdminDestituirCargo(ServerPlayer adm, string arg, bool soDoAlvo = false)
 	{
 		// O PAINEL MANDA "alvoId|texto" (e o formato da linha inteira de botoes com campo), e este
 		// verb nao usa alvo nenhum: fica com o que veio depois da barra. Aceitar as duas formas deixa
@@ -1285,7 +1485,16 @@ public sealed partial class GameServer
 		// carrega --, sai o da primeira vaga. Ver `Destronar`.
 		string quem = partes.Length > 1 && int.TryParse(partes[0], out int alvoId) && _players.TryGetValue(alvoId, out ServerPlayer? alvo)
 			? alvo.Conta : "";
-		if (!Destronar(r.Chave, $"decisao de um administrador ({adm.Name})", quem))
+		// (2026-11-26, o pedido 257) O `/takerankfrom` DO CHAT promete "tira o cargo DESTE jogador": quem foi dito e nao carrega o cargo
+		// fica como esta, e ninguem mais sai no lugar dele. (Pelo painel o alvo marcado e so uma dica, e sem ela sai o da primeira vaga.)
+		if (soDoAlvo && !VagasDe(r).Any(v => quem.Length > 0 && _tronos.TryGetValue(v, out string? dono) && string.Equals(dono, quem, StringComparison.OrdinalIgnoreCase)))
+		{
+			Avisar(adm, quem.Length == 0 ? "esse jogador nao esta mais no mundo: ninguem perdeu o cargo." : $"esse jogador nao ocupa {r.Nome}: ninguem perdeu o cargo.");
+			return;
+		}
+		// (2026-11-26, o pedido 258) O MOTIVO FICA SO NO CONSOLE DO SERVIDOR: o ex-dono e o servidor inteiro liam "(decisao de um
+		// administrador (Fulano))", com o nome de quem usou o comando. Quem tirou continua no `admin.log` (o `Registrar` de baixo).
+		if (!Destronar(r.Chave, $"decisao de um administrador ({adm.Name})", quem, motivoSoNoConsole: true))
 		{
 			Avisar(adm, $"{r.Nome} ja estava vago.");
 			return;
@@ -1296,6 +1505,12 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// Mensagem particular do admin pro alvo -- o `cmd_admin_pm` do original.
+	///
+	/// (2026-11-26, o pedido 259) O ALVO NAO LE QUEM MANDOU NEM QUE FOI UM ADMIN: chega "[aviso] texto", a forma do aviso geral
+	/// (<see cref="AdminAnunciar"/>), cujo molde no dicionario do ingles leva o texto cru. O limite e o do aviso geral: o texto que
+	/// TERMINA como uma frase do jogo e traduzido pelo molde dela ("[aviso] Joca foi calado." sai "[notice] Joca has been muted.").
+	/// O dono, perguntado se a mensagem perde o "[admin]" e o nome de quem mandou: *"Sim, tirar"*. Era "[admin] Fulano: texto" (medido
+	/// em 2026-11-26, a `--comandosteste`: o jogador comum leu "[admin] CmdAna: oi, Joca").
 	///
 	/// A COPIA VAI PROS OUTROS ADMINS, como no original: PM de staff que ninguem mais ve e como o
 	/// admin esconde do admin.
@@ -1309,7 +1524,7 @@ public sealed partial class GameServer
 		if (!EhPessoa(adm, p)) return;   // clone nao le mensagem
 		if (texto.Length == 0) { Avisar(adm, "escreva a mensagem antes."); return; }
 
-		Avisar(p, $"[admin] {adm.Name}: {texto}");
+		Avisar(p, $"[aviso] {texto}");
 		Avisar(adm, $"[pra {p.Name}] {texto}");
 		foreach (ServerPlayer o in Jogadores.ToList())
 			if (o != adm && o != p && EhAdmin(o)) Avisar(o, $"[admin] {adm.Name} -> {p.Name}: {texto}");
@@ -1470,7 +1685,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void AdminFicha(ServerPlayer adm, string alvo)
 	{
-		ServerPlayer? p = PorNome(alvo) ?? adm;
+		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;
 
 		Avisar(adm, $"-- {p.Name} --");
 		Avisar(adm, $"  conta '{p.Conta}' slot {p.Slot + 1} · {p.Race}/{p.Ficha.Class} · {p.Genero} · {p.Idade} anos"

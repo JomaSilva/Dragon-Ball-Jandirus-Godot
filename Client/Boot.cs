@@ -1344,6 +1344,18 @@ public partial class Boot : Node2D
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagkaiokenveto") >= 0)
 			AddChild(new RoboDaRecusaDoKaioken { Name = "RoboDaRecusaDoKaioken" });
 
+		// --diagkaiored: (2026-12-01, o pedido 279) O PERSONAGEM AVERMELHADO NO KAIO-KEN -- o servidor acende o Kaio-ken de verdade (na base,
+		// no Blue e num corpo alheio) e o bit chega ao boneco: o rubro em cada camada do personagem, a foto do mundo, o rosto do painel e a
+		// volta ao apagar; tira as fotos pro dono. Hospedando, com janela. Ver RoboDoKaiokenVermelho.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagkaiored") >= 0)
+			AddChild(new RoboDoKaiokenVermelho { Name = "RoboDoKaiokenVermelho" });
+
+		// --diagvelhice: (2026-12-02, o pedido 281) A VELHICE NA TELA -- o relogio da idade passa do auge da raca e o cabelo embranquece (o
+		// meu, o do Saiyajin e o de um corpo alheio), a juventude o devolve; a ficha (a fase, a velhice, o fim da vida, a pilula do ganho) e o
+		// cartao da idade na aba World; tira as fotos pro dono. Hospedando, com janela. Ver RoboDaVelhice.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagvelhice") >= 0)
+			AddChild(new RoboDaVelhice { Name = "RoboDaVelhice" });
+
 		// --diagjanelas: O ARRANJO DA TELA -- o menu P arrastado, redimensionado e destacado numa janela do sistema,
 		// o chat e os dois paineis do topo em outros tamanhos, e o que mora em volta acompanhando. Modo host e com
 		// JANELA (as fotos, e a janela do sistema de verdade). Ver RoboDeJanelas.
@@ -1575,6 +1587,11 @@ public partial class Boot : Node2D
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagvento") >= 0)
 			AddChild(new RoboDoVento { Name = "RoboDoVento" });
 
+		// --diaglava (2026-11-30, o pedido 273): A LAVA COM LUZ PROPRIA E ANIMADA -- num Vulcanico sorteado e em Vegeta, a meia-noite, a lava
+		// sai clara e o cinza em volta escuro, e ela anima. Modo host + JANELA. Ver RoboDaLava.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diaglava") >= 0)
+			AddChild(new RoboDaLava { Name = "RoboDaLava" });
+
 		// --diagciv (2026-11-02, o pedido 227): AS CIVILIZACOES DOS MUNDOS SORTEADOS -- a cidade na tela, o povo que anda e fala a lingua
 		// dele. Modo host + JANELA. Ver RoboDaCivilizacao.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagciv") >= 0)
@@ -1766,6 +1783,18 @@ public partial class Boot : Node2D
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagmostrador") >= 0)
 			AddChild(new RoboDeMostrador { Name = "RoboDeMostrador" });
 
+		// --diagbarra (2026-12-01, o pedido 277): o PAINEL DE LUTA do canto, no jeito da foto do dono -- o rosto do personagem, a vida
+		// verde-agua com o palha, o Ki de cinco gomos que a 100% pulsa e acima disso e coberto de roxo, o vigor e a nutricao. Mede na foto,
+		// com o mundo atras (o HUD escondido) e o rosto (so ele escondido) como referencia, e transforma em SSJ1 no fim. Ver RoboDaBarra.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagbarra") >= 0)
+			AddChild(new RoboDaBarra { Name = "RoboDaBarra" });
+
+		// --diagdiagrama (2026-12-01, o pedido 278): o DIAGRAMA DE ATRIBUTOS do menu P (o cartao "Atributos" da aba Stats), no jeito da
+		// foto do dono -- um eixo por atributo, a ponta laranja contra o maior deles, a plaqueta com o numero em cada ponta. Mede pela
+		// porta e na foto, e monta diagramas soltos com perfis conhecidos (um zerado, um estreito). Ver RoboDoDiagrama.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagdiagrama") >= 0)
+			AddChild(new RoboDoDiagrama { Name = "RoboDoDiagrama" });
+
 		// --diagbancada: a BANCADA do mostrador. Onde a `--diagmostrador` FOTOGRAFA pra o olho julgar,
 		// esta MEDE -- e mede as duas telas uma contra a outra, pelo TEXTO que cada uma desenhou
 		// (`Barra.TextoDeTeste` e `MenuJogo.ValorDesenhado`), que e a unica leitura capaz de separar
@@ -1874,6 +1903,15 @@ public partial class Boot : Node2D
 		// 7 dias, as duas chegadas, o Vegeta que so observa o Nappa e a vitoria que solta Namek; foto de cada passo. Ver RoboDaSagaSaiyajin.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagsaiyajin") >= 0)
 			AddChild(new RoboDaSagaSaiyajin { Name = "RoboDaSagaSaiyajin" });
+		// --diagginyu (2026-11-05, o pedido 230): O CUI E AS FORCAS GINYU NA SAGA DO FREEZA na tela -- o marco de 20 mil na Terra, os 7 dias, o Cui
+		// com o exercito, a queda dele que chama as Forcas Ginyu, as cinco pods lado a lado, um de cada vez, o Freeza que aparece depois com a tropa
+		// ainda no planeta, e os seis lado a lado (as folhas, a armadura, o Jeice vermelho e o Recoome maior); foto de cada passo. Ver RoboDasForcasGinyu.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagginyu") >= 0)
+			AddChild(new RoboDasForcasGinyu { Name = "RoboDasForcasGinyu" });
+		// --diagtempo (2026-11-05, o pedido 230g): O TEMPO PARADO DO GULDO na tela -- o mundo puxado pro marrom e a UI nao, o meu boneco parado e o
+		// Guldo andando, e o tempo que volta em 3 s; foto de cada passo. Ver RoboDoTempoParado.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagtempo") >= 0)
+			AddChild(new RoboDoTempoParado { Name = "RoboDoTempoParado" });
 		// --diagfusaorival (2026-11-01, o pedido 211): a FUSAO DE RIVAIS na tela -- os dois que se declararam rival amigo um do outro fundem
 		// pela Potara e o chat diz que a rivalidade deixou a fusao 15% mais forte; foto. Ver RoboDaFusaoDeRivais.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagfusaorival") >= 0)
@@ -1886,6 +1924,12 @@ public partial class Boot : Node2D
 		// cai, o Kid Boo com a esfera rosa, a Terra condenada e o Kid no Ceu; foto de cada passo. Ver RoboDaSagaDoBuu.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagbuu") >= 0)
 			AddChild(new RoboDaSagaDoBuu { Name = "RoboDaSagaDoBuu" });
+		// --diagbabidi (2026-11-13, o pedido 232): A NAVE DO BABIDI E O COMECO DA SAGA DO BOO na tela -- o marco de 1,5 bi com a nave que aparece no
+		// aviso, os 7 dias, o Pui Pui e o Dabura saindo dela um de cada vez, o Fat Boo que desperta com o Babidi atras dele (que nada atinge e que o
+		// segue), a divisao que mata o Babidi, os tres lado a lado (as folhas, sem cabelo e sem olhos de gente) e a nave que vai embora no fim do
+		// elo; foto de cada passo. Ver RoboDaSagaDoBabidi.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagbabidi") >= 0)
+			AddChild(new RoboDaSagaDoBabidi { Name = "RoboDaSagaDoBabidi" });
 		// --diaggosma (2026-11-01, o pedido 219): a gosma do Majin -- larga, aparece, gruda, engole, voa pro Majin com a minha camera e me
 		// entrega pro interior dele; quem se solta, a zona que a desfaz, o golpe que a desfaz e a do Super Boo; foto de cada passo. Ver RoboDaGosma.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diaggosma") >= 0)
@@ -1989,6 +2033,12 @@ public partial class Boot : Node2D
 		// galaxia que comprime no Perfected e o fogo roxo do Ultra Ego, com fotos. Ver `RoboDaEstreiaDivina`.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagestreiadivina") >= 0)
 			AddChild(new RoboDaEstreiaDivina { Name = "RoboDaEstreiaDivina" });
+
+		// --diagcutscene: a CUTSCENE DA PRIMEIRA TRANSFORMACAO (dono, 2026-11-16, o pedido 236) -- as duas faixas pretas e a camera em cortes
+		// de zoom inteiro na tela de quem vira, e a esfera de cores invertidas das estreias lendarias, que todos veem; com fotos e regua de
+		// pixel. Ver `RoboDaCutscene`.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagcutscene") >= 0)
+			AddChild(new RoboDaCutscene { Name = "RoboDaCutscene" });
 
 		// --diagsombra: a SOMBRA VISTA NA TELA -- o portao com muro (a foto do dono de 2026-09-07) e a
 		// camera do espectador do torneio, com foto e medida (furos, dobra do leque, lutadores a vista).

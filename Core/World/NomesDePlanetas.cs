@@ -34,7 +34,10 @@ public sealed class NomeDePlaneta
 	/// <summary>O nome dado. Vazio = ninguem batizou ainda (o registro existe so pelo descobridor).</summary>
 	public string Nome = "";
 
-	/// <summary>O personagem que deu o nome que esta valendo.</summary>
+	/// <summary>
+	/// O personagem que deu o nome que esta valendo. (2026-11-27, o pedido 260) VAZIO quando o nome foi dado pelo direito de admin: esse
+	/// batismo nao diz quem batizou (`GameServer.BatizarPlaneta`).
+	/// </summary>
 	public string PorQuem = "";
 
 	/// <summary>O primeiro jogador a pisar neste mundo (so mundo GERADO), e a assinatura dele.</summary>

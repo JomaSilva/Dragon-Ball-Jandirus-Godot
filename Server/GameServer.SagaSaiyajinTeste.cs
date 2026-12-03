@@ -275,7 +275,7 @@ public partial class GameServer
 				  + "dele fecha, e o mundo ouve que Nappa e Vegeta chegam em 7 dias",
 				  Elo("raditz").Fase == FaseDaSaga.Vencida && avisou, $"{Elo("raditz").Fase}; {string.Join(" | ", EscutaDasSagas)}");
 
-		pl.Ficha.BP = 150_000;   // o marco de Namek (100 mil) batido: ele tem de ESPERAR a saga Saiyajin
+		pl.Ficha.BP = 150_000;   // o marco de Namek (20 mil NA TERRA desde o pedido 230) batido: ele tem de ESPERAR a saga Saiyajin
 		TickDasSagas();
 		EstadoDoElo s = Elo("saiyajins");
 		// (2026-11-01, o pedido 214) ...e os seis Saibamen que o Nappa planta vem com ele: oito a caminho
@@ -461,15 +461,17 @@ public partial class GameServer
 	private void AAuditoriaDoBoot(ServerPlayer pl)
 	{
 		foreach (ServerPlayer c in ChefesNoMundo()) RemoverNpc(c);
-		pl.Ficha.BP = 150_000;
+		// (2026-11-05, o pedido 230) O MARCO DE NAMEK TAMBEM E DE QUEM ESTA NA TERRA (*"quando baterem 20k de bp na terra"*): o controle passa a ser
+		// o do Cell (20 milhoes, de qualquer lugar), e o personagem do disco vai a 25 milhoes
+		pl.Ficha.BP = 25_000_000;
 		Persistir(pl);
 		Zerar();
 		DiscoComAsBancadasDeTeste = true;
 		try { AuditarSagasNoBoot(); }
 		finally { DiscoComAsBancadasDeTeste = false; }
-		AfirmarSy("**A AUDITORIA DO BOOT NAO ACHA NO DISCO O MARCO DE QUEM ESTA NO PLANETA**: quem saiu do jogo nao esta na Terra -- o personagem de 150 mil "
-				  + "no disco nao anota o do Raditz, e anota o de Namek (o controle: a auditoria rodou)",
-				  Elo("raditz").MarcoBatidoPor.Length == 0 && Elo("freeza_namek").MarcoBatidoPor == pl.Name,
-				  $"raditz '{Elo("raditz").MarcoBatidoPor}'; namek '{Elo("freeza_namek").MarcoBatidoPor}'");
+		AfirmarSy("**A AUDITORIA DO BOOT NAO ACHA NO DISCO O MARCO DE QUEM ESTA NO PLANETA**: quem saiu do jogo nao esta na Terra -- o personagem de 25 milhoes "
+				  + "no disco nao anota o do Raditz nem o de Namek, e anota o do Cell (o controle: a auditoria rodou)",
+				  Elo("raditz").MarcoBatidoPor.Length == 0 && Elo("freeza_namek").MarcoBatidoPor.Length == 0 && Elo("cell").MarcoBatidoPor == pl.Name,
+				  $"raditz '{Elo("raditz").MarcoBatidoPor}'; namek '{Elo("freeza_namek").MarcoBatidoPor}'; cell '{Elo("cell").MarcoBatidoPor}'");
 	}
 }

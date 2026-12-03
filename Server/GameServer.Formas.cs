@@ -725,16 +725,45 @@ public partial class GameServer
 	///      estagio anterior, pra base. Ver <see cref="EstagioAnterior"/>.
 	///   3. **Ki em 100% ou menos, na base** -- nada.
 	///
+	/// E ANTES DAS TRES (2026-11-28, o pedido 263): **no meio da cena de ESTREIA de uma forma a tecla nao faz nada** -- nem recua, nem
+	/// libera, nem apaga o Kaio-ken. O dono, perguntado se o X no meio da cutscene da primeira transformacao devia ser ignorado ou
+	/// cancelar a transformacao: *"Ignorar o X"*. A transformacao segue ate o fim; solto o corpo, a tecla volta a ser a de sempre.
+	/// E NAO SO NA ESTREIA (2026-11-28, o pedido 264): perguntado se o X tambem devia ser ignorado no meio da transformacao curta (a
+	/// das transformacoes seguintes, ate 50% de maestria), o dono: *"Sim, em toda cena"*. A tecla fica muda em TODA cena de
+	/// transformacao de forma -- a cheia, a encurtada e a do Oozaru --, enquanto ela prende o corpo. INCLUSIVE A QUE O PROPRIO X ABRE:
+	/// o recuo pra uma forma com menos de 50% de maestria toca a cena curta dela (do SSJ2 pro Super Saiyajin ela prende 10 s), e o
+	/// toque dado no meio dela e ignorado -- nao fica guardado: so vale o que vier depois de ela soltar o corpo. Com a forma de baixo
+	/// em 50% de maestria ou mais o recuo nao tem cena, e os toques seguem um atras do outro.
+	///
 	/// E O `Power_Revert` DO ORIGINAL (`Power Control.dm:53-69`), com as duas metades afinadas pelo dono: la
 	/// o primeiro ramo "shunta" um pedaco por toque (`Ki -= (Ki/MaxKi)*10*(MaxKi/100)`) e aqui o tanque volta
 	/// a 100% de uma vez; la o segundo e o `Revert(2)` -- o `downbuff`, UM degrau --, que este port tinha
 	/// achatado num salto direto ao piso.
 	///
-	/// SO A TECLA PASSA POR AQUI. Escolher "base" na aba de formas e o `DescerForma` da IA continuam indo ao
-	/// piso pelo <see cref="Transformar"/>: la o pedido e outro ("voltar ao normal"), e nao "um passo atras".
+	/// SO A TECLA PASSA POR AQUI. O verbo `forma base` (nenhum botao do jogo o manda: so robo e pacote feito a mao) e o `DescerForma`
+	/// da IA continuam indo ao piso pelo <see cref="Transformar"/>: la o pedido e outro ("voltar ao normal"), e nao "um passo atras".
 	/// </summary>
 	private void ReverterOuLiberar(ServerPlayer pl)
 	{
+		// (2026-11-28, o pedido 263) NO MEIO DA CENA DE ESTREIA O X NAO FAZ NADA. O pacote da tecla chegava aqui com o corpo preso pela
+		// cena (o cliente so trava o andar) e nada o barrava: a forma caia NO SERVIDOR e a cena do cliente seguia sozinha.
+		// MEDIDO ANTES (2026-11-28, a sonda `pe` do pedido 262, duas corridas iguais): com o X no meio da estreia do Super Saiyajin o
+		// servidor estava na base, e com o corpo solto (fora de cena: tocavel, o Ki andando), aos 6,6 s da cena; o cliente a seguia
+		// inteira -- preso ate os 25 s dela (mais 18,3 s), sem interface ate o fim (mais 20,7 s) -- e na virada VESTIA a forma: o
+		// cabelo do Super Saiyajin num boneco que o servidor tinha na base. E NAS REGUAS NOVAS, no jogo de antes (as rodadas `qc1`
+		// e `qc2`, duas corridas cada): na bancada da tecla a forma caia no toque dos 4 s, com o anuncio e o som de descer; no robo, um
+		// segundo e meio depois do X o servidor estava na base e fora de cena, e a cena acabava com o cabelo da forma no boneco.
+		// AS DUAS CONDICOES: a cena ainda prende o corpo (solta por fora, a tranca do X cai junto) E o prazo da transformacao ainda
+		// conta -- o de toda cena de forma, desde o pedido 264 (a cena de outro dono -- a fusao, o bio, a saga do Majin -- que venha
+		// depois de a transformacao acabar nao o tem). NA ENCURTADA O ANTES ERA O MESMO DEFEITO, MEDIDO NAS REGUAS NOVAS (2026-11-28,
+		// as rodadas `rc5` e `rc4`, duas corridas cada): na bancada da tecla o toque aos 2 s da cena curta do Super Saiyajin recuava
+		// pra base, com o anuncio e o som de descer -- e o segundo toque de quem descia do SSJ2 tambem, no meio da cena curta que o
+		// primeiro tinha aberto; no robo, um segundo e meio depois do X o servidor ja estava na base, e a cena curta acabava com o
+		// cabelo da forma no boneco.
+		// (2026-11-29, o pedido 267) A PERGUNTA VIROU FUNCAO: o C duplo e a tecla de forma passaram a faze-la tambem.
+		// (2026-11-29, o pedido 268) ...E O PRIMEIRO GESTO DE FORMA IGNORADO DE CADA CENA AVISA (um aviso pros tres gestos): o dono, *"Mostrar a frase"*.
+		if (IgnoradoPelaTransformacao(pl)) return;
+
 		Jandirus.Core.Stats.Fighter ficha = pl.Ficha;
 		if (!ReverterNaoLiberaDeTeste && ficha.Ki > ficha.MaxKi)
 		{
@@ -835,7 +864,7 @@ public partial class GameServer
 
 	/// <summary>
 	/// O RECUO EM SI, pros dois gestos que descem: o "voltar ao normal" (<see cref="Transformar"/> com
-	/// `subir: false` -- a aba de formas, a IA) e a tecla de reverter (<see cref="ReverterOuLiberar"/>). Quem
+	/// `subir: false` -- o verbo `forma base`, a IA) e a tecla de reverter (<see cref="ReverterOuLiberar"/>). Quem
 	/// escolhe o DESTINO e quem chama; o que acontece ao chegar la e uma coisa so.
 	/// </summary>
 	private void RecuarPara(ServerPlayer pl, string recuo)
@@ -898,6 +927,37 @@ public partial class GameServer
 		}
 
 		EntrarNaForma(pl, alvo);
+	}
+
+	/// <summary>
+	/// O C DUPLO -- o pedido de SUBIDA que chega pelo pacote de quem joga (`C2S.Transformar(true)`: o segundo toque do C dentro de um
+	/// segundo, `LocalPlayer.LerTeclaC`). E o <see cref="Transformar"/> de sempre, com uma porta antes:
+	///
+	/// (2026-11-29, o pedido 267) **NO MEIO DA CENA DE TRANSFORMACAO ELE NAO FAZ NADA** -- nem sobe, nem diz por que nao sobe. O dono,
+	/// perguntado o que o C duplo e a tecla de forma deviam fazer no meio da cena de transformacao: *"Ignorar, como o X"*. O toque nao
+	/// fica guardado: so vale o que vier depois de a cena soltar o corpo. Quem apertava C quatro vezes seguidas pra ir da base ao Super
+	/// Saiyajin 2 (as duas formas com menos de 50% de maestria) agora para no Super Saiyajin -- os dois toques dados na cena curta
+	/// dele, que prende 10 s, sao ignorados -- e so sobe com um C duplo dado depois de ela soltar o corpo (a cena curta do Super
+	/// Saiyajin 2 prende 6 s). A forma com 50% de maestria ou mais entra sem cena, e nela nao ha o que calar.
+	/// MEDIDO ANTES (2026-11-29, a sonda do pedido 266: 16 corridas, o servidor e o cliente no mesmo processo): o servidor aceitava o
+	/// pedido com o corpo preso pela cena, a cena nova TROCAVA a tranca da que estava correndo e o cliente punha uma cena por cima da
+	/// outra -- o boneco terminava com o cabelo da cena que virava por ultimo. Com o segundo C duplo dado nos primeiros 2 s da cena (o C
+	/// apertado quatro vezes seguidas) saia o servidor no Super Saiyajin 2 e o boneco com o cabelo do Super Saiyajin, sem as faiscas
+	/// (3 de 3 corridas); dado aos 5 s, a cena nova virava por ultimo e o boneco saia certo (1 de 1).
+	/// E NAS REGUAS NOVAS, no jogo de antes: (2026-11-29, as rodadas `va1` e `va2`, duas corridas de cada, iguais) -- na bancada, o
+	/// pedido feito aos 2 s da cena curta do Super Saiyajin subia pro Super Saiyajin 2 e a cena passava a prender os 6 s da dele, no lugar
+	/// dos 8 que restavam; sem ter pra onde subir, a frase do que falta saia no meio da cena; e na cena do Oozaru ele subia pro Super
+	/// Saiyajin por cima da fera. No robo, um segundo e meio depois do pedido o servidor estava no Super Saiyajin 2, e o boneco com duas
+	/// cenas.
+	///
+	/// SO O PACOTE PASSA POR AQUI, como so a tecla passa pelo <see cref="ReverterOuLiberar"/>: a subida que o servidor decide por conta
+	/// propria -- o `SubirForma` da IA, o corpo de cena do trailer, as bancadas -- continua chamando o <see cref="Transformar"/> direto.
+	/// </summary>
+	private void SubirPeloCDuplo(ServerPlayer pl)
+	{
+		// (2026-11-29, o pedido 268) "nem diz por que nao sobe" deixou de valer: o primeiro gesto de forma ignorado de cada cena avisa (este, o X ou a tecla).
+		if (IgnoradoPelaTransformacao(pl)) return;
+		Transformar(pl, subir: true);
 	}
 
 	/// <summary>
@@ -1634,10 +1694,20 @@ public partial class GameServer
 	/// </summary>
 	/// (2026-10-19) <paramref name="instavel"/>: o Mutante entrando numa forma que nao segura -- a cena e a vermelha (ver
 	/// `Cinematicas.NoDegrau`). O MESMO bit vai no `S2C.Forma`, e as duas pontas tiram o prazo da MESMA cena.
-	private static void MarcarCena(ServerPlayer pl, FormaDef? d, DegrauDeCena degrau, bool instavel = false) =>
+	private static void MarcarCena(ServerPlayer pl, FormaDef? d, DegrauDeCena degrau, bool instavel = false)
+	{
 		pl.CenaSegundos = d != null && Cinematicas.NoDegrau(d, degrau, instavel) is { } cena
 			? cena.SegundosPreso
 			: 0;
+		// (2026-11-28, o pedido 264) E O PRAZO DA TRANSFORMACAO NO MESMO GESTO, EM TODA CHAMADA: toda cena de forma que nasce aqui -- a
+		// cheia, a encurtada, a do Oozaru; venha da subida, do admin ou do recuo do proprio X -- cala o X enquanto prende o corpo (o
+		// dono: *"Sim, em toda cena"*); a instantanea e a volta a base marcam zero, e a forma que cai no meio da cena leva a tranca
+		// junto. (No pedido 263 era so a de estreia, pela `Cutscene.Vale`.) As cenas de outro dono nao passam por aqui, e por isso
+		// nao tem este prazo.
+		pl.FormaSegundos = pl.CenaSegundos;
+		// (2026-11-29, o pedido 268) ...E O AVISO DO GESTO IGNORADO VOLTA A VALER: cada cena avisa uma vez (`IgnoradoPelaTransformacao`).
+		pl.CenaAvisada = false;
+	}
 
 	/// <summary>
 	/// O CORPO DESTE JOGADOR ESTA PRESO POR UMA CINEMATICA AGORA?
@@ -1648,6 +1718,51 @@ public partial class GameServer
 	/// pelo mesmo motivo.
 	/// </summary>
 	private static bool EmCena(ServerPlayer pl) => pl.CenaSegundos > 0;
+
+	/// <summary>
+	/// ESTE CORPO ESTA NO MEIO DA CENA DA PROPRIA TRANSFORMACAO? Enquanto esta, os TRES gestos de forma de quem joga saem calados, sem
+	/// frase nenhuma: a tecla X (<see cref="ReverterOuLiberar"/> -- os pedidos 263 e 264: *"Ignorar o X"*, *"Sim, em toda cena"*), o
+	/// C duplo (<see cref="SubirPeloCDuplo"/>) e a tecla de forma (o verbo `forma`, `GameServer.Verbos.cs`) -- o pedido 267: o dono,
+	/// perguntado o que o C duplo e a tecla de forma deviam fazer no meio da cena de transformacao, *"Ignorar, como o X"*.
+	/// (2026-11-29, o pedido 268) "CALADOS, SEM FRASE NENHUMA" DEIXOU DE VALER: o primeiro gesto de forma ignorado de cada cena avisa a
+	/// quem apertou -- os tres perguntam agora pelo <see cref="IgnoradoPelaTransformacao"/>, que pergunta por aqui.
+	///
+	/// AS DUAS CONDICOES: a cena ainda prende o corpo (solta por fora, a tranca dos gestos cai junto) E o prazo da transformacao ainda
+	/// conta (<see cref="ServerPlayer.FormaSegundos"/>: o de toda cena de forma que nasce no <see cref="MarcarCena"/> -- a cheia, a
+	/// encurtada, a do Oozaru, a que o recuo do X abre; a cena de outro dono -- a fusao, o bio, a saga do Majin -- nao o tem).
+	///
+	/// UMA FUNCAO PROS TRES, pelo motivo do <see cref="CaidoPraForma"/>: com tres copias da mesma pergunta, a que ficasse pra tras
+	/// seria a do gesto que volta a furar a cena.
+	/// </summary>
+	private static bool NoMeioDaTransformacao(ServerPlayer pl) => EmCena(pl) && pl.FormaSegundos > 0;
+
+	/// <summary>
+	/// (2026-11-29, o pedido 268) O GESTO DE FORMA IGNORADO NO MEIO DA CENA AVISA, UMA VEZ POR CENA. O dono, perguntado se o C duplo, a
+	/// tecla de forma e o X ignorados no meio da cena deviam mostrar no chat "a transformacao ainda nao terminou." (uma vez por cena) ou
+	/// ficar calados: *"Mostrar a frase"*. Os tres gestos perguntam por aqui: devolve se o gesto e ignorado
+	/// (<see cref="NoMeioDaTransformacao"/>) e, no PRIMEIRO de cada cena, diz por que a quem apertou. O gesto continua descartado -- so
+	/// vale o que vier depois de a cena soltar o corpo --, e os seguintes da mesma cena ficam calados: quem aperta C sem parar nao enche
+	/// o chat. A cena seguinte avisa de novo (o <see cref="MarcarCena"/> devolve o aviso).
+	/// MEDIDO ANTES (2026-11-29, o ciclo `vc1` do pedido 267, a bancada da tecla e o robo): os tres gestos saiam calados -- nenhuma linha
+	/// no chat --, e quem apertava C quatro vezes seguidas parava na primeira forma sem saber por que.
+	/// NA CENA DE ESTREIA A FRASE CHEGA COM O CHAT FORA DA TELA: a cutscene (o pedido 236) tira a interface inteira ate a cena acabar, e
+	/// quem apertou so le a linha depois -- a regua C15b2 do robo `dcutscene`; na foto de depois da estreia (2026-11-29, a rodada `vd1`)
+	/// ela esta no chat, acima das narracoes da cena. Na cena encurtada o chat fica na tela e a frase se le na hora. Dito ao dono no fecho
+	/// do pedido 268.
+	/// (2026-11-30, o pedido 269) O DONO, sobre a estreia: *"Mostrar na cena"*. A cutscene passa a escrever a frase na faixa de baixo dela
+	/// (`Transformacao.Cutscene.cs`, o `AoOuvirNaCutscene`), e por isso a frase mora no Core (`Cutscene.AvisoDoGestoIgnorado`): o cliente
+	/// a reconhece na chegada pela mesma constante que o servidor diz. O que sai daqui nao muda -- a mesma linha, no mesmo canal.
+	/// </summary>
+	private bool IgnoradoPelaTransformacao(ServerPlayer pl)
+	{
+		if (!NoMeioDaTransformacao(pl)) return false;
+		if (!pl.CenaAvisada)
+		{
+			pl.CenaAvisada = true;
+			Avisar(pl, Cutscene.AvisoDoGestoIgnorado);
+		}
+		return true;
+	}
 
 	/// <summary>
 	/// QUANTO ESTE CORPO DOMINA ESTA FORMA, de 0 a 100 -- **e pras formas de disciplina a resposta e a
@@ -1702,6 +1817,10 @@ public partial class GameServer
 		// chamar a fera). Contar o prazo depois do `NaBase` logo abaixo deixaria aquele corpo
 		// congelado ate o fim da sessao -- o congelamento nunca acabaria por nao ser contado.
 		if (pl.CenaSegundos > 0) pl.CenaSegundos = Math.Max(0, pl.CenaSegundos - dt);
+		// (2026-11-28, os pedidos 263 e 264) O PRAZO DA TRANSFORMACAO DESCE JUNTO, pelo proprio relogio (outro dono que ESTIQUE a cena nao estica a
+		// tranca do X), e NUNCA PASSA DO DA CENA -- e um pedaco dele: a cena solta por fora leva a tranca junto, e a de outro dono que
+		// vier depois de a transformacao acabar nao a herda. Ver `ServerPlayer.FormaSegundos`.
+		pl.FormaSegundos = Math.Min(Math.Max(0, pl.FormaSegundos - dt), pl.CenaSegundos);
 
 		// A RAIVA ACESA DESPERTA SOZINHA A FORMA QUE ELA ABRIU (dono, 2026-10-11), e e aqui -- ANTES do
 		// `NaBase` -- porque o primeiro Super Saiyajin nasce da base. Pra quem esta calmo isto e uma

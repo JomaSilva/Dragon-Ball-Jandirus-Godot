@@ -88,7 +88,11 @@ public partial class GameServer
 	private readonly Dictionary<int, VozLocal.NumeradorDoRelay> _seqDeVoz = [];
 
 	/// <summary>Buffer de leitura reusado -- um quadro por vez, e alocar 50x por segundo e lixo.</summary>
-	private readonly byte[] _quadroDeVoz = new byte[VozLocal.MaxBytesDeQuadro];
+	private readonly byte[] _quadroDeVoz = new byte[VozLocal.MaxBytesDePacote];
+
+	/// <summary>(pedido 235e) Quantos quadros de voz de perto de cada falante passaram pelo relay COM a copia do anterior. So bancada.</summary>
+	private readonly Dictionary<int, int> _copiasDeVoz = [];
+	public int CopiasDeVozDeTeste(int id) => _copiasDeVoz.GetValueOrDefault(id);
 
 	/// <summary>
 	/// O ESCRITOR DO RELAY, reusado: UM `S2C.Voz` montado por quadro aceito, e nao um `NetDataWriter`
@@ -227,6 +231,7 @@ public partial class GameServer
 	{
 		_vozes.Remove(id);
 		_seqDeVoz.Remove(id);
+		_copiasDeVoz.Remove(id);
 		EsquecerRadio(id);   // a torneira e a transmissao do RADIO do scouter saem pela mesma porta -- ver GameServer.Radio.cs
 
 		// O CACHE E POR PAR, entao a saida de um id deixa entradas mortas com o id do outro. Elas
@@ -263,7 +268,7 @@ public partial class GameServer
 	private bool _vozRedeLigada;
 	private double _vozRedeMs, _vozRedePerda;
 	private readonly Random _vozRedeRng = new(2026);
-	private readonly List<(long Quando, int Falante, ushort Seq, byte[] Dados, bool PeloRadio)> _vozSubindo = [];
+	private readonly List<(long Quando, int Falante, ushort Seq, byte[] Dados, bool PeloRadio, int Cauda)> _vozSubindo = [];
 	private readonly List<(long Quando, NetPeer Peer, byte[] Pacote)> _vozDescendo = [];
 
 	/// <summary>Quantos quadros a rede ruim comeu em cada perna. Vai pro log a cada dez segundos de fala.</summary>
@@ -287,10 +292,10 @@ public partial class GameServer
 	/// -- e no lugar do `RecebiVozDeRadio` quando o quadro veio <paramref name="peloRadio"/> do scouter: o radio e
 	/// voz, e a rede ruim de bancada pega os dois.
 	/// </summary>
-	private void VozPelaRedeRuim(ServerPlayer a, ushort seqDoFalante, byte[] dados, int tam, bool peloRadio = false)
+	private void VozPelaRedeRuim(ServerPlayer a, ushort seqDoFalante, byte[] dados, int tam, bool peloRadio = false, int cauda = 0)
 	{
 		if (_vozRedeRng.NextDouble() < _vozRedePerda) { _vozComidosNaSubida++; return; }
-		_vozSubindo.Add((RelogioDaVoz() + AtrasoDaRedeRuim(), a.Id, seqDoFalante, dados.AsSpan(0, tam).ToArray(), peloRadio));
+		_vozSubindo.Add((RelogioDaVoz() + AtrasoDaRedeRuim(), a.Id, seqDoFalante, dados.AsSpan(0, tam + cauda).ToArray(), peloRadio, cauda));
 	}
 
 	/// <summary>A DESCIDA pela rede ruim: o repasse some, ou espera.</summary>
@@ -314,10 +319,10 @@ public partial class GameServer
 			while (n < _vozSubindo.Count && _vozSubindo[n].Quando <= agora) n++;
 			for (int i = 0; i < n; i++)
 			{
-				(_, int falante, ushort seq, byte[] dados, bool peloRadio) = _vozSubindo[i];
+				(_, int falante, ushort seq, byte[] dados, bool peloRadio, int cauda) = _vozSubindo[i];
 				if (!_players.TryGetValue(falante, out ServerPlayer? quem) || quem.Peer == null) continue;
-				if (peloRadio) RecebiVozDeRadio(quem, seq, dados, dados.Length, EstaCalado(quem), agora);
-				else RecebiVoz(quem, seq, dados, dados.Length, EstaCalado(quem));
+				if (peloRadio) RecebiVozDeRadio(quem, seq, dados, dados.Length - cauda, EstaCalado(quem), agora, cauda);
+				else RecebiVoz(quem, seq, dados, dados.Length - cauda, EstaCalado(quem), cauda);
 			}
 			_vozSubindo.RemoveRange(0, n);
 		}
@@ -360,7 +365,7 @@ public partial class GameServer
 	/// A pessoa esta silenciada por admin. **Vem de fora, do mesmo lugar que o texto pergunta** --
 	/// ver o `case Protocol.C2S.Voz` no dispatch, colado no `case Protocol.C2S.Chat`.
 	/// </param>
-	private void RecebiVoz(ServerPlayer a, ushort seqDoFalante, byte[] dados, int tam, bool calado)
+	private void RecebiVoz(ServerPlayer a, ushort seqDoFalante, byte[] dados, int tam, bool calado, int cauda = 0)
 	{
 		long agora = RelogioDaVoz();
 
@@ -416,7 +421,10 @@ public partial class GameServer
 		int posDaParede = w.Length;
 		w.Put((byte)0);
 		w.Put((byte)tam);
-		w.Put(dados, 0, tam);
+		// (pedido 235e) A COPIA DO QUADRO ANTERIOR, se o falante mandou, vai colada no quadro (`byte m` + m bytes): esta
+		// no mesmo buffer, logo depois dele, e quem leu o pacote ja conferiu o tamanho (`FioDoRadio.LerACopia`).
+		w.Put(dados, 0, tam + cauda);
+		if (cauda > 0) _copiasDeVoz[a.Id] = _copiasDeVoz.GetValueOrDefault(a.Id) + 1;
 
 		foreach ((ServerPlayer o, byte dist, bool parede) in _ouvintes)
 		{

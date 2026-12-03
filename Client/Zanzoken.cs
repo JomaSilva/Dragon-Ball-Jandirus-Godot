@@ -189,6 +189,9 @@ public partial class Zanzoken : Node2D
 				{
 					m.SetShaderParameter("tinta", tinta.Cor);
 					m.SetShaderParameter("tinta_modo", tinta.Modo);
+					// (2026-12-01, o pedido 279) ...E O RUBRO DO KAIO-KEN, que a foto traz no mesmo material (a `Fotografar` o escreve
+					// em toda camada: tudo zero com ele apagado): a miragem de quem some avermelhado nasce vermelha como o corpo.
+					m.SetShaderParameter("kaioken", ((ShaderMaterial)s.Material).GetShaderParameter("kaioken"));
 				}
 				Color node = s.Modulate * s.SelfModulate;
 				if (node != Colors.White) m.SetShaderParameter("brilho", new Vector3(node.R, node.G, node.B));

@@ -67,15 +67,74 @@ public static class VistosDeGente
 	public static int Quantos { get { Carregar(); return _vistos.Count; } }
 
 	/// <summary>
-	/// ANOTA o que o `PeerLook` acabou de vestir. Grava no disco na hora: e um evento raro (uma vez por
-	/// pessoa que entra na tela) e uma memoria que nao pode depender de o jogo fechar bem.
+	/// ANOTA o que o `PeerLook` acabou de vestir. Vai pro disco NO MESMO QUADRO -- e uma memoria que nao pode depender de o jogo
+	/// fechar bem --, mas numa gravacao so: ver <see cref="PedirAGravacao"/>.
 	/// </summary>
 	public static void Anotar(string nome, string raca, string genero, Appearance ap)
 	{
 		if (nome.Length == 0 || ap == null) return;
 		Carregar();
 		_vistos[nome] = new Visto(raca, genero, ap);
+		AnotacoesDeTeste++;
+		PedirAGravacao();
+	}
+
+	/// <summary>
+	/// (2026-11-21, o pedido 240) UMA GRAVACAO POR QUADRO, E NAO UMA POR PESSOA. O `Anotar` regravava o arquivo INTEIRO na hora, por ser
+	/// "um evento raro (uma vez por pessoa que entra na tela)" -- mas todo corpo que entra na tela e uma pessoa (o NPC e o bicho
+	/// inclusive), e eles chegam em grupo. Medido na `--diagestouro --avulsos` em 2026-11-21: 0,4 ms de thread principal por gravacao, com
+	/// o arquivo em 10 KB -- e o quadro em que chegam as aparencias de um grupo gastava 5,7 a 6,0 ms de script com doze delas, 7,6 a 7,7
+	/// com dezesseis e 14 a 16 com trinta e duas a trinta e seis. Com uma gravacao so: 0,9 a 4,3 ms, quase sempre 1,0. A primeira anotacao
+	/// do quadro pede a gravacao numa chamada ADIADA, que o motor roda depois do ultimo `_Process` deste mesmo quadro; as seguintes so
+	/// anotam.
+	/// </summary>
+	private static void PedirAGravacao()
+	{
+		if (_gravacaoPedida) return;
+		_gravacaoPedida = true;
+		Callable.From(GravarOQueFoiAnotado).CallDeferred();
+	}
+
+	private static bool _gravacaoPedida;
+
+	private static void GravarOQueFoiAnotado()
+	{
+		_gravacaoPedida = false;
 		Gravar();
+	}
+
+	/// <summary>Quantas vezes o `Anotar` anotou, e quantas vezes o arquivo foi gravado, desde que o processo subiu. Pra bancada (`--diagestouro --avulsos`).</summary>
+	public static int AnotacoesDeTeste { get; private set; }
+
+	/// <inheritdoc cref="AnotacoesDeTeste"/>
+	public static int GravacoesDeTeste { get; private set; }
+
+	/// <summary>
+	/// A raca que o ARQUIVO guarda pra `nome`, lida do disco agora -- nulo sem arquivo, sem a pessoa nele, ou com um arquivo que nao se le.
+	/// Pra bancada: e por aqui que ela ve se a gravacao adiada chegou ao disco.
+	/// </summary>
+	public static string? RacaNoDiscoDeTeste(string nome)
+	{
+		if (!Godot.FileAccess.FileExists(Arquivo)) return null;
+		try
+		{
+			using Godot.FileAccess f = Godot.FileAccess.Open(Arquivo, Godot.FileAccess.ModeFlags.Read);
+			if (f == null) return null;
+			var r = new NetDataReader(f.GetBuffer((long)f.GetLength()));
+			if (r.GetInt() != Versao) return null;
+			for (int n = r.GetInt(); n > 0; n--)
+			{
+				string quem = r.GetString(64), raca = r.GetString(24);
+				r.GetString(8);
+				r.GetAppearance();
+				if (quem == nome) return raca;
+			}
+		}
+		catch (System.Exception)
+		{
+			// (arquivo cortado ou de outra versao: pra bancada e "nao esta la")
+		}
+		return null;
 	}
 
 	/// <summary>Só bancada: uma memoria plantada, sem passar pelo fio nem pelo disco.</summary>
@@ -129,6 +188,8 @@ public static class VistosDeGente
 			w.PutAppearance(v.Aparencia);
 		}
 		using Godot.FileAccess f = Godot.FileAccess.Open(Arquivo, Godot.FileAccess.ModeFlags.Write);
-		f?.StoreBuffer(w.CopyData());
+		if (f == null) return;
+		f.StoreBuffer(w.CopyData());
+		GravacoesDeTeste++;
 	}
 }

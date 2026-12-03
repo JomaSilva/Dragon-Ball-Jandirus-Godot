@@ -721,6 +721,7 @@ public sealed partial class GameServer
 		for (int i = _disputas.Count - 1; i >= 0; i--)
 		{
 			DisputaDeKi d = _disputas[i];
+			if (TempoParadoPara(d.A.Quem) || TempoParadoPara(d.B.Quem)) continue;   // (2026-11-05, o pedido 230) o embate espera o tempo voltar
 			d.Corridos += dt;
 
 			// ---- OS DOIS LADOS AINDA VALEM? `side_ok` do DM ----

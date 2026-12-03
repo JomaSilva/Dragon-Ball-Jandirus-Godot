@@ -166,6 +166,9 @@ public partial class GameServer
 			// com forca 1 e prazo longo **RECUSARIA o ceu de destruicao** que comeca em 0,52 -- e a
 			// bancada mediria um fim de mundo com sol. Meia forca, e um prazo que vence antes de a
 			// destruicao comecar: quando ela chega, as duas metades da guarda ja falharam.
+			//
+			// (Desde 2026-11-25 e 26, os pedidos 255 e 256, a destruicao passa por cima de qualquer outro clima forcado, e o ceu limpo
+			// ja nao a recusaria. A meia forca e o prazo curto ficaram como estavam: os numeros desta bancada foram medidos com eles.)
 			// ==================================================================================================
 			ForcarClima(_agoniaVivaZona, TipoDeClima.Limpo, SegundosDeCalma - 4, 0.5,
 						"bancada da agonia: o controle precisa de um ceu limpo");

@@ -130,8 +130,13 @@ public partial class RadioOuvido : Node
 		}
 		if (f.Gerador == null) return;
 
-		f.Fila.Receber(seq, dados.AsSpan(0, n), 0, false, (long)agora);
+		// (pedido 235e) O PACOTE PODE TRAZER A COPIA DO QUADRO ANTERIOR: a fila a usa se a vaga dele ficou vazia.
+		ReadOnlySpan<byte> copia = GameClient.Instance is { } cli ? cli.CopiaDoQuadroAnterior : default;
+		f.Fila.Receber(seq, dados.AsSpan(0, n), 0, false, (long)agora, copia);
 	}
+
+	/// <summary>SO BANCADA: quantos quadros perdidos deste falante voltaram inteiros pela copia do pacote seguinte.</summary>
+	public int RecuperadosDeTeste(int id) => _fontes.TryGetValue(id, out Fonte? f) ? f.Fila.Recuperados : 0;
 
 	private Fonte Nascer(int id)
 	{
@@ -406,15 +411,16 @@ public partial class RadioOuvido : Node
 	/// Onde o painel de vida do HUD termina, em pixels de tela: ele cresce com o nome do personagem -- uma posicao
 	/// cravada poria a faixa em cima de um nome comprido -- e com a ESCALA que o jogador escolheu pra ele
 	/// (`Hud.Escala.cs`). E o retangulo dele NA TELA, e nao posicao mais tamanho: o tamanho de um painel escalado
-	/// continua sendo o de 100%. Sem HUD (bancada sem mundo), a beirada de fabrica dele: 14 de margem + 268.
+	/// continua sendo o de 100%. Sem HUD (bancada sem mundo), a beirada de fabrica dele: 14 de margem + a largura do painel de luta
+	/// (`PainelDeLuta.Tamanho`, desde 2026-12-01; era o 268 da chapa antiga).
 	/// </summary>
 	private static float FimDoPainelDeVida()
 	{
 		if (SemAEscalaDoPainelDeTeste)
 			return Hud.Instancia?.GetChildOrNull<Control>(0)?.GetChildOrNull<Control>(0) is { } painel
 				? painel.Position.X + painel.Size.X
-				: 282f;
-		return Hud.RetanguloDoStatus is { } r ? r.End.X : 282f;
+				: 14f + PainelDeLuta.Tamanho.X;
+		return Hud.RetanguloDoStatus is { } r ? r.End.X : 14f + PainelDeLuta.Tamanho.X;
 	}
 
 	/// <summary>Onde a faixa comeca (a beirada de verdade do painel de vida mais o respiro), em px de tela. So a bancada le.</summary>

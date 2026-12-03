@@ -215,8 +215,43 @@ public sealed partial class GameServer
 				&& Filhos.LinhagensDoFilho("Human", "", "").Length == 0);
 			AfirmarFl("o BP do pai entra em um quarto, com teto de 10.000 (`Husband_BP`, `Mating.dm:195-196`)",
 				Filhos.BpDoPai(400) == 100 && Filhos.BpDoPai(1e6) == Filhos.TetoDoBpDoPai);
-			AfirmarFl("O RECEM-NASCIDO NAO MORRE DE VELHICE: com zero anos o corpo ainda cresce (a morte de velhice so depois do auge) -- e o velho de verdade continua morrendo",
-				!Envelhecimento.MorreuDeVelhice("Human", 0) && !Envelhecimento.MorreuDeVelhice("Saiyan", 0) && Envelhecimento.MorreuDeVelhice("Human", 1000));
+			// (2026-12-02, o pedido 281) A MORTE DE VELHICE VIROU SORTEIO de hora em hora, so pra quem chegou ao lifespan (auge x 1,5): a
+			// chance do recem-nascido e zero e o sorteio nem o consulta; a do velho e de 10% aos 75 e chega a 100%.
+			AfirmarFl("O RECEM-NASCIDO NAO MORRE DE VELHICE: com zero anos o Humano e o Saiyajin estao longe do lifespan e a chance deles e ZERO "
+					+ "-- e o velho de verdade tem chance (10% aos 75, 100% aos 1000)",
+				!Envelhecimento.ChegouAoFimDaVida("Human", 0) && !Envelhecimento.ChegouAoFimDaVida("Saiyan", 0)
+				&& Envelhecimento.ChanceDeMorrerDeVelhice("Human", 0) == 0 && Envelhecimento.ChanceDeMorrerDeVelhice("Saiyan", 0) == 0
+				&& Math.Abs(Envelhecimento.ChanceDeMorrerDeVelhice("Human", 75) - 0.10) < 1e-9 && Envelhecimento.ChanceDeMorrerDeVelhice("Human", 1000) >= 1);
+			// UM CORPO SOLTO de idade dada, com a hora cheia no relogio da velhice (3.600.000 ms), passa UMA vez pelo sorteio de producao com o
+			// dado da bancada no zero (contado: "nao sorteou" se prova pelo dado nao consultado). Fora do mundo: nao entra no `_players`, e a
+			// zona e um interior vazio so dele, que sai do mapa de zonas no fim.
+			(bool Vivo, bool Marcado, long Ms, int Consultas) SortearUmCorpoFl(int idade)
+			{
+				ZoneKey zona = ZoneKey.Interior("bancada_filhos_velhice", (ulong)(1000 + idade));
+				var corpo = new ServerPlayer
+				{
+					Id = _nextId++, Name = $"Sorteado de {idade}", Race = "Human", Genero = "Male", Idade = idade, Zone = zona, Conta = "",
+					Ficha = new Jandirus.Core.Stats.Fighter { Name = $"Sorteado de {idade}", Race = "Human", BP = 1000, Idade = idade },
+					Livro = new Jandirus.Core.Skills.SkillBook(), MsDeVelhice = 3_600_000,
+				};
+				PrepararCombate(corpo, null);
+				int consultas = 0;
+				Func<double>? dadoDeAntes = DadoDaVelhiceDeTeste;
+				DadoDaVelhiceDeTeste = () => { consultas++; return 0.0; };
+				try { SortearAVelhice(corpo); }
+				finally
+				{
+					DadoDaVelhiceDeTeste = dadoDeAntes;
+					if (ZoneList(zona.Hash).Count == 0) _zones.Remove(zona.Hash);
+				}
+				return (!corpo.Ficha.dead, corpo.Ficha.aged_out, corpo.MsDeVelhice, consultas);
+			}
+			var bebeNoSorteio = SortearUmCorpoFl(0);
+			var velhoNoSorteio = SortearUmCorpoFl(80);
+			AfirmarFl("...e o SORTEIO DE HORA EM HORA nao o consulta: com a hora cheia e o dado no zero, o de zero anos sai vivo, sem consulta e com o "
+					+ "relogio zerado -- e o de 80, no mesmo sorteio, e consultado uma vez e morre de velhice (`aged_out`)",
+				bebeNoSorteio is { Vivo: true, Marcado: false, Ms: 0, Consultas: 0 } && velhoNoSorteio is { Vivo: false, Marcado: true, Consultas: 1 },
+				$"bebe {bebeNoSorteio}, velho {velhoNoSorteio}");
 			var semZero = new CharacterDraft { Name = "Bebe", Race = "Human", Age = 0, Backstory = "uma historia de bebe" };
 			var comZero = new CharacterDraft { Name = "Bebe", Race = "Human", Age = 0, Backstory = "uma historia de bebe", FilhoDe = 1 };
 			AfirmarFl("a ficha so aceita zero anos de quem nasce de um bebe (`CharacterDraft.FilhoDe`)",
@@ -477,8 +512,13 @@ public sealed partial class GameServer
 				&& (casca == null || !_noChao.Contains(casca)),
 				$"{c[10].Recusa} | {dende?.Race} {dende?.Ficha.Class} de {dende?.Idade}, a {(dende != null ? Vec2.Distance(dende.Pos, ondeOOvoEsta) / T : -1):0.0} tile(s) do ovo");
 			piccolo.Pos -= new Vec2(12 * T, 0);
-			AfirmarFl("O CALENDARIO CONTA A IDADE DO FILHO A PARTIR DO PARTO (2026-10-17): o mes do calendario vai no corpo dele, e os meses sao zero",
-				dende is { MesesDaIdade: 0 } && dende.MesDaIdade == MesDoCalendario, $"mes {dende?.MesDaIdade}, calendario {MesDoCalendario}");
+			// (2026-12-02, o pedido 281) A IDADE ANDA PELO RELOGIO DA IDADE (1 ano a cada 6 h desde a criacao): o carimbo do filho e o instante
+			// do parto nesse relogio -- a um minuto, no maximo, de agora -- e nao o zero de um save antigo nem um mes do calendario.
+			long agoraNaIdade = RelogioDaIdadeMs();
+			AfirmarFl("A IDADE DO FILHO CONTA A PARTIR DO PARTO (2026-12-02, o pedido 281: o relogio da idade): o carimbo dele e o instante do "
+					+ "parto, e os meses sao zero",
+				dende is { MesesDaIdade: 0 } && Math.Abs(agoraNaIdade - dende.IdadeContadaAteMs) <= 60_000,
+				$"contada ate {dende?.IdadeContadaAteMs}, relogio da idade agora {agoraNaIdade}");
 			AfirmarFl("...com o poder do ovo: o BP passa de 1/24 do quarto (100.000) -- o potencial escondido nao o herda mais (2026-10-26) -- e o ovo sai da fila",
 				dende != null && dende.Ficha.BP >= 100_000 / 24 - 2 && dende.Ficha.hiddenpotential < 100_000 && BebeDe(piccolo) == null,
 				$"BP {dende?.Ficha.BP:N0}, potencial {dende?.Ficha.hiddenpotential:N0}");

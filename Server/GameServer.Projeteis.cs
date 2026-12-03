@@ -999,6 +999,7 @@ public sealed partial class GameServer
 		{
 			CanalDeKi c = _canais[id];
 			if (!_players.TryGetValue(id, out ServerPlayer? pl)) { _canais.Remove(id); continue; }
+			if (TempoParadoPara(pl)) continue;   // (2026-11-05, o pedido 230) o canal de quem esta parado no tempo espera, como o raio dele
 
 			// AS MESMAS CONDICOES DO `AreYaBeamingKid`: `if(KO||med||train) stopcharging/stopbeaming`.
 			if (EhCadaver(pl) || pl.Ficha.KO || pl.Ficha.med || pl.Ficha.train)
@@ -1080,6 +1081,8 @@ public sealed partial class GameServer
 		foreach ((ulong zona, List<Projetil> lista) in _projeteis)
 		{
 			if (lista.Count == 0) continue;
+			// (2026-11-05, o pedido 230) NO PLANETA DO TEMPO PARADO o tiro e o raio nao andam nem gastam a vida -- ver `GameServer.TempoParado.cs`
+			if (TempoParadoNaZonaDoHash(zona)) continue;
 
 			List<ServerPlayer> corpos = ZoneList(zona);
 			ZoneCollision? mapa = null;

@@ -27,6 +27,8 @@ namespace Jandirus.Server;
 /// Em toda etapa ele e Majin: o soco o despedaca e ele se refaz (`CombatState.QuandoONucleoCede`, a raca dele). So o KI letal o mata --
 /// e ai, no gordo e no super, a morte e NEGADA (<see cref="NegarAMorteDoBoo"/>) e vira a etapa seguinte: a saga nao acaba no Fat Boo nem
 /// pula o Kid. ESCOLHA MINHA, a confirmar: o pedido conta a saga ate o Kid no Ceu.
+/// (2026-11-13, os pedidos 232j e 232k) E A ABSORCAO, que mata pulando esse seguro, e RECUSADA antes do Kid -- a regra de todo chefe da
+/// cadeia com forma por vir, <see cref="ChefeQueNaoSeAbsorve"/> (`GameServer.Sagas.cs`).
 /// ==================================================================================================================
 /// </summary>
 public partial class GameServer
@@ -106,6 +108,8 @@ public partial class GameServer
 	/// <summary>Uma vez por segundo: o relogio da divisao, a caca do Super Boo e a virada pro Kid.</summary>
 	private void TickDoBoo()
 	{
+		// (2026-11-13, o pedido 232h) O BABIDI ATRAS DO FAT BOO: no mundo enquanto o Boo da cadeia esta gordo -- ver `GameServer.Babidi.cs`
+		TickDoBabidi();
 		foreach (EloDaSaga elo in _cadeia)
 		{
 			if (_sagas.Do(elo.Id) is not { Fase: FaseDaSaga.EmCurso } est) continue;
@@ -156,6 +160,8 @@ public partial class GameServer
 	{
 		if (boo.Ficha.KO || EmCena(boo)) return;
 		ec.SegundosNoDegrau = 0;
+		// (2026-11-13, o pedido 232i) ...e antes de se dividir ele MATA O BABIDI -- *"o jogo fala q o majin boo matou o babidi"*
+		MatarOBabidi();
 		CenaDoMajin(boo, Cinematicas.CenaMajin.Forma3);
 		AvancarEstagio(boo);
 		ec.Degrau = boo.Papel!.Estagio;

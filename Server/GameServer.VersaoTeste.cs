@@ -78,7 +78,7 @@ public partial class GameServer
 			cli.Connect("127.0.0.1", porta, pedido);
 			while (relogio.ElapsedMilliseconds < prazoMs)
 			{
-				_net.PollEvents();
+				LerARede();
 				cli.PollEvents();
 				if (caiu) break;
 				if (conectou && primeiro != null) { fim = "aceito, com o primeiro pacote"; break; }
@@ -90,7 +90,7 @@ public partial class GameServer
 		{
 			cli.Stop();
 			// O SERVIDOR LE A DESPEDIDA DO PAR DE BANCADA antes do proximo caso (senao ela chegaria no meio dele).
-			for (int i = 0; i < 15; i++) { _net.PollEvents(); Thread.Sleep(2); }
+			for (int i = 0; i < 15; i++) { LerARede(); Thread.Sleep(2); }
 		}
 		return new DiscagemDeTeste(conectou, recusou, carga, primeiro, relogio.ElapsedMilliseconds, fim);
 	}

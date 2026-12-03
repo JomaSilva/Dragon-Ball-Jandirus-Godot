@@ -582,6 +582,18 @@ public enum Efeito
 	/// na cauda. A COR E A DA FORMA, como a da <see cref="ColunaDeLuz"/>.
 	/// </summary>
 	FogoEmVolta = 33554432,
+
+	/// <summary>
+	/// (2026-11-16, o pedido 236) A ESFERA DE CORES INVERTIDAS DAS ESTREIAS LENDARIAS -- o dono: *"nas transformaçoes de LSSJ faça uma esfera
+	/// de shaders (todos q estao no local veem isso) q se expande, e tudo dessa esfera fica com as cores invertidas, e dps outra esfera
+	/// pulsa fazendo as cores voltarem, e fica nessa ate o fim da cinematica ao qual as cores ficam normais"*.
+	///
+	/// ESTADO, como a <see cref="Galaxia"/>: o beat ARMA -- a primeira esfera nasce nele --, e dali ate o fim da cena o relogio e conta
+	/// (<see cref="EsferaInvertida.Ciclos"/>, ancorada na virada), e nao mais beats: a esfera inverte, a segunda devolve, de novo, e a ultima
+	/// volta fecha antes do fim. E DO MUNDO: toda tela que tem a cena a desenha, em volta do corpo de quem vira (o tocador,
+	/// `Transformacao.Cutscene.cs`). So as estreias de <see cref="Cinematicas.EstreiaLendaria"/> a escrevem.
+	/// </summary>
+	EsferaInvertida = 67108864,
 }
 
 /// <summary>
@@ -2646,7 +2658,7 @@ public static class Cinematicas
 
 	/// <summary>
 	/// QUANTO DURA O SURTO DO FROST DEMON: <b>2,5 s</b> -- o `spawn(25)` do `fd_burst_fx()`
-	/// (`IcerTransform.dm:186`), que e o tempo que a aura vermelha grande fica vestida.
+	/// (`IcerTransform.dm:187`), que e o tempo que a aura vermelha grande fica vestida.
 	///
 	/// E o numero do original e nao um ritmo escolhido: as cinco cenas curtas desta linha (as quatro
 	/// supressoes e a forma base) SAO aquele surto. Uma constante e nao cinco literais porque elas sao
@@ -2869,8 +2881,9 @@ public static class Cinematicas
 	// ---------------------------------------------------------------------------
 	// NAO HA PROC NO DM pra portar: la o Humano nao tem forma nenhuma. As tres sao o SURTO CURTO, com o piso das formas que o
 	// original troca no mesmo tique (`SurtoInstantaneo`, 2,5 s) -- e e regra, nao preguica: a `--diagforma` cobra que nenhuma cena
-	// INVENTADA dure mais que a menor cena que o DM realmente tem (2,5 s), porque a invencao perigosa e a longa (o jogador apanhando
-	// parado). Cada uma com a sua fala e a sua narracao.
+	// INVENTADA dure mais que a menor cena que o DM realmente tem, porque a invencao perigosa e a longa (o jogador apanhando
+	// parado). (Quando estas tres foram escritas a bancada cobrava 2,5 s, o tempo de um efeito solto do Frost Demon contado como
+	// cena; desde o pedido 237 ela cobra a menor cena de verdade, 12 s.) Cada uma com a sua fala e a sua narracao.
 	// ---------------------------------------------------------------------------
 	/// <summary>HIGH TENSION (1,5x).</summary>
 	public static readonly Cinematica AltaTensao = SurtoCurto(
@@ -4194,6 +4207,7 @@ public static class Cinematicas
 	public static Cinematica? DaEstreia(FormaDef d) =>
 		d.Id == Ssj2.Forma && !EstreiaDoSsj2SemPreludioDeTeste ? EstreiaDoSsj2
 		: !EstreiasDivinasDeAntesDeTeste && EstreiaDivina(d.Id) is { } divina ? divina
+		: !EstreiasLendariasDeAntesDeTeste && EstreiaLendaria(d) is { } lendaria ? lendaria
 		: Para(d);
 
 	/// <summary>
@@ -4324,6 +4338,57 @@ public static class Cinematicas
 			ColadaDaCena = cheia.ColadaDaCena,
 			OChaoAbre = cheia.OChaoAbre,
 			Beats = [.. beats],
+		};
+	}
+
+	// ============================ (2026-11-16, o pedido 236) AS ESTREIAS LENDARIAS ============================
+	/// <summary>
+	/// A ESTREIA DE UMA FORMA DAS LINHAS LEGENDARY, COM A ESFERA DE CORES INVERTIDAS -- ver <see cref="Efeito.EsferaInvertida"/> e
+	/// <see cref="EsferaInvertida"/>. O dono, perguntado em quais formas: *"Legendary e Legendary Primal"* -- e PELA LINHA, e nao por uma
+	/// lista de dez ids: a forma lendaria que entrar no catalogo depois ja nasce com a esfera.
+	///
+	/// A CENA DO DM INTEIRA, SEM TIRAR NEM POR BEAT: a bandeira entra no primeiro ANEL DE CHOQUE que a cena ja tem antes da virada -- a
+	/// esfera nasce com a primeira onda que sai do corpo (aos 6,0 s na cena grande da lenda, no segundo zero nos surtos) --, ou no
+	/// primeiro beat, numa cena sem anel. O relogio, o corpo preso, a musica e a virada sao os dela. SO A ESTREIA: a encurtada continua
+	/// saindo da cena do DM (<see cref="Para"/>), sem a bandeira. Nulo pra forma de outra linha.
+	/// </summary>
+	public static Cinematica? EstreiaLendaria(FormaDef d) =>
+		d.Linha is LinhaDeForma.Legendary or LinhaDeForma.LegendaryPrimal && Para(d) is { } cheia
+			? _estreiasLendarias.GetOrAdd(cheia.Forma, _ => ComAEsfera(cheia))
+			: null;
+
+	/// <summary>As estreias lendarias ja montadas, por forma: a mesma instancia em toda pergunta (o cliente e o servidor perguntam cada um da sua linha de execucao).</summary>
+	private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Cinematica> _estreiasLendarias = new();
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--diagcutscene`): as estreias lendarias voltam a ser as cenas do DM, sem a esfera -- o jogo de antes de
+	/// 2026-11-16. Lido pelo <see cref="DaEstreia"/>. Falso em jogo, sempre.
+	/// </summary>
+	public static bool EstreiasLendariasDeAntesDeTeste;
+
+	/// <summary>A cena com a esfera armada: os mesmos campos (o molde do <see cref="ComPreludio"/>) e os mesmos beats, um deles com a bandeira a mais.</summary>
+	private static Cinematica ComAEsfera(Cinematica cheia)
+	{
+		// (o roteiro CRU: a estreia dura o mesmo que a cena do DM, e a leitura dela tira o chao de novo -- ver `Cinematica.BeatsCrus`)
+		Beat[] beats = [.. cheia.BeatsCrus];
+		double virada = cheia.SegundosAteAVirada;
+		int onde = Array.FindIndex(beats, b => b.Faz.HasFlag(Efeito.AnelDeChoque) && (virada < 0 || b.Em < virada));
+		if (onde < 0) onde = 0;
+		beats[onde] = beats[onde] with { Faz = beats[onde].Faz | Efeito.EsferaInvertida };
+		return new()
+		{
+			Forma = cheia.Forma,
+			Musica = cheia.Musica,
+			SegundosPreso = cheia.SegundosPreso,
+			PreludioNaFrente = cheia.PreludioNaFrente,
+			Silhueta = cheia.Silhueta,
+			FolhaDaPassagem = cheia.FolhaDaPassagem,
+			EstadoDaPassagem = cheia.EstadoDaPassagem,
+			NaCorDoCorpo = cheia.NaCorDoCorpo,
+			CorPropria = cheia.CorPropria,
+			ColadaDaCena = cheia.ColadaDaCena,
+			OChaoAbre = cheia.OChaoAbre,
+			Beats = beats,
 		};
 	}
 

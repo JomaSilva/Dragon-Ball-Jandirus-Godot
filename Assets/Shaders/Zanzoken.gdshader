@@ -34,6 +34,10 @@ uniform vec3 tinta = vec3(0.0);
 uniform int  tinta_modo = 0;
 uniform vec3 brilho = vec3(1.0);
 
+// (2026-12-01, o pedido 279) O RUBRO DO KAIO-KEN da camada (a cor e, no alfa, a forca; zero = apagado): a miragem de quem
+// some com o Kaio-ken aceso nasce avermelhada como o corpo. A conta e a do `Personagem.gdshader` (la esta o porque).
+uniform vec4 kaioken : source_color = vec4(0.0);
+
 varying vec2 local;
 
 // RUIDO BARATO E SEM TEXTURA. Nao vale a pena carregar um NoiseTexture2D pra um efeito de
@@ -76,6 +80,9 @@ void fragment() {
 	} else {
 		c.rgb = clamp(c.rgb + tinta, 0.0, 1.0);
 	}
+	// O RUBRO DO KAIO-KEN: depois da tinta e antes do modulate, como no corpo.
+	float luz_do_rubro = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+	c.rgb = mix(c.rgb, clamp(kaioken.rgb * (luz_do_rubro * 1.7 + 0.10), 0.0, 1.0), kaioken.a);
 	c.rgb *= brilho;
 
 	// ============================ DE BAIXO PRA CIMA, E AGORA DE VERDADE ============================

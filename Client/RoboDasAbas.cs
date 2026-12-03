@@ -165,12 +165,22 @@ public partial class RoboDasAbas : Node
 	private async System.Threading.Tasks.Task F0_AbreOMenu(MenuJogo menu)
 	{
 		Nota("--- F0: P abre o menu ---");
-		var p = new InputEventKey { Keycode = Key.P, PhysicalKeycode = Key.P, Unicode = 'p', Pressed = true };
-		GetViewport().PushInput(p);
+		ApertarP();
 		await Quadros(3);
 		Checa("apertar P abre o menu", menu.Visible && MenuJogo.Aberto);
 		if (!menu.Visible) menu.Abrir();
 	}
+
+	/// <summary>O P DO DEDO: a tecla do menu apertada na janela do jogo -- quem a ouve e o `MenuJogo._Input`, que abre e fecha.</summary>
+	private void ApertarP() =>
+		GetViewport().PushInput(new InputEventKey { Keycode = Key.P, PhysicalKeycode = Key.P, Unicode = 'p', Pressed = true });
+
+	/// <summary>
+	/// (2026-11-28, o pedido 262) O MENU ESTA NA TELA? Aberto pro dono, aceso E NO LUGAR. A cutscene da primeira transformacao (o
+	/// pedido 236) nao fecha nem apaga o menu aberto: ela o DESLOCA pra fora da tela (`CanvasLayer.Offset`, que so ela escreve)
+	/// enquanto dura. Ele continua aberto e aceso, a arvore de cena dele diz tudo certo -- e a foto sai sem ele.
+	/// </summary>
+	private static bool NaTela(MenuJogo menu) => menu.Visible && MenuJogo.Aberto && menu.Offset == Vector2.Zero;
 
 	// =====================================================================
 	// F1 -- CADA ABA, PELO BOTAO DELA, FOTOGRAFADA
@@ -318,6 +328,14 @@ public partial class RoboDasAbas : Node
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+		// (2026-11-28, o pedido 262) O MENU ABERTO E FORA DA TELA TAMBEM CEGA A FOTO -- E AQUI ISSO GANHA NOME. De 2026-11-21 a
+		// 2026-11-27 esta bancada saiu vermelha nas 16 corridas guardadas, com 2 a 13 reguas de PIXEL (ex.: "moda #532c13, esperada
+		// #252a38") e nenhuma linha que dissesse o porque: a cutscene da estreia (o pedido 236) tinha levado o menu pra fora da tela.
+		// Toda foto desta bancada e tirada com o menu aberto; se ele nao esta na tela, a foto nao e a que a regua pensa. A pergunta
+		// vem DEPOIS do desenho: o que saiu da tela enquanto a foto esperava o quadro tambem conta.
+		if (M is { } menu && MenuJogo.Aberto && !NaTela(menu))
+			Checa("a foto e do MENU: aberto, ele esta NA TELA na hora dela (nenhuma cutscene o tirou)", false,
+				  $"aceso {menu.Visible}, deslocado {menu.Offset}");
 		Image? img = GetViewport()?.GetTexture()?.GetImage();
 		return img == null || img.IsEmpty() ? null : img;
 	}

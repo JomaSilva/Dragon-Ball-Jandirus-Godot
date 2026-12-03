@@ -1110,10 +1110,12 @@ public partial class MenuJogo : CanvasLayer
 		// `LinhaSolta`): a linha desceu pra dentro de cartoes quando as abas ganharam a lingua visual da
 		// Learning, e uma porta que so olhasse os filhos diretos da pagina deixaria de ver o "Ki" que a
 		// `--diagbancada` compara com o HUD. O prefixo continua sendo o plano B, pelo motivo de sempre.
+		// (2026-12-01, o pedido 278) A LINHA TAMBEM PODE ESTAR EM PE: a plaqueta do diagrama de atributos e uma coluna -- o nome em
+		// cima, o valor embaixo --, e por isso a porta aceita a caixa nos dois sentidos (`BoxContainer`), e nao so a deitada.
 		string? porPrefixo = null;
 		foreach (Node n in Descendentes(pg))
 		{
-			if (n is not HBoxContainer h || !h.HasMeta("linha") || h.GetChildCount() < 2) continue;
+			if (n is not BoxContainer h || !h.HasMeta("linha") || h.GetChildCount() < 2) continue;
 			if (h.GetChild(1) is not Label v) continue;
 			string r = h.GetMeta("linha").AsString();
 			// A FAIXA (numero grande + legenda) le como a linha inteira: "??? (sem scouter)".

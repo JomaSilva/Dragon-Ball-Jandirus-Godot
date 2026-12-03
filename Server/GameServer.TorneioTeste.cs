@@ -1183,10 +1183,18 @@ public sealed partial class GameServer
 				Tiques(1);
 				Checa("...na contagem comeca a LUTA", FaseDoTorneioDeTeste == "Luta", FaseDoTorneioDeTeste);
 				int decididasAntes = ChaveDeTeste?.LutasDecididas ?? 0;
+				Ouvidos();   // (a escuta do torneio, daqui em diante, guarda so o que o encerramento anunciou)
 				ComandoDeTorneio(pl, "trn_avancar", "");
+				List<string> doEncerramento = Ouvidos();
 				Checa("...na luta ENCERRA por pontos (os juizes decidem pela vida) e vai pro intervalo",
 					  FaseDoTorneioDeTeste == "Intervalo" && (ChaveDeTeste?.LutasDecididas ?? 0) == decididasAntes + 1,
 					  $"{FaseDoTorneioDeTeste}, decididas {ChaveDeTeste?.LutasDecididas}");
+				// (2026-11-26, o pedido 258) O RESULTADO VAI PRO SERVIDOR INTEIRO (`AnunciarTorneio`) -- o dono, perguntado se as frases
+				// antigas que contam ao jogador que um admin agiu perdem essa mencao: *"Sim, tirar"*.
+				Checa("...E O RESULTADO ANUNCIADO NAO DIZ QUE FOI UM ADMIN: \"<quem> vence a luta contra <quem> (encerrada pela organizacao: decide a vida)!\"",
+					  doEncerramento.Exists(x => x.Contains(" vence a luta contra ", StringComparison.Ordinal) && x.EndsWith("(encerrada pela organizacao: decide a vida)!", StringComparison.Ordinal))
+					  && !doEncerramento.Exists(x => x.Contains("admin", StringComparison.OrdinalIgnoreCase)),
+					  string.Join(" | ", doEncerramento));
 
 				// CONTRA-EXEMPLO: quem nao e admin nao adianta nada, nem remarca a agenda.
 				ServerPlayer figurante = _players[NpcsDoTorneioDeTeste[0]];

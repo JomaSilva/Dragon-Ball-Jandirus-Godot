@@ -124,8 +124,8 @@ public sealed partial class Fighter
 	/// :114 diz isso com todas as letras): imortal, vampiro e Deus da Destruicao morrem igual no
 	/// vencimento.
 	///
-	/// EM SEGUNDOS E NAO EM `Year`: este port nao tem calendario (ver `GameServer.cs`,
-	/// `ConferirMorteDeVelhice`), e o unico relogio que anda sozinho e o do ceu. Guardar `Year` exigiria
+	/// EM SEGUNDOS E NAO EM `Year`: este port nao tinha calendario quando isto foi escrito (ver
+	/// `GameServer.Calendario.cs`), e o unico relogio que anda sozinho e o do ceu. Guardar `Year` exigiria
 	/// um calendario so pra ler este campo; guardar o INSTANTE deixa a cobranca ser uma comparacao. A
 	/// conversao usa `Esferas.SegundosDe`, que ja deriva o ano do DM do dia deste jogo.
 	/// ==========================================================================================
@@ -585,14 +585,52 @@ public sealed partial class Fighter
 	/// pratico e que a idade nao fazia nada -- um Saiyajin de 8 anos e um de 800 batiam igual, e a
 	/// caixa de idade da criacao era enfeite. Ver `Envelhecimento.DivisorDeIdade`.
 	/// =================================================================================
+	///
+	/// (2026-12-02, o pedido 281) Vale `Envelhecimento.PoderDaIdade`, com o morto sem os debuffs da velhice. (2026-12-03, o pedido 282) E a
+	/// curva da crianca vezes a velhice (`Envelhecimento.PoderDaVelhice`: 1 ate o auge, linha reta ate 0,90 no lifespan, dali 5% a menos
+	/// por ano, piso x0,10). Humano vivo de 60: 0,96; de 75: 0,90.
 	/// </summary>
 	public double AgeDiv = 1;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) OS GANHOS DE BP PELA IDADE: x0,75 depois do auge (*"ao sair da idade apice, os ganhos de bp caem"*). O
+	/// morto nao sente (*"enquanto morto ele perde os debuffs de idade"*). Entra no `CapCheck` e no painel (`MultiplicadorDeGanho`).
+	/// </summary>
+	public double GanhoDaIdade => dead ? 1 : Races.Envelhecimento.GanhoDaIdade(Race, Idade);
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O PODER EXPRESSO SEM A VELHICE -- pra copia que leva o expresso do dono E a idade dele (o reflexo da
+	/// Mente, o clone, o makeCopy do G12): a copia sente a velhice pela propria idade, e sem esta divisao ela contaria duas vezes (x0,1
+	/// viraria x0,01). (2026-12-03, o pedido 282) Divide pela velhice INTEIRA (`Envelhecimento.PoderDaVelhice`), que agora comeca a
+	/// descer logo depois do auge: o Humano vivo de 60 (0,96) divide por 0,96. Igual ao `expressedBP` pra quem esta no auge ou antes, ou
+	/// morto.
+	/// </summary>
+	public double ExpressoSemAVelhice => expressedBP / (dead ? 1 : Races.Envelhecimento.PoderDaVelhice(Race, Idade));
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) A IDADE QUE A FICHA DE UMA COPIA VIVA LEVA DESTE CORPO (o reflexo da Mente, o clone, a copia da tecnica):
+	/// a dele -- menos a do MORTO, que nao sente a velhice (<see cref="Races.Envelhecimento.PoderDaIdade"/>) e cuja copia, nascendo viva com a
+	/// idade inteira, bateria com um decimo do expresso que copiou. A copia do morto conta a idade como ele a conta: no maximo o auge.
+	/// </summary>
+	public double IdadeDaCopia => dead ? Races.Envelhecimento.NoMaximoOAuge(Race, Idade) : Idade;
 
 	// =====================================================================
 	// GRAVIDADE
 	// =====================================================================
 	public double GravMastered = 1, Planetgrav = 1, gravmult = 0;
 	public double gravFelt = 1, gravBuff = 1;
+
+	/// <summary>
+	/// (2026-11-27, o pedido 261) ESTE CORPO NAO GANHA O BONUS DE ACLIMATACAO: a maestria acima da gravidade do chao nao vira poder nele
+	/// (o `gravBuff` nao passa de 1). E a marca do chefe de saga, que nasce com 300x de maestria SO pra nao ser esmagado no mundo pesado
+	/// que invade -- o dono, no pedido 227n: *"boss de saga devem todos ter maestria de 300x gravidade (eles n tem bonus de
+	/// acllimacao)"*. A PENALIDADE continua: num chao mais pesado do que domina ele perde poder como todo corpo. Acesa no
+	/// `GameServer.NascerNpc`, junto dos 300x; lida pelo `PowerLevel`. E de corpo de NPC: jogador nenhum nasce com ela.
+	/// MEDIDO ANTES (2026-11-27, a `--billsteste` no jogo intocado, 13 reguas vermelhas desde 2026-11-02): os 300x davam +21,06% de poder
+	/// expresso num chao de 1x e +1,13% num de 80x -- o Bills em repouso na Terra expressava 363.177.098.877 onde o dono mandou 300
+	/// bilhoes, na Fury 77.870.774.527.856 onde mandou 77 trilhoes, e o Whis 3,034x o aluno onde mandou 3x.
+	/// </summary>
+	public bool SemBonusDeAclimatacao;
 
 	/// <summary>
 	/// (2026-10-28, o pedido 143) A MAESTRIA JA FOI PODADA nesta ficha? Vai pro save com a ficha inteira: o save de antes chega falso, e

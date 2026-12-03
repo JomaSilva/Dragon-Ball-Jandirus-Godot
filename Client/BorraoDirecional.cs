@@ -77,8 +77,12 @@ public static class BorraoDirecional
 	/// a folha crua: o rastro na "cor base" do item 6 do playtest de 2026-10-10. Os padroes sao a arte crua,
 	/// que e o que um sprite sem corpo por tras (o do ensaio do lobby) tem mesmo.
 	/// </param>
+	/// <param name="rubro">
+	/// (2026-12-01, o pedido 279) O RUBRO DO KAIO-KEN da camada (a cor e, no alfa, a forca -- `CharacterVisual.RubroDoKaioken`), ou tudo
+	/// zero com ele apagado: o rastro de quem corre avermelhado e vermelho como o corpo. Pela mesma razao da tinta.
+	/// </param>
 	public static void Aplicar(Sprite2D s, Vector2 rumo, float forca,
-							   Vector3 tinta = default, int tintaModo = 0, Vector3? brilho = null)
+							   Vector3 tinta = default, int tintaModo = 0, Vector3? brilho = null, Color rubro = default)
 	{
 		ShaderMaterial m = s.Material is ShaderMaterial velho && velho.Shader == Sh
 			? velho
@@ -98,12 +102,14 @@ public static class BorraoDirecional
 			m.SetShaderParameter(NomeDoModo, tintaModo);
 			m.SetShaderParameter(NomeDoBrilho, brilho ?? Vector3.One);
 		}
+		// O RUBRO DO KAIO-KEN, SO QUANDO HA (pelo mesmo motivo de cima: e uma chamada por camada por foto, e quase ninguem esta de Kaio-ken).
+		if (rubro.A > 0f) m.SetShaderParameter(NomeDoRubro, rubro);
 		s.Material = m;
 	}
 
 	// GUARDADOS: a `string` entregue ao `SetShaderParameter` fabrica um `StringName` por chamada, lixo com
 	// finalizador -- e este caminho roda por camada por foto (ver o compasso do `CharacterVisual`).
-	private static readonly StringName NomeDaTinta = "tinta", NomeDoModo = "tinta_modo", NomeDoBrilho = "brilho";
+	private static readonly StringName NomeDaTinta = "tinta", NomeDoModo = "tinta_modo", NomeDoBrilho = "brilho", NomeDoRubro = "kaioken";
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--diagcorrastro`): a copia do rastro volta a sair com a folha crua -- o estado

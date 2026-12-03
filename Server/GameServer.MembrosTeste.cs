@@ -562,7 +562,10 @@ public sealed partial class GameServer
 		GD.Print("[membros] --- 7) A FRASE NO CHAT no instante em que o membro cai (pelo `CombatState.Arrancar`, o `LopLimb`) ---");
 		LimparTudoDaBancada();
 		ServerPlayer v = MbCorpo("mbVitima");
-		Forjar("mbPlateia", v.Pos + new Vec2(3 * ZoneCollision.TileSize, 0), 5_000);
+		ServerPlayer plateia = Forjar("mbPlateia", v.Pos + new Vec2(3 * ZoneCollision.TileSize, 0), 5_000);
+		// (2026-12-01, o pedido 280) O CORPO DE BANCADA SO AVISA QUEM O MIRA: sem Peer e sem Papel ele nao e jogador, nem chefe, nem
+		// corpo largado -- entao a plateia o marca como alvo, pela porta de producao, antes da perda. Ver `AnunciarMembroPerdido`.
+		Mirar(plateia, v.Id);
 
 		EscutaDeAvisos = [];
 		v.Combate.Arrancar(v.Combate.Corpo.Achar("Braco direito")!);
@@ -570,15 +573,18 @@ public sealed partial class GameServer
 		AfirmarMb("quem PERDEU le o que caiu e o que passa a valer (\"seu braço direito foi ARRANCADO! ... 25% ...\")",
 			ouvido.Count(t => t.StartsWith("seu braço direito foi ARRANCADO!", StringComparison.Ordinal) && t.Contains("25%")) == 1,
 			string.Join(" | ", ouvido));
-		AfirmarMb("...quem ASSISTE le so o fato (\"o braço direito de mbVitima foi ARRANCADO!\"), sem numero nenhum",
-			ouvido.Any(t => t == "o braço direito de mbVitima foi ARRANCADO!"), string.Join(" | ", ouvido));
+		AfirmarMb("...quem ASSISTE e tem a vitima no ALVO le so o fato (\"o braço direito de mbVitima foi ARRANCADO!\"), uma vez, sem numero nenhum",
+			plateia.AlvoId == v.Id && ouvido.Count(t => t == "o braço direito de mbVitima foi ARRANCADO!") == 1, string.Join(" | ", ouvido));
 		AfirmarMb("...e a mao, que foi de carona, nao ganha frase propria", !ouvido.Any(t => t.Contains("mão")), string.Join(" | ", ouvido));
 
+		Mirar(plateia, 0);
 		EscutaDeAvisos = [];
 		v.Combate.Arrancar(v.Combate.Corpo.Achar("Braco esquerdo")!);
 		AfirmarMb("o SEGUNDO braco diz a conta de depois dele (50% e a recarga 2×)",
 			EscutaDeAvisos.Any(t => t.StartsWith("seu braço esquerdo foi ARRANCADO!", StringComparison.Ordinal) && t.Contains("50%") && t.Contains("2×")),
 			string.Join(" | ", EscutaDeAvisos));
+		AfirmarMb("(o pedido 280) ...e com a mira LIMPA a plateia nao le mais a perda do corpo sem dono (\"o braço esquerdo de mbVitima...\" nenhuma vez)",
+			plateia.AlvoId == 0 && EscutaDeAvisos.Count(t => t == "o braço esquerdo de mbVitima foi ARRANCADO!") == 0, string.Join(" | ", EscutaDeAvisos));
 
 		EscutaDeAvisos = [];
 		v.Combate.Arrancar(v.Combate.Corpo.Achar("Perna esquerda")!);

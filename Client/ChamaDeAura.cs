@@ -92,7 +92,8 @@ public partial class ChamaDeAura : Node2D
 		return _branco = ImageTexture.CreateFromImage(img);
 	}
 
-	// OS NOMES QUE ESTE ARQUIVO ENTREGA AO GODOT POR QUADRO -- a carga pulsa a forca a cada quadro, e a `CargaVisual` de
+	// OS NOMES QUE ESTE ARQUIVO ENTREGA AO GODOT POR QUADRO -- a carga escreve a forca a cada quadro (ela pulsava ate o pedido 233,
+	// de 2026-11-14; hoje e um numero parado, mas a pintada por quadro ficou), e a `CargaVisual` de
 	// todo corpo alheio repinta a cada snapshot. Um `StringName` guardado por nome: a `string` entregue no lugar fabricaria
 	// tres objetos com finalizador a cada chamada (a memoria do coletor do .NET, ver `CharacterVisual`).
 	private static readonly StringName
@@ -256,7 +257,7 @@ public partial class ChamaDeAura : Node2D
 	}
 
 	/// <summary>
-	/// A FORCA VAI SEMPRE (ela pulsa a cada quadro na carga); a PALETA e o desenho so quando o simbolo ou a cor mudam.
+	/// A FORCA VAI SEMPRE (a carga a escreve a cada quadro); a PALETA e o desenho so quando o simbolo ou a cor mudam.
 	/// </summary>
 	private void Pintar()
 	{

@@ -1,6 +1,6 @@
 # Update log — v0.6.0 (para o Discord)
 
-77 mensagens, cada uma abaixo do limite de 2.000 caracteres do Discord. O texto dentro dos blocos já está no formato do Discord. A mensagem 1 é a dos cargos divinos que falam todas as línguas (2026-10-29); a 2 é a da saga que espera o planeta voltar (2026-10-29); a 3 é a do prazo do Freeza na forma 4/5 (2026-10-29); a 4 é a do chefe de saga que não sai do planeta pelo Kai Kai (2026-10-29); a 5 é a da vitória da Meditação profunda (2026-10-29); a 6 é a do Revive que custa a vida de quem usa (2026-10-29); a 7 é a do Super Shenlong que restaura todos os planetas (2026-10-29); a 8 é a do dragão invocado pelo inventário (2026-10-29); a 9 é a da busca no Kai Kai (2026-10-29); a 10 é a do desejo de Poder que libera o potencial (2026-10-29); a 11 é a do Bloqueio de Teleporte (2026-10-29); a 12 é a dos vilões que não acham quem esconde o poder (2026-10-29); a 13 é a do botão que iguala o poder ao do alvo (2026-10-29); a 14 é a da zona segura do nascimento sem construção (2026-10-29); a 15 é a do pedido às esferas para outra pessoa (2026-10-29); a 16 é a da Golden Perfect e da MAX com o multiplicador de verdade (2026-10-29); a 17 é a do Kaioshin que reconstrói e do Deus que caça destruidores (2026-10-29); a 18 é a do botao do peso ideal (2026-10-29); a 19 é a do C duplo sem o Potential Unleashed (2026-10-29); a 20 é a do ritual dos cinco Saiyajins (2026-10-29); a 21 é a do Super Radar (2026-10-29); a 22 é a do hospedeiro permanente do Neo Tuffle (2026-10-29); a 23 é a dos planetas de God Ki fora do Nav (2026-10-29); a 24 é a do inglês das novidades (2026-10-29); a 25 é a do ki com metade do dano (2026-10-30); a 26 é a do Bills mais forte (2026-10-30); a 27 é a do Ruthless Mind e a morte negada (2026-10-30); a 28 é a do SSJ4 com 5 bilhoes (2026-10-30); a 29 é a do Neo Tuffle que guarda a posse no logout (2026-10-30); a 30 é a da esfera de destruicao do Bills (2026-10-30); a 31 é a da tecla C no topo sem a disciplina (2026-10-30); a 32 é a da Ascensao divina (2026-10-30); a 33 é a dos marcos de poder divinos (2026-10-30); a 34 é a do Blue Kaio-ken com a metade do Blue (2026-10-30); a 35 é a do Blue com o SSJ1 dominado (2026-10-30); a 36 é a da Afterimage dos viloes (2026-10-30); a 37 é a dos marcos em 2^x (2026-10-30); a 38 é a do Rose como o Blue (2026-10-30); a 39 é a do corpo do amigo na tela (2026-10-30); a 40 é a do Evolution e do Rose 2 com 50% no Blue e no Rose (2026-10-30); a 41 é a da morte vista pela tela (2026-10-31); a 42 é a do Sense que nao atravessa a Sala do Tempo (2026-10-31); a 43 é a da camera do lock-on (2026-10-31); a 44 é a da chave da Sala do Tempo e das salas reveladas (2026-10-31); a 45 é a das esferas do dragao por jogador (2026-10-31); a 46 é a da Patrulha Galactica e do Jornal Galactico (2026-10-31); a 47 é a dos viloes de saga soltos e do cargo da Patrulha Galactica (2026-10-31); a 48 é a dos viloes pos-saga so pela Patrulha e pelo jornal (2026-10-31); a 49 é a dos viloes pos-saga que somem e voltam (2026-10-31); a 50 é a das naves da Patrulha, uma por patrulheiro (2026-10-31); a 51 é a do Bio Android que a absorcao nao derruba mais e do nome na maquina (2026-10-31); a 52 é a do Whis que nao se derrota (2026-10-31); a 53 é a do hospedeiro eterno do Neo Tuffle (2026-10-31); a 54 é a do nome novo do Bio Android no painel do canto (2026-10-31); a 55 é a do hospedeiro eterno do Neo Tuffle a 110% no dominio completo (2026-10-31); a 56 é a das naves: o shift ao leme, o outro personagem e o tanque maior (2026-10-31); a 57 é a da saga Saiyajin: Raditz, Nappa e Vegeta (2026-11-01); a 58 é a da fusao de rivais (2026-11-01); a 59 é a do mesmo IP sem nada um no outro (2026-11-01); a 60 é a dos custos do Outro Mundo na config do admin (2026-11-01); a 61 é a dos seis Saibamen do Nappa (2026-11-01); a 62 é a dos botoes novos (2026-11-01); a 63 é a da vida dos Kaioshins ligada a do Deus da Destruicao (2026-11-01); a 64 é a dos recursos 10x, das Drills 10x e das ferramentas 3x (2026-11-01); a 65 é a do Majin Boo: gordo, super e kid (2026-11-01); a 66 é a do piso da Sala do Tempo (2026-11-01); a 67 é a das linguas dos NPCs (2026-11-01); a 68 é a da gosma do Majin (2026-11-01); a 69 é a da aura do Blue (2026-11-02); a 70 é a do Sense que nao alcanca quem esta absorvido (2026-11-02); a 71 é a do vigor e do Ki do morto (2026-11-01); a 72 é a do vento nas copas das arvores (2026-11-02); a 73 é a das civilizacoes dos planetas sorteados (2026-11-02); a 74 é a dos viloes que invadem planetas com povo (2026-11-02); a 75 é a do Kid Boo invasor (2026-11-02); a 76 é a do corpo do Boo pelo dado (2026-11-02); a 77 é a das auras divinas na luz (2026-11-02).
+131 mensagens, cada uma abaixo do limite de 2.000 caracteres do Discord. O texto dentro dos blocos já está no formato do Discord. A mensagem 1 é a dos cargos divinos que falam todas as línguas (2026-10-29); a 2 é a da saga que espera o planeta voltar (2026-10-29); a 3 é a do prazo do Freeza na forma 4/5 (2026-10-29); a 4 é a do chefe de saga que não sai do planeta pelo Kai Kai (2026-10-29); a 5 é a da vitória da Meditação profunda (2026-10-29); a 6 é a do Revive que custa a vida de quem usa (2026-10-29); a 7 é a do Super Shenlong que restaura todos os planetas (2026-10-29); a 8 é a do dragão invocado pelo inventário (2026-10-29); a 9 é a da busca no Kai Kai (2026-10-29); a 10 é a do desejo de Poder que libera o potencial (2026-10-29); a 11 é a do Bloqueio de Teleporte (2026-10-29); a 12 é a dos vilões que não acham quem esconde o poder (2026-10-29); a 13 é a do botão que iguala o poder ao do alvo (2026-10-29); a 14 é a da zona segura do nascimento sem construção (2026-10-29); a 15 é a do pedido às esferas para outra pessoa (2026-10-29); a 16 é a da Golden Perfect e da MAX com o multiplicador de verdade (2026-10-29); a 17 é a do Kaioshin que reconstrói e do Deus que caça destruidores (2026-10-29); a 18 é a do botao do peso ideal (2026-10-29); a 19 é a do C duplo sem o Potential Unleashed (2026-10-29); a 20 é a do ritual dos cinco Saiyajins (2026-10-29); a 21 é a do Super Radar (2026-10-29); a 22 é a do hospedeiro permanente do Neo Tuffle (2026-10-29); a 23 é a dos planetas de God Ki fora do Nav (2026-10-29); a 24 é a do inglês das novidades (2026-10-29); a 25 é a do ki com metade do dano (2026-10-30); a 26 é a do Bills mais forte (2026-10-30); a 27 é a do Ruthless Mind e a morte negada (2026-10-30); a 28 é a do SSJ4 com 5 bilhoes (2026-10-30); a 29 é a do Neo Tuffle que guarda a posse no logout (2026-10-30); a 30 é a da esfera de destruicao do Bills (2026-10-30); a 31 é a da tecla C no topo sem a disciplina (2026-10-30); a 32 é a da Ascensao divina (2026-10-30); a 33 é a dos marcos de poder divinos (2026-10-30); a 34 é a do Blue Kaio-ken com a metade do Blue (2026-10-30); a 35 é a do Blue com o SSJ1 dominado (2026-10-30); a 36 é a da Afterimage dos viloes (2026-10-30); a 37 é a dos marcos em 2^x (2026-10-30); a 38 é a do Rose como o Blue (2026-10-30); a 39 é a do corpo do amigo na tela (2026-10-30); a 40 é a do Evolution e do Rose 2 com 50% no Blue e no Rose (2026-10-30); a 41 é a da morte vista pela tela (2026-10-31); a 42 é a do Sense que nao atravessa a Sala do Tempo (2026-10-31); a 43 é a da camera do lock-on (2026-10-31); a 44 é a da chave da Sala do Tempo e das salas reveladas (2026-10-31); a 45 é a das esferas do dragao por jogador (2026-10-31); a 46 é a da Patrulha Galactica e do Jornal Galactico (2026-10-31); a 47 é a dos viloes de saga soltos e do cargo da Patrulha Galactica (2026-10-31); a 48 é a dos viloes pos-saga so pela Patrulha e pelo jornal (2026-10-31); a 49 é a dos viloes pos-saga que somem e voltam (2026-10-31); a 50 é a das naves da Patrulha, uma por patrulheiro (2026-10-31); a 51 é a do Bio Android que a absorcao nao derruba mais e do nome na maquina (2026-10-31); a 52 é a do Whis que nao se derrota (2026-10-31); a 53 é a do hospedeiro eterno do Neo Tuffle (2026-10-31); a 54 é a do nome novo do Bio Android no painel do canto (2026-10-31); a 55 é a do hospedeiro eterno do Neo Tuffle a 110% no dominio completo (2026-10-31); a 56 é a das naves: o shift ao leme, o outro personagem e o tanque maior (2026-10-31); a 57 é a da saga Saiyajin: Raditz, Nappa e Vegeta (2026-11-01); a 58 é a da fusao de rivais (2026-11-01); a 59 é a do mesmo IP sem nada um no outro (2026-11-01); a 60 é a dos custos do Outro Mundo na config do admin (2026-11-01); a 61 é a dos seis Saibamen do Nappa (2026-11-01); a 62 é a dos botoes novos (2026-11-01); a 63 é a da vida dos Kaioshins ligada a do Deus da Destruicao (2026-11-01); a 64 é a dos recursos 10x, das Drills 10x e das ferramentas 3x (2026-11-01); a 65 é a do Majin Boo: gordo, super e kid (2026-11-01); a 66 é a do piso da Sala do Tempo (2026-11-01); a 67 é a das linguas dos NPCs (2026-11-01); a 68 é a da gosma do Majin (2026-11-01); a 69 é a da aura do Blue (2026-11-02); a 70 é a do Sense que nao alcanca quem esta absorvido (2026-11-02); a 71 é a do vigor e do Ki do morto (2026-11-01); a 72 é a do vento nas copas das arvores (2026-11-02); a 73 é a das civilizacoes dos planetas sorteados (2026-11-02); a 74 é a dos viloes que invadem planetas com povo (2026-11-02); a 75 é a do Kid Boo invasor (2026-11-02); a 76 é a do corpo do Boo pelo dado (2026-11-02); a 77 é a das auras divinas na luz (2026-11-02); a 78 é a do Cui e das Forcas Ginyu (2026-11-05); a 79 é a do tempo parado do Guldo (2026-11-05); a 80 é a dos capangas do Freeza carecas (2026-11-05); a 81 é a da saga do Boo com a nave do Babidi, o Pui Pui e o Dabura (2026-11-13); a 82 é a do Boo da saga que não se absorve antes do Kid Boo (2026-11-13); a 83 é a do Freeza de Namek e do Cell que não se absorvem antes da última forma (2026-11-14); a 84 é a da aura de carga na cor do personagem, sem pulsar (2026-11-14); a 85 é a da cor da aura mais viva também nas cenas (2026-11-14); a 86 é a do contorno do Potential Unleashed na cor da aura (2026-11-14); a 87 é a dos anéis da cinemática do Potential Unleashed na cor da aura (2026-11-14); a 88 é a dos anéis das cinemáticas do Frost Demon na cor da aura (2026-11-15); a 89 é a da voz mais firme pra quem joga de longe (2026-11-15); a 90 é a da cópia de segurança em cada pacote de voz (2026-11-15); a 91 é a da cutscene da primeira transformação e da esfera invertida do LSSJ (2026-11-16); a 92 é a dos dois acertos das cinemáticas de transformação (2026-11-17); a 93 é a da primeira vez das estreias divinas e dos bichos sem travadinha (2026-11-19); a 94 é a da primeira vez dos inimigos de saga, das árvores e da Supernova com menos travadinha (2026-11-20); a 95 é a dos inimigos e bichos entrando na tela com bem menos travadinha (2026-11-21); a 96 é a dos corpos entrando na tela um pouco mais leves (2026-11-22); a 97 é a dos grupos grandes entrando na tela sem travadinha (2026-11-23); a 98 é a do servidor mais leve com muita gente (2026-11-23); a 99 é a da porta do login (2026-11-23); a 100 é a dos comandos de admin que avisam da conta com o arquivo estragado (2026-11-24); a 101 é a das listas de contas que mostram a conta com o arquivo estragado (2026-11-24); a 102 é a do console do servidor sem o aviso repetido das listas de contas (2026-11-24); a 103 é a do aviso de arquivo estragado que sai uma vez so no console do servidor (2026-11-24); a 104 é a do `contas` do terminal que mostra o arquivo solto, o de outro nome e o que abre sem nome de conta (2026-11-25); a 105 é a da copia de arquivo de conta que nao aparece mais como conta nas listas (2026-11-25); a 106 é a da copia de arquivo de conta que nao e mais lida como conta nem gravada por cima da conta (2026-11-25); a 107 é a do ceu limpo do painel de admin e do aviso da conta que so esta numa copia (2026-11-25); a 108 é a do verbo Clear Weather da lista de verbs de admin (2026-11-25); a 109 é a da destruicao de planeta que passa por cima do ceu limpo forcado pelo admin (2026-11-25); a 110 é a da destruicao de planeta que passa por cima de qualquer clima forcado (2026-11-26); a 111 é a dos comandos de admin no chat, com autocompletar e aviso so pros admins (2026-11-26); a 112 é a das ferramentas de teste do admin (2026-11-26); a 113 é a dos acertos das ferramentas de teste do admin (2026-11-26); a 114 é a das frases que contavam ao jogador que um admin agiu (2026-11-26); a 115 é a da mensagem particular de admin sem assinatura (2026-11-26); a 116 é a dos atos de admin sem o nome do personagem (2026-11-27); a 117 é a do chefe de saga sem o bonus de aclimatacao (2026-11-27); a 118 é a do X ignorado no meio da cena de estreia (2026-11-28); a 119 é a do X ignorado em toda cena de transformacao (2026-11-28); a 120 é a do C duplo e da tecla de forma ignorados no meio da cena de transformacao (2026-11-29); a 121 é a do aviso do gesto ignorado no meio da cena de transformacao (2026-11-29); a 122 é a da frase do gesto ignorado na propria cena de estreia (2026-11-30); a 123 é a do marcador de nascimento que saiu da tela (2026-11-30); a 124 é a da lava com luz própria e animada (2026-11-30); a 125 é a da lava que ilumina em volta (2026-12-01); a 126 é a do painel de luta do canto (2026-12-01); a 127 é a do diagrama de atributos do menu P (2026-12-01); a 128 é a do personagem avermelhado no Kaio-ken (2026-12-01); a 129 é a do aviso de membro arrancado so pra quem mira o NPC (2026-12-01); a 130 é a da idade por horas de relogio e da velhice (2026-12-02); a 131 é a da queda de poder pela idade refeita (2026-12-03).
 
 ## Mensagem 1 de 1 (345 caracteres)
 
@@ -637,4 +637,489 @@
 ```
 ## Aura das formas divinas
 - As auras do **Super Saiyajin God**, da **Golden Perfect** e do **Rose** agora usam o mesmo desenho de luz da aura do Blue, um pouco **menores** que ela, cada uma na sua cor: laranja com brilho vermelho no God, dourada na Golden Perfect e violeta com a beirada carmim no Rose.
+```
+
+## Mensagem 78 de 78 (736 caracteres)
+
+```
+## Saga do Freeza: Cui e as Forças Especiais Ginyu
+- A saga do Freeza em Namek agora começa depois de Nappa e Vegeta, quando alguém está na **Terra** com **20 mil de BP**. Passados os 7 dias, o **Cui** aparece em Namek junto com o exército do Freeza, com o mesmo poder do Vegeta da saga Saiyajin.
+- Alguns minutos depois da queda do Cui, as **Forças Especiais Ginyu** chegam: cinco space pods pousam uma ao lado da outra, e **Guldo, Recoome, Burter, Jeice e o Capitão Ginyu** lutam um de cada vez. O Burter é veloz, o Recoome é maior e o Jeice tem pele vermelha, e todos usam a armadura dos soldados do Freeza.
+- Alguns minutos depois das Forças Ginyu, o próprio **Freeza** aparece. Os soldados dele ficam no planeta em todas as etapas.
+```
+
+## Mensagem 79 de 79 (300 caracteres)
+
+```
+## O tempo parado do Guldo
+- O **Guldo** agora **para o tempo** no planeta por **3 segundos**: as cores do mundo ficam puxadas pro marrom (a interface não), e só ele se move -- jogadores, NPCs, ki e raios ficam parados. Depois ele fica **10 segundos sem fôlego** antes de poder parar o tempo de novo.
+```
+
+## Mensagem 80 de 80 (274 caracteres)
+
+```
+## Os capangas do Freeza carecas
+- Os **soldados do Freeza**, o **Cui**, o **Guldo**, o **Burter** e o **Capitão Ginyu** não nascem mais com um penteado por cima da cabeça: agora são carecas, como nos desenhos deles. O **Jeice** e o **Recoome** continuam com o cabelo deles.
+```
+
+## Mensagem 81 de 81 (972 caracteres)
+
+```
+## Saga do Majin Boo: a nave do Babidi, Pui Pui e Dabura
+- A saga do Boo agora começa pela **nave do Babidi**: quando sai o aviso dos 7 dias, a nave pousa na Terra. Ela não pode ser destruída nem levada, e vai embora quando a saga acaba.
+- No sétimo dia, **Pui Pui** e **Dabura** saem da nave e lutam **um de cada vez**: primeiro o Pui Pui (com a força do Cell Semi-Perfeito), enquanto o Dabura observa ao lado da nave; caído o Pui Pui, entra o Dabura (com o poder do Cell Super Perfeito).
+- Derrotado o Dabura, o selo se quebra e o **Majin Boo desperta** como Fat Boo ao lado da nave -- e a saga segue como antes.
+- Enquanto o Boo é o Fat Boo, o mago **Babidi** anda atrás dele dando ordens, e nenhum golpe o atinge. Quando o Boo se divide, o jogo avisa que **o Majin Boo matou o Babidi**.
+- Sagas que já estavam em andamento quando ganharam inimigos novos (a do Boo, e a de Namek com o Cui e as Forças Ginyu) recebem os que faltavam, em vez de ficarem paradas esperando.
+```
+
+## Mensagem 82 de 82 (452 caracteres)
+
+```
+## O Majin Boo da saga não pode ser absorvido antes do Kid Boo
+- O **Majin** e o **Bio-Androide** não conseguem mais absorver o **Majin Boo da saga** enquanto ele é o Fat Boo ou o Super Boo: o jogo avisa que a carne dele se refaz antes. Absorvido nessas formas, ele acabava com a saga ali mesmo, sem o Super Boo nem o Kid Boo.
+- O **Kid Boo** continua podendo ser absorvido, e a saga termina nele. Um outro caído ao lado do Boo é absorvido normalmente.
+```
+
+## Mensagem 83 de 83 (515 caracteres)
+
+```
+## Freeza de Namek e Cell também não podem ser absorvidos antes da última forma
+- O **Majin** e o **Bio-Androide** também não conseguem mais absorver o **Freeza de Namek** nem o **Cell** da saga enquanto eles ainda têm transformação por vir: o jogo avisa que o chefe não se deixa absorver. Absorvidos nocauteados, eles acabavam com a saga sem as formas seguintes.
+- Na **última forma** eles continuam podendo ser absorvidos. Os chefes de uma forma só (Raditz, as Forças Ginyu) e os vilões de fora da saga não mudam.
+```
+
+## Mensagem 84 de 84 (568 caracteres)
+
+```
+## Aura de carga na cor do personagem, sem pulsar
+- A **aura de carga** (segurar **C**, ou o Ki acima de 100%) **não pulsa mais**: ela fica acesa na cor do personagem o tempo todo, abaixo e acima de 100% de Ki. Antes ela clareava até o branco a cada pulso.
+- A **cor individual** da aura aparece **mais viva**, no mesmo tom que o personagem já tinha. Quem tem a aura branca continua com ela branca: a raridade das cores não mudou.
+- Nas **transformações** a aura de carga também parou de pulsar, e a cor de cada forma continua a mesma (o Super Saiyajin segue dourado).
+```
+
+## Mensagem 85 de 85 (409 caracteres)
+
+```
+## Cor da aura mais viva também nas cenas
+- A **cor individual mais viva** da aura agora vale também nas cenas que mostram a aura do personagem: os **anéis de choque da fúria**, a chama da cinemática do **Potential Unleashed** (e das outras formas que usam a cor do jogador) e a **aura base** da cena do **Oozaru**.
+- Antes essas cenas ainda saíam no tom claro, diferente da aura de carga do mesmo personagem.
+```
+
+## Mensagem 86 de 86 (232 caracteres)
+
+```
+## Contorno do Potential Unleashed na cor da aura
+- Na forma **Potential Unleashed**, o **contorno do corpo** (o que acende com o Ki acima de 100%) agora sai na **mesma cor da aura do personagem**, e não mais no lilás fixo da forma.
+```
+
+## Mensagem 87 de 87 (261 caracteres)
+
+```
+## Anéis da cinemática do Potential Unleashed na cor da aura
+- Na cinemática da forma **Potential Unleashed**, os **anéis de choque** e o **clarão** agora saem na **cor da aura do personagem**, como a chama e o contorno dela. Antes saíam no lilás fixo da forma.
+```
+
+## Mensagem 88 de 88 (245 caracteres)
+
+```
+## Anéis das cinemáticas do Frost Demon na cor da aura
+- Nas cinemáticas das formas do **Frost Demon**, os **anéis de choque** e o **clarão** agora saem na **cor da aura do personagem**, como a chama delas. Antes saíam na cor fixa de cada forma.
+```
+
+## Mensagem 89 de 89 (630 caracteres)
+
+```
+## Voz mais firme pra quem joga de longe
+- **Chat de voz:** quem joga longe do servidor ouvia a voz **picotar**. Quando a conexão engasgava por um instante, a voz secava e voltava com cortes, e isso se repetia a cada engasgo. Agora o jogo **mede** esses engasgos e guarda um pouco mais de voz na fila, só pra quem precisa: depois do primeiro, os seguintes não cortam mais a fala.
+- Quando vários pacotes de voz se perdem de uma vez, a fala **volta na hora**, em vez de tocar um chiado e ficar atrasada.
+- O servidor deixou de descartar, calado, parte da voz de quem tem a conexão instável.
+- Pra quem tem a conexão boa, nada muda.
+```
+
+## Mensagem 90 de 90 (422 caracteres)
+
+```
+## Voz: cada pacote leva uma cópia de segurança
+- **Chat de voz e rádio do scouter:** cada pacote de voz agora leva também uma **cópia do pedaço anterior**. Se um pacote se perde no caminho, o seguinte traz o que faltou, inteiro. Antes, quando a conexão perdia dois pedaços seguidos, um deles saía com um som robótico de remendo.
+- A voz passa a usar cerca do dobro de internet enquanto alguém fala (continua sendo pouco).
+```
+
+## Mensagem 91 de 91 (1.169 caracteres)
+
+```
+## Primeira transformação com cara de cutscene
+- **Primeira vez em cada forma:** a cinemática agora abre como cutscene. Duas **faixas pretas** entram em cima e embaixo, e a **câmera** corta de plano em plano: perto, no rosto, aberta nos anéis de choque, colada no rosto um instante antes da virada e aberta de novo no estouro. No fim ela volta pro seu zoom e as faixas saem.
+- As faixas e a câmera aparecem **só na tela de quem transforma**. Quem está perto continua vendo a cena no mundo, com a câmera livre.
+- **Linhas Legendary e Legendary Primal:** na primeira transformação, uma **esfera** se expande do personagem e tudo dentro dela fica com as **cores invertidas**; uma segunda esfera pulsa e devolve as cores; e assim vai até o fim da cena, quando tudo volta ao normal. **Todo mundo em volta vê**, e a interface não inverte.
+- Enquanto a cutscene dura, a **interface some** (painel, chat, avisos) e volta quando ela acaba. O que você **abrir no meio dela** (a pausa, um menu) aparece normalmente, e o chat volta enquanto você digita. A narração da cena continua indo pro chat.
+- Só na primeira vez: a transformação encurtada e a instantânea continuam como eram.
+```
+
+## Mensagem 92 de 92 (391 caracteres)
+
+```
+## Cinemáticas de transformação: dois acertos
+- **Primeira vez no SSJ2:** o fundo escuro com a linha vermelha abria com uma travadinha no primeiro quadro. Agora o jogo deixa esse efeito pronto ainda na tela de entrada.
+- **Pedras que sobem do chão:** perto de parede, de construção e de água elas demoravam a começar e vinham em menor número. Agora aparecem no ritmo certo em qualquer lugar.
+```
+
+## Mensagem 93 de 93 (561 caracteres)
+
+```
+## Ultra Instinto e Ultra Ego: primeira transformação sem travadinha
+- **Primeira transformação em Ultra Instinto (-Sign- e Perfected) e em Ultra Ego:** a coluna de luz, o clarão branco, a galáxia e o fogo roxo davam uma travadinha no instante em que apareciam pela primeira vez, para quem transforma e para quem está perto. Agora o jogo deixa esses efeitos prontos ainda na tela de entrada.
+- **Bichos:** o primeiro animal de cada espécie que aparecia na tela fazia o jogo ler a imagem dele do disco na hora. Agora as nove já vêm carregadas da tela de entrada.
+```
+
+## Mensagem 94 de 94 (873 caracteres)
+
+```
+## Inimigos de saga, árvores e Supernova: menos travadinha na primeira vez
+- **Inimigos de saga e corpos especiais:** a tropa do Freeza, as Forças Ginyu, os capangas do Babidi, o Cell e os Cell Jr., o Majin Boo, o Patriarca, a Androide 18, o Bills e o Whis, os bebês, o Neo Tuffle e todas as formas dos Frost Demons faziam o jogo ler a imagem do disco na hora em que o primeiro aparecia na tela, e eles costumam chegar em grupo. Agora essas imagens já vêm carregadas da tela de entrada.
+- **Árvores:** a primeira árvore que entrava na tela, e a primeira com uma luz por perto, davam uma travadinha para quem acabou de instalar o jogo ou trocou o driver de vídeo. O vento nas copas agora é preparado na tela de entrada.
+- **Supernova e Death Ball:** a esfera que o chefe ergue no ultimato lia a imagem do disco no instante em que aparecia. Agora ela também já vem carregada.
+```
+
+## Mensagem 95 de 95 (708 caracteres)
+
+```
+## Inimigos e bichos entrando na tela: bem menos travadinha
+- **Todo corpo que entra na tela** (inimigo, bicho ou outro jogador) fazia o jogo montar uma textura de luz só dele, mesmo com a aura apagada. Isso custava um ou dois quadros perdidos a cada chegada, e bem mais quando chegavam vários juntos (a tropa do Freeza descendo, um bando de bichos). Agora todos usam a mesma textura: a chegada ficou bem mais leve, e um grupo como a tropa do Freeza trava cerca de um terço do que travava.
+- **Aba People:** a lembrança de quem você viu era gravada no disco a cada pessoa que aparecia, e isso também pesava quando chegava um grupo grande. Agora o jogo grava uma vez só, mesmo quando aparece um grupo inteiro.
+```
+
+## Mensagem 96 de 96 (505 caracteres)
+
+```
+## Corpos entrando na tela: um pouco mais leves
+- **Todo corpo que entra na tela** (inimigo, bicho ou outro jogador) montava dois efeitos de transformação, os raios e a nuvem de forma, mesmo sem estar transformado. Agora o jogo só monta esses efeitos quando a forma acende de verdade. Cada corpo chega um pouco mais leve, e isso soma quando chega um grupo: a tropa do Freeza, a nave do Babidi, uma zona cheia.
+- **As transformações continuam iguais:** os raios e a nuvem aparecem do mesmo jeito de antes.
+
+```
+
+## Mensagem 97 de 97 (528 caracteres)
+
+```
+## Grupos grandes entrando na tela: sem travadinha
+- **Quando muita gente entra na tela de uma vez** (a tropa do Freeza, um torneio, um planeta cheio na hora em que você chega), o jogo montava todos os corpos no mesmo instante, e isso dava uma travadinha. Agora ele monta no máximo quatro por vez, começando por quem está mais perto de você; os de mais longe aparecem uma fração de segundo depois.
+- **Para grupos pequenos nada muda:** até quatro corpos novos de uma vez continuam aparecendo na hora, e os corpos caídos também.
+
+```
+
+## Mensagem 98 de 98 (643 caracteres)
+
+```
+## Servidor mais leve com muita gente
+- **Travadinha de 2 em 2 minutos:** o servidor gravava todos os personagens no mesmo instante, e com 20 ou 30 pessoas jogando isso segurava o jogo de todo mundo por um momento. Agora ele grava um jogador de cada vez, espalhado em pouco mais de um segundo.
+- **Entrar no jogo não trava mais os outros:** conferir a senha de quem entra era feito no meio do jogo; agora é feito à parte.
+- **Criar, apagar ou reencarnar um personagem** não faz mais o servidor reler todas as contas.
+- O servidor passou a anotar no log dele quando alguma coisa demora (linhas `[perf`), pra ficar fácil achar o que ainda pesa.
+
+```
+
+## Mensagem 99 de 99 (428 caracteres)
+
+```
+## Login mais seguro
+- **A mesma conta em duas telas:** o servidor ficou mais rigoroso ao recusar uma segunda entrada na conta que já está conectada.
+- **Conta com o arquivo estragado no servidor:** entrar numa conta assim criava uma conta nova por cima, e os personagens se perdiam. Agora o servidor recusa a entrada, pede pra tentar de novo ou chamar um administrador, e deixa o arquivo como está, pra dar tempo de consertar.
+
+```
+
+## Mensagem 100 de 100 (327 caracteres)
+
+```
+## Admin: conta com o arquivo estragado
+- **Comandos de administrador:** quando o arquivo de uma conta existe e não abre, o `--admin`, o terminal do servidor e o painel agora dizem isso, e o motivo fica no log do servidor. Antes respondiam que a conta não existia ou que ela nascia no primeiro login. O arquivo fica como está.
+
+```
+
+## Mensagem 101 de 101 (313 caracteres)
+
+```
+## Admin: a conta com o arquivo estragado aparece nas listas
+- **Listas de contas:** a conta cujo arquivo existe e não abre agora aparece marcada no `contas` e no `admins` do terminal do servidor e na lista do painel de administrador. Antes ela só ficava de fora, como se não existisse. O arquivo fica como está.
+
+```
+
+## Mensagem 102 de 102 (336 caracteres)
+
+```
+## Servidor: o console sem o aviso repetido
+- **Console do servidor:** as listas de contas (o `contas` e o `admins` do terminal e a lista do painel de administrador) não repetem mais, a cada vez, o aviso `[store] conta ilegivel` de cada arquivo estragado. A conta continua marcada na lista, e o motivo continua indo uma vez para o log.
+
+```
+
+## Mensagem 103 de 103 (316 caracteres)
+
+```
+## Servidor: aviso de arquivo estragado uma vez só
+- **Console do servidor:** o aviso `[store] conta ilegivel` de um arquivo estragado na pasta de contas agora sai uma vez por arquivo, e não a cada comando de administrador ou a cada varredura da pasta. Se o arquivo for consertado e estragar de novo, o aviso volta.
+
+```
+
+## Mensagem 104 de 104 (574 caracteres)
+
+```
+## Servidor: o `contas` mostra a cópia solta e o arquivo sem nome
+- **Terminal do servidor:** o comando `contas` agora mostra, marcados e no fim da lista, os arquivos da pasta de contas que não tinham sinal nenhum: `[SOLTO]`, o arquivo com um nome que nenhuma conta abre (uma cópia deixada na pasta, como `goku - Copia.json`); `[OUTRO NOME]`, o arquivo de conta que traz dentro a conta de outro arquivo (uma cópia como `goku_backup.json`); e `[SEM NOME]`, o arquivo de conta que abre mas não traz nome de conta dentro. O `admins` e o painel de admin continuam como estavam.
+
+```
+
+## Mensagem 105 de 105 (435 caracteres)
+
+```
+## Admin: a cópia de um arquivo de conta não aparece mais como conta
+- **Listas de contas:** se alguém copiar um arquivo de conta dentro da pasta de saves do servidor (por exemplo `goku_backup.json` ou `goku - Copia.json`), a cópia não aparece mais como uma segunda conta igual no painel de admin, nem no `contas` e no `admins` do terminal. Ela continua aparecendo só no `contas` do terminal, marcada como `[SOLTO]` ou `[OUTRO NOME]`.
+
+```
+
+## Mensagem 106 de 106 (503 caracteres)
+
+```
+## Servidor: cópia de arquivo de conta não sobrescreve mais a conta
+- **Pasta de saves:** uma cópia de um arquivo de conta deixada na pasta de saves do servidor (por exemplo `goku_backup.json`) não é mais lida como se fosse a conta. Antes, a limpeza que roda quando o servidor sobe e a reciclagem de vaga podiam gravar a cópia velha por cima da conta de verdade, e a pessoa perdia o progresso feito desde a cópia. O comando de admin por nome de personagem também deixa de dar empate por causa da cópia.
+
+```
+
+## Mensagem 107 de 107 (932 caracteres)
+
+```
+## Admin: céu limpo pelo painel, e aviso da conta que só está numa cópia
+- **Clima (painel de admin):** escolher *céu limpo* no seletor do cartão *Clima deste planeta* e apertar *Forçar* agora funciona: o céu fica limpo por 20 minutos, sem nenhum efeito de clima. Antes o servidor respondia que não conhecia o clima `Limpo` e nada mudava. A linha *Agora* do cartão passa a dizer *céu limpo (forçado)*, e o *Voltar ao natural* devolve o céu ao sorteio.
+- **Contas (servidor):** quando um comando de admin procura uma conta cujo arquivo foi renomeado na pasta de saves (por exemplo `goku.json` virou `goku_backup.json`), a resposta agora diz qual arquivo guarda a conta e que o arquivo dela não está na pasta. Antes ele só dizia que não achou e mandava a pessoa entrar de novo, o que criava uma conta vazia com o mesmo nome. E se outra conta tiver um personagem com esse mesmo nome, o comando não cai mais nela: avisa e não faz nada.
+
+```
+
+## Mensagem 108 de 108 (326 caracteres)
+
+```
+## Admin: verbo Clear Weather
+- **Clima (aba Admin):** a lista de verbs ganhou o `Clear Weather`: um clique e o céu fica limpo por 20 minutos, sem nenhum efeito de clima -- o mesmo de escolher *céu limpo* e apertar *Forçar* no cartão *Clima deste planeta*. O `Release Weather` continua devolvendo o céu ao sorteio do relógio.
+
+```
+
+## Mensagem 109 de 109 (340 caracteres)
+
+```
+## Planeta: a destruição passa por cima do céu limpo forçado
+- **Destruição de planeta:** se um admin tiver forçado *céu limpo* (pelo cartão do clima ou pelo `Clear Weather`), a destruição do planeta agora põe o céu dela por cima. Antes o céu limpo forçado segurava o céu da destruição por até 20 minutos, e o planeta morria de céu aberto.
+
+```
+
+## Mensagem 110 de 110 (371 caracteres)
+
+```
+## Planeta: a destruição passa por cima de qualquer clima forçado
+- **Destruição de planeta:** o céu da destruição agora entra por cima de **qualquer** clima que um admin tenha forçado antes (nevasca, tempestade, chuva de sangue...), e não só do céu limpo. Antes um clima forçado com mais da metade da força segurava o céu da destruição, e o planeta morria debaixo dele.
+
+```
+
+## Mensagem 111 de 111 (884 caracteres)
+
+```
+## Admin: comandos no chat, com autocompletar
+- **Comandos de admin no chat:** quem é admin pode digitar os verbs da aba Admin como comandos, no estilo `/tp Fulano`, `/bring Fulano`, `/heal`, `/weather Nevasca 0.5`. Todo verb da lista também vira comando pelo nome dele sem espaços (`/destroythisplanet`), inclusive os que forem criados depois. `/help` lista todos.
+- **Autocompletar:** com a barra digitada, o chat sugere os comandos e os valores (quem está online, formas, climas...). Tab completa, as setas escolhem, e o Enter manda só o que está escrito.
+- **No lugar de um jogador:** o nome dele, `eu`, `alvo` (quem está marcado) ou `#id`.
+- **Aviso só para admins:** quando um admin usa um comando (pelo chat ou pelo botão), os outros admins online leem no chat quem usou e o quê. Jogador comum não recebe nada, e para ele esses comandos continuam sendo *comando desconhecido*.
+
+```
+
+## Mensagem 112 de 112 (1.150 caracteres)
+
+```
+## Admin: ferramentas de teste
+- **Ficha:** `/get <campo> [jogador]` lê e `/set <campo> <valor> [jogador]` escreve um campo da ficha pelo nome (o chat completa os nomes); `/bp <valor> [jogador]` é o atalho do BP de base. `/bprecord` mostra o maior BP do servidor, e `/bprecord recalcular` o refaz.
+- **Zeni e itens:** `/zeni <quanto> [jogador]` (número negativo tira), `/giveitem <item> [quantos] [jogador]` e `/removeitem <item> [quantos] [jogador]`.
+- **Lugares:** `/planet <lugar> [jogador]` leva ao ponto de chegada de um planeta, e `/pos <x> <y>` a um tile da zona em que você está.
+- **Modo deus:** `/god [jogador]`, ou o botão *God Mode* da aba Admin: nada fere, o corpo não cai nem morre pelas mortes comuns, e o Ki e o vigor não acabam. Sai com o relog.
+- **NPCs:** `/npc [molde] [quantos]` cria gente comum, bicho ou soldado ao seu lado (sem nada, lista os moldes); `/delnpc alvo` e `/delnpcs` apagam os criados assim.
+- **Hora e mortos:** `/settime <hora>` adianta o céu até a hora dada, e `/reviveall` põe de pé todo jogador morto.
+- Quem recebe não lê nada que fale em admin; os outros admins leem o aviso de sempre. `/help` lista tudo.
+
+```
+
+## Mensagem 113 de 113 (531 caracteres)
+
+```
+## Admin: ferramentas de teste (acertos)
+- `/set` também recusa o campo que a fera (Oozaru), o Ki Shield ou as peças de dreno estão segurando, como já fazia com os buffs: o valor escrito no meio sairia errado quando o efeito acabasse.
+- `/giveitem` e `/removeitem` aceitam o id inteiro de um item com estado (os que têm `|` no id, como um livro de ensinamentos), e o `/removeitem` tira também o item que o catálogo não conhece mais.
+- A frase do modo deus diz quais mortes continuam valendo, e avisa quando o alvo já estava caído.
+
+```
+
+## Mensagem 114 de 114 (714 caracteres)
+
+```
+## Admin: o jogador não lê que foi um admin
+- Quem é expulso, calado ou posto num cargo por um admin não lê mais que foi um admin: as frases perderam a menção (“você foi desconectado.”, “você foi calado.”, “você assume: o cargo.”).
+- A destituição feita por um admin sai sem o motivo entre parênteses, pro ex-dono e pro servidor inteiro (dizia “decisão de um administrador” e o nome de quem usou o comando). Quem tirou continua no admin.log, e os motivos de regra (negligência, covardia, dono que sumiu) continuam sendo ditos.
+- O mesmo no Aprendiz de Kaioshin dado ou tirado por um admin, no aviso da limpeza total do servidor e no resultado da luta de torneio que o admin encerra (“encerrada pela organização”).
+
+```
+
+## Mensagem 115 de 115 (351 caracteres)
+
+```
+## Admin: mensagem particular sem assinatura
+- A mensagem particular de admin (`/pm`) chega ao jogador como “[aviso] texto”, sem o “[admin]” e sem o nome de quem mandou. Quem mandou continua lendo o eco, e os outros admins a cópia assinada.
+- A explicação do `/pm` diz isso a quem usa: “Manda um aviso particular a um jogador, sem dizer quem mandou.”
+
+```
+
+## Mensagem 116 de 116 (577 caracteres)
+
+```
+## Admin: atos sem o nome do personagem
+- O planeta destruído por comando de admin (`/destroyplanet` e `/killplanet`) não é mais creditado ao personagem do admin: o jornal conta o planeta destruído sem dizer por quem, e ele não entra na conta de planetas nem na ficha da Patrulha.
+- O Bills derrubado pelo `/bills avancar` é anunciado sem o nome do admin (“BILLS FOI DERRUBADO NA TERRA por alguém!”).
+- O batismo de planeta pelo direito de admin sai sem assinatura: o anúncio é “um mundo foi batizado: ...” e o cartão “Nome deste planeta” mostra só o nome original do planeta.
+
+```
+
+## Mensagem 117 de 117 (589 caracteres)
+
+```
+## Chefes de saga: a gravidade não vira poder
+- Os chefes de saga continuam com a maestria de **300x de gravidade** (um planeta pesado não os esmaga), mas ela **não vira mais poder**: o bônus do aclimatado não vale para eles. Desde o começo de novembro eles estavam mais fortes do que deviam: **21%** em planeta de gravidade normal (Terra, Namek) e no espaço, **7%** em Vegeta e no Inferno, menos nos planetas mais pesados.
+- **Bills** volta aos **300 bilhões** em repouso na Terra (estava em 363) e aos **77 trilhões** na Fury; **Whis** volta a ter **3x** o poder de quem treina com ele.
+
+```
+
+## Mensagem 118 de 118 (543 caracteres)
+
+```
+## Primeira transformação: o X não desfaz mais a forma no meio da cena
+- Apertar **X** no meio da cutscene da **primeira transformação** de uma forma não faz mais nada (não recua a forma, não libera o Ki e não apaga o Kaio-ken): a transformação segue até o fim. Antes, o X desfazia a forma de verdade enquanto a cena continuava na tela: o personagem ficava parado, sem interface e sem a proteção da cena, e no fim ficava com o cabelo da forma mesmo estando na forma base.
+- Quando a cena solta o personagem, o X volta a funcionar como sempre.
+
+```
+
+## Mensagem 119 de 119 (946 caracteres)
+
+```
+## O X não desfaz mais a forma no meio de nenhuma cena de transformação
+- A regra da primeira transformação agora vale para **toda cena de transformação**: a completa, a curta (das formas com menos de 50% de maestria) e a do Oozaru. Enquanto a cena prende o personagem, apertar **X** não faz nada; quando ela solta, o X volta a funcionar como sempre. A cena curta prende por até 10 segundos, conforme a forma.
+- Isso inclui a cena que toca quando o próprio X desce um degrau para uma forma com menos de 50% de maestria (por exemplo, do Super Saiyajin 2 para o Super Saiyajin): o X apertado durante essa cena é ignorado; aperte de novo quando ela soltar o personagem. Com 50% de maestria ou mais na forma de baixo não há cena, e os toques seguem um atrás do outro.
+- Antes, na cena curta, o X desfazia a forma de verdade enquanto a cena continuava na tela, e o personagem podia terminar com o cabelo de Super Saiyajin mesmo estando na forma base.
+
+```
+
+## Mensagem 120 de 120 (1.340 caracteres)
+
+```
+## O C duplo e a tecla de forma não mudam mais a forma no meio da cena de transformação
+- Enquanto a cena de transformação prende o personagem (a completa, a curta das formas com menos de 50% de maestria e a do Oozaru), apertar **C duas vezes** ou a **tecla de uma forma** não faz nada, como já era com o **X**. O toque é ignorado, não fica guardado: aperte de novo quando a cena soltar o personagem.
+- Quem apertava C quatro vezes seguidas para ir da base ao Super Saiyajin 2, com as duas formas abaixo de 50% de maestria, agora para no Super Saiyajin: os toques dados durante a cena dele (10 segundos) são ignorados. Para subir, aperte C duas vezes de novo depois que a cena soltar o personagem. Formas com 50% de maestria ou mais continuam entrando sem cena.
+- Antes, o segundo pedido entrava por cima da cena em andamento: as duas cenas tocavam juntas e o personagem podia terminar com o cabelo de uma forma estando em outra (por exemplo, o cabelo do Super Saiyajin com o poder do Super Saiyajin 2).
+- A cena de transformação agora acompanha o servidor: se a forma cai ou é trocada no meio dela (por exemplo, um nocaute, um admin ou um X logo no fim da cena), a cena acaba e o personagem termina com a aparência da forma em que realmente está. Antes, a cena seguia até o fim e vestia a forma antiga. A cena do Oozaru continua como era.
+
+```
+
+## Mensagem 121 de 121 (327 caracteres)
+
+```
+## O gesto ignorado no meio da transformação agora avisa no chat
+- Apertar **C duas vezes**, a **tecla de uma forma** ou **X** no meio da cena de transformação continua sem efeito, mas agora o chat avisa: *a transformação ainda não terminou.* O aviso aparece uma vez por cena; aperte de novo quando a cena soltar o personagem.
+
+```
+
+## Mensagem 122 de 122 (496 caracteres)
+
+```
+## Na primeira transformação, o aviso do gesto ignorado aparece na própria cena
+- Na cena da **primeira vez** de uma forma a tela fica sem interface, e o aviso *a transformação ainda não terminou.* só era lido no chat depois que a cena acabava. Agora, no primeiro aperto de **C duas vezes**, da **tecla de uma forma** ou de **X** no meio dela, o aviso aparece também na **faixa preta de baixo** da própria cena, por uns 4 segundos. Continua sendo um aviso por cena, e ele continua indo pro chat.
+
+```
+
+## Mensagem 123 de 123 (226 caracteres)
+
+```
+## O marcador de nascimento saiu da tela
+- A manchinha clara que ficava pulsando no ponto onde os personagens nascem não é mais desenhada, em nenhum dos 14 lugares de nascimento. O lugar de nascer continua exatamente o mesmo.
+
+```
+
+## Mensagem 124 de 124 (610 caracteres)
+
+```
+## A lava ganhou luz própria e a animação que faltava
+- **Luz própria:** a lava agora brilha sozinha: não escurece mais à noite nem quando o tempo fecha. De dia e de noite ela aparece com a cor cheia do sprite, enquanto o chão em volta continua escurecendo normalmente (a chuva, a fumaça e a neblina ainda passam por cima dela). Vale pra toda lava do jogo: a dos planetas vulcânicos e a do Inferno, do Makyo Star, das cavernas e de Vegeta.
+- **Animação:** a lava dos planetas vulcânicos gerados estava parada num quadro só. Agora ela usa os 5 quadros do sprite original, como a lava dos outros mapas já usava.
+
+```
+
+## Mensagem 125 de 125 (448 caracteres)
+
+```
+## A lava agora ilumina a região em volta
+- A lava passou a iluminar o chão e quem está perto dela, com o mesmo tipo de luz das tochas e das fogueiras: um clarão alaranjado que alcança uns 4 tiles e enfraquece com a distância. Vale pra toda lava do jogo (planetas vulcânicos, Inferno, Makyo Star, cavernas e Vegeta), de dia e de noite — de noite é quando mais aparece.
+- Diferente das tochas, a luz da lava não tremula e não é barrada por paredes.
+
+```
+
+## Mensagem 126 de 126 (795 caracteres)
+
+```
+## O painel de vida e Ki do canto ficou com cara de jogo de luta
+- O painel do canto de cima à esquerda foi redesenhado: agora ele mostra o rosto do seu personagem (que muda quando você se transforma), o nome, uma barra de vida comprida e, embaixo dela, as barras de Ki, vigor e nutrição.
+- A barra de Ki é amarela e tem cinco gomos. Com o Ki em 100% ela fica cheia e com um brilho que pulsa devagar; passando de 100%, uma barra roxa vai cobrindo o amarelo — quando o roxo chega ao fim, você está no seu limite de carga.
+- Quando você apanha, o pedaço de vida que acabou de perder fica claro por um instante antes de sumir. O traço do desmaio (20%) continua na barra de vida.
+- O BP, o poder efetivo, a hora e os avisos (guarda levantada, atordoado, exausto...) continuam logo abaixo do painel.
+
+```
+
+## Mensagem 127 de 127 (588 caracteres)
+
+```
+## Os atributos do menu P viraram um diagrama
+- No menu P, aba **Stats**, o cartão **Atributos** trocou as oito barras por um diagrama no estilo dos jogos de luta: um eixo por atributo, e o desenho laranja mostra de relance onde o seu personagem é forte e onde é fraco.
+- A ponta de cada eixo compara com o seu maior atributo: o melhor encosta na borda e os outros ficam para trás na proporção.
+- O número de cada atributo e o alto, médio ou baixo (contra a sua própria média) continuam escritos em cada ponta, em verde, branco ou vermelho. A Força de Vontade continua na linha de baixo.
+
+```
+
+## Mensagem 128 de 128 (490 caracteres)
+
+```
+## O Kaio-ken deixa o personagem avermelhado
+- Quem usa o **Kaio-ken**, na base ou no Super Saiyajin Blue, fica com o personagem inteiro avermelhado enquanto ele durar: cabelo, pele, roupa e o que estiver usando. A aura vermelha continua como era.
+- Todo mundo por perto vê. O rastro da corrida, a miragem e o rosto do painel de luta avermelham junto.
+- Apagou o Kaio-ken, as cores voltam na hora. A auréola de quem morreu, o barco e os efeitos da forma por cima do corpo não mudam de cor.
+
+```
+
+## Mensagem 129 de 129 (456 caracteres)
+
+```
+## NPC que perde um membro não enche mais o chat
+- Quando um NPC comum perde um braço, uma perna ou o rabo (pela gravidade, por um golpe, por qualquer coisa), o aviso de que o membro foi arrancado não aparece mais no chat de todo mundo por perto.
+- Só lê o aviso quem está com esse NPC marcado como alvo, e precisa estar à vista dele.
+- Jogador e chefe continuam avisando quem está por perto, como antes. E quem perde o membro continua lendo o aviso dele.
+
+```
+
+## Mensagem 130 de 130 (1.074 caracteres)
+
+```
+## Idade: 1 ano a cada 6 horas, e a velhice
+- O personagem envelhece 1 ano a cada 6 horas de relógio desde a criação, mesmo com você fora do jogo. Quem já existia começa a contar a partir desta atualização. O calendário, a duração do dia e os bônus de treino da Sala do Tempo não mudaram, e a Sala continua envelhecendo pela dilatação dela.
+- Depois do auge da raça (Humano 50, Saiyajin 80, Namekuseijin 200...): o cabelo fica branco, os ganhos de BP caem 25% e todo custo de Ki fica 25% menor.
+- Ao chegar à expectativa de vida da raça (o auge vezes 1,5): a cada hora no jogo há 10% de chance de morrer de velhice, e a chance sobe 5% por ano a mais; o poder também cai, cada ano um pouco mais, até o limite de 90% (x0,1).
+- Pedir a juventude às Esferas do Dragão desfaz tudo isso. Quem morre de velhice não pode ser revivido pelo Enma: só reencarnar, ou visitar os vivos como morto. Morto, o personagem não sofre a velhice no poder nem nos ganhos.
+- A aba Stats mostra a fase da idade e o que a velhice está fazendo, e a aba World diz quanto falta pro próximo aniversário.
+
+```
+
+## Mensagem 131 de 131 (690 caracteres)
+
+```
+## Queda de poder pela idade, refeita
+- Depois do auge da raça o poder cai aos poucos, a cada ano, até chegar a 10% a menos (x0,9) na expectativa de vida. No Humano são 0,4% por ano (dos 50 aos 75); cada raça cai no próprio ritmo, conforme a distância entre o auge e a expectativa (Saiyajin 0,25% por ano, Namekuseijin 0,1%).
+- Da expectativa de vida em diante continua a regra dos 5% por ano, até o limite de 90% (x0,1). A curva antiga de declínio saiu: no ano da expectativa a queda é de 10% exatos, e não mais 12,5%.
+- A criança continua crescendo até os 25 como antes, e o morto continua sem a velhice no poder. O aviso de quem passa do auge agora diz quanto a raça dele perde por ano.
+
 ```

@@ -115,8 +115,33 @@ public partial class RoboDoRadioVivo : Node
 		_outro = 0;
 	}
 
-	private void ContarRadio(int quem, ushort seq, byte[] dados, int n) { if (quem == _outro) _pacotesDeRadio++; }
-	private void ContarPerto(int quem, ushort seq, byte dist, bool parede, byte[] dados, int n) { if (quem == _outro) _pacotesDePerto++; }
+	private void ContarRadio(int quem, ushort seq, byte[] dados, int n)
+	{
+		if (quem != _outro) return;
+		_pacotesDeRadio++;
+		ConferirACopia(seq, dados, n, ref _ultimoDeRadio, ref _seqDoUltimoDeRadio, ref _copiasDeRadio);
+	}
+
+	private void ContarPerto(int quem, ushort seq, byte dist, bool parede, byte[] dados, int n)
+	{
+		if (quem != _outro) return;
+		_pacotesDePerto++;
+		ConferirACopia(seq, dados, n, ref _ultimoDePerto, ref _seqDoUltimoDePerto, ref _copiasDePerto);
+	}
+
+	// (pedido 235e) A COPIA DO QUADRO ANTERIOR, PELO FIO DE VERDADE: o pacote que chega colado no anterior tem que trazer
+	// o audio do anterior, byte a byte -- o que o servidor repassou e o que o `GameClient` leu.
+	private int _copiasDeRadio, _copiasDePerto, _copiasDeVozAntes;
+	private byte[]? _ultimoDeRadio, _ultimoDePerto, _anteriorDoOutro;
+	private ushort _seqDoUltimoDeRadio, _seqDoUltimoDePerto;
+
+	private static void ConferirACopia(ushort seq, byte[] dados, int n, ref byte[]? ultimo, ref ushort seqDoUltimo, ref int certas)
+	{
+		ReadOnlySpan<byte> copia = GameClient.Instance is { } cli ? cli.CopiaDoQuadroAnterior : default;
+		if (ultimo != null && (ushort)(seq - seqDoUltimo) == 1 && copia.SequenceEqual(ultimo)) certas++;
+		ultimo = dados.AsSpan(0, n).ToArray();
+		seqDoUltimo = seq;
+	}
 	private void AoSubir(int de, int pra, int bytes) { if (de == _eu && pra == _outro) _subiram++; }
 
 	private void AoTocar(int quem, Vector2[] estereo, int n, bool ehEstalo)
@@ -217,7 +242,11 @@ public partial class RoboDoRadioVivo : Node
 			{
 				_relogioDoOutro -= 1;
 				byte[] q = _tom[_seqDoOutro % _tom.Count];
-				srv.TransmitirDeTeste(_outro, _seqDoOutro++, q, q.Length, _bocaDoOutro == Boca.NoRadio);
+				// (pedido 235e) O OUTRO MANDA A COPIA DO QUADRO ANTERIOR em cada pacote, e um quadro em cada 10 "se perde" (nao
+				// e mandado; a sequencia anda): quem ouve tem que recebe-lo inteiro pela copia do pacote seguinte.
+				ushort seqAgora = _seqDoOutro++;
+				if (seqAgora % 10 != 7) srv.TransmitirDeTeste(_outro, seqAgora, q, q.Length, _bocaDoOutro == Boca.NoRadio, _anteriorDoOutro);
+				_anteriorDoOutro = q;
 			}
 		}
 
@@ -325,6 +354,11 @@ public partial class RoboDoRadioVivo : Node
 				Foto("radio-3-ouvindo.png");
 				Conferir(_pacotesDeRadio > 30, "**o outro transmite e os quadros CHEGAM pelo fio** (`S2C.VozDeRadio`)", $"{_pacotesDeRadio} pacotes");
 				Conferir(cli.PacotesMalLidos(Protocol.S2C.VozDeRadio) == 0, "...lidos certo, todos (nem excecao, nem leitura alem do fim)");
+				Conferir(_copiasDeRadio > 20, "(copia) o radio do outro chega com a copia do quadro anterior em cada pacote, byte a byte",
+					$"{_copiasDeRadio} copias certas em {_pacotesDeRadio} pacotes");
+				Conferir(radio!.RecuperadosDeTeste(_outro) >= 1,
+					"(copia) o quadro que o outro NAO mandou (um em cada 10) volta inteiro pela copia do pacote seguinte -- na fila de quem ouve o radio",
+					$"{radio.RecuperadosDeTeste(_outro)} recuperados");
 				Conferir(_pacotesDePerto == 0,
 					"**e NADA chega pela voz de perto** -- com ele a um tile de mim: o radio nao e a proximidade", $"{_pacotesDePerto} pacotes de voz de perto");
 				Conferir(_quadrosTocados > 15 && _maiorEsquerdo > 0.05, "os quadros viram som no ouvido ESQUERDO",
@@ -365,6 +399,11 @@ public partial class RoboDoRadioVivo : Node
 			case 18:
 				Conferir(_pacotesDePerto > 15 && _pacotesDeRadio == 0,
 					"a voz de PERTO dele chega pela proximidade (ele esta colado) e NAO vaza pro radio", $"perto={_pacotesDePerto} radio={_pacotesDeRadio}");
+				Conferir(_copiasDePerto > 10, "(copia) a voz de PERTO do outro chega com a copia do quadro anterior em cada pacote, byte a byte",
+					$"{_copiasDePerto} copias certas em {_pacotesDePerto} pacotes");
+				Conferir(VozOuvida.Instancia is { } vozDePerto && vozDePerto.RecuperadosDeTeste(_outro) >= 1,
+					"(copia) o quadro que o outro NAO mandou volta inteiro pela copia do pacote seguinte -- na fila de quem ouve de perto",
+					$"{VozOuvida.Instancia?.RecuperadosDeTeste(_outro)} recuperados");
 				_bocaDoOutro = Boca.Calada;
 				break;
 
@@ -394,6 +433,8 @@ public partial class RoboDoRadioVivo : Node
 				Foto("radio-4-transmitindo.png");
 				Conferir(_subiram > 30, "**a tecla do radio manda a minha voz pelo fio** (`C2S.VozDeRadio`) e o servidor a entrega a quem esta na frequencia",
 					$"{_subiram} quadros entregues ao outro");
+				Conferir(srv.CopiasDeRadioDeTeste(_eu) > 20, "(copia) a minha voz pelo radio sobe com a copia do quadro anterior em cada pacote",
+					$"{srv.CopiasDeRadioDeTeste(_eu)} quadros com copia no relay do radio");
 				Conferir(Microfone.NoRadio && srv.TransmitindoNoRadioDeTeste(_eu), "o cliente e o servidor concordam: estou transmitindo");
 				Conferir(radio!.FaixaDeTeste.Contains("transmitindo") && radio.FaixaDeTeste.Contains($"{Frequencia:000}"),
 					"**quem transmite ve que esta no radio, e a frequencia**", radio.FaixaDeTeste);
@@ -468,6 +509,7 @@ public partial class RoboDoRadioVivo : Node
 					"**e o SERVIDOR recusa quem manda sem scouter** (dez quadros forjados pelo fio: nenhum passou dos portoes)",
 					$"entregues={_subiram} seq {_seqAntes} -> {srv.UltimaSequenciaDoRadioDeTeste(_eu)}");
 				Conferir(!srv.FalandoPorVozDeTeste(_eu), "(montagem) a voz de perto esta calada antes do ultimo passo");
+				_copiasDeVozAntes = srv.CopiasDeVozDeTeste(_eu);   // (pedido 235e) so as copias que subirem DAQUI pra frente contam
 				_seqAntes = srv.UltimaSequenciaDoRadioDeTeste(_eu);
 				Apertar("falar_voz");   // a tecla de sempre, sozinha e sem scouter
 				break;
@@ -479,6 +521,8 @@ public partial class RoboDoRadioVivo : Node
 						 && srv.UltimaSequenciaDoRadioDeTeste(_eu) == _seqAntes && radio!.FaixaDeTeste == "",
 					"**a tecla de VOZ sozinha continua falando de perto pelo fio** (`C2S.Voz`), com scouter ou sem -- e nada vai pro radio",
 					$"perto={srv.FalandoPorVozDeTeste(_eu)} noRadio={Microfone.NoRadio} seq do radio {_seqAntes} -> {srv.UltimaSequenciaDoRadioDeTeste(_eu)}");
+				Conferir(srv.CopiasDeVozDeTeste(_eu) - _copiasDeVozAntes > 5, "(copia) a minha voz de perto sobe com a copia do quadro anterior em cada pacote",
+					$"{srv.CopiasDeVozDeTeste(_eu) - _copiasDeVozAntes} quadros com copia no relay de perto, so com a tecla de voz");
 				Soltar("falar_voz");
 				break;
 

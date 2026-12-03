@@ -526,7 +526,9 @@ public sealed partial class GameServer
 				ServerPlayer? a = CorpoDaChave(t.ChaveA), b = CorpoDaChave(t.ChaveB);
 				double vidaA = a?.Ficha.HP ?? 0, vidaB = b?.Ficha.HP ?? 0;
 				DizerAosPresentes(t, "A organizacao ENCERRA a luta! Os juizes decidem por pontos...");
-				TerminarLuta(t, vidaA >= vidaB ? t.ChaveA : t.ChaveB, "encerrada pelo admin: decide a vida");
+				// (2026-11-26, o pedido 258) O RESULTADO VAI PRO SERVIDOR INTEIRO (`AnunciarTorneio`): era "encerrada pelo admin". Fica a
+				// "organizacao" da linha de cima -- o jogador nao le que um admin agiu.
+				TerminarLuta(t, vidaA >= vidaB ? t.ChaveA : t.ChaveB, "encerrada pela organizacao: decide a vida");
 				break;
 		}
 		Avisar(adm, $"torneio adiantado: {t.Rotulo}, fase {t.Fase}.");

@@ -700,8 +700,12 @@ public static class GeradorDeTerreno
 			MinerioPct = 6,           // DM: 3 (:30) x ore_mult 2 (:243)
 			LiquidoEhLava = true,     // DM: water_lava = 1 (:1176)
 			// o DM troca o lago pelo /turf/Water/Water7 (:1309), que e 'Waters.dmi' estado "7"
-			// (Turfs.dm:1618-1619) -- a lava que da dano
-			Agua = new TileVisual("Waters", "7"),
+			// (Turfs.dm:1618-1619) -- a lava que da dano.
+			// PELA TIRA, e nao pela `Waters` (2026-11-30, o pedido 273 -- o dono: "a lava deveria ter animacao do
+			// sprite q ta faltando"): os 5 quadros do "7" comecam na coluna 11 de uma folha de 14 e nao cabem numa
+			// linha, entao o tile dele na `Waters` e PARADO; a animacao (5 quadros de 0,2 s) mora na linha 4 da
+			// `Waters__anim`, com os mesmos pixels. A agua "1" dos outros biomas comeca na coluna 0 e anima ali.
+			Agua = new TileVisual("Waters__anim", "7"),
 			Praia = new TileVisual("Turfs1", "dirt"),           // beach_states (:1184)
 			Planicie = new TileVisual("Turfs1", "ash"),         // plains_states (:1180)
 			Colina = new TileVisual("Turfs1", "hellground"),    // hill_states (:1182)

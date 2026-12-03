@@ -785,6 +785,9 @@ public partial class GameServer
 		// poder de quem pede, a disciplina ligada) -- uma copia na mente, com o poder do molde, seria um atalho
 		// pra um treino que o dono desenhou como premio. Ver `Core/Npc/BillsEWhis.cs`.
 		if (Jandirus.Core.Npc.BillsEWhis.EhMolde(papel.Molde.Id)) return;
+		// (2026-11-13, o pedido 232h) NEM O BABIDI: ele nao luta -- anda atras do Fat Boo, e nada o atinge (`GameServer.Babidi.cs`). Uma copia
+		// dele na mente seria um Babidi que apanha.
+		if (string.Equals(papel.Molde.Id, Jandirus.Core.Npc.SagaDoBuu.MoldeDoBabidi, StringComparison.OrdinalIgnoreCase)) return;
 
 		float raio2 = RaioDaVista * RaioDaVista;
 		foreach (ServerPlayer o in ZoneList(chefe.Zone.Hash))

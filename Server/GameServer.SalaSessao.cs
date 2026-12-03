@@ -318,8 +318,8 @@ public sealed partial class GameServer
 			antes, pl.SalaDiasDaSessao, Jandirus.Core.World.SalaDoTempo.Dilatacao(pl.Zone));
 		for (int i = 0; i < anosFechados && !pl.Ficha.dead; i++) EnvelhecerNaSala(pl);
 
-		// O ANO QUE FECHOU PODE TER MATADO DE VELHICE (`ConferirMorteDeVelhice`): o corpo ja esta a caminho do
-		// alem, e o resto deste passo falaria de uma sala em que ele nao esta mais.
+		// O CORPO QUE MORREU (ate 2026-12-02 o ano que fechou podia matar de velhice aqui; desde o pedido 281 so o sorteio
+		// de hora em hora mata) ja esta a caminho do alem, e o resto deste passo falaria de uma sala em que ele nao esta mais.
 		if (!EmAlgumaSala(pl)) return;
 
 		// ============================ OS AVISOS 10/5/1 ============================
@@ -401,19 +401,19 @@ public sealed partial class GameServer
 	/// </summary>
 	private void EnvelhecerNaSala(ServerPlayer pl)
 	{
+		int antes = pl.Idade;
 		pl.Idade++;
 		pl.Ficha.Idade = pl.Idade;
 		pl.Ficha.ContarOsAnos(1);   // o mesmo ano do AgeCheck (`Aging.dm:125-139`), que ate 2026-10-25 tambem somava o potencial oculto
 		pl.Ficha.Statify();
 		pl.SigAtributos = "";
 
-		// O ANO VIROU PRA ELE -- e no DM e exatamente isso que chama o `AgeCheck` (`WorldClock.dm:92`,
-		// o `proc/Years()`), entao e o lugar certo pra pergunta "o corpo aguentou mais um ano?". Ver
-		// `ConferirMorteDeVelhice`. (2026-10-17) O CALENDARIO DE FORA SEGUE CONTANDO os meses de quem esta
-		// aqui dentro (`GameServer.Calendario.cs`): a sala soma anos inteiros, o calendario soma meses, e as
-		// duas contas se somam -- o dono: *"nas salas do tempo a pessoa envelhece mais rapido mesmo com esse
-		// sistema de calendario"*.
-		ConferirMorteDeVelhice(pl);
+		// O ANO VIROU PRA ELE. (2026-12-02, o pedido 281) O RELOGIO DE FORA SEGUE CORRENDO por cima de quem esta aqui dentro (1 ano a cada
+		// 6 h, `GameServer.Calendario.cs`): a sala soma anos inteiros, o relogio soma meses, e as duas contas se somam -- o dono: *"o
+		// envelhecimento da sala do tempo ainda se mantem , dentro dela o envelhecimento segue a dilatacao temporal"*. O ano da sala NAO
+		// MATA mais na hora: a morte de velhice e so o sorteio de hora em hora (`SortearAVelhice`). Aqui passa o gancho de quem escreve a
+		// idade (o cabelo e os avisos).
+		AIdadeMudou(pl, antes);
 	}
 
 	// =====================================================================

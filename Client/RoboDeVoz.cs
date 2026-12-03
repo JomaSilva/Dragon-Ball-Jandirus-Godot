@@ -62,6 +62,8 @@ public partial class RoboDeVoz : Node
 		ATorneiraAceitaARajadaHonesta();
 		OGanhoAutomaticoLevantaAVozBaixa();
 		OAceiteDoPlaytest();
+		ARedeDeQuemEstaLonge();
+		ACopiaDoQuadroAnterior();
 
 		// DOIS PLACARES, e os dois tem que fechar: as checagens (o sistema funciona) e as injecoes (a
 		// bancada enxerga quando ele nao funciona). Ver `Injetar`.

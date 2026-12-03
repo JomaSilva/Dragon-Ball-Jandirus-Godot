@@ -160,6 +160,12 @@ public sealed partial class GameServer
 	/// numeros de depois da perda -- o segundo braco nao custa o mesmo que o primeiro); quem ASSISTE le so o
 	/// fato, como no DM. So a RAIZ fala: a mao que foi de carona no braco nao ganha frase propria (o DM a
 	/// anunciaria com "...is torn off along with it!", `:108`, se o `parentlimb` dele funcionasse).
+	///
+	/// (2026-12-01, o pedido 280) QUEM ASSISTE NAO E MAIS TODO MUNDO -- o dono, pelos jogadores, que reclamavam da enxurrada de linhas de NPC esmagado pela gravidade:
+	/// *"...so notifique caso seja um player sendo desmembrado, ou um boss, ou se for um npc q ta no target desse jogador, e somente o jogador q ta com target no npc q
+	/// vai receber..."*. O membro de um JOGADOR e o de um CHEFE (o NPC que tem roteiro) avisam quem esta a vista; o de qualquer outro corpo so avisa quem o tem MARCADO
+	/// como alvo (<see cref="ServerPlayer.AlvoId"/>), e ainda a vista. O corpo LARGADO nao chega aqui como ele mesmo (as duas coisas vem de antes deste pedido): o do
+	/// leme divide o `Combate` do dono e fala como o dono, onde o dono esta; o da meditacao profunda tem um gancho sem aviso (`GameServer.Transe.cs`).
 	/// </summary>
 	private void AnunciarMembroPerdido(ServerPlayer d, List<BodyPart> caiu)
 	{
@@ -167,6 +173,10 @@ public sealed partial class GameServer
 		string raiz = caiu[0].Nome;
 
 		Avisar(d, DebuffsDeMembro.FraseDaPerda(raiz, DebuffsDeMembro.De(d.Combate.Corpo)));
-		AvisarPertoG3(d, RaioDaVista, DebuffsDeMembro.FraseDaPerdaAlheia(d.Name, raiz), excetoCentro: true);
+
+		string alheia = DebuffsDeMembro.FraseDaPerdaAlheia(d.Name, raiz);
+		bool aTodos = EhJogador(d) || d.Papel is { EhChefe: true };
+		foreach (ServerPlayer o in ZoneList(d.Zone.Hash))
+			if (o != d && (aTodos || o.AlvoId == d.Id) && (o.Pos - d.Pos).LengthSquared <= RaioDaVista * RaioDaVista) Avisar(o, alheia);
 	}
 }

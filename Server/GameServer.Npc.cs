@@ -206,7 +206,10 @@ public partial class GameServer
 	/// (2026-10-27) O PLANETA QUE DA A RACA, quando nao e o da zona. Nulo = a zona, como sempre foi. So a lista da mente passa outro: o
 	/// habitante lembrado nasce na mente (que nao e berco de ninguem) com a raca do planeta onde foi visto (`ChamarOponenteDaMente`).
 	/// </param>
-	/// <summary>(2026-11-02, o pedido 227n) DEFEITO INJETADO (`--soltosteste`): o chefe nasce sem a maestria de 300x. Falso em jogo, sempre.</summary>
+	/// <summary>
+	/// (2026-11-02, o pedido 227n) DEFEITO INJETADO (`--soltosteste`): o chefe nasce sem a maestria de 300x -- e (2026-11-27, o pedido 261)
+	/// sem a marca `Fighter.SemBonusDeAclimatacao`, que vai junto dela: e o jogo de antes do 227n. Falso em jogo, sempre.
+	/// </summary>
 	internal static bool ChefeSemMaestriaDeTeste;
 
 	private ServerPlayer? NascerNpc(string moldeId, ZoneKey zona, Vec2 pos, ulong lugar, double? media = null, string? planeta = null)
@@ -327,9 +330,16 @@ public partial class GameServer
 
 		// (2026-11-02, o pedido 227n) TODO CHEFE DE SAGA NASCE COM A MAESTRIA DE GRAVIDADE DE 300x -- *"lembrando q boss de saga devem todos
 		// ter maestria de 300x gravidade (eles n tem bonus de acllimacao) pra n acabarem morrendo ao invadir um planeta com gravidade mt
-		// alta"*. Aqui, na porta de todo nascimento: a saga, o vilao solto, o do Inferno, o campeao do wipe.
+		// alta"*. Aqui, na porta de todo nascimento de molde com roteiro: a saga, o vilao solto, o do Inferno, o Bills e o Whis. (O campeao
+		// do wipe NAO passa por aqui: nasce da copia do save do jogador -- `GameServer.CampeaoDoWipe.cs` -- e fica com a maestria dele.)
+		// (2026-11-27, o pedido 261) ...E SEM O BONUS DE ACLIMATACAO, a outra metade da mesma frase: ate aqui os 300x viravam PODER --
+		// +21,06% de expresso num chao de 1x e +1,13% num de 80x (medido na `--billsteste`: o Bills da Terra expressava 363.177.098.877
+		// no lugar dos 300 bilhoes do dono). A marca vai na ficha, junto da maestria, e quem a le e o `PowerLevel`.
 		if (molde.EhChefe && !ChefeSemMaestriaDeTeste)
+		{
 			npc.Ficha.GravMastered = Math.Max(npc.Ficha.GravMastered, Jandirus.Core.Npc.ViloesSoltos.MaestriaDeGravidadeDoChefe);
+			npc.Ficha.SemBonusDeAclimatacao = true;
+		}
 
 		// (2026-11-01, o adendo 210l) O SCOUTER LIGADO, se o molde pede (`scouter`) -- o dono, dos tres da saga Saiyajin: *"Os 3 usam scouter tb
 		// equipado"*. E o MESMO bit que o equipar do jogador acende (`GameServer.Mochila`): mora em `PoderesConcedidos` (o `Poderes` e a soma
@@ -576,6 +586,17 @@ public partial class GameServer
 		// (`_lugarDaTropa`), entao cada um tira a sua. Ver `Npc.FolhasDaTropa`.
 		if (molde.Corpo == FolhasDaTropa.NomeNoMolde && !TropaComOCorpoDoPovoDeTeste)
 			ap.Corpo = FolhasDaTropa.Sortear(SorteioDeNpc.Sorteador(semente, "tropa"));
+
+		// (2026-11-05, o pedido 230) E O CUI E AS FORCAS GINYU de folha propria (o Cui, o Ginyu, o Burter e o Guldo), pelo mesmo caminho: o nome do
+		// personagem no `"corpo"` do molde vira o indice reservado da folha dele -- ver `Npc.CapangasDoFreeza`.
+		if (CapangasDoFreeza.IndiceReservado(molde.Corpo) is int capanga) ap.Corpo = capanga;
+
+		// (2026-11-13, o pedido 232) E O PUI PUI, O DABURA E O BABIDI, pelo mesmo caminho -- ver `Npc.CapangasDoBabidi`.
+		if (CapangasDoBabidi.IndiceReservado(molde.Corpo) is int doBabidi) ap.Corpo = doBabidi;
+
+		// (2026-11-05, o pedido 230h) E A PELE CRAVADA (o Jeice vermelho), DEPOIS do saneamento -- que a zera fora das racas de cor livre. Ver
+		// `MoldeDeNpc.CorDaPele` e `VisualCatalog.PeleEmMatiz`.
+		if (molde.CorDaPele is { } pele) ap.CorPele = pele;
 
 		ap.CorAura = Jandirus.Core.Appearance.CorDeAura.DeSemente(semente);
 

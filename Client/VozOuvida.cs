@@ -351,8 +351,13 @@ public partial class VozOuvida : Node2D
 		}
 		if (f.Gerador == null) return;
 
-		f.Fila.Receber(seq, dados.AsSpan(0, n), distancia, parede, (long)agora);
+		// (pedido 235e) O PACOTE PODE TRAZER A COPIA DO QUADRO ANTERIOR: a fila a usa se a vaga dele ficou vazia.
+		ReadOnlySpan<byte> copia = GameClient.Instance is { } cli ? cli.CopiaDoQuadroAnterior : default;
+		f.Fila.Receber(seq, dados.AsSpan(0, n), distancia, parede, (long)agora, copia);
 	}
+
+	/// <summary>SO BANCADA: quantos quadros perdidos deste falante voltaram inteiros pela copia do pacote seguinte.</summary>
+	public int RecuperadosDeTeste(int id) => _fontes.TryGetValue(id, out Fonte? f) ? f.Fila.Recuperados : 0;
 
 	private Fonte Nascer(int id)
 	{

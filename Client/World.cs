@@ -281,6 +281,7 @@ public partial class World : Node2D
 	private readonly Dictionary<(int X, int Y), Porta> _portasPorCelula = [];
 
 	private Visao _veu = null!;
+	private FiltroDoTempoParado _tempoParado = null!;
 
 	/// <summary>
 	/// AS CAMADAS DO CENARIO DA ZONA (Chao, Decor, Objetos...), na ordem de desenho. Quem as usa e o
@@ -322,6 +323,11 @@ public partial class World : Node2D
 		// (2026-11-02, o pedido 226) ...e poe o vento nas copas dele, uma vez por processo: cada quadro de arvore ganha o material que
 		// verga a copa e deixa o tronco parado. Antes de qualquer zona, pra nenhuma camada ter de se redesenhar. Ver `VentoNaVegetacao`.
 		VentoNaVegetacao.Preparar(_tilesetVivo);
+		// (2026-11-30, o pedido 273) ...e acende a lava dele, pela mesma razao e no mesmo instante: todo tile de lava (as folhas `Lava2017`
+		// dos pre-feitos e a tira do "7" dos Vulcanicos gerados) ganha o material que a noite nao escurece. O indice de tiles e lido
+		// aqui, e nao so na primeira zona: e ele que diz, pelo nome, onde a lava mora no tileset. Ver `LavaAcesa`.
+		CarregarIndiceDeTiles();
+		LavaAcesa.Preparar(_tilesetVivo, _indice);
 
 		MontarCenario();
 
@@ -362,6 +368,10 @@ public partial class World : Node2D
 
 		_veu = new Visao { Name = "Visao" };
 		AddChild(_veu);
+		// (2026-11-05, o pedido 230) O MUNDO MARROM DO TEMPO PARADO DO GULDO: nasce aqui, com o mundo, e so liga e desliga -- criado na hora, a camada
+		// dele entraria por cima do HUD. Ver `FiltroDoTempoParado`.
+		_tempoParado = new FiltroDoTempoParado { Name = "TempoParado" };
+		AddChild(_tempoParado);
 		// O INTERIOR QUE NAO SE VE E BREU (ver o cabecalho do `Visao`): o veu pergunta ao teto da zona, e
 		// refaz o leque quando ele muda -- outra zona, ou uma celula interna que caiu. Zona sem teto
 		// nenhum entrega nulo, que e "nao ha o que esconder".
@@ -696,6 +706,12 @@ public partial class World : Node2D
 		switch (efeito)
 		{
 			// A CEGUEIRA E O CAMPO DE VISAO INDO A ZERO -- ver Visao.CegoAte.
+			// (2026-11-05, o pedido 230) O TEMPO PARADO DO GULDO: o mundo puxado pro marrom, por baixo da UI -- ver `FiltroDoTempoParado`
+			case Jandirus.Net.Protocol.EfeitoDoTempoParado:
+				_tempoParado.Ligado = ligado;
+				GD.Print($"[world] o tempo parado {(ligado ? "ligou" : "desligou")} o marrom do mundo");
+				break;
+
 			case "cegueira":
 				_veu.CegoAte = ms <= 0 ? 0 : Time.GetTicksMsec() + (ulong)ms;
 				break;
@@ -1750,6 +1766,8 @@ public partial class World : Node2D
 	///
 	/// OS DOIS DESENHISTAS RECEBEM (a chama da forma e a chama do C), e o estouro toca uma vez, na
 	/// subida: `emit_Sound('kaioken.wav')` (`kaioken.dm:175`).
+	///
+	/// (2026-12-01, o pedido 279) E O BONECO RECEBE: o personagem inteiro avermelha enquanto o bit dura -- ver `CharacterVisual.Kaioken`.
 	/// </summary>
 	private void MarcarKaioken(int id, bool ligado)
 	{
@@ -1757,6 +1775,7 @@ public partial class World : Node2D
 		if (corpo.GetNodeOrNull<Aura>(CaminhoDaAura) is not { } aura || aura.NoKaioken == ligado) return;
 
 		aura.Kaioken(ligado);
+		corpo.GetNodeOrNull<CharacterVisual>("Visual")?.Kaioken(ligado);
 		corpo.GetNodeOrNull<CargaVisual>("Carga")?.Kaioken(ligado);
 		if (ligado) Som(corpo, Trilha.Kaioken);
 	}
@@ -2186,6 +2205,10 @@ public partial class World : Node2D
 		// ANTERIOR -- um retangulo sem chuva no meio do espaco. O ramo pre-feito o remonta la embaixo.
 		_teto.Montar(null);
 
+		// (2026-12-01, o pedido 275) A LUZ DA LAVA TAMBEM E DO LUGAR, e sai aqui pelo motivo do teto: so o ramo pre-feito e o do mundo
+		// sorteado a acendem de novo, e os outros ficariam com a lava da zona ANTERIOR acesa nas mesmas coordenadas. Ver `LuzDaLava`.
+		LuzDaLava.Apagar();
+
 		// OS BLOCOS ERGUIDOS TAMBEM SAO DO LUGAR, e saem aqui pelo mesmo motivo: o desenho deles nao mora
 		// na cena da zona, e as camadas que eles escreveram no mapa de colisao (que e CACHEADO por sessao)
 		// voltariam junto na proxima visita. Quem os repoe e o `ReaplicarBlocos`, no fim de cada ramo.
@@ -2437,6 +2460,9 @@ public partial class World : Node2D
 			DesenharEsferas();
 			ReaplicarEstrago();
 			ReaplicarBlocos();
+			// (2026-12-01, o pedido 275) a lava do Vulcanico ilumina em volta: uma luz por bloco de 64 celulas com lava ao alcance, com a
+			// mascara do terreno. Ver `LuzDaLava`.
+			LuzDaLava.Acender(_luzDoMundo, gerado.Terreno);
 			SomDoLugar("", zona.Name, zona);
 			GD.Print($"[world] zona GERADA: {gerado.Ficha()}");
 			Chat.Sistema(gerado.Ficha());
@@ -2587,12 +2613,16 @@ public partial class World : Node2D
 		SomDoLugar(Trilha.AmbienteDe(e.Zona), e.Zona, zona);
 
 		ulong tLuz = Time.GetTicksUsec();
-		// fogueiras, tochas e lava do planeta novo (as do anterior somem junto com ele)
+		// fogueiras e tochas do planeta novo, as do `.luz` (as do anterior somem junto com ele); a lava acende logo abaixo, pela `LuzDaLava`
 		_luzDoMundo.CarregarLuzes(e.Luzes);
 
 		// E O INDICE DE TILES, que a destruicao de cenario precisa. Aqui, e nao na primeira celula
 		// que cai: la ele cairia no meio do quadro do primeiro golpe pesado da partida.
 		CarregarIndiceDeTiles();
+		// (2026-12-01, o pedido 275) E A LAVA DO MAPA ILUMINA EM VOLTA: uma luz por bloco de 64 celulas com lava ao alcance, com a mascara
+		// das celulas de lava do `.pedacos` que a cena ja leu. Depois do indice, que diz pelo nome quais fontes sao lava; o tamanho do mapa
+		// decide a resolucao e corta os blocos na borda; o custo entra no "luzes" da linha abaixo.
+		LuzDaLava.Acender(_luzDoMundo, (_zonaAtual as PlanetaPreFeito)?.Pedacos, _indice, e.W, e.H);
 		GD.Print($"[perf] {e.Zona}: pedacos {(tCol - tPed) / 1000.0:0.0} ms"
 				 + $" | mapas {(tLuz - tCol) / 1000.0:0.0} ms | luzes {(Time.GetTicksUsec() - tLuz) / 1000.0:0.0} ms"
 				 + $" | TOTAL {(Time.GetTicksUsec() - tLoad) / 1000.0:0.0} ms");
@@ -3669,6 +3699,26 @@ public partial class World : Node2D
 		// A HORA DO SERVIDOR NESTE SNAPSHOT (ver `GameClient.ServidorMsDoSnapshot`): cada corpo
 		// remoto recebe `servidorMs - e.IdadeMs` como a hora da amostra.
 		long servidorMs = GameClient.Instance?.ServidorMsDoSnapshot ?? 0;
+		RetratosDeTeste++;
+		// (2026-11-23, o pedido 242) A FILA DE NASCIMENTO -- ver `World.FilaDeNascimento.cs`. O laco de sempre mora logo abaixo, no
+		// `TratarEstados`; o que este metodo decide e se os corpos sem boneco deste retrato nascem nele (poucos: como sempre) ou esperam a
+		// vez (muitos, ou a fila ja andando) -- e ele da a vez a fila antes de sair.
+		TratarEstados(estados, servidorMs, pelaFila: VaoPelaFila(estados));
+		NascerDaFila();
+		DizerOsNascidos();
+
+		EsconderObrasNoBreu();
+		EsconderAltosNoBreu();
+	}
+
+	/// <summary>
+	/// O LACO DO RETRATO, corpo a corpo -- o que o <see cref="AoReceberSnapshot"/> sempre fez. Separado dele em 2026-11-23 (o pedido 242) pra
+	/// ter DUAS portas de entrada com o mesmo miolo: o retrato do servidor, e a fila de nascimento, que entrega um estado de cada vez com a
+	/// hora do retrato de onde ele veio (<see cref="NascerDaFila"/>). Com <paramref name="pelaFila"/> o corpo que ainda nao tem boneco NAO
+	/// nasce aqui: o estado dele fica guardado, e a cauda do laco nao roda pra ele.
+	/// </summary>
+	private void TratarEstados(List<EntityState> estados, long servidorMs, bool pelaFila)
+	{
 		foreach (EntityState e in estados)
 		{
 			if (GameClient.Instance != null && e.Id == GameClient.Instance.LocalId)
@@ -3745,6 +3795,9 @@ public partial class World : Node2D
 
 			if (!_remotos.TryGetValue(e.Id, out RemotePlayer? r))
 			{
+				// (2026-11-23, o pedido 242) O CORPO DE UM GRUPO GRANDE ESPERA A VEZ: o estado dele fica guardado (sempre o mais novo) e ele
+				// nasce daqui a pouco, por esta mesma porta -- ver `World.FilaDeNascimento.cs`.
+				if (pelaFila) { _aNascer[e.Id] = (e, servidorMs); continue; }
 				r = new RemotePlayer { Name = $"Remoto{e.Id}", Position = new Vector2(e.Pos.X, e.Pos.Y) };
 				// A AURA ENTRA ANTES DO CORPO. Com o `ZIndex = 0` do `SpriteDeAura` quem decide
 				// quem fica atras e a ORDEM DE IRMAO -- e o irmao mais novo desenha por cima.
@@ -3763,7 +3816,7 @@ public partial class World : Node2D
 				_atores.AddChild(r);
 				_remotos[e.Id] = r;
 				VestirCorpoInteiro(e.Id, r);
-				GD.Print($"[world] entrou no meu campo de visao: id {e.Id}");
+				AnotarNascimento(e.Id);
 			}
 
 			// `e.Voando` ENTRA AGORA, e ele era o unico campo do `EntityState` que o corpo remoto nao
@@ -3897,9 +3950,6 @@ public partial class World : Node2D
 			// some por INVISIBILIDADE (a tecnica, `Oculto`) nao ganha sombra -- sumir e o ponto dela.
 			SombraDeQuemVoaAlto(e.Id, r, mostrar: !e.Oculto && escondidoPelaAltura);
 		}
-
-		EsconderObrasNoBreu();
-		EsconderAltosNoBreu();
 	}
 
 	// =====================================================================
@@ -4070,7 +4120,10 @@ public partial class World : Node2D
 		//
 		// SO OS REMOTOS. O meu id nao esta em `_remotos` e o meu boneco nao e destruido aqui: apagar a
 		// minha propria linha deixaria o `VestirCorpoInteiro` do proximo corpo local sem o que vestir.
-		foreach (int id in _remotos.Keys)
+		// (2026-11-23, o pedido 242) ...E OS QUE ESPERAVAM A VEZ DE NASCER (`_aNascer`): a forma chega por pacote proprio, antes do boneco, e
+		// quem ainda estava na fila ja pode ter a dele escrita aqui. Varrendo so o `_remotos` essa memoria ficava de pe, e o mesmo id
+		// reaparecendo noutro planeta, ja na base, nasceria transformado.
+		foreach (int id in _remotos.Keys.Concat(_aNascer.Keys))
 		{
 			_formaDaZona.Remove(id);
 			_feraDaZona.Remove(id);
@@ -4084,6 +4137,11 @@ public partial class World : Node2D
 
 		foreach (RemotePlayer r in _remotos.Values) r.QueueFree();
 		_remotos.Clear();
+		// (2026-11-23, o pedido 242) E A FILA DE NASCIMENTO VAI JUNTO: quem esperava a vez e da zona que ficou pra tras -- nasceria no
+		// planeta novo, no lugar em que estava no velho. Ver `World.FilaDeNascimento.cs`. E AS VAGAS DESTE QUADRO TAMBEM: quem saiu da tela
+		// saiu da zona de antes, e a vaga dele nao e pros corpos do primeiro retrato da zona nova (a morte em massa que me leva junto).
+		_aNascer.Clear();
+		_saidasNoQuadro = 0;
 
 		// OS TIROS SAEM COM OS CORPOS, e pelo mesmo motivo: eles sao da zona que ficou pra tras.
 		EsvaziarTiros();
@@ -4107,7 +4165,12 @@ public partial class World : Node2D
 		if (_remotos.TryGetValue(id, out RemotePlayer? seco) && seco.GetNodeOrNull<CorpoSecando>(CorpoSecando.NomeDoNode) is { } s
 			&& s.Quanto >= CorpoSecando.SecoOBastante)
 			PoeiraDeEstrago.Soltar(_atores, seco.Position, default, CorpoSecando.DoPo);
-		if (_remotos.Remove(id, out RemotePlayer? r)) r.QueueFree();
+		// (2026-11-23, o pedido 242) O CORPO QUE SAI DA TELA ABRE UMA VAGA de nascimento neste quadro (`AnotarSaida`): e por ela que o
+		// cadaver entra no mesmo quadro em que o vivo sai, mesmo numa morte em massa -- ver `World.FilaDeNascimento.cs`.
+		if (_remotos.Remove(id, out RemotePlayer? r)) { r.QueueFree(); AnotarSaida(); }
+		// E QUEM SAIU ANTES DE NASCER sai da fila de nascimento: sem esta linha o corpo de quem ja foi embora nasceria daqui a alguns
+		// quadros, parado onde o retrato o mostrou por ultimo, e ficaria ali ate a troca de zona.
+		_aNascer.Remove(id);
 		SombraDeQuemVoaAlto(id, null, mostrar: false);
 		_looks.Remove(id);
 		// E A QUE ESTAVA ESPERANDO A VIRADA, NA MESMA LINHA DO `_looks`. Quem SAIU nao tem aparencia
@@ -4584,6 +4647,11 @@ public partial class World : Node2D
 			if (ms > 5) GD.Print($"[perf] {_zonaMedida}: PRIMEIRO QUADRO {ms:0.0} ms (sprite + shader + telas)");
 		}
 
+		// (2026-11-23, o pedido 242) A FILA DE NASCIMENTO ANDA AQUI, quadro a quadro -- ver `World.FilaDeNascimento.cs`. Depois da medida do
+		// primeiro quadro da zona (o bloco de cima), que nao e pra pagar corpo novo nenhum.
+		NascerDaFila();
+		DizerOsNascidos();
+
 		TickDoEspectador(delta);
 		AtualizarNaveObservada();   // (2026-10-18) o casco desenhado no olho de quem observa uma nave sem piloto
 		TickDoTremor(delta);
@@ -4707,6 +4775,9 @@ public partial class World : Node2D
 		// (2026-10-31, o pedido 194) A CAMERA DO LOCK-ON afasta mais, se os dois nao cabem -- o degrau que o `CameraDoLockOn` escolheu,
 		// nunca abaixo do piso do jogador. Escrito AQUI porque este e o unico lugar que escreve o zoom da camera a cada quadro.
 		if (_zoomDoLockOn is int zl && zl < z) z = zl;
+		// (2026-11-16, o pedido 236) A CUTSCENE DA PRIMEIRA TRANSFORMACAO manda no zoom enquanto dura -- o enquadre do plano dela, e o UNICO
+		// caso deste metodo que pode FECHAR alem do zoom do jogador (a altura e o lock-on so afastam). Inteiro, como todo zoom daqui.
+		if (CameraNaCena) z = _zoomDaCena;
 		if (z == _zoomAgora) return;
 		_zoomAgora = z;
 		_camera.Zoom = new Vector2(z, z);
@@ -5347,7 +5418,7 @@ public partial class World : Node2D
 		_tremor = Mathf.MoveToward(_tremor, 0, (float)delta * _tremorQueda);
 		if (_tremor <= 0)
 		{
-			if (_camera != null) _camera.Offset = _deslocDoEspectador;
+			if (_camera != null) _camera.Offset = BaseDaCamera();
 			return;
 		}
 
@@ -5362,7 +5433,7 @@ public partial class World : Node2D
 		// A CAMERA CAMINHA ENTRE OS RUMOS, nao salta. Sem o `Lerp` a cadencia lenta viraria um
 		// estrobo de doze posicoes por segundo -- mais devagar que antes, sim, mas tambem mais duro.
 		if (_camera != null)
-			_camera.Offset = _deslocDoEspectador + _tremorDe.Lerp(_tremorPara, _tremorRelogio / _tremorCadencia) * _tremor;
+			_camera.Offset = BaseDaCamera() + _tremorDe.Lerp(_tremorPara, _tremorRelogio / _tremorCadencia) * _tremor;
 	}
 
 	// =====================================================================
@@ -5423,6 +5494,14 @@ public partial class World : Node2D
 			cravar = true;
 			_olhoDoLockOn = false;
 		}
+		else if (CameraNaCena && !LockOnPorBaixoDaCutsceneDeTeste)
+		{
+			// (2026-11-16, o pedido 236) A CUTSCENE E DONA DA CAMERA ENQUANTO DURA: o torneio e o lock-on esperam -- o deslocamento deles
+			// volta a zero, e o dela entra por fora, como parcela propria (`BaseDaCamera`). Sem isto o plano fechado enquadraria o chao
+			// vazio entre quem vira e o alvo travado.
+			_olhoDoLockOn = false;
+			_zoomDoLockOnAnterior = null;
+		}
 		else if (_assistindo && _local != null && IsInstanceValid(_local) && _torneioNaTela is { } t)
 		{
 			Node2D? a = Corpo(t.CorpoA), b = Corpo(t.CorpoB);
@@ -5439,11 +5518,63 @@ public partial class World : Node2D
 		}
 		else _zoomDoLockOnAnterior = null;
 		_deslocDoEspectador = cravar ? alvo : _deslocDoEspectador.Lerp(alvo, Mathf.Clamp((float)delta * 4f, 0f, 1f));
-		if (_camera != null && _tremor <= 0) _camera.Offset = _deslocDoEspectador;
+		if (_camera != null && _tremor <= 0) _camera.Offset = BaseDaCamera();
 		// O OLHO DO VEU VAI COM A CAMERA -- o `EYE_PERSPECTIVE` do DM (ver `Visao.OlhoEmprestado`). Menos no lock-on (e na volta dele): quem
 		// trava um alvo continua no proprio corpo, e o corpo nunca sai da tela.
 		_veu.OlhoEmprestado = _olhoDoLockOn && !OlhoNaCameraDoLockOnDeTeste ? null : OlhoDoEspectador();
 	}
+
+	// =====================================================================
+	// A CAMERA DA CUTSCENE DA PRIMEIRA TRANSFORMACAO (dono, 2026-11-16, o pedido 236)
+	// =====================================================================
+	/// <summary>(a cena que esta com a camera -- nulo = ninguem --, o zoom inteiro que ela pede e o deslocamento dela, em px do mundo)</summary>
+	private Node? _donoDaCameraDaCena;
+	private int _zoomDaCena;
+	private Vector2 _deslocDaCena;
+
+	/// <summary>DEFEITO INJETADO (`--diagcutscene`): a camera ignora a cutscene -- o jogo de antes do pedido 236. Falso em jogo.</summary>
+	public static bool CameraDaCutsceneDesligadaDeTeste;
+
+	/// <summary>DEFEITO INJETADO (`--diagcutscene`): o lock-on e o torneio continuam puxando a camera por baixo da cutscene. Falso em jogo.</summary>
+	public static bool LockOnPorBaixoDaCutsceneDeTeste;
+
+	/// <summary>
+	/// O dono: *"melhore as cinematicas das transformaçoes quando se transforma pela primeira vez, com jogos de cameras, efeitos de
+	/// proximidade [...]"* -- e, perguntado, *"Cortes secos, em degraus"* e *"Só de quem transforma"*. A cena de estreia de quem joga PEDE o
+	/// enquadre deste quadro: um zoom INTEIRO (o plano dela -- perto, rosto, colado, aberto) e um deslocamento ja na grade da tela. Quem
+	/// DEVOLVE e a saida da cena (<see cref="SoltarACameraDaCena"/>, chamada do `Transformacao.Soltar`, que roda em todo fim dela --
+	/// inclusive quando o node sai da arvore na marra).
+	///
+	/// QUEM ESCREVE NA CAMERA CONTINUA SENDO ESTE ARQUIVO: o zoom pelo <see cref="EfeitosDaAltura"/> (o unico que o escreve a cada quadro)
+	/// e o deslocamento como parcela da base do `Offset` (<see cref="BaseDaCamera"/>), ao lado do espectador -- a cena treme por cima do enquadre.
+	/// </summary>
+	internal void EnquadrarACena(Node dono, int zoom, Vector2 desloc)
+	{
+		_donoDaCameraDaCena = dono;
+		_zoomDaCena = Math.Max(1, zoom);
+		_deslocDaCena = desloc;
+	}
+
+	/// <summary>A cena devolve a camera -- em todo caminho de saida dela. So devolve quem esta com ela: a cena velha nao tira a camera da nova.</summary>
+	internal void SoltarACameraDaCena(Node dono)
+	{
+		if (!ReferenceEquals(_donoDaCameraDaCena, dono)) return;
+		_donoDaCameraDaCena = null;
+		_zoomDaCena = 0;
+		_deslocDaCena = Vector2.Zero;
+	}
+
+	/// <summary>A cutscene esta com a camera agora?</summary>
+	private bool CameraNaCena => _donoDaCameraDaCena != null && !CameraDaCutsceneDesligadaDeTeste;
+
+	/// <summary>
+	/// A BASE DO `Offset` DA CAMERA, sem o tremor: o deslocamento do espectador (o torneio, o lock-on) mais o do plano da cutscene, quando ela
+	/// esta com a camera. Uma conta so, lida pelos tres pontos que escrevem o `Offset` (o espectador, o tremor andando e o tremor acabando).
+	/// </summary>
+	private Vector2 BaseDaCamera() => CameraNaCena ? _deslocDoEspectador + _deslocDaCena : _deslocDoEspectador;
+
+	/// <summary>A cutscene esta com a camera agora, e o que ela pede (o zoom e o deslocamento). So bancada.</summary>
+	public (bool Ligada, int Zoom, Vector2 Desloc) CameraDaCenaDeTeste => (CameraNaCena, _zoomDaCena, _deslocDaCena);
 
 	// =====================================================================
 	// A CAMERA DO LOCK-ON (dono, 2026-10-31, o pedido 194)
@@ -5538,6 +5669,9 @@ public partial class World : Node2D
 
 	public Vector2 CentroDaCameraDeTeste => _camera?.GetScreenCenterPosition() ?? Vector2.Zero;
 	public int CorposRemotosDeTeste => _remotos.Count;
+
+	/// <summary>Quantos retratos este mundo ja tratou. Pra bancada: a linha `entrou no meu campo de visao` sai uma vez por leva de nascimentos -- ver o `DizerOsNascidos`.</summary>
+	public int RetratosDeTeste { get; private set; }
 
 	// =====================================================================
 	// A SOMBRA DE QUEM VOA ALTO DEMAIS PRA SER VISTO (dono, 2026-09-07)
@@ -5762,8 +5896,10 @@ public partial class World : Node2D
 	///
 	/// ============================ ELE RODA EM TODO FIM, E NAO SO NO BOM ============================
 	/// O `Transformacao.Virar` dispara no beat `Assumir` **e** em todo caminho de saida da cena. Os
-	/// caminhos sao exatamente TRES, e vale saber quais: o teto (`FolgaDoTeto`), o alvo deixar de
-	/// EXISTIR e o `_ExitTree` (troca de zona, logout). Uma cena de 28 s cortada aos 3 s por qualquer um
+	/// caminhos sao QUATRO, e vale saber quais: o teto (`FolgaDoTeto`), o alvo deixar de EXISTIR, o `_ExitTree` (troca de zona,
+	/// logout) e, desde o pedido 267, a FORMA do corpo trocada pelo servidor no meio de uma cena de forma
+	/// (`Transformacao.AcabarSeViraDepois`; as cenas sem forma, como a do bio medida abaixo, nao tem essa saida).
+	/// Uma cena de 28 s cortada aos 3 s por qualquer um
 	/// deles entrega a aparencia nova aos 3 s -- adiantada, nunca "nunca". **Ninguem fica com a
 	/// aparencia velha pra sempre**, que era a outra metade do risco de segurar o pacote.
 	///
@@ -5938,6 +6074,21 @@ public partial class World : Node2D
 		Jandirus.Core.Forms.FormaDef? def = Jandirus.Core.Forms.Catalogo.PorRede((ushort)para);
 		if (def is { Id: "base" }) def = null;   // a base existe como entrada, mas nao acende nada
 
+		// ============================ (2026-11-29, o pedido 267) A CENA DE OUTRA FORMA NAO VESTE MAIS A DELA ============================
+		// O servidor trocou a forma deste corpo. A cena de transformacao que ainda corre nele contando OUTRA forma, e que so fosse virar
+		// depois de a forma nova estar vestida, acaba AGORA, sem vestir a dela -- ver `Transformacao.AcabarSeViraDepois`, que tem a
+		// medida do jogo de antes. A forma nova fica vestida daqui a `SegundosAteAVirada` do roteiro dela, ou ja, quando entra sem cena.
+		// AQUI, e a posicao e regra: DEPOIS de a forma nova ser anotada la em cima (a saida da cena entrega a aparencia que esperava a
+		// virada, e ela veste o corpo pela forma anotada) e ANTES de tudo o que a forma nova escreve logo abaixo -- a saida da cena
+		// velha devolve o cabelo ao lado certo da piscada, apaga a camada e o banho que acendeu e solta as trancas, e devolvido depois
+		// passaria por cima do que acabou de ser vestido.
+		// ==============================================================================================================================
+		Jandirus.Core.Forms.Cinematica? cenaNova = def == null
+			? null
+			: Jandirus.Core.Forms.Cinematicas.NoDegrau(def, degrau, GameClient.Instance?.FrostInstavel(id) == true);
+		foreach (Node n in _atores.GetChildren())
+			if (n is Transformacao velha && velha.AlvoDaCena == corpo) velha.AcabarSeViraDepois(def, cenaNova?.SegundosAteAVirada ?? 0);
+
 		// (2026-10-19) O DESCONTROLE DO MUTANTE ANTES DA CENA: a aura vermelha e estado do corpo e vale nos dois caminhos de baixo.
 		// Ver `World.FrostMutante.cs`.
 		MarcarODescontrole(id, corpo);
@@ -5986,14 +6137,13 @@ public partial class World : Node2D
 		// ====================================================================================================
 		// (2026-10-19) O `instavel` E O BIT DO SERVIDOR: o Mutante subindo pra uma forma que nao segura ganha a cena vermelha do DM --
 		// a MESMA funcao que deu o prazo do corpo preso la (`GameServer.MarcarCena`). Ver `Cinematicas.NoDegrau`.
-		if (def != null
-			&& Jandirus.Core.Forms.Cinematicas.NoDegrau(def, degrau,
-				   GameClient.Instance?.FrostInstavel(id) == true) is { } cena)
+		if (def != null && cenaNova is { } cena)
 		{
 			bool souEu = id == GameClient.Instance?.LocalId;
 			// O NOME VAI JUNTO: e com ele que quem ASSISTE le "Zx: AINDA MAIS ALEM!" no chat. O
 			// balao sobre a cabeca nao precisa dele (o corpo ja esta em maos), a linha do chat sim.
-			Transformacao.Rodar(_atores, corpo, def, cena, souEu, NomeDe(id));
+			// (2026-11-16, o pedido 236) E SE ELA E A DA PRIMEIRA VEZ: a cutscene (as faixas e a camera) so abre nela -- ver `Cutscene.Vale`.
+			Transformacao.Rodar(_atores, corpo, def, cena, souEu, NomeDe(id), estreia: Jandirus.Core.Forms.Cutscene.Vale(def, degrau));
 
 			// O `** Nome **` E DA ESTREIA. Ele e o carimbo de acontecimento, irmao da musica que toca
 			// uma vez na vida do personagem (`ssj1_music_played`); repeti-lo a cada transformacao o
@@ -6256,7 +6406,8 @@ public partial class World : Node2D
 			// A COR DO CONTORNO NAO E A DA AURA -- ver `Catalogo.CorDoContorno`. Era `def.Aura` aqui, e
 			// era por isso que ajustar a aura de um degrau mexia no brilho de todos: a escada Saiyajin
 			// tem sete tons de dourado, e o contorno herdava cada um deles.
-			new Color(Jandirus.Core.Forms.Catalogo.CorDoContorno(def)),
+			// (2026-11-14, o pedido 234) ...MENOS NO POTENTIAL UNLEASHED, por ordem do dono: ver `CorDoContornoDe`.
+			CorDoContornoDe(id, def),
 			// ============================ A FORCA E DO FATO, NAO DA FORMA ============================
 			// Era `0.35 + Intensidade * 0.13`, herdado de quando o contorno dizia "sou desta forma" --
 			// ali fazia sentido um SSJ4 brilhar mais que um SSJ1.
@@ -6301,6 +6452,24 @@ public partial class World : Node2D
 	/// </summary>
 	private static Color? ContornoAlterna(Jandirus.Core.Forms.FormaDef? def) =>
 		Jandirus.Core.Forms.Catalogo.CorDoContornoAlterna(def) is { } hexa ? new Color(hexa) : null;
+
+	/// <summary>
+	/// (2026-11-14, o pedido 234) A COR DO CONTORNO DESTE CORPO NESTA FORMA -- a do catalogo (`Catalogo.CorDoContorno`), menos na forma
+	/// cujo contorno sai na cor da AURA DO PERSONAGEM (`Catalogo.ContornoNaCorDaAura`: o Potential Unleashed). O dono: *"Faça o contorno
+	/// no personagem da forma potential unleashed ser da mesma cor da aura"*.
+	///
+	/// A MESMA COR DA AURA E A MESMA CONTA: `Aura.CorDaChamaDe(def, pessoal)`, por onde a chama, a luz e as cenas dessa forma ja passam
+	/// (a cor individual, mais viva) -- e nao a `CorDaChama` do node, que pode estar com o vermelho do Kaio-ken ou com uma cor emprestada
+	/// por uma cena. A cor pessoal sai do node `Aura` do PROPRIO corpo, como em todo leitor dela.
+	///
+	/// A COR PESSOAL JA ESTA NO NODE QUANDO ISTO RODA: o `VestirCorpoInteiro` a escreve (`DefinirCorPessoal`) antes de guardar o contorno
+	/// da forma, e a ficha que chega depois veste o corpo de novo, nessa mesma ordem; o pacote de forma de um corpo que ainda nao nasceu
+	/// nem chega aqui (o `AoMudarForma` sai antes). O ramo do catalogo, nesta forma, so serve ao corpo montado sem o node `Aura`.
+	/// </summary>
+	private Color CorDoContornoDe(int id, Jandirus.Core.Forms.FormaDef? def) =>
+		Jandirus.Core.Forms.Catalogo.ContornoNaCorDaAura(def) && Corpo(id)?.GetNodeOrNull<Aura>(CaminhoDaAura) is { } aura
+			? Aura.CorDaChamaDe(def, aura.CorPessoal)
+			: new Color(Jandirus.Core.Forms.Catalogo.CorDoContorno(def));
 
 	/// <summary>
 	/// ACENDE OU APAGA O CONTORNO DE UM CORPO QUALQUER DA ZONA -- a COR vem da forma

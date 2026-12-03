@@ -161,14 +161,21 @@ public partial class GameServer
 		// 2 s. O DM nao a exclui (`MajinSaga.dm:132-151`); o port ja diverge de proposito no `CorpoDerivado` (o doc dele diz por que). O
 		// reflexo da mente, o outro corpo derivado, ja parou la em cima: na mente nada se absorve.
 		// (2026-10-24) o Bills e o Whis tambem nao: ninguem os leva pra dentro de si (nem pra fora do planeta, o dono) -- ver `MoveToZone`
+		// (2026-11-13, os pedidos 232j e 232k) nem o chefe da cadeia que ainda tem forma por vir (o Boo antes do Kid, o Freeza de Namek, o Cell)
+		// -- o dono: *"Sim, recusar"*, *"Sim, estender"*. Ver `ChefeQueNaoSeAbsorve`.
 		ServerPlayer? alvo = AlvoDeTecnica(pl, RaioDaAbsorcao, o => PodeSerAbsorvidoPeloMajin(o) && !CorpoDerivado(o)
-															  && (Jandirus.Core.Npc.BillsEWhis.DivinoSaiDoPlanetaDeTeste || DivinoDe(o) == null));
+															  && (Jandirus.Core.Npc.BillsEWhis.DivinoSaiDoPlanetaDeTeste || DivinoDe(o) == null)
+															  && !ChefeQueNaoSeAbsorve(o));
 		if (alvo == null)
 		{
 			// O AVISO CLARO: com so a copia caida ao lado, o "precisa estar NOCAUTEADO" mentiria -- ela esta. O que falta e alguem de verdade.
 			bool soUmaCopia = AlvoDeTecnica(pl, RaioDaAbsorcao, o => PodeSerAbsorvidoPeloMajin(o) && CorpoDerivado(o)) != null;
-			Avisar(pl, soUmaCopia ? "isso é só uma cópia do Split Form: não há ninguém de verdade nela pra absorver."
-								  : "o alvo precisa estar NOCAUTEADO, vivo, e ao seu lado.");
+			// (2026-11-13, os pedidos 232j e 232k) ...e com um chefe desses caido ao lado, a recusa e a dele (`RecusaDaAbsorcaoDe`) -- ANTES da frase
+			// da copia: ele e um corpo de verdade, e e a mesma resposta que o bio-androide ouve ali.
+			ServerPlayer? oChefe = AlvoDeTecnica(pl, RaioDaAbsorcao, o => PodeSerAbsorvidoPeloMajin(o) && ChefeQueNaoSeAbsorve(o));
+			Avisar(pl, oChefe != null ? RecusaDaAbsorcaoDe(oChefe)
+					   : soUmaCopia ? "isso é só uma cópia do Split Form: não há ninguém de verdade nela pra absorver."
+					   : "o alvo precisa estar NOCAUTEADO, vivo, e ao seu lado.");
 			return;
 		}
 
@@ -535,7 +542,10 @@ public partial class GameServer
 		g.Visual.Roupa.Clear();
 
 		Fighter f = g.Ficha, dele = majin.Ficha;
-		f.Idade = dele.Idade;
+		// (2026-12-02, o pedido 281) A IDADE DO MAJIN E SO UM NUMERO (ele nao envelhece) e agora anda um ano a cada 6 h; a imagem dele tem
+		// ficha de raca vazia (auge 100 pela tabela) e, herdando o numero cru, ganharia cabelo branco e o peso do lifespan: no maximo o auge
+		f.Idade = Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(f.Race, dele.Idade);
+		g.Idade = (int)f.Idade;
 		f.BP = AbsorcaoMajin.BpDoGuardiao(dele.expressedBP);
 		f.physoff = dele.physoff; f.physdef = dele.physdef; f.technique = dele.technique;
 		f.kioff = dele.kioff; f.kidef = dele.kidef; f.kiskill = dele.kiskill; f.speed = dele.speed;

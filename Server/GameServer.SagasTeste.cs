@@ -274,15 +274,25 @@ public partial class GameServer
 			// 7. O CHEFE VOLTA DO REINICIO NO DEGRAU SALVO
 			// =====================================================================
 			EstadoDoElo elo2 = Elo("freeza_namek");
-			EstadoDoChefe ec2 = elo2.Chefes[0];
+			// (2026-11-05, o pedido 230) OS 7 DIAS TRAZEM O CUI (com a tropa), e o Freeza vem DEPOIS das Forcas Ginyu, pela queda do Ginyu --
+			// medido na `--ginyuteste`. Aqui o Cui chega pelos dias (o que esta bancada mede), o Cui e as Forcas Ginyu sao DERROTADOS (como o
+			// botao do admin) e a chegada do Freeza, armada, vence agora: o que segue e o Freeza de sempre.
+			EstadoDoChefe ecCui = elo2.Chefes.Find(c => c.Molde == "cui")!;
 			// O NUMERO DE VOLTAS E LIDO ANTES DO LACO. `DiasRestantes` DESCE a cada volta, entao
 			// `d < ec2.DiasRestantes` se encontraria no meio do caminho e o laco pararia com tres dias
 			// pendentes -- foi exatamente o que aconteceu na primeira rodada desta bancada, e as tres
 			// checagens seguintes cairam em cascata por causa dele.
-			int diasAteNamek = ec2.DiasRestantes;
-			for (int d = 0; d <= diasAteNamek && ec2.Fase == FaseDoChefe.ACaminho; d++) AvancarUmDia();
+			int diasAteNamek = ecCui.DiasRestantes;
+			for (int d = 0; d <= diasAteNamek && ecCui.Fase == FaseDoChefe.ACaminho; d++) AvancarUmDia();
+			Checa("o Cui chegou a Namek depois dos 7 dias in-game (a primeira etapa da saga do Freeza)", Corpo(ecCui) != null, $"{ecCui.Fase}");
+			foreach (ServerPlayer c in ChefesNoMundo().Where(c => c.Papel?.Molde.Id != "freeza_namek").ToList()) RemoverNpc(c);
+			foreach (EstadoDoChefe antes in elo2.Chefes.Where(c => c.Molde != "freeza_namek")) { antes.Fase = FaseDoChefe.Derrotado; antes.Corpo = 0; }
+			EstadoDoChefe ec2 = elo2.Chefes.Find(c => c.Molde == "freeza_namek")!;
+			TickDasSagas();                 // a queda do Ginyu arma a chegada do Freeza
+			ApressarAsChegadasPelaQuedaDeTeste();
+			TickDasSagas();
 			ServerPlayer? namek = Corpo(ec2);
-			Checa("o Freeza de Namek chegou depois dos 7 dias in-game", namek != null, $"{ec2.Fase}");
+			Checa("o Freeza de Namek chegou depois do Cui e das Forcas Ginyu", namek != null, $"{ec2.Fase}");
 
 			if (namek != null)
 			{
@@ -306,7 +316,7 @@ public partial class GameServer
 				CarregarSagas();                // le sagas.json e realinha a cadeia
 				TickDasSagas();                 // e o RetomarSagas do primeiro tique
 
-				EstadoDoChefe ec2b = Elo("freeza_namek").Chefes[0];
+				EstadoDoChefe ec2b = Elo("freeza_namek").Chefes.Find(c => c.Molde == "freeza_namek")!;   // (2026-11-05, o pedido 230) o Freeza, e nao o Cui
 				ServerPlayer? voltou = Corpo(ec2b);
 				Checa("depois do 'reinicio' o chefe VOLTOU ao mundo", voltou != null);
 				Checa($"...no MESMO degrau salvo ({degrauSalvo + 1})",
@@ -754,7 +764,9 @@ public partial class GameServer
 			_sagas = new EstadoDasSagas();
 			CarregarSagas();
 			TickDasSagas();
-			EstadoDoChefe? ec = Elo(elo.Id).Chefes.FirstOrDefault();
+			// (2026-11-13, o pedido 232) o Freeza, e nao o Cui: o boot agora alinha o save antigo ao dado novo (`AlinharOsElosAoDadoNovo`), e o
+			// primeiro da lista passa a ser o Cui
+			EstadoDoChefe? ec = Elo(elo.Id).Chefes.Find(c => c.Molde == molde.Id);
 			return (ec, ec == null ? null : Corpo(ec));
 		}
 

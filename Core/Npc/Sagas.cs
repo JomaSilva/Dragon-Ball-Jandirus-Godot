@@ -142,6 +142,32 @@ public sealed class ChefeDaSaga
 	/// poder de luta, um luta de cada vez"*. Vazio = chega como todo chefe. Ver `GameServer.SagaSaiyajin.cs`.
 	/// </summary>
 	public string PlantadoPor = "";
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230) ELE CHEGA QUANDO ESTE CHEFE (o molde, do MESMO elo) CAI, e nao pelos dias -- o dono: *"apos derrotalo o jogo
+	/// ira avisar q as forças especiais ginyu estao chegando em namek, assim as 5 space pods vao pousar"*. A contagem de dias dele nao corre e
+	/// nao entra no aviso nem no lembrete; caido o outro, ele chega <see cref="SegundosAposAQueda"/> depois (o aviso e a `AnuncioDaQueda` de quem
+	/// caiu). Vazio = chega pelos dias, como todo chefe. Ver `GameServer.SagaGinyu.cs`.
+	/// </summary>
+	public string ChegaQuandoCair = "";
+
+	/// <summary>(2026-11-05, o pedido 230) Quantos segundos (do relogio do mundo) depois da queda de <see cref="ChegaQuandoCair"/> ele chega.</summary>
+	public double SegundosAposAQueda = 60;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230) A POD DELE CAI AO LADO DA POD DESTE CHEFE (o molde, do MESMO elo, que tambem chega de pod e vem ANTES na
+	/// lista) -- o dono: *"as 5 space pods vao pousar uma do lado da outra"*. A fila sai na ordem da lista; e quem pousou nela espera a vez AO
+	/// LADO DA PROPRIA POD, olhando quem luta. Vazio = a pod cai num lugar sorteado. Ver `GameServer.SagaGinyu.cs`.
+	/// </summary>
+	public string PodAoLadoDe = "";
+
+	/// <summary>
+	/// (2026-11-13, o pedido 232) ELE NASCE AO LADO DA NAVE DO ELO (<see cref="EloDaSaga.Nave"/>) -- o dono: *"quando a saga boo começar esses
+	/// inimigos vao aparecer primeiro perto da nave do babidi"*. Na chegada e na volta de um reinicio, na vaga dele (a ordem da lista entre os
+	/// que saem da nave); quem observa (<see cref="ObservaAteCair"/>) espera a vez nessa vaga, olhando quem luta. Sem a nave no mundo, nasce
+	/// como todo chefe. Ver `GameServer.NaveDaSaga.cs`.
+	/// </summary>
+	public bool AoLadoDaNave;
 }
 
 /// <summary>
@@ -179,6 +205,15 @@ public sealed class EloDaSaga
 	/// marco de sempre, de qualquer lugar. Com ele, a auditoria do boot nao procura o marco no disco: quem saiu do jogo nao esta no planeta.
 	/// </summary>
 	public bool GatilhoNoPlaneta;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230) O PLANETA ONDE O MARCO E CONTADO, quando nao e o do elo -- o dono: *"e alguem estiver na terra com 20k de
+	/// bp a saga vai começar"*, e a saga e em Namek. So vale com <see cref="GatilhoNoPlaneta"/>; vazio = o proprio <see cref="Planeta"/>.
+	/// </summary>
+	public string PlanetaDoGatilho = "";
+
+	/// <summary>(2026-11-05, o pedido 230) O planeta em que o marco e contado: o <see cref="PlanetaDoGatilho"/>, ou o do elo.</summary>
+	public string OndeContaOMarco => PlanetaDoGatilho.Length > 0 ? PlanetaDoGatilho : Planeta;
 
 	public ChefeDaSaga[] Chefes = [];
 
@@ -249,6 +284,58 @@ public sealed class EloDaSaga
 	/// ninguem (todos menos o do Freeza em Namek, hoje). Ver <see cref="TropaDaSaga"/>.
 	/// </summary>
 	public TropaDaSaga? Tropa;
+
+	/// <summary>
+	/// (2026-11-13, o pedido 232) A NAVE DESTE ELO (`"nave"`) -- a do Babidi, na saga do Boo: uma estrutura que aparece no planeta QUANDO O MARCO
+	/// DISPARA (o dono, perguntado: *"No aviso dos 7 dias"*), num lugar sorteado de terra firme, e fica ate o elo acabar. Os chefes de
+	/// <see cref="ChefeDaSaga.AoLadoDaNave"/> saem dela. Nulo = o elo nao tem nave (todos menos o do Boo, hoje). Ver <see cref="NaveDaSaga"/>.
+	/// </summary>
+	public NaveDaSaga? Nave;
+}
+
+/// <summary>
+/// (2026-11-13, o pedido 232) A NAVE QUE UM ELO POE NO PLANETA -- a do Babidi. DADO, como o resto da cadeia: o bloco `"nave"` do elo no
+/// `npcs.json` diz o nome e a arte (o dono, perguntado, escolheu a `Puran Ship`). Quem a poe no mundo -- uma obra de cenario: sem dono, solida,
+/// que nao se quebra nem se leva --, a repoe depois de um reinicio e a tira no fim do elo e o `GameServer.NaveDaSaga.cs`. O lugar e sorteado
+/// no disparo do marco e vai pro disco (`EstadoDoElo.TemNave`).
+/// </summary>
+public sealed class NaveDaSaga
+{
+	/// <summary>O nome dela no mundo ("Nave do Babidi").</summary>
+	public string Nome = "";
+
+	/// <summary>A folha da arte (`res://...tres`); a animacao e a `default`.</summary>
+	public string Arte = "";
+
+	/// <summary>
+	/// O deslocamento do desenho, em pixels, a partir do canto de baixo e da esquerda da celula dela (o `pixel_x`/`pixel_y` das obras): uma arte
+	/// de 90 px sobre um tile de 32 fica centrada com -29.
+	/// </summary>
+	public float PixelX, PixelY;
+
+	/// <summary>
+	/// Quantas vezes o lugar e sorteado de novo enquanto cai onde a nave atrapalharia (o palco de um torneio, o entorno de um nascimento --
+	/// `LugarRuimPraNave`, no servidor). Na Terra uns 5% dos lugares de terra firme sao ruins: vinte e quatro sorteios nao erram.
+	/// </summary>
+	public const int SorteiosDoLugar = 24;
+
+	/// <summary>A folga, em tiles, que a nave guarda do palco de um torneio e da zona segura de um nascimento.</summary>
+	public const int FolgaDoLugarEmTiles = 6;
+
+	/// <summary>O id de catalogo da obra desta nave -- um por elo, fora da aba de construcao e do menu de uso (`Interacoes.De`).</summary>
+	public static string TipoDaObra(string elo) => "Nave_da_saga_" + elo;
+
+	/// <summary>
+	/// ONDE SAI DELA QUEM NASCE AO LADO, em tiles a partir da celula da nave (o desenho sobe a partir dela, e o chao da frente e o do sul): o
+	/// primeiro a esquerda, o segundo a direita, o terceiro no meio e um passo a frente -- e dai pra fora, alternando os lados.
+	/// </summary>
+	public static (float Dx, float Dy) Vaga(int vaga) => vaga switch
+	{
+		0 => (-2, 1),
+		1 => (2, 1),
+		2 => (0, 2),
+		_ => ((vaga % 2 == 1 ? -1 : 1) * (2 + vaga / 2), 2),
+	};
 }
 
 /// <summary>
@@ -411,6 +498,21 @@ public sealed class EstadoDoChefe
 	/// </summary>
 	[System.Text.Json.Serialization.JsonIgnore]
 	public bool Carregando;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230) QUANDO ELE CHEGA, em segundos do relogio do mundo, depois que caiu o chefe da `ChefeDaSaga.ChegaQuandoCair`
+	/// dele -- valendo so com a <see cref="ChegadaArmada"/>. Nao persiste: o relogio do mundo recomeca no boot, e o tique a arma de novo (quem
+	/// ele espera continua caido no disco).
+	/// </summary>
+	[System.Text.Json.Serialization.JsonIgnore]
+	public double ChegaEm;
+
+	/// <summary>
+	/// (2026-11-05, o pedido 230) A CHEGADA PELA QUEDA ESTA ARMADA (o <see cref="ChegaEm"/> vale). Marca propria, e nao "a hora e maior que zero":
+	/// com o relogio do mundo em zero (o boot) a hora de uma chegada apressada e zero. Nao persiste, como a hora.
+	/// </summary>
+	[System.Text.Json.Serialization.JsonIgnore]
+	public bool ChegadaArmada;
 }
 
 /// <summary>O estado VIVO de um elo. Vai pro disco.</summary>
@@ -449,6 +551,16 @@ public sealed class EstadoDoElo
 	/// compara com o marco de AGORA, e um registro abaixo dele nao vale -- o marco subiu desde que foi anotado (o Cell foi de 5M pra 20M).
 	/// </summary>
 	public double MarcoBatidoComBp;
+
+	/// <summary>
+	/// (2026-11-13, o pedido 232) O LUGAR DA NAVE DO ELO (<see cref="EloDaSaga.Nave"/>) FOI SORTEADO, e e o <see cref="NaveX"/>/<see cref="NaveY"/>:
+	/// escrito no disparo do marco. A nave e mobilia do mapa (fora do `mundo.json`), e depois de um reinicio ela volta AQUI -- o lugar vai pro
+	/// disco com o resto do elo. Falso = o elo nao tem nave, ou nao houve chao que servisse.
+	/// </summary>
+	public bool TemNave;
+
+	/// <summary>(2026-11-13, o pedido 232) O centro da celula da nave do elo, em pixels do mapa -- so vale com <see cref="TemNave"/>.</summary>
+	public float NaveX, NaveY;
 }
 
 /// <summary>Tudo o que a cadeia guarda entre reinicios. E o savefile "BossEvents" do original.</summary>
@@ -515,6 +627,15 @@ public sealed class VilaoGuardado
 public static class Sagas
 {
 	/// <summary>
+	/// (2026-11-13, o pedido 232k) O QUE OUVE QUEM TENTA ABSORVER UM CHEFE DA CADEIA QUE AINDA TEM FORMA POR VIR (o Freeza de Namek antes da
+	/// forma final, o Cell antes do Super Perfeito) -- o dono, perguntado se a recusa do Boo devia valer pros dois: *"Sim, estender"*. `{0}` e
+	/// o nome do chefe na tela. O Boo tem a frase dele (<see cref="SagaDoBuu.RecusaDaAbsorcao"/>); quem escolhe e o `RecusaDaAbsorcaoDe` do
+	/// `Server/GameServer.Sagas.cs`.
+	/// </summary>
+	public const string RecusaDaAbsorcaoDoChefe =
+		"{0} não se deixa absorver: ele ainda guarda uma transformação. Só a última forma dele pode ser absorvida.";
+
+	/// <summary>
 	/// LE A SECAO `sagas` do `npcs.json`. Ausente = cadeia vazia (nenhum evento), e nao uma cadeia
 	/// embutida no codigo -- mesma disciplina do <see cref="Povoamento.Ler"/>: um padrao escondido
 	/// faria o dono apagar a secao e continuar vendo Freeza cair do ceu sem entender de onde vem.
@@ -535,6 +656,7 @@ public static class Sagas
 				GatilhoBp = Num(e, "gatilhoBp", 0),
 				GatilhoRaca = Txt(e, "gatilhoRaca"),
 				GatilhoNoPlaneta = Bit(e, "gatilhoNoPlaneta", false),   // (2026-11-01, o pedido 210)
+				PlanetaDoGatilho = Txt(e, "planetaDoGatilho"),   // (2026-11-05, o pedido 230)
 				AnuncioDoMarco = Txt(e, "anuncioDoMarco"),
 				AnuncioDiario = Txt(e, "anuncioDiario"),
 				AnuncioDaVitoria = Txt(e, "anuncioDaVitoria"),
@@ -569,6 +691,11 @@ public static class Sagas
 						ObservaAteCair = Txt(c, "observaAteCair"),
 						AnuncioAoEntrarNaLuta = Txt(c, "anuncioAoEntrarNaLuta"),
 						PlantadoPor = Txt(c, "plantadoPor"),   // (2026-11-01, o pedido 214) os Saibamen do Nappa -- ver o campo
+						// (2026-11-05, o pedido 230) a chegada pela queda de outro e a fila das pods -- ver os campos
+						ChegaQuandoCair = Txt(c, "chegaQuandoCair"),
+						SegundosAposAQueda = Num(c, "segundosAposAQueda", 60),
+						PodAoLadoDe = Txt(c, "podAoLadoDe"),
+						AoLadoDaNave = Bit(c, "aoLadoDaNave", false),   // (2026-11-13, o pedido 232) quem sai da nave do elo -- ver o campo
 					});
 				elo.Chefes = [.. cl];
 			}
@@ -584,6 +711,16 @@ public static class Sagas
 					Caca = Txt(tr, "caca"),
 					AnuncioDaChegada = Txt(tr, "anuncioDaChegada"),
 					AnuncioDaPartida = Txt(tr, "anuncioDaPartida"),
+				};
+
+			// (2026-11-13, o pedido 232) A NAVE -- ver `NaveDaSaga`. Ausente = o elo nao tem nave.
+			if (e.TryGetProperty("nave", out JsonElement nv) && nv.ValueKind == JsonValueKind.Object)
+				elo.Nave = new NaveDaSaga
+				{
+					Nome = Txt(nv, "nome"),
+					Arte = Txt(nv, "arte"),
+					PixelX = (float)Num(nv, "pixelX", 0),
+					PixelY = (float)Num(nv, "pixelY", 0),
 				};
 
 			if (elo.Id.Length > 0) l.Add(elo);
@@ -662,6 +799,9 @@ public static class Sagas
 			if (e.Planeta.Length == 0) p.Add($"saga '{e.Id}': sem planeta");
 			if (e.GatilhoBp <= 0) p.Add($"saga '{e.Id}': sem gatilhoBp -- ela dispararia com qualquer BP");
 			if (e.Chefes.Length == 0) p.Add($"saga '{e.Id}': nenhum chefe -- ela comecaria e terminaria no mesmo tique");
+			// (2026-11-05, o pedido 230) o planeta do marco so e conferido com o marco no planeta
+			if (e.PlanetaDoGatilho.Length > 0 && !e.GatilhoNoPlaneta)
+				p.Add($"saga '{e.Id}': planetaDoGatilho '{e.PlanetaDoGatilho}' sem gatilhoNoPlaneta -- o planeta nao seria conferido");
 
 			foreach (ChefeDaSaga c in e.Chefes)
 			{
@@ -698,6 +838,22 @@ public static class Sagas
 						|| !Array.Exists(e.Chefes, o => string.Equals(o.Molde, c.ObservaAteCair, StringComparison.OrdinalIgnoreCase))))
 					p.Add($"saga '{e.Id}' / '{c.Molde}': observaAteCair '{c.ObservaAteCair}' nao e outro chefe deste elo -- ele observaria pra sempre");
 
+				// (2026-11-05, o pedido 230) QUEM CHEGA PELA QUEDA DE OUTRO ESPERA UM CHEFE DO MESMO ELO -- um molde que nao esta aqui faria ele nunca
+				// chegar, e o elo nunca fechar. E QUEM POUSA AO LADO precisa da pod do outro: os dois chegam de pod, e o outro vem antes na lista.
+				if (c.ChegaQuandoCair.Length > 0
+					&& (string.Equals(c.ChegaQuandoCair, c.Molde, StringComparison.OrdinalIgnoreCase)
+						|| !Array.Exists(e.Chefes, o => string.Equals(o.Molde, c.ChegaQuandoCair, StringComparison.OrdinalIgnoreCase))))
+					p.Add($"saga '{e.Id}' / '{c.Molde}': chegaQuandoCair '{c.ChegaQuandoCair}' nao e outro chefe deste elo -- ele nunca chegaria");
+				if (c.ChegaQuandoCair.Length > 0 && c.SegundosAposAQueda < 0)
+					p.Add($"saga '{e.Id}' / '{c.Molde}': segundosAposAQueda {c.SegundosAposAQueda} -- a chegada e depois da queda");
+				if (c.PodAoLadoDe.Length > 0)
+				{
+					int eu = Array.IndexOf(e.Chefes, c);
+					int dele = Array.FindIndex(e.Chefes, o => string.Equals(o.Molde, c.PodAoLadoDe, StringComparison.OrdinalIgnoreCase));
+					if (!c.ChegaDePod || dele < 0 || dele >= eu || !e.Chefes[dele].ChegaDePod)
+						p.Add($"saga '{e.Id}' / '{c.Molde}': podAoLadoDe '{c.PodAoLadoDe}' -- os dois chegam de pod, e o outro vem antes na lista");
+				}
+
 				// (2026-11-01, o pedido 214) QUEM E PLANTADO PRECISA DE QUEM O PLANTE, e de quem nasca ANTES dele (a ordem da lista): senao ele
 				// brotaria sem ninguem do lado, num lugar qualquer do planeta.
 				if (c.PlantadoPor.Length > 0)
@@ -707,12 +863,23 @@ public static class Sagas
 						p.Add($"saga '{e.Id}' / '{c.Molde}': plantadoPor '{c.PlantadoPor}' nao e um chefe deste elo que nasce antes dele");
 				}
 
+				// (2026-11-13, o pedido 232) QUEM SAI DA NAVE PRECISA DE NAVE -- sem o bloco `nave` no elo ele nasceria num lugar qualquer, calado -- e
+				// o lugar dele e um so: quem chega de pod ou e plantado ja tem o seu.
+				if (c.AoLadoDaNave && e.Nave == null)
+					p.Add($"saga '{e.Id}' / '{c.Molde}': aoLadoDaNave=true e o elo nao tem `nave`");
+				if (c.AoLadoDaNave && (c.ChegaDePod || c.PlantadoPor.Length > 0))
+					p.Add($"saga '{e.Id}' / '{c.Molde}': aoLadoDaNave=true junto com pod ou plantadoPor -- o lugar dele seria o da pod ou o da fileira");
+
 				// ABSORVER PRECISA DE QUEM ABSORVER, e de degrau pra onde subir.
 				if (c.Absorve && e.Chefes.Length < 2)
 					p.Add($"saga '{e.Id}' / '{c.Molde}': absorve=true e ele e o unico chefe do elo");
 				if (c.Absorve && m.Estagios.Length < 2)
 					p.Add($"saga '{e.Id}' / '{c.Molde}': absorve=true e a ficha tem um degrau so");
 			}
+
+			// (2026-11-13, o pedido 232) A NAVE PRECISA DE NOME E DE ARTE: sem a folha o cliente desenha um retangulo cinza no lugar dela.
+			if (e.Nave is { } nave && (nave.Nome.Length == 0 || nave.Arte.Length == 0))
+				p.Add($"saga '{e.Id}': a nave precisa de `nome` e de `arte` (a folha .tres dela)");
 
 			// O ULTIMATO SO EXISTE PRA QUEM DESTROI. Um prazo sem consequencia venceria calado.
 			if (!e.DestroiPlaneta && e.AnuncioDoUltimato.Length > 0)

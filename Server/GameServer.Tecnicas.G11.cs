@@ -1427,9 +1427,11 @@ public sealed partial class GameServer
 		if (f.stuckage <= 0) f.stuckage = pl.Idade;
 		if (pl.Idade != (int)f.stuckage || Math.Abs(f.Idade - f.stuckage) > 1e-9)
 		{
+			int antes = pl.Idade;
 			pl.Idade = (int)f.stuckage;
 			f.Idade = f.stuckage;
 			pl.SigAtributos = "";
+			AIdadeMudou(pl, antes);   // (2026-12-02, o pedido 281) so quando a idade mudou -- ver `GameServer.Calendario.cs`
 		}
 
 		double dia = RelogioDaZona(ZoneKey.Premade("Earth")).DiaLocal(TempoDoMundo);

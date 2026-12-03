@@ -45,6 +45,19 @@ public partial class Hud : CanvasLayer
 	public LuaNoCeu Lua => _lua;
 	private Barra _hp = null!, _ki = null!, _vigor = null!, _nutricao = null!;
 
+	/// <summary>A chapa das letras, debaixo do painel de luta: a caixa que se ve do painel de status (o canto que o escala mora no canto dela).</summary>
+	private PanelContainer _chapaDasLetras = null!;
+
+	/// <summary>A barra VIDA ja mostrou a vida que vem do CORPO (a pior parte), e nao a media da ficha? Ver <see cref="MostrarAVida"/>.</summary>
+	private bool _vidaDoCorpo;
+
+	/// <summary>SO PRA BANCADA (`--diagbarra`): a proxima vida que vier do corpo conta de novo como a PRIMEIRA (o login de quem entra ferido).</summary>
+	public void EsquecerOCorpoDeTeste() => _vidaDoCorpo = false;
+
+	/// <summary>(2026-12-01, o pedido 277) O painel de luta do canto: o rosto, o nome e as quatro barras. Pra bancada (`--diagbarra`).</summary>
+	public PainelDeLuta PainelDeLutaDeTeste => _luta;
+	private PainelDeLuta _luta = null!;
+
 	/// <summary>
 	/// A BARRA DE KI DESENHADA. Pra bancada: ela media `Sheet.Ki / Sheet.MaxKi` e afirmava que
 	/// aquilo era "o que a barra do HUD desenha" -- e o corte em 100% morava DEPOIS disso, dentro
@@ -61,7 +74,7 @@ public partial class Hud : CanvasLayer
 	/// que a bancada media quando o corte de Ki atravessou quatro mil checagens verdes.
 	///
 	/// VIDA E VIGOR entram junto porque elas sao o CONTRA-EXEMPLO do teto: as tres tem que
-	/// continuar com o trilho acabando em 1,0 enquanto so o Ki ganha folga.
+	/// continuar sem teto de carga (1,0) enquanto so o Ki tem o roxo de quem passou dos 100%.
 	/// </summary>
 	public Barra BarraDeNutricao => _nutricao;
 	public Barra BarraDeVida => _hp;
@@ -207,45 +220,67 @@ public partial class Hud : CanvasLayer
 	// =====================================================================
 	private void MontarEsquerda(Control raiz)
 	{
-		PanelContainer painel = Tema.Painel1();
+		// ============================ (2026-12-01, o pedido 277) O PAINEL NO JEITO DA FOTO DO DONO ============================
+		// Era uma chapa escura de 268 px com o nome, um separador e quatro barras empilhadas. O dono mandou a foto do canto de um jogo de
+		// luta e pediu o painel "inspirado nessa aparencia (...) o mais proximo possivel da foto": o ROSTO atual do personagem, a vida
+		// comprida, o Ki amarelo que a 100% pulsa e acima disso e coberto de roxo, e o vigor e a nutricao embaixo -- o `PainelDeLuta`.
+		//
+		// O QUE ELE GUARDA DO ANTIGO, porque os vizinhos e as bancadas contam com isso (`Hud.Escala.cs`): continua um `PanelContainer`
+		// (agora SEM moldura: a foto nao tem caixa), no mesmo canto, o primeiro filho da raiz, do tamanho do que cabe dentro dele --
+		// a faixa do radio e o chat leem o retangulo dele, e nada e desenhado fora. (O canto que ESCALA o painel mora no canto da chapa
+		// das letras, a caixa que se ve -- ver `AlcasSeguemOsPaineis`, no `Hud.Escala.cs`.)
+		// ====================================================================================================================
+		var painel = new PanelContainer();
+		painel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
 		painel.OffsetLeft = 14; painel.OffsetTop = 14;
-		painel.CustomMinimumSize = new Vector2(268, 0);
 		painel.MouseFilter = Control.MouseFilterEnum.Ignore;
 		raiz.AddChild(painel);
 		_painelDeStatus = painel;
 
-		var v = new VBoxContainer();
-		v.AddThemeConstantOverride("separation", 6);
-		painel.AddChild(v);
+		var pilha = new VBoxContainer();
+		pilha.AddThemeConstantOverride("separation", 4);
+		painel.AddChild(pilha);
 
-		// O NOME E DE QUEM O ESCOLHEU: com o jogo em ingles, um personagem chamado "Lobo" continua "Lobo" (ver `Idioma`)
-		_nome = new Label { Text = "...", AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled };
-		_nome.AddThemeFontSizeOverride("font_size", 18);
-		v.AddChild(_nome);
-
-		v.AddChild(new HSeparator());
+		_luta = new PainelDeLuta { Name = "Luta" };
+		pilha.AddChild(_luta);
+		_nome = _luta.Nome;
 
 		// (2026-10-27, o pedido 127) com o TRACO no ponto do desmaio: a barra e a pior parte vital (`MostrarAVida`), e abaixo do traco ela derruba
-		_hp = new Barra("VIDA", Tema.Vida) { Limiar = Jandirus.Core.Combat.Regras.LimiarQuebra };
-		v.AddChild(_hp);
-		_ki = new Barra("KI", Tema.Ki);
-		v.AddChild(_ki);
+		_hp = _luta.Vida;
+		_hp.Limiar = Jandirus.Core.Combat.Regras.LimiarQuebra;
+		_ki = _luta.Ki;
 
 		// VIGOR embaixo do Ki de proposito: e ele que LIMITA o Ki agora (carregar gasta folego e
 		// para sozinho quando acaba), entao ler de cima pra baixo conta a historia na ordem certa.
-		_vigor = new Barra("VIGOR", Tema.Vigor);
-		v.AddChild(_vigor);
+		_vigor = _luta.Vigor;
 
 		// ============================ A NUTRICAO FECHA A CADEIA ============================
 		// E a quarta e ultima da pilha, e ela continua a mesma leitura de cima pra baixo: o Ki e
 		// limitado pelo VIGOR, e o vigor so volta as custas DESTE tanque. Sem ela o jogador ve o
 		// folego minguar e nao tem como saber que a causa e fome -- uma barra caindo sem causa na
 		// tela e o jogo deixando de responder sem dizer por que.
-		//
-		// O dado ja viajava: `SheetState.Nutricao` esta no pacote, o servidor preenche, o `TickFichas`
-		// o compara e o menu P ja o desenhava. So faltava a barra.
-		_nutricao = new Barra("NUTRIÇÃO", Tema.Nutricao);
-		v.AddChild(_nutricao);
+		_nutricao = _luta.Nutricao;
+
+		// ============================ A CHAPA DAS LETRAS (o pedido 277) ============================
+		// O que o painel antigo dizia em letra e ninguem mandou tirar -- o BP e a % de poder efetivo, o poder em uso, a raiva, a
+		// atividade, a hora e os avisos do corpo -- continua logo abaixo do painel de luta, numa chapa do mesmo azul-noite da faixa
+		// dele. A chapa e o que segura a leitura: sem a caixa do painel antigo, essas linhas ficariam soltas em cima do mundo. Ela tem
+		// a largura do painel antigo (268 px), que e a que os avisos de duas linhas ja usavam pra quebrar.
+		// ==========================================================================================
+		var chapa = new PanelContainer
+		{
+			Name = "Letras",
+			CustomMinimumSize = new Vector2(268, 0),
+			SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+		};
+		chapa.AddThemeStyleboxOverride("panel", Tema.Caixa(new Color(Tema.FaixaDeLuta, 0.8f), Colors.Transparent, 8));
+		pilha.AddChild(chapa);
+		_chapaDasLetras = chapa;
+
+		var v = new VBoxContainer();
+		v.AddThemeConstantOverride("separation", 4);
+		chapa.AddChild(v);
 
 		// ============================ O BP GANHOU COMPANHIA ============================
 		// A % de poder EFETIVO fica na MESMA linha do BP e alinhada a direita, porque as duas
@@ -476,7 +511,7 @@ public partial class Hud : CanvasLayer
 
 		MostrarAVida(f);
 
-		// O TRILHO ANTES DO VALOR: e ele que decide se o excedente cabe na barra. Ver `Barra.Teto`.
+		// O TETO ANTES DO VALOR: e ele que diz quanto da barra o roxo de quem passou dos 100% cobre. Ver `Barra.Teto`.
 		_ki.Teto = f.TrilhoDeKi;
 		_ki.Valor = f.RazaoDeKi;
 
@@ -489,8 +524,18 @@ public partial class Hud : CanvasLayer
 	/// (2026-10-27, o pedido 127) A BARRA VIDA E A PARTE QUE DERRUBA: a pior entre cabeca, torso e abdomen (`Body.VidaQueDerruba`, pelo corpo que o
 	/// servidor manda so pro dono), e nao mais a media do corpo inteiro -- o dono: *"pra assim o jogador saber se vai desmaiar mesmo ou nao"*. O
 	/// traco dos 20% (`Barra.Limiar`) e a linha do desmaio. Sem corpo na mao (os primeiros quadros), vale a ficha como era.
+	///
+	/// (2026-12-01, o pedido 277) A PRIMEIRA VIDA DO CORPO NAO E GOLPE: a media da ficha e a pior parte do corpo sao contas diferentes (a
+	/// cabeca a 40% num corpo a 85%), e a barra que passa de uma pra outra RECOMECA -- sem isso, quem entra no jogo ferido via o palha de
+	/// um golpe que nao levou.
 	/// </summary>
-	private void MostrarAVida(SheetState f) => _hp.Valor = VidaNaTela(f) / 100.0;
+	private void MostrarAVida(SheetState f)
+	{
+		bool doCorpo = GameClient.Instance?.Corpo != null;
+		if (doCorpo && !_vidaDoCorpo) _hp.Recomecar();
+		_vidaDoCorpo = doCorpo;
+		_hp.Valor = VidaNaTela(f) / 100.0;
+	}
 
 	/// <summary>
 	/// (2026-10-27, o pedido 127) A VIDA QUE SE MOSTRA, 0-100: a pior parte que derruba, ou a ficha enquanto o corpo nao chegou. A MESMA conta
@@ -551,220 +596,4 @@ public partial class Hud : CanvasLayer
 		>= 1e3 => $"{v / 1e3:0.##} k",
 		_ => v.ToString("0.#"),
 	};
-}
-
-/// <summary>
-/// Uma barra de recurso com rotulo e numero.
-///
-/// A BARRA SOZINHA NAO BASTA: "quase cheia" e "cheia" sao o mesmo desenho a dois pixels de
-/// distancia, e a diferenca entre 100% e 91% de Ki decide se da pra correr. O numero por cima
-/// resolve, e o rotulo diz o que e sem precisar decorar a cor.
-///
-/// ============================ O CORTE EM 100% MORAVA AQUI ============================
-/// O dono relatou que a barra de Ki do jogo trava em 100% enquanto o menu P mostra 118%. As duas
-/// telas liam a MESMA ficha -- o corte era uma linha SO, dentro deste widget: um
-/// `Mathf.Clamp(value, 0, 1)` no setter, que cortava a barra E o numero escrito ao lado. O menu P
-/// imprime o valor cru e por isso acertava.
-///
-/// O clamp nao podia simplesmente sair: VIDA e VIGOR tambem sao desenhadas por esta classe, e
-/// pra elas "acima de 100%" nao existe. Virou <see cref="Teto"/>, que e opt-in: quem nao mexe
-/// nele continua com o trilho acabando em 1,0 exatamente como antes.
-///
-/// COM TETO, O TRILHO INTEIRO PASSA A SER O TETO DE CARGA do personagem (1,4 de fabrica, mais de
-/// 3,8 com as skills de power-up), com um TRACO fixo no ponto dos 100%. Assim a barra nunca
-/// estoura, o excedente tem pra onde crescer, o traco mostra onde acaba o tanque e comeca o buff,
-/// e o segmento acima dele ganha cor de sobrecarga. O numero ao lado continua sendo a razao CRUA,
-/// que e o que o dono quer ver.
-/// ====================================================================================
-/// </summary>
-public partial class Barra : VBoxContainer
-{
-	private readonly ProgressBar _b;
-	private readonly Label _txt;
-	private readonly Panel _excesso;
-	private readonly ColorRect _marca;
-	private readonly ColorRect _traco;
-	private double _valor = 1, _teto = 1, _limiar;
-
-	/// <summary>
-	/// (2026-10-27, o pedido 127) UM TRACO NESTA RAZAO DO TRILHO -- 0 = sem traco (o padrao). A VIDA o usa no ponto do desmaio
-	/// (`Regras.LimiarQuebra`, 20%): abaixo dele a parte que derruba nocauteia.
-	/// </summary>
-	public double Limiar
-	{
-		get => _limiar;
-		set { _limiar = Math.Max(value, 0); Reaplicar(); }
-	}
-
-	/// <summary>Onde o traco do <see cref="Limiar"/> ficou no trilho, ou 0 quando ele nao esta na tela. Ver <see cref="TextoDeTeste"/>.</summary>
-	public double LimiarDeTeste => _traco.Visible ? _traco.AnchorLeft : 0;
-
-	/// <summary>O retangulo do trilho NA TELA (pixel da janela) -- pra regua de pixel do robo achar o traco na foto.</summary>
-	public Rect2 TrilhoNaTelaDeTeste
-	{
-		get
-		{
-			Transform2D t = _b.GetGlobalTransformWithCanvas();
-			Vector2 a = t * Vector2.Zero, b = t * _b.Size;
-			return new Rect2(a, b - a);
-		}
-	}
-
-	/// <summary>
-	/// ATE ONDE O TRILHO VAI, em razao. 1 = a barra de sempre (o comportamento de VIDA e VIGOR).
-	///
-	/// Acima de 1 a barra ganha o traco dos 100% e o segmento de sobrecarga. Nunca abaixo de 1:
-	/// um trilho menor que o cheio nao quer dizer nada.
-	/// </summary>
-	public double Teto
-	{
-		get => _teto;
-		set { _teto = Math.Max(value, 1); Reaplicar(); }
-	}
-
-	/// <summary>
-	/// O valor, em razao. NAO E MAIS CORTADO EM 1 -- ver o cabecalho da classe. O piso em zero
-	/// fica: razao negativa nao existe e viraria desenho invertido.
-	/// </summary>
-	public double Valor
-	{
-		get => _valor;
-		set { _valor = Math.Max(value, 0); Reaplicar(); }
-	}
-
-	/// <summary>
-	/// ============================ O QUE A BARRA REALMENTE ESCREVEU ============================
-	/// Pra bancada, e so pra ela. A bancada afirmava cobrir este bug lendo `Sheet.Ki / Sheet.MaxKi`
-	/// e chamando isso de "a mesma que a barra do HUD desenha" -- e nao era: a razao passava inteira
-	/// pela ficha e morria no clamp DAQUI. Quatro mil checagens verdes com o defeito na tela.
-	///
-	/// Medir intencao (o valor que se MANDOU) nunca ia pegar isso. Estes dois expoem o que saiu do
-	/// outro lado: o texto desenhado e o quanto do trilho o desenho preencheu.
-	/// ========================================================================================
-	/// </summary>
-	public string TextoDeTeste => _txt.Text;
-
-	/// <summary>Quanto do trilho o desenho encheu, de 0 a 1. Ver <see cref="TextoDeTeste"/>.</summary>
-	public double PreenchimentoDeTeste => _b.MaxValue > 0 ? _b.Value / _b.MaxValue : 0;
-
-	/// <summary>
-	/// O SEGMENTO DE SOBRECARGA, como ele saiu: quanto do trilho ele ocupa, ou 0 quando ele nao
-	/// esta na tela. Ver <see cref="TextoDeTeste"/> pra por que estas portas devolvem DESENHO.
-	///
-	/// Ele e a metade visual do conserto e a unica que o numero nao cobre: com o excedente
-	/// invisivel, a barra de quem esta a 130% desenha exatamente a barra de quem esta a 100% --
-	/// numero certo, desenho errado, que e a forma deste bug que ja passou por aqui uma vez.
-	/// </summary>
-	public double SobrecargaDeTeste =>
-		_excesso.Visible ? Math.Max(_excesso.AnchorRight - _excesso.AnchorLeft, 0) : 0;
-
-	/// <summary>Onde o traco dos 100% ficou no trilho, ou 0 quando ele nao existe (trilho sem folga).</summary>
-	public double MarcaDeTeste => _marca.Visible ? _marca.AnchorLeft : 0;
-
-	/// <summary>O trilho que a barra realmente montou -- e nao o que se mandou pra ela.</summary>
-	public double TetoDeTeste => _b.MaxValue;
-
-	public Barra(string rotulo, Color cor)
-	{
-		AddThemeConstantOverride("separation", 1);
-		MouseFilter = MouseFilterEnum.Ignore;
-
-		var topo = new HBoxContainer();
-		AddChild(topo);
-
-		Label r = Tema.Rotulo(rotulo);
-		topo.AddChild(r);
-
-		_txt = new Label
-		{
-			Text = "100%",
-			SizeFlagsHorizontal = SizeFlags.ExpandFill,
-			HorizontalAlignment = HorizontalAlignment.Right,
-		};
-		_txt.AddThemeFontSizeOverride("font_size", 11);
-		topo.AddChild(_txt);
-
-		_b = new ProgressBar
-		{
-			CustomMinimumSize = new Vector2(0, 12),
-			ShowPercentage = false,
-			MaxValue = 1,
-			Value = 1,
-			MouseFilter = MouseFilterEnum.Ignore,
-		};
-		var cheio = new StyleBoxFlat { BgColor = cor };
-		cheio.SetCornerRadiusAll(3);
-		_b.AddThemeStyleboxOverride("fill", cheio);
-		AddChild(_b);
-
-		// ---- o pedaco acima dos 100%, por cima do preenchimento ----
-		// Uma `ProgressBar` tem UMA cor de preenchimento so, e o excedente precisa se distinguir do
-		// tanque: os dois sao Ki, mas um e o que cabe no corpo e o outro e o que esta transbordando.
-		// Ancorado nas duas pontas, ele acompanha a largura do painel sem conta de pixel.
-		//
-		// PANEL E NAO ColorRect, e o motivo e a PONTA DIREITA: o preenchimento da barra tem canto
-		// arredondado de 3, e um retangulo cru encostado nele deixaria um degrau quadrado saindo do
-		// desenho justo no Ki no talo -- que e o instante que alguem fotografa. So a direita
-		// arredonda: a esquerda encosta no traco dos 100% e um canto ali leria como falha no meio.
-		var sobrecarga = new StyleBoxFlat { BgColor = Tema.KiExcesso };
-		sobrecarga.CornerRadiusTopRight = sobrecarga.CornerRadiusBottomRight = 3;
-		_excesso = new Panel
-		{
-			Visible = false,
-			AnchorTop = 0, AnchorBottom = 1,
-			MouseFilter = MouseFilterEnum.Ignore,
-		};
-		_excesso.AddThemeStyleboxOverride("panel", sobrecarga);
-		_b.AddChild(_excesso);
-
-		// ---- o traco dos 100%, DEPOIS do excesso pra ficar por cima dele ----
-		_marca = new ColorRect
-		{
-			Color = new Color(1, 1, 1, 0.85f), Visible = false,
-			AnchorTop = 0, AnchorBottom = 1,
-			OffsetLeft = -1, OffsetRight = 1,
-			MouseFilter = MouseFilterEnum.Ignore,
-		};
-		_b.AddChild(_marca);
-
-		// ---- (2026-10-27, o pedido 127) o traco do limiar, o mesmo desenho do traco dos 100% ----
-		_traco = new ColorRect
-		{
-			Color = new Color(1, 1, 1, 0.85f), Visible = false,
-			AnchorTop = 0, AnchorBottom = 1,
-			OffsetLeft = -1, OffsetRight = 1,
-			MouseFilter = MouseFilterEnum.Ignore,
-		};
-		_b.AddChild(_traco);
-
-		Reaplicar();
-	}
-
-	private void Reaplicar()
-	{
-		_b.MaxValue = _teto;
-		_b.Value = Math.Clamp(_valor, 0, _teto);
-
-		// O NUMERO SAI CRU. E o pedido do dono, e e o que o menu P ja escrevia.
-		_txt.Text = $"{_valor * 100:0}%";
-
-		// abaixo de um quinto o numero fica VERMELHO: e o aviso que se ve pelo canto do olho.
-		// Acima do tanque ele fica LARANJA -- nao e alarme, e "voce esta carregado".
-		_txt.AddThemeColorOverride("font_color",
-			_valor > 1 ? Tema.Destaque : _valor < 0.2 ? Tema.Perigo : Tema.Texto);
-
-		bool sobra = _teto > 1;
-		float umCheio = (float)(1 / _teto);
-
-		_marca.Visible = sobra;
-		_marca.AnchorLeft = _marca.AnchorRight = umCheio;
-
-		_excesso.Visible = sobra && _valor > 1;
-		_excesso.AnchorLeft = umCheio;
-		_excesso.AnchorRight = (float)(Math.Clamp(_valor, 1, _teto) / _teto);
-
-		// O TRACO DO LIMIAR, na mesma regua do trilho (o teto)
-		_traco.Visible = _limiar > 0 && _limiar < _teto;
-		_traco.AnchorLeft = _traco.AnchorRight = (float)(_limiar / _teto);
-	}
 }

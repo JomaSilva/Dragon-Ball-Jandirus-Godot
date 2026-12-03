@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Jandirus.Core.World;
 
 namespace Jandirus.Tools;
@@ -64,6 +65,7 @@ public static class ProceduralBench
 			{
 				OsPreFeitos(raiz, regua);
 				ACaixaDaRocha(regua);
+				ALavaAnima(regua);
 			}
 			OPomarForjado();
 		}
@@ -462,6 +464,127 @@ public static class ProceduralBench
 				fora == 0 && fileiras == RochaGrande.FileirasDoDesenho && colunas == RochaGrande.ColunasDeCadaLado,
 				$"{fora} celula(s) com pedra fora da caixa; a pedra ocupa {fileiras} fileira(s) e chega a {colunas} coluna(s) de cada lado "
 				+ $"(o Core diz {RochaGrande.FileirasDoDesenho} e {RochaGrande.ColunasDeCadaLado})");
+	}
+
+	// =====================================================================
+	// 5. A LAVA ANIMA -- o indice sabe em que tira cada estado anima
+	// =====================================================================
+	/// <summary>
+	/// A LAVA DOS VULCANICOS GERADOS ANIMA? (2026-11-30, o pedido 273 -- o dono: "a lava deveria ter animacao do
+	/// sprite q ta faltando".) A lava dos Vulcanicos gerados era a `Waters` "7", e o tile dela no tileset e PARADO: os 5
+	/// quadros comecam na coluna 11 de uma folha de 14 e nao cabem na linha, entao a animacao foi pra tira `Waters__anim`
+	/// (linha 4) -- que o indice listava com `"estados": []`. O gerado pede tile pelo NOME, e pelo nome so achava o parado.
+	///
+	/// AS DUAS REGUAS LEEM O DISCO (o `tiles.json` e o `tileset.tres` que o jogo carrega):
+	///   R1. a entrada de cada tira no `tiles.json` e, letra por letra, a que o conversor escreve -- a conta e a DELE
+	///       (`MapConverter.TiraNoIndiceParaBancada`), nao uma copia daqui -- e cada estado dela aponta um tile que o
+	///       tileset anima;
+	///   R2. a lava do Vulcanico resolve, pelo indice, no tile que anima nos 5 quadros de 0,2 s da arte (lidos da folha em
+	///       2026-11-30), e o CONTRA-EXEMPLO na mesma regua: o `("Waters", "7")` de antes resolve num tile PARADO. O liquido das
+	///       outras cinco paletas sai impresso, so de olho: o pedido e a lava.
+	/// </summary>
+	private static void ALavaAnima(Regua regua)
+	{
+		Console.WriteLine("[procedural] -- 5) a lava anima: as tiras do indice e a lava do Vulcanico --");
+
+		string tres = Path.Combine(regua.Raiz, "Assets", "Maps", "tileset.tres");
+		if (!File.Exists(tres))
+		{
+			Afirmar("(montagem) o `tileset.tres` esta no disco", false, tres);
+			return;
+		}
+		Dictionary<(int Fonte, int X, int Y), List<double>> declarados = QuadrosDoTileSet(tres);
+		int QuantosQuadros((int Fonte, int X, int Y) t) =>
+			declarados.TryGetValue(t, out List<double>? d) ? Math.Max(1, d.Count) : 0;
+
+		// ---- R1: as tiras do indice ----
+		var linhasDoIndice = new HashSet<string>(
+			File.ReadLines(Path.Combine(regua.Raiz, "Assets", "Data", "tiles.json")).Select(linha => linha.TrimEnd(',')), StringComparer.Ordinal);
+		int tiras = 0, estadosNasTiras = 0;
+		var diferentes = new List<string>();
+		var paradas = new List<string>();
+		foreach (AtlasDeTiles a in regua.Tiles.Todos.OrderBy(a => a.Fonte))
+		{
+			// o nome da folha sem a ancora (`@x,y`) e sem a pasta (`~pasta`) das fontes acrescentadas
+			int fim = a.Nome.IndexOfAny(['~', '@']);
+			if (!(fim < 0 ? a.Nome : a.Nome[..fim]).EndsWith(AtlasAnimado.Sufixo, StringComparison.Ordinal)) continue;
+			tiras++;
+			string png = regua.ArquivoDe(a);
+			string dona = png[..^(AtlasAnimado.Sufixo.Length + ".png".Length)] + ".png";
+			FonteDeAtlas? doConversor = MapConverter.TiraNoIndiceParaBancada(dona, regua.Raiz, a.Fonte);
+			if (doConversor == null || !linhasDoIndice.Contains(TileIndex.Entrada(a.Nome, doConversor))) diferentes.Add(a.Nome);
+			foreach ((string estado, (int x, int y)) in a.Estados)
+			{
+				estadosNasTiras++;
+				int n = QuantosQuadros((a.Fonte, x, y));
+				if (n < 2) paradas.Add($"{a.Nome}/{estado} = fonte {a.Fonte} ({x},{y}): {n} quadro(s)");
+			}
+		}
+		Afirmar($"**AS {tiras} TIRAS `__anim` DO `tiles.json` SAO AS QUE O CONVERSOR ESCREVE**: cada entrada, letra por letra, "
+				+ "com os estados que moram nela",
+				tiras > 0 && diferentes.Count == 0,
+				diferentes.Count == 0 ? $"{tiras} tiras, {estadosNasTiras} estados" : $"{diferentes.Count} diferem: {string.Join(", ", diferentes)}");
+		Afirmar("...e cada estado de tira aponta um tile que o `tileset.tres` ANIMA (mais de um quadro)",
+				estadosNasTiras > 0 && paradas.Count == 0,
+				paradas.Count == 0 ? $"{estadosNasTiras} estados" : $"{paradas.Count} parados; ex.: {string.Join("; ", paradas.Take(4))}");
+		(int Fonte, int X, int Y)? naTira = regua.Tiles.Achar("Waters__anim", "7");
+		Afirmar("...e a lava dos Vulcanicos esta la: `Waters__anim` \"7\" = (0,4), a linha da tira que o tileset declara pra ela",
+				naTira is { } l && l.X == 0 && l.Y == 4,
+				naTira is { } l2 ? $"fonte {l2.Fonte} ({l2.X},{l2.Y})" : "nao esta no tiles.json");
+
+		// ---- R2: a lava do Vulcanico (o liquido das outras cinco paletas sai so de olho: o pedido e a lava) ----
+		var liquidos = new List<string>();
+		string lava = "";
+		bool lavaDaArte = false;
+		foreach (BiomaDeTerreno b in Enum.GetValues<BiomaDeTerreno>())
+		{
+			// O VISUAL SAI DO TERRENO, pela mesma pergunta que o cliente faz ao armar a camada (`VisualDaClasse`)
+			TileVisual liquido = GeradorDeTerreno.Gerar(new ParametrosDeTerreno { Seed = 7, Largura = 16, Altura = 16, Bioma = b })
+				.VisualDaClasse(ClasseDeTerreno.Agua);
+			(int Fonte, int X, int Y)? t = regua.Tiles.Achar(liquido);
+			int n = t is { } achado ? QuantosQuadros(achado) : 0;
+			string onde = t is { } r
+				? $"{b}: {liquido.Atlas}/{liquido.Estado} = fonte {r.Fonte} ({r.X},{r.Y}), {n} quadro(s)"
+				: $"{b}: {liquido.Atlas}/{liquido.Estado} nao esta no tiles.json";
+			liquidos.Add(onde);
+			if (b != BiomaDeTerreno.Vulcanico) continue;
+			lava = onde;
+			lavaDaArte = t is { } v && declarados.TryGetValue(v, out List<double>? d) && d.Count == 5 && d.All(s => s == 0.2);
+		}
+		Console.WriteLine("[procedural]    o liquido de cada paleta: " + string.Join("; ", liquidos));
+		Afirmar("**A LAVA DO VULCANICO ANIMA**: resolvida pelo `tiles.json`, o tile dela tem no `tileset.tres` os 5 quadros de 0,2 s do estado \"7\" da `Waters`",
+				lavaDaArte, lava);
+
+		// ---- O CONTRA-EXEMPLO: a lava de antes, na mesma regua ----
+		(int Fonte, int X, int Y)? antes = regua.Tiles.Achar("Waters", "7");
+		int nAntes = antes is { } a0 ? QuantosQuadros(a0) : 0;
+		Afirmar("(contra-exemplo: a paleta de antes, `(\"Waters\", \"7\")`) a mesma regua acha o tile dela DECLARADO E PARADO",
+				nAntes == 1, antes is { } a1 ? $"fonte {a1.Fonte} ({a1.X},{a1.Y}), {nAntes} quadro(s)" : "nao esta no tiles.json");
+	}
+
+	/// <summary>
+	/// O QUE O `tileset.tres` DECLARA, tile por tile: (fonte, x, y) -> a duracao de cada quadro da animacao, em segundos
+	/// (vazia = tile parado). Le o texto que o jogo carrega, e nao o conversor: e a outra ponta que a regua confere.
+	/// </summary>
+	private static Dictionary<(int Fonte, int X, int Y), List<double>> QuadrosDoTileSet(string tres)
+	{
+		var tiles = new Dictionary<(int Fonte, int X, int Y), List<double>>();
+		int fonte = -1;
+		foreach (string linha in File.ReadLines(tres))
+		{
+			if (linha.StartsWith('['))
+			{
+				Match atlas = Regex.Match(linha, @"^\[sub_resource type=""TileSetAtlasSource"" id=""Atlas_(\d+)""\]");
+				fonte = atlas.Success ? int.Parse(atlas.Groups[1].Value) : -1;
+				continue;
+			}
+			Match m = Regex.Match(linha, @"^(\d+):(\d+)/(?:0 = 0$|animation_frame_\d+/duration = (.+)$)");
+			if (fonte < 0 || !m.Success) continue;
+			(int Fonte, int X, int Y) c = (fonte, int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
+			if (!tiles.TryGetValue(c, out List<double>? d)) tiles[c] = d = [];
+			if (m.Groups[3].Success) d.Add(double.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture));
+		}
+		return tiles;
 	}
 
 	/// <summary>Chao em que se anda, sem nada em cima, fora da faixa da beirada -- pela colisao E pelas grades.</summary>

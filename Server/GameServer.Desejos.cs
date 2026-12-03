@@ -486,9 +486,9 @@ public sealed partial class GameServer
 			? Desejos.IdadeDaJuventudeExtrema
 			: Desejos.IdadeDaJuventude;
 
-		PorIdade(pl, idade);
+		int ficou = PorIdade(pl, idade);
 		AnunciarDesejo($"{pl.Name} pede JUVENTUDE a {s.NomeDoDragao}!");
-		Avisar(pl, $"os anos escorrem de você: o seu corpo volta a ter {idade}."
+		Avisar(pl, $"os anos escorrem de você: o seu corpo volta a ter {ficou}."
 				 + (idade < Desejos.IdadeDaJuventude
 					? " (e um corpo de criança carrega menos poder que um adulto -- você escolheu isso.)"
 					: ""));
@@ -515,26 +515,36 @@ public sealed partial class GameServer
 										  "quem você quer rejuvenescer", RodapeDoAlcance);
 		if (alvo == null) return false;
 
-		PorIdade(alvo, Desejos.IdadeDaJuventude);
+		int ficou = PorIdade(alvo, Desejos.IdadeDaJuventude);
 		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} a JUVENTUDE de {alvo.Name}!");
-		Avisar(alvo, $"os anos escorrem de você: o seu corpo volta a ter {Desejos.IdadeDaJuventude}.");
+		Avisar(alvo, $"os anos escorrem de você: o seu corpo volta a ter {ficou}.");
 		Avisar(pl, $"{alvo.Name} volta ao auge.");
 		return true;
 	}
 
 	/// <summary>
-	/// OS CAMPOS DE IDADE, num lugar so -- ver `DesejoDeJuventude`. (2026-10-17) Os meses do calendario zeram: o `Age = N` do DM nao guarda
-	/// decimo.
+	/// OS CAMPOS DE IDADE, num lugar so -- ver `DesejoDeJuventude`. (2026-10-17) Os meses zeram: o `Age = N` do DM nao guarda decimo.
+	///
+	/// (2026-12-02, o pedido 281) A JUVENTUDE LIVRA DA VELHICE: *"se ele pedir pras esferas pra voltar a juventude ele se livra disso assim
+	/// recomecando quando ele atingir a idade do lifespan novamente"*. Tudo o que a velhice faz sai da idade, entao basta po-la de volta --
+	/// e zerar tambem o resto do ano no relogio (o carimbo = agora), e nunca ACIMA do auge da raca: o Saibaman (auge 10, lifespan 15) aos
+	/// 25 cairia dez anos alem da vida (`Envelhecimento.NoMaximoOAuge`). O Restore_Youth do cargo passa por aqui tambem. Devolve a idade
+	/// que ficou.
 	/// </summary>
-	private void PorIdade(ServerPlayer quem, int idade)
+	private int PorIdade(ServerPlayer quem, int idade)
 	{
+		int antes = quem.Idade;
+		idade = (int)Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(quem.Ficha.Race, idade);
 		quem.Idade = idade;
 		quem.MesesDaIdade = 0;
+		quem.IdadeContadaAteMs = RelogioDaIdadeMs();
 		quem.Ficha.Idade = idade;
+		AIdadeMudou(quem, antes);
 		quem.Ficha.Statify();
 		AplicarPoderes(quem);
 		MandarFicha(quem);
 		Persistir(quem);
+		return idade;
 	}
 
 	/// <summary>
@@ -1025,8 +1035,8 @@ public sealed partial class GameServer
 		k.Ficha.BP = molde.Ficha.BP;
 
 		// `K.Age = min(K.Age, 25)` (:91-92) -- e o comentario do DM explica: *"um Kai de seculos num
-		// corpo Saiyajin (vida ~120) morreria de velhice na hora"*. Neste port isso e literal: o
-		// `Envelhecimento.MorreuDeVelhice` compara a idade com o auge DA RACA, e o auge do Kai e outro.
+		// corpo Saiyajin (vida ~120) morreria de velhice na hora"*. Neste port isso e literal: a
+		// velhice (`Envelhecimento.ChegouAoFimDaVida`) compara a idade com o auge DA RACA, e o auge do Kai e outro.
 		int idade = Math.Min(k.Idade, (int)Jandirus.Core.Races.Envelhecimento.IdadeAdulta);
 		if (idade < k.Idade) k.MesesDaIdade = 0;   // (2026-10-17) cortada no teto, a idade fica redonda, como o `min()` do DM
 		k.Idade = idade;

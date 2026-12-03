@@ -253,12 +253,16 @@ public partial class MenuJogo
 		Linha("O mês vira", (hoje.DiasAteOMesVirar == 1 ? "amanhã" : $"em {hoje.DiasAteOMesVirar} dias") + $" ({vira.Dia} de {vira.NomeDoMes})",
 			  null, corpo);
 
+		// (2026-12-02, o pedido 281) A IDADE ANDA PELO RELOGIO, 1 ano a cada 6 h: o "mes" da idade (o decimo de ano) vale 36 min de relogio
+		// (`Envelhecimento.MsPorMes`), e o que falta pro aniversario sai em horas. "Ate": o pedaco do mes que ja correu nao vem na ficha.
 		int anos = cli.Atributos.Idade, meses = cli.Atributos.MesesDaIdade;
-		int faltam = Jandirus.Core.World.Calendario.MesesPorAno - meses;
-		Linha("Sua idade", $"{anos} anos e {meses} {(meses == 1 ? "mês" : "meses")} -- faz {anos + 1} em {faltam} {(faltam == 1 ? "mês" : "meses")}",
+		long minutos = (Jandirus.Core.World.Calendario.MesesPorAno - meses) * Jandirus.Core.Races.Envelhecimento.MsPorMes / 60_000;
+		Linha("Sua idade", $"{anos} anos e {meses} {(meses == 1 ? "mês" : "meses")} -- faz {anos + 1} em até {minutos / 60} h {minutos % 60:00} min",
 			  null, corpo);
 		Nota($"Um dia do jogo dura {Jandirus.Core.World.Ceu.SegundosPorDia / 60:0} minutos; o mês tem {Jandirus.Core.World.Calendario.DiasPorMes} "
-			  + $"dias e o ano, {Jandirus.Core.World.Calendario.MesesPorAno} meses. A idade anda com o calendário -- e mais depressa na Sala do Tempo.",
+			  + $"dias e o ano, {Jandirus.Core.World.Calendario.MesesPorAno} meses. A idade anda 1 ano a cada "
+			  + $"{Jandirus.Core.Races.Envelhecimento.MsPorAno / 3_600_000} horas de relógio, mesmo com você fora do jogo -- e mais depressa na "
+			  + "Sala do Tempo.",
 			  corpo);
 	}
 
@@ -402,7 +406,11 @@ public partial class MenuJogo
 
 		VBoxContainer corpo = Cartao("Nome deste planeta", destaque: pode);
 		Linha("Nome", cli.NomeDoLugar, null, corpo);
-		if (batizado) Nota($"Batizado por {dado!.PorQuem}. Antes: {cli.Zone.Name}.", corpo);
+		// (2026-11-27, o pedido 260) O BATISMO PELO DIREITO DE ADMIN CHEGA SEM O "POR QUEM" (o servidor o manda vazio): a nota diz so o nome
+		// original do planeta. O JOGO DE ANTES, medido em 2026-11-27 (a `--diagadmin`, a regua nova sobre o jogo intocado): o cartao dizia
+		// "Batizado por Admin. Antes: Earth.", com o nome do personagem do admin.
+		if (batizado)
+			Nota(dado!.PorQuem.Length > 0 ? $"Batizado por {dado.PorQuem}. Antes: {cli.Zone.Name}." : $"Nome original: {cli.Zone.Name}.", corpo);
 		if (cli.DescobridorDaqui.Length > 0) Nota($"Primeiro a pisar aqui: {cli.DescobridorDaqui}.", corpo);
 
 		if (!pode)

@@ -54,12 +54,13 @@ public sealed partial class GameServer
 		else { _lemeFalhou++; GD.PrintErr($"[leme]   FALHA {nome}   [{detalhe}]"); }
 	}
 
-	/// <summary>O que a bancada pos no mundo e tem de tirar no fim: o pod, as obras forjadas e a nave grande.</summary>
+	/// <summary>O que a bancada pos no mundo e tem de tirar no fim: o pod, as obras forjadas, a nave grande e o cadaver agarrado.</summary>
 	private sealed class LemeDaBancada
 	{
 		public Nave? Pod;
 		public readonly List<Obra> Obras = [];
 		public Nave? Grande;
+		public ServerPlayer? Cadaver;
 	}
 
 	public void RodarBancadaDoLeme(int porta)
@@ -130,6 +131,7 @@ public sealed partial class GameServer
 			}
 			if (palco.Grande != null && _naves.Contains(palco.Grande)) DestruirNave(palco.Grande, null);
 			if (pl != null) LimparAsTecnicasDaBancadaDoLeme(pl);
+			TirarOCadaverDaBancadaDoLeme(palco);
 			foreach (Obra o in palco.Obras) _noChao.Remove(o);
 			LerOsCampos();
 			if (palco.Pod != null) _naves.Remove(palco.Pod);
@@ -213,14 +215,23 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// A SEGUNDA RODADA: o agarrao (um corpo forjado colado a leste -- quem agarra tem de poder andar) e o raio na mao (um Kamehameha na
+	/// A SEGUNDA RODADA: o agarrao (um CADAVER colado a leste -- quem agarra tem de poder andar) e o raio na mao (um Kamehameha na
 	/// carga, pelo `Canalizar` de producao). Devolve quem foi agarrado, ou nulo.
+	///
+	/// (2026-11-30, o pedido 271) O AGARRADO E UM CADAVER, e nao mais um corpo forjado vivo. Desde o "levar junto" (dono, 2026-10-21) o
+	/// `UsarNave` solta quem viaja no agarrao ANTES do leme (`SoltarPraNaoLevarAoEspaco`), e o corpo vivo saia por ali: a regua do agarrao
+	/// passava sem a linha do leme, e o contra-exemplo da familia C caiu (63 OK, 1 FALHA desde 2026-10-28: "raio True, agarrando 0").
+	/// O cadaver nao esta no `_players`, o `AgarradoQueViaja` nao o conta, e quem o solta e so o `ApagarAsTecnicasAoLeme` -- o caso de jogo
+	/// de quem carrega o corpo de alguem e entra no pod. A soltura do corpo vivo, com a frase do espaco, e da `--levarjuntoteste` (C2).
 	/// </summary>
-	private ServerPlayer? AgarrarEAbrirORaio(ServerPlayer pl)
+	private ServerPlayer? AgarrarEAbrirORaio(ServerPlayer pl, LemeDaBancada palco)
 	{
 		const float T = ZoneCollision.TileSize;
-		ServerPlayer preso = Forjar("bancada: agarrado pelo piloto", pl.Pos + new Vec2(T, 0), 5_000);
-		if (!preso.Zone.Equals(pl.Zone)) MoveToZone(preso.Id, pl.Zone, pl.Pos + new Vec2(T, 0));
+		ServerPlayer morto = Forjar("bancada: agarrado pelo piloto", pl.Pos + new Vec2(T, 0), 5_000);
+		if (!morto.Zone.Equals(pl.Zone)) MoveToZone(morto.Id, pl.Zone, pl.Pos + new Vec2(T, 0));
+		ServerPlayer preso = DeixarOCadaver(morto);   // o corpo que fica, pela porta de producao (o fim dos 2 s da morte)
+		palco.Cadaver = preso;
+		LimparTudoDaBancada();   // o forjado sai do mundo: no tile a leste fica so o cadaver
 		pl.Facing = Facing.East;
 		AlternarAgarrao(pl);
 		pl.Ficha.Ki = pl.Ficha.MaxKi;
@@ -229,6 +240,13 @@ public sealed partial class GameServer
 			Tipo = TipoDeProjetil.Beam, BaseDano = 0.001, Velocidade = 1, AlcanceTiles = 6, Deflectivel = false, Nome = "Onda de Ki",
 		});
 		return pl.AgarrandoId == preso.Id ? preso : null;
+	}
+
+	/// <summary>(2026-11-30, o pedido 271) Tira do mundo o cadaver da segunda rodada: ele nao esta no `_players`, e o `LimparTudoDaBancada` nao o ve.</summary>
+	private void TirarOCadaverDaBancadaDoLeme(LemeDaBancada palco)
+	{
+		if (palco.Cadaver != null) DesfazerOCadaver(palco.Cadaver);
+		palco.Cadaver = null;
 	}
 
 	/// <summary>
@@ -300,9 +318,10 @@ public sealed partial class GameServer
 	private void OEmbarqueApagaORaioEOAgarrao(ServerPlayer pl, LemeDaBancada palco)
 	{
 		GD.Print("[leme] -- E) na Terra, o embarque apaga o raio na mao e solta o agarrao (rodada 2) --");
-		ServerPlayer? preso = AgarrarEAbrirORaio(pl);
-		AfirmarLeme("(montagem) antes de embarcar: segurando um corpo, e com um Kamehameha na carga", preso != null && EnraizadoPorKi(pl.Id),
-			AcesasDoPiloto(pl));
+		ServerPlayer? preso = AgarrarEAbrirORaio(pl, palco);
+		// (2026-11-30, o pedido 271) E O POD NAO O SOLTA PELA REGRA DO ESPACO: com o `AgarradoQueViaja` nulo, a regua do agarrao mede so o leme
+		AfirmarLeme("(montagem) antes de embarcar: segurando um cadaver (que o pod nao solta pela regra do espaco), e com um Kamehameha na carga",
+			preso != null && AgarradoQueViaja(pl) == null && EnraizadoPorKi(pl.Id), AcesasDoPiloto(pl));
 
 		ComandoDeInteracao(pl, "nave_usar", "");
 		AfirmarLeme("(montagem) de novo ao leme do pod", palco.Pod!.PilotoId == pl.Id && CascoIsola(pl), $"piloto {palco.Pod.PilotoId}");
@@ -311,7 +330,8 @@ public sealed partial class GameServer
 
 		DescerDoPodDaBancada(pl);
 		LimparAsTecnicasDaBancadaDoLeme(pl);
-		LimparTudoDaBancada();   // o corpo agarrado sai do mundo
+		TirarOCadaverDaBancadaDoLeme(palco);   // o corpo agarrado sai do mundo
+		LimparTudoDaBancada();                 // (e o que mais a cena deixou na zona, como antes do pedido 271)
 	}
 
 	// =====================================================================
@@ -684,6 +704,27 @@ public sealed partial class GameServer
 			$"ao leme {CascoIsola(pl)}; intocavel {pl.Combate.Intocavel}; zona {pl.Zone}");
 
 		if (TemBuff(pl, VerboDoEscudoDaBancadaDoLeme)) DesligarBuff(pl, VerboDoEscudoDaBancadaDoLeme);
+		// (2026-11-30, o pedido 271) NA PONTE, COM ALGUEM NO AGARRAO. No pod quem solta o corpo vivo e o "levar junto" (`SoltarPraNaoLevarAoEspaco`,
+		// antes do leme); na Capital Ship nao ha essa linha: o `PilotarDaPonte` leva a atencao do piloto pra fora (`LargarOCorpo`) e so entao
+		// chama o `TomarOLeme` -- aqui quem solta NA HORA e a linha do agarrao do `ApagarAsTecnicasAoLeme`. A REGUA MEDE O INSTANTE DA CHAMADA,
+		// sem tique no meio: sem a linha, o tique do agarrao limparia o lado do piloto calado, no tique seguinte (`QuemEuSeguro` nulo).
+		// O QUE O PILOTO LE VAI NO DETALHE, e e MEDIDA, nao regua: o `Soltar` volta antes das frases porque nao acha o preso na zona de quem
+		// segura (o piloto ja esta la fora), e o preso so e limpo, calado, pelo tique seguinte. Dito ao dono no fecho do pedido 271; se ele
+		// mandar por a frase, ela entra na condicao desta regua.
+		ServerPlayer naPonte = Forjar("bancada: agarrado na ponte", pl.Pos + new Vec2(T, 0), 5_000);
+		if (!naPonte.Zone.Equals(pl.Zone)) MoveToZone(naPonte.Id, pl.Zone, pl.Pos + new Vec2(T, 0));
+		pl.Facing = Facing.East;
+		AlternarAgarrao(pl);
+		bool agarrouNaPonte = pl.AgarrandoId == naPonte.Id;
+		AfirmarLeme("(montagem) na ponte, o piloto agarra um corpo vivo ao lado do console", agarrouNaPonte, $"agarrando {pl.AgarrandoId}");
+		List<string> comAlguem = Ouvir(() => ComandoDeInteracao(pl, "nave_pilotar", ""));
+		AfirmarLeme("**NA NAVE GRANDE, PEGAR O LEME SOLTA QUEM ESTAVA NO AGARRAO** na mesma chamada (pela linha do agarrao do leme; o pod tem a regra do espaco antes)",
+			agarrouNaPonte && grande.PilotoId == pl.Id && pl.AgarrandoId == 0,
+			$"piloto {grande.PilotoId}; agarrando {pl.AgarrandoId}; preso por {naPonte.AgarradoPorId}; o piloto leu: {string.Join(" | ", comAlguem)}");
+		ComandoDeInteracao(pl, "nave_pilotar", "");   // larga o leme: de volta ao corpo na ponte
+		LimparAsTecnicasDaBancadaDoLeme(pl);          // por fora do leme: sem a linha do agarrao (a contraprova) o aperto nao passa pra cena seguinte
+		LimparTudoDaBancada();                        // o corpo da ponte sai do mundo
+
 		ComandoDeInteracao(pl, "nave_pilotar", "");   // de novo ao leme...
 		AfirmarLeme("(montagem) de novo ao leme da nave grande", grande.PilotoId == pl.Id, $"piloto {grande.PilotoId}");
 		DestruirNave(grande, null);                   // ...e ela explode com ele la
@@ -711,7 +752,7 @@ public sealed partial class GameServer
 		DescerDoPodDaBancada(pl);
 		LimparAsTecnicasDaBancadaDoLeme(pl);
 
-		ServerPlayer? preso = AgarrarEAbrirORaio(pl);
+		ServerPlayer? preso = AgarrarEAbrirORaio(pl, palco);
 		LemeLevaAsTecnicasDeTeste = true;
 		try { ComandoDeInteracao(pl, "nave_usar", ""); }
 		finally { LemeLevaAsTecnicasDeTeste = false; }
@@ -719,6 +760,7 @@ public sealed partial class GameServer
 			preso != null && CascoIsola(pl) && EnraizadoPorKi(pl.Id) && pl.AgarrandoId == preso.Id, AcesasDoPiloto(pl));
 		DescerDoPodDaBancada(pl);
 		LimparAsTecnicasDaBancadaDoLeme(pl);
+		TirarOCadaverDaBancadaDoLeme(palco);
 		LimparTudoDaBancada();
 	}
 }

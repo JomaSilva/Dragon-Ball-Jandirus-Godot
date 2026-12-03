@@ -1667,7 +1667,15 @@ public partial class GameServer
 						SalvarBills();
 						break;
 					case FaseDaVisita.NaTerra:
-						if (_bills.Corpo is { } b && !_cenaDivina) { b.UltimoAgressor = adm.Id; b.Combate.Nocautear(BillsEWhis.SegundosNoChao * 4); }
+						// (2026-11-27, o pedido 260) A QUEDA PELO COMANDO NAO E CREDITADA A NINGUEM: o agressor guardado e ZERADO. Era o id do
+						// admin, e o mundo inteiro lia o anuncio da derrota com o nome do personagem dele. ZERADO, e nao deixado como
+						// esta: o campo guarda quem bateu por ultimo (mesmo longe, ou morto), e esse jogador levaria o credito de uma
+						// queda que foi do comando. Sem agressor o anuncio sai na forma sem nome que o jogo ja tinha (a de quando quem
+						// o derruba nao e gente). O dono, perguntado se o "`/bills avancar`: anuncia 'BILLS FOI DERRUBADO por Fulano'"
+						// passa a sair sem o nome: *"Sim, sem o nome"*.
+						// O JOGO DE ANTES, medido em 2026-11-27 (a `--billsteste`, as reguas novas sobre o jogo intocado): a visita guardou
+						// "derrubado por Fulano" (o personagem do admin), e o mundo inteiro leu "BILLS FOI DERRUBADO NA TERRA por Fulano!".
+						if (_bills.Corpo is { } b && !_cenaDivina) { b.UltimoAgressor = 0; b.Combate.Nocautear(BillsEWhis.SegundosNoChao * 4); }
 						else if (!_cenaDivina) EncerrarAVisitaSemLuta();
 						break;
 				}

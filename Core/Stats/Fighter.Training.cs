@@ -413,7 +413,8 @@ public sealed partial class Fighter
         // prende entre 1 e 8.
         double wmult = weight > 1 ? weight : 1;
 
-        return Math.Max(gmult, 0.01) * wmult * Math.Max(zoneGainMult, 0) * Math.Max(StamBPGainMod, 0);
+        // (2026-12-02, o pedido 281) ...e a IDADE depois do auge, que o `CapCheck` tambem paga (`GanhoDaIdade`).
+        return Math.Max(gmult, 0.01) * wmult * Math.Max(zoneGainMult, 0) * Math.Max(StamBPGainMod, 0) * GanhoDaIdade;
     }
 
     /// <summary>

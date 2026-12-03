@@ -1296,7 +1296,12 @@ public sealed partial class GameServer
 	/// </summary>
 	private static readonly Dictionary<string, int> QuemPodeLerOMapaDeArquivo = new(StringComparer.OrdinalIgnoreCase)
 	{
-		["GameServer.cs"] = 8,               // o CARREGADOR das zonas de arquivo: e ele que enche o campo (colisao, agua, nuvem, duro, dentro)
+		// (2026-11-30, o pedido 271) eram 8. A nona e de 2026-10-26, do proprio carregador: `if (Alem.ParedeBarraQuemVoa(e.Zona))
+		// e.Mapa.ParedeBarraQuemVoa = true;` (a parede do Outro Mundo que barra quem voa) entrou sem esta lista, e a regua ficou vermelha
+		// nos 36 logs guardados de 2026-10-27 a 2026-11-29 e de novo hoje (232 OK, 1 FALHA) sem ninguem olhar. O numero sobe porque as 9 sao o
+		// carregador: a carga e o nulo, as duas marcas de zona (a Sala do Tempo sem beirada, a parede do Outro Mundo), os quatro planos
+		// (agua, nuvem, duro, dentro) e a nota das zonas sem `.duro`. Quem conferia isso era so quem lia: a regua do ONDE passa a conferir.
+		["GameServer.cs"] = 9,               // o CARREGADOR das zonas de arquivo: e ele que enche o campo (colisao, agua, nuvem, duro, dentro) e marca a zona
 		["GameServer.Volta.cs"] = 1,         // o FUNIL: `MapaDaZonaOuCatalogo` (a metade do planeta de arquivo)
 		["GameServer.Interiores.cs"] = 2,    // a metade INTERIOR do funil: a PLANTA de um interior feito de mapa de arquivo (copiada por instancia), e os mapas de quem so tem a chave de estado na mao -- e por ali que a porta abre e fecha, na zona de arquivo e na instancia
 		["GameServer.Procedural.cs"] = 1,    // `MapaDaZona`, a metade "arquivo ou gerado" do mesmo funil
@@ -1318,13 +1323,29 @@ public sealed partial class GameServer
 		var fora = new List<string>();
 		foreach ((string nome, string[] linhas) in fontes)
 		{
-			int usos = linhas.Count(l => System.Text.RegularExpressions.Regex.IsMatch(
-				System.Text.RegularExpressions.Regex.Replace(SemTextoNemComentario(l), @"\bcampo\??\.Mapa\b", ""), @"(?:\.|\{\s*)Mapa\b"));
+			int usos = linhas.Count(LeOMapaDeArquivo);
 			if (usos == 0) continue;
 			if (!QuemPodeLerOMapaDeArquivo.TryGetValue(nome, out int teto)) fora.Add($"{nome} ({usos})");
 			else if (usos > teto) fora.Add($"{nome} ({usos}, a lista deixa {teto})");
 		}
 		return fora;
+	}
+
+	/// <summary>(2026-11-30, o pedido 271) A linha le o mapa de arquivo? A conta (quantas por fonte) e o ONDE (em que parte do fonte) perguntam a mesma coisa.</summary>
+	private static bool LeOMapaDeArquivo(string linha) => System.Text.RegularExpressions.Regex.IsMatch(
+		System.Text.RegularExpressions.Regex.Replace(SemTextoNemComentario(linha), @"\bcampo\??\.Mapa\b", ""), @"(?:\.|\{\s*)Mapa\b");
+
+	/// <summary>
+	/// (2026-11-30, o pedido 271) AS LEITURAS DO `GameServer.cs` QUE ESTAO FORA DO CARREGADOR DAS ZONAS, pelo numero da linha (a contar de
+	/// 1). O carregador vai da linha que le o manifesto (`ZoneCatalog.Parse`) a que carrega as portas (`CarregarPortas`). NULO se o
+	/// carregador nao foi achado no fonte: a regua reprova em vez de passar vazia, e quem o renomear acerta as duas ancoras daqui.
+	/// </summary>
+	private static List<int>? LeiturasForaDoCarregador(string[] linhas)
+	{
+		int abre = Array.FindIndex(linhas, l => SemTextoNemComentario(l).Contains("_catalogo = ZoneCatalog.Parse(", StringComparison.Ordinal));
+		int fecha = Array.FindIndex(linhas, l => SemTextoNemComentario(l).Contains("CarregarPortas();", StringComparison.Ordinal));
+		if (abre < 0 || fecha <= abre) return null;
+		return [.. Enumerable.Range(0, linhas.Length).Where(i => (i < abre || i > fecha) && LeOMapaDeArquivo(linhas[i])).Select(i => i + 1)];
 	}
 
 	private void ValVigiaDoMapaDeArquivo()
@@ -1336,6 +1357,25 @@ public sealed partial class GameServer
 		ValCheca($"**NINGUEM CONFERE PAREDE SO NO MAPA DE ARQUIVO** ({fontes.Count} fontes do servidor lidos): fora da lista de quem pode ler "
 				+ "o `.Mapa` de uma zona de arquivo (o carregador, o funil, as portas e passagens), a pergunta vai pelo `MapaDaZonaOuCatalogo`",
 				fontes.Count > 100 && fora.Count == 0, $"{fontes.Count} fontes; fora da lista: {string.Join(", ", fora)}");
+
+		// (2026-11-30, o pedido 271) ...E ONDE. A conta deixa 9 leituras no `GameServer.cs` porque as 9 sao o CARREGADOR enchendo o mapa;
+		// uma pergunta de parede posta em outro canto do arquivo NO LUGAR de uma delas passaria na conta, e quem so sobe o numero da lista
+		// (foi o que este pedido teve de fazer) nao tem regua que o obrigue a olhar onde a leitura esta. Esta olha.
+		string[] principal = fontes.Find(f => f.Nome.Equals("GameServer.cs", StringComparison.OrdinalIgnoreCase)).Linhas ?? [];
+		List<int>? foraDoCarregador = LeiturasForaDoCarregador(principal);
+		ValCheca("...e no `GameServer.cs` TODA leitura esta dentro do CARREGADOR das zonas (do `ZoneCatalog.Parse` ao `CarregarPortas`): a "
+				+ "conta sozinha nao veria uma pergunta de parede posta em outro canto do arquivo no lugar de uma linha dele",
+				foraDoCarregador is { Count: 0 },
+				foraDoCarregador == null ? "nao achei o carregador no fonte" : "linhas fora dele: " + string.Join(", ", foraDoCarregador));
+
+		// (o defeito injetado mede SO o que acrescenta: as leituras que o fonte de verdade ja tiver fora do carregador, e mais a linha posta)
+		string[] comUmaFora = [.. principal, "\t\tif (_catalogo?.Get(zona)?.Mapa is { } parede) return;   // uma pergunta de parede, escrita amanha"];
+		List<int>? acusadas = LeiturasForaDoCarregador(comUmaFora);
+		ValCheca("(defeito injetado: uma pergunta de parede no fim do `GameServer.cs`, fora do carregador) a regua do ONDE REPROVA, e diz a linha",
+				acusadas != null && foraDoCarregador != null && acusadas.SequenceEqual([.. foraDoCarregador, comUmaFora.Length]),
+				acusadas == null ? "nulo" : string.Join(", ", acusadas));
+		ValCheca("CONTRA-EXEMPLO: num fonte SEM o carregador a regua do ONDE nao passa vazia (devolve nulo, e nulo reprova)",
+				LeiturasForaDoCarregador(["\t\tint semCarregador = 0;"]) == null);
 
 		// OS QUATRO QUE ATRAVESSAVAM: nenhuma leitura direta sobrou neles (zero, e nao "dentro do teto").
 		string[] consertados = ["GameServer.Combat.cs", "GameServer.Fusao.cs", "GameServer.ZanzoClash.cs", "GameServer.Empurrao.cs", "GameServer.Zanzoken.cs"];

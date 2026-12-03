@@ -16,8 +16,8 @@ namespace Jandirus.Client;
 ///
 ///   * a FAIXA com o Battle Power no topo -- o unico numero que se le primeiro, e o UNICO lugar do
 ///     menu inteiro com licenca de imprimir BP (ver o sigilo em <see cref="Stats"/>);
-///   * quatro CARTOES em duas colunas: Vitais (barras, as mesmas do HUD), Atributos (barras contra
-///     o maior deles, com alto/medio/baixo), Treino (o multiplicador e as partes dele em pilulas;
+///   * quatro CARTOES em duas colunas: Vitais (barras, as mesmas do HUD), Atributos (desde 2026-12-01 um
+///     DIAGRAMA: cada ponta contra o maior deles, com alto/medio/baixo), Treino (o multiplicador e as partes dele em pilulas;
 ///     acende em laranja quando o esmagamento prende no chao) e Estado (raca, idade, condicao e
 ///     golpe em pilulas, cadencia, estilo, marcos, zeni, lugar);
 ///   * os muros de texto viraram UMA nota curta por cartao, e o resto foi pro tooltip.
@@ -78,7 +78,7 @@ public partial class MenuJogo
 
 		// A ORDEM E POR ALTURA E POR ASSUNTO. A grade da cada linha a altura do cartao mais alto dela,
 		// entao os pares tem que ter alturas parecidas: Vitais (cinco barras) com Treino em cima --
-		// os dois sao "como estou AGORA" --, e Atributos (oito barras) com Estado (nove linhas) embaixo
+		// os dois sao "como estou AGORA" --, e Atributos (o diagrama) com Estado (doze linhas) embaixo
 		// -- os dois sao "quem eu sou". Com Atributos ao lado de Vitais sobrava um terco de cartao vazio.
 		GridContainer grade = Colunas();
 		Vitais(f, grade);
@@ -185,38 +185,43 @@ public partial class MenuJogo
 	}
 
 	// =====================================================================
-	// ATRIBUTOS -- os oito do original, em barras contra o MAIOR deles
+	// ATRIBUTOS -- os oito do original, num diagrama: a ponta de cada um contra o MAIOR deles
 	// =====================================================================
 	private void Atributos(Control pai)
 	{
 		VBoxContainer c = Cartao("Atributos", pai);
 
+		// (2026-12-01, o pedido 278) A ORDEM E A DA RODA, em sentido horario a partir do topo. Os pares do original continuam vizinhos
+		// (ofensiva e defesa fisica, ofensiva e defesa de Ki, tecnica e pericia, velocidade e esoterico); o par da velocidade subiu pro
+		// segundo lugar pra que os dois nomes mais curtos caiam nas pontas dos LADOS (a terceira e a setima), onde a plaqueta tem menos lugar.
 		(string Nome, float Valor)[] atts =
 		[
 			("Ofensiva Física", _atributos.PhysOff), ("Defesa Física", _atributos.PhysDef),
+			("Velocidade", _atributos.Speed),        ("Esotérico", _atributos.Esoteric),
 			("Ofensiva de Ki", _atributos.KiOff),    ("Defesa de Ki", _atributos.KiDef),
 			("Técnica", _atributos.Technique),       ("Perícia de Ki", _atributos.KiSkill),
-			("Velocidade", _atributos.Speed),        ("Esotérico", _atributos.Esoteric),
 		];
 
 		// A COR SAI DA COMPARACAO COM A PROPRIA MEDIA, como no `ui_qual()` (HtmlUI.dm:87-96): um
 		// atributo nao e alto ou baixo em absoluto, e alto ou baixo PRA ESTE personagem. E o que
 		// deixa a vocacao de cada um visivel de relance.
 		//
-		// A BARRA E CONTRA O MAIOR ATRIBUTO, e nao contra um teto absoluto: nao existe "atributo
-		// maximo" no jogo, e o que se quer ver e o PERFIL -- qual e o forte e quanto os outros
-		// ficam atras dele. A cor da barra e a da qualidade; a do meio sai apagada pra que verde e
-		// vermelho saltem.
-		float media = 0, maior = 0;
-		foreach ((string _, float v) in atts) { media += v; maior = Math.Max(maior, v); }
+		// (2026-12-01, o pedido 278) O DIAGRAMA NO LUGAR DAS OITO BARRAS -- dono, com a foto de um radar de jogo de luta: *"trocar por esse
+		// diagrama q to mandando na imagem, pra cada stats do jogo, assim ficando visivel os melhores e piores stats do personagem"*. A
+		// ponta de cada eixo e contra o MAIOR atributo, como a barra era: nao existe "atributo maximo" no jogo, e o que se quer ver e o
+		// PERFIL -- qual e o forte e quanto os outros ficam atras dele. O numero e o alto/medio/baixo continuam escritos, na cor da
+		// qualidade, na plaqueta de cada ponta (`DiagramaDeAtributos`).
+		float media = 0;
+		foreach ((string _, float v) in atts) media += v;
 		media /= Math.Max(atts.Length, 1);
 
-		foreach ((string nome, float v) in atts)
+		var eixos = new DiagramaDeAtributos.Eixo[atts.Length];
+		for (int i = 0; i < atts.Length; i++)
 		{
-			(string rotulo, Color cor) = QualidadeDoAtributo(v, media);
-			Color barra = rotulo == "médio" ? Tema.TextoFraco : cor;
-			LinhaComBarra(nome, $"{v * 10:0}   ({rotulo})", maior > 0 ? v / maior : 0, barra, c, cor);
+			(string rotulo, Color cor) = QualidadeDoAtributo(atts[i].Valor, media);
+			eixos[i] = new DiagramaDeAtributos.Eixo(atts[i].Nome, atts[i].Valor, $"{atts[i].Valor * 10:0}   ({rotulo})", cor);
 		}
+		c.AddChild(new DiagramaDeAtributos(eixos));
 		Linha("Força de Vontade", $"{_atributos.Willpower:0.##}", null, c);
 
 		Nota("Alto, médio e baixo comparam com a SUA média: é a vocação, não o poder.", c);
@@ -279,6 +284,9 @@ public partial class MenuJogo
 		float vigor = _atributos.VigorMult;
 		if (vigor >= 1.02f) partes.Add(($"{vigor:0.##}x vigor", Tema.Bom));
 		else if (vigor > 0 && vigor <= 0.98f) partes.Add(($"{vigor:0.##}x vigor", Tema.Perigo));
+		// (2026-12-02, o pedido 281) A IDADE depois do auge da raca (`Fighter.GanhoDaIdade`): o tique paga menos, e a pilula diz por que
+		float idade = _atributos.IdadeMult;
+		if (idade > 0 && Math.Abs(idade - 1) > 0.001f) partes.Add(($"{idade:0.##}x idade", Tema.Perigo));
 		// (2026-10-23) PESO DEMAIS: a pilula dos pesos diz que assim nao se treina, e nao o "8x pesos" do `weight` -- ver `PesoDemaisNaFicha`
 		if (PesoDemaisNaFicha)
 			partes.Add(($"peso demais (acima de {Jandirus.Core.Stats.GainKnobs.RazaoQueImpedeOTreino:0.#}x o limite): não se treina", Tema.Perigo));
@@ -291,7 +299,8 @@ public partial class MenuJogo
 		ganho.TooltipText = (partes.Count > 0
 			? $"{g:0.##}x   ({string.Join(" · ", partes.Select(p => p.Texto))})"
 			: $"{g:0.##}x")
-			+ "   -- gravidade, peso, zona e vigor. O 1x do vigor é o tanque pela metade; cheio (a partir de 62,5%) vale 1,25x, e no fundo 0,5x";
+			+ "   -- gravidade, peso, zona, vigor e idade. O 1x do vigor é o tanque pela metade; cheio (a partir de 62,5%) vale 1,25x, e no fundo "
+			+ "0,5x; depois do auge da raça a idade vale 0,75x";
 		if (partes.Count > 0) c.AddChild(Pilulas([.. partes]));
 
 		// ============================ A SESSAO DA SALA DO TEMPO ============================
@@ -363,7 +372,20 @@ public partial class MenuJogo
 		// trata como descoberta, e ainda vaza pra quem olha a tela de outro.
 		// PELO NOME DO JOGO, e nao pela chave do `races.json` -- ver `NomeDaRaca`: "Icer" e "Frost Demon".
 		Linha("Raça", Jandirus.Core.Races.NomeDaRaca.Bonito(_atributos.Raca ?? ""), null, c);
-		Linha("Idade", $"{_atributos.Idade}", null, c);
+		// (2026-12-02, o pedido 281) A IDADE COM A FASE, e o que a velhice faz -- tudo pelas funcoes puras do Core, com a idade, a raca e a
+		// condicao que a tela ja tem. O morto nao sente a velhice no ganho nem no poder, e nao e sorteado; o desconto de Ki fica com ele.
+		// O poder do fim da vida e o efeito INTEIRO da idade (`PoderDaIdade`; desde 2026-12-03, o pedido 282: 0,90x no ano do lifespan,
+		// 5% a menos por ano inteiro alem, piso de x0,10).
+		string raca = _atributos.Raca ?? "";
+		int anos = _atributos.Idade;
+		Linha("Idade", $"{anos} anos  ·  {Jandirus.Core.Races.Envelhecimento.Fase(raca, anos)}", null, c);
+		if (Jandirus.Core.Races.Envelhecimento.PassouDoAuge(raca, anos))
+			Linha("Velhice", $"ganho de BP {(f.Morto ? 1 : Jandirus.Core.Races.Envelhecimento.GanhoDaIdade(raca, anos)):0.##}x  ·  "
+						   + $"custo de Ki {Jandirus.Core.Races.Envelhecimento.KiDaIdade(raca, anos):0.##}x", null, c);
+		if (!f.Morto && Jandirus.Core.Races.Envelhecimento.ChegouAoFimDaVida(raca, anos))
+			Linha("Fim da vida", $"poder {Jandirus.Core.Races.Envelhecimento.PoderDaIdade(raca, anos, morto: false):0.##}x  ·  "
+							   + $"{Jandirus.Core.Races.Envelhecimento.ChanceDeMorrerDeVelhice(raca, anos) * 100:0}% de chance de morrer por hora",
+				  Tema.Perigo, c);
 		// (2026-10-26) O KARMA -- o pedido 106 do dono (*"na stats mostrar o karma tb"*): o numero (-100 a 100) e a faixa (`Core.Social.Karma`),
 		// que e o que o Enma julga na morte. Verde do decente pra cima, vermelho do cruel pra baixo.
 		Linha("Karma", TextoDoKarma(_atributos.Karma),

@@ -347,7 +347,8 @@ public partial class GameServer
 		// pro lado livre -- ver `GameServer.CaminhoDaIa.cs`. O comando montado a mao anda como sempre andou.
 		ModoDeTravessia modoDoPasso = Voo.ModoNaAltura(npc.Altitude, ModoDeTravessiaDe(npc));
 		Vec2 rumoDoPasso = c.DesviaDeParede ? RumoComContorno(npc, c.Rumo) : c.Rumo;
-		npc.Pos = MoveRules.Advance(npc.Pos, rumoDoPasso, (float)dt, npc.SpeedStat, mapa, out bool barrado, correndo,
+		// (2026-11-05, o pedido 230f) ...na velocidade do molde (o Burter, *"veloz"*) -- ver `VelocidadeDoMolde`
+		npc.Pos = MoveRules.Advance(npc.Pos, rumoDoPasso, (float)dt, npc.SpeedStat * VelocidadeDoMolde(npc), mapa, out bool barrado, correndo,
 									modoDoPasso, VizinhancaDe(npc));
 		npc.Moving = (npc.Pos - antes).LengthSquared > 0.01f;
 		// ============================ BATEU EM PAREDE OU EM AGUA? ============================
@@ -454,6 +455,8 @@ public partial class GameServer
 		(!pl.Ficha.dead || pl.MortoDePe) && (!pl.Ficha.KO || rastejando) && !pl.Carregando && !_emEmbate.ContainsKey(pl.Id)
 		&& !_emEmbateDeKi.ContainsKey(pl.Id) && !EnraizadoPorKi(pl.Id) && !Paralisado(pl.Id)
 		&& !EmCena(pl)
+		// (2026-11-05, o pedido 230) NO TEMPO PARADO DO GULDO so quem parou se move (`GameServer.TempoParado.cs`)
+		&& !TempoParadoPara(pl)
 		// (2026-10-18) O CORPO POSSUIDO PELO NEO TUFFLE: quem anda e o Tuffle, no corpo que ele veste; o de verdade so vai junto (`GameServer.NeoTuffle.cs`).
 		&& pl.PossuidoPor == 0
 		// (2026-11-01, o pedido 219) ENGOLIDO POR UMA GOSMA: quem anda e a gosma, e ele vai dentro (`GameServer.GosmaDoMajin.cs`).

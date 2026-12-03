@@ -13,6 +13,27 @@ uniform vec4  flash_cor : source_color = vec4(1.0, 0.95, 0.9, 1.0);
 uniform float contorno : hint_range(0.0, 1.0) = 0.0;
 uniform vec4  contorno_cor : source_color = vec4(1.0, 0.85, 0.35, 1.0);
 
+// ============================ O RUBRO DO KAIO-KEN (o pedido 279, 2026-12-01) ============================
+// O dono: *"...personagens ao utilizarem qualquer kaioken (mesmo em blue ou na base) fiquem com a cor do
+// personagem (cabelo, corpo, roupas etc) avermelhado pra mostrar q esta no kaioken, alem da aura vermelha q ja
+// tem no jogo"*.
+//
+// A COR (rgb) E A FORCA (alfa) NUM UNIFORM SO, escrito pelo `CharacterVisual.Kaioken` nas camadas do personagem
+// enquanto o Kaio-ken esta aceso; apagado e zero, e forca zero devolve o pixel como era.
+//
+// E UMA MISTURA PRA UM VERMELHO COM O SOMBREADO DO DESENHO, e nao uma multiplicacao: multiplicar por vermelho
+// deixa o cabelo preto preto e a roupa azul quase preta, e a foto do dono (o Goku do anime) tem o cabelo
+// puxado pro vinho e a roupa de qualquer cor vermelha. A luminancia do pixel escolhe o tom (o `+ 0.10` e o piso
+// que tira o preto do preto; o `1.7` leva a pele clara ao vermelho cheio), e a forca diz quanto do desenho fica.
+//
+// O LUGAR NA CONTA: depois da tinta (e a cor que o personagem TEM que avermelha) e antes do contorno da forma,
+// das feridas e do lampejo do golpe, que entram por cima dele (o contorno e o lampejo na cor deles; a ferida
+// com o sombreado do pixel ja avermelhado); o modulate do node multiplica no fim, como sempre. O
+// `Borrao.gdshader` (o rastro de corrida) e o `Zanzoken.gdshader` (a miragem) repetem as duas linhas da conta:
+// sao fotos deste corpo.
+// ====================================================================================================
+uniform vec4  kaioken : source_color = vec4(0.0);
+
 // ============================ O CONTORNO DA FORMA ============================
 // Um segundo contorno, PERMANENTE enquanto a transformacao dura, na cor dela.
 //
@@ -175,6 +196,10 @@ void fragment() {
 	} else {
 		c.rgb = clamp(c.rgb + tinta, 0.0, 1.0);
 	}
+
+	// O RUBRO DO KAIO-KEN -- ver o bloco do uniform `kaioken`, la em cima.
+	float luz_do_rubro = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+	c.rgb = mix(c.rgb, clamp(kaioken.rgb * (luz_do_rubro * 1.7 + 0.10), 0.0, 1.0), kaioken.a);
 
 	// CONTORNO: acende onde o pixel e opaco e um vizinho e transparente
 	//

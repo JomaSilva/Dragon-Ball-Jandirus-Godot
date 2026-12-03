@@ -17,7 +17,9 @@ namespace Jandirus.Tools;
 ///   6. o marcador e as coordenadas: o centro, os quatro cantos, e alem da borda (preso, e dizendo que esta fora);
 ///   7. o disco do radar: os quatro quadrantes, e o sinal preso na borda alem do alcance;
 ///   8. COM OS ARQUIVOS DO JOGO: toda zona do manifesto vira mapa sem nenhuma celula na reserva, e quanto
-///      custa montar cada um -- inclusive um planeta gerado de 1000x1000.
+///      custa montar cada um -- inclusive um planeta gerado de 1000x1000;
+///   9. O MARCADOR DE NASCIMENTO NAO SE DESENHA: nenhum `.pedacos` traz as folhas do `/obj/SpawnPoint`, o chao
+///      do berco continua pintado, e o conversor nao volta a assar o marcador como tile.
 ///
 /// Cada regra tem o defeito dela ligado no meio (`...DeTeste`) e tem de reprovar com ele.
 ///
@@ -501,5 +503,146 @@ public static class MapaBench
 			else Console.WriteLine($"    bioma {b}: ha classe de terreno sem cor");
 		}
 		Checa("os seis biomas do gerador tem cor pra todas as classes de terreno", biomasEmDia == 6, $"{biomasEmDia} de 6");
+
+		OMarcadorDeNascimento(tiles, zonas, Disco);
+	}
+
+	// =====================================================================
+	// 9. O MARCADOR DE NASCIMENTO NAO SE DESENHA
+	// =====================================================================
+	/// <summary>
+	/// As folhas do `/obj/SpawnPoint` do DM ('Spirit Energy.dmi'): a parada e a tira animada que o conversor monta dela.
+	///
+	/// O original desenha o marcador (`SpawnPoints.dm:40-45`) e o port desenhava junto: um tile de quatro quadros de 0,1 s na
+	/// celula do berco de cada um dos 14 andares que tem um. O dono mandou tirar (o pedido 272, 2026-11-30: "Tirar da tela") --
+	/// so o DESENHO. O lugar de nascer e o `berco_x`/`berco_y` do manifesto, que o conversor le do mesmo objeto por outro
+	/// caminho (`MapConverter.ExtrairBercos`, que nao passa pelo `Desenhavel`).
+	///
+	/// AS FOLHAS PODEM SUMIR DO INDICE, E ISSO E CERTO: com a regra nova uma conversao cheia nem registra a folha de um tipo que
+	/// nao desenha. Por isso a guarda de montagem nao exige as folhas -- exige que toda fonte pintada nos `.pedacos` esteja no
+	/// `tiles.json`: com o indice cobrindo tudo, marcador pintado por folha de outro nome ou numero nao passa calado.
+	/// </summary>
+	private static readonly string[] FolhasDoMarcadorDeNascimento = ["Spirit Energy", "Spirit Energy__anim"];
+
+	/// <summary>
+	/// O que a secao 9 mede num conjunto de andares: onde o marcador esta desenhado ("zona: Camada (x,y)"), que berco ficou sem
+	/// chao ("zona (x,y)") e que fonte pintada nao e do indice ("zona: fonte N").
+	/// </summary>
+	private sealed record MedidaDoMarcador(int Andares, int Bercos, List<string> Desenhados, List<string> SemChao, List<string> ForaDoIndice);
+
+	/// <summary>As camadas que pintam a celula (x, y) -- lidas so no pedaco dela.</summary>
+	private static List<string> CamadasQuePintam(PedacosDoMapa dados, int x, int y)
+	{
+		var camadas = new List<string>();
+		int cx = (int)Math.Floor(x / (double)dados.Lado), cy = (int)Math.Floor(y / (double)dados.Lado);
+		for (int c = 0; c < dados.Camadas.Length; c++)
+		{
+			if (!dados.Achar(cx, cy, c, out int inicio, out int quantas)) continue;
+			for (int i = 0; i < quantas; i++)
+			{
+				CelulaDePedaco cel = dados.Celula(inicio, i);
+				if (cel.X != x || cel.Y != y) continue;
+				camadas.Add(dados.Camadas[c]);
+				break;
+			}
+		}
+		return camadas;
+	}
+
+	private static MedidaDoMarcador MedirOMarcador(IEnumerable<(string Zona, PedacosDoMapa Dados, MarcoDeBerco? Berco)> andares,
+												   HashSet<int> doMarcador, HashSet<int> doIndice)
+	{
+		int quantos = 0, bercos = 0;
+		var desenhados = new List<string>();
+		var semChao = new List<string>();
+		var foraDoIndice = new List<string>();
+		foreach ((string zona, PedacosDoMapa dados, MarcoDeBerco? berco) in andares)
+		{
+			quantos++;
+			var desconhecidas = new SortedSet<int>();
+			for (int cy = dados.Cy0; cy < dados.Cy1; cy++)
+				for (int cx = dados.Cx0; cx < dados.Cx1; cx++)
+					for (int c = 0; c < dados.Camadas.Length; c++)
+					{
+						if (!dados.Achar(cx, cy, c, out int inicio, out int celulas)) continue;
+						for (int i = 0; i < celulas; i++)
+						{
+							CelulaDePedaco cel = dados.Celula(inicio, i);
+							if (doMarcador.Contains(cel.Fonte)) desenhados.Add($"{zona}: {dados.Camadas[c]} ({cel.X},{cel.Y})");
+							if (!doIndice.Contains(cel.Fonte)) desconhecidas.Add(cel.Fonte);
+						}
+					}
+			if (desconhecidas.Count > 0) foraDoIndice.Add($"{zona}: fonte {string.Join(", ", desconhecidas)}");
+			if (berco is not { } b) continue;
+			bercos++;
+			if (!CamadasQuePintam(dados, b.Cx, b.Cy).Contains("Chao")) semChao.Add($"{zona} ({b.Cx},{b.Cy})");
+		}
+		return new MedidaDoMarcador(quantos, bercos, desenhados, semChao, foraDoIndice);
+	}
+
+	private static void OMarcadorDeNascimento(CatalogoDeTiles tiles, ZoneCatalog zonas, Func<string, string> disco)
+	{
+		Console.WriteLine("--- 9. o marcador de nascimento nao se desenha ---");
+		HashSet<int> doMarcador = [.. FolhasDoMarcadorDeNascimento.Select(tiles.Atlas).OfType<AtlasDeTiles>().Select(a => a.Fonte)];
+		HashSet<int> doIndice = [.. tiles.Todos.Select(a => a.Fonte)];
+		IEnumerable<(string, PedacosDoMapa, MarcoDeBerco?)> DoDisco()
+		{
+			foreach (ZoneEntry e in zonas.Entradas)
+				if (File.Exists(disco(e.Pedacos)) && PedacosDoMapa.Ler(File.ReadAllBytes(disco(e.Pedacos))) is { } dados)
+					yield return (e.Zona, dados, e.Berco);
+		}
+
+		var relogio = Stopwatch.StartNew();
+		MedidaDoMarcador m = MedirOMarcador(DoDisco(), doMarcador, doIndice);
+		Console.WriteLine($"    {m.Andares} andares lidos e medidos em {relogio.Elapsed.TotalMilliseconds:0} ms "
+						  + $"({doMarcador.Count} folha(s) do marcador e {doIndice.Count} fontes no indice)");
+		Checa("(montagem) toda fonte pintada nos `.pedacos` esta no tiles.json (folha de fora do indice esconderia o marcador da regua de baixo)",
+			  m.Andares >= 20 && m.ForaDoIndice.Count == 0,
+			  m.ForaDoIndice.Count == 0 ? $"{m.Andares} andares, {doIndice.Count} fontes" : string.Join("; ", m.ForaDoIndice));
+		Checa("NENHUM andar desenha o marcador de nascimento: zero celulas das folhas `Spirit Energy` nos `.pedacos` do manifesto",
+			  m.Andares >= 20 && m.Desenhados.Count == 0,
+			  m.Desenhados.Count == 0 ? $"{m.Andares} andares" : $"{m.Desenhados.Count} celula(s) em {m.Andares} andares: " + string.Join("; ", m.Desenhados));
+		Checa("so o DESENHO saiu: os 14 andares com berco no manifesto continuam com o CHAO pintado na celula do berco",
+			  m.Bercos == 14 && m.SemChao.Count == 0,
+			  m.SemChao.Count == 0 ? $"{m.Bercos} bercos" : $"{m.Bercos} bercos, sem chao em: " + string.Join("; ", m.SemChao));
+
+		// OS CONTRA-EXEMPLOS, PELA MESMA MEDIDA, num andar de mentira com o berco em (5, 6): como os 14 eram ate 2026-11-30 (o chao, e
+		// o marcador por cima dele na camada dos objetos), um berco que perdeu o chao junto, e um marcador pintado por folha que o
+		// indice nao conhece.
+		var chao = new List<CelulaDePedaco> { new(4, 6, 1, 0, 0), new(5, 6, 1, 0, 0), new(6, 6, 1, 0, 0) };
+		static PedacosDoMapa Andar(List<CelulaDePedaco> doChao, List<CelulaDePedaco> dosObjetos)
+		{
+			string tmp = Path.Combine(Path.GetTempPath(), $"mapa-bench-berco-{Environment.ProcessId}.pedacos");
+			try
+			{
+				PedacosDoMapa.Escrever(tmp, 64, ["Chao", "Decor", "Objetos"], [doChao, [], dosObjetos]);
+				return PedacosDoMapa.Ler(File.ReadAllBytes(tmp))!;
+			}
+			finally { File.Delete(tmp); }
+		}
+		static MedidaDoMarcador Prova(List<CelulaDePedaco> doChao, List<CelulaDePedaco> dosObjetos) =>
+			MedirOMarcador([("mentira", Andar(doChao, dosObjetos), new MarcoDeBerco(5, 6, "Mentira", "Human"))], [136], [1, 2, 136]);
+		MedidaDoMarcador limpo = Prova(chao, [new(9, 9, 2, 0, 0)]);
+		MedidaDoMarcador comOMarcador = Prova(chao, [new(5, 6, 136, 0, 0), new(9, 9, 2, 0, 0)]);
+		Checa("(defeito injetado: o marcador de volta na celula do berco) a regua do DESENHO REPROVA, diz o andar, a camada e a celula, e so ela reprova",
+			  comOMarcador is { Desenhados.Count: 1, SemChao.Count: 0, ForaDoIndice.Count: 0 } && comOMarcador.Desenhados[0] == "mentira: Objetos (5,6)"
+			  && limpo is { Andares: 1, Bercos: 1, Desenhados.Count: 0, SemChao.Count: 0, ForaDoIndice.Count: 0 },
+			  string.Join("; ", comOMarcador.Desenhados));
+		List<CelulaDePedaco> semACelulaDoBerco = [.. chao.Where(c => c.X != 5)];
+		MedidaDoMarcador semOChao = Prova(semACelulaDoBerco, [new(9, 9, 2, 0, 0)]);
+		Checa("(defeito injetado: o chao do berco apagado junto com o marcador) a regua do CHAO REPROVA nesse berco, e as celulas vizinhas seguem com chao",
+			  semOChao is { SemChao.Count: 1, Desenhados.Count: 0, ForaDoIndice.Count: 0 } && semOChao.SemChao[0] == "mentira (5,6)"
+			  && CamadasQuePintam(Andar(semACelulaDoBerco, []), 4, 6).Contains("Chao") && CamadasQuePintam(Andar(semACelulaDoBerco, []), 6, 6).Contains("Chao"),
+			  string.Join("; ", semOChao.SemChao));
+		MedidaDoMarcador deFolhaDeFora = Prova(chao, [new(5, 6, 999, 0, 0)]);
+		Checa("(defeito injetado: o marcador pintado por uma folha de FORA do indice) a guarda de montagem REPROVA, e diz a fonte",
+			  deFolhaDeFora is { ForaDoIndice.Count: 1, Desenhados.Count: 0 } && deFolhaDeFora.ForaDoIndice[0] == "mentira: fonte 999",
+			  string.Join("; ", deFolhaDeFora.ForaDoIndice));
+
+		// A REGRA NA ORIGEM: numa proxima conversao (ou no `repintar` de um andar) o conversor nao assa o marcador como tile. O que
+		// ja ficava de fora continua de fora, e o resto continua desenhado.
+		Checa("o conversor NAO desenha o `/obj/SpawnPoint` (nem o `/obj/Tornado`, nem `/mob`), e continua desenhando os outros `/obj` e os `/turf`",
+			  !MapConverter.Desenhavel("/obj/SpawnPoint") && !MapConverter.Desenhavel("/obj/Tornado") && !MapConverter.Desenhavel("/mob/NPC")
+			  && MapConverter.Desenhavel("/obj/Trees/Tree") && MapConverter.Desenhavel("/turf/Grass"));
 	}
 }

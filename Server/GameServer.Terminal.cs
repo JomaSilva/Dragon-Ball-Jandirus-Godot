@@ -76,7 +76,14 @@ public partial class GameServer
 		}
 	}
 
-	private static void Dizer(string texto) => GD.Print("[terminal] " + texto);
+	/// <summary>A BANCADA ESCUTA AQUI o que o terminal respondeu (`--loginteste`): a resposta termina num `GD.Print`. Nula em jogo.</summary>
+	internal static List<string>? EscutaDoTerminal;
+
+	private static void Dizer(string texto)
+	{
+		EscutaDoTerminal?.Add(texto);
+		GD.Print("[terminal] " + texto);
+	}
 
 	private static void TerminalAjuda()
 	{
@@ -122,23 +129,76 @@ public partial class GameServer
 	private void TerminalContas()
 	{
 		if (_store == null) { Dizer("este servidor nao guarda contas em disco."); return; }
-		List<AccountSave> contas = _store.Todas();
-		Dizer(contas.Count == 0 ? "nenhuma conta ainda -- a conta nasce no primeiro login de cada pessoa." : $"-- {contas.Count} conta(s) --");
+		var aParte = new List<AccountStore.ArquivoAParte>();
+		List<AccountSave> contas = ContasDaLista(QuemListaNoTerminal, out List<IlegivelNaLista> ilegiveis, aParte);
+		string noFim = string.Join(" e ", new[]
+		{
+			ilegiveis.Count > 0 ? $"{ilegiveis.Count} arquivo(s) de conta que NAO ABRE(M)" : "",
+			aParte.Count > 0 ? $"{aParte.Count} arquivo(s) SOLTO(S), SEM NOME ou de OUTRO NOME" : "",
+		}.Where(grupo => grupo.Length > 0));
+		Dizer(noFim.Length > 0 ? $"-- {contas.Count} conta(s), e {noFim} (no fim da lista) --"
+			: contas.Count == 0 ? "nenhuma conta ainda -- a conta nasce no primeiro login de cada pessoa." : $"-- {contas.Count} conta(s) --");
 		foreach (AccountSave a in contas)
 		{
 			string personagens = string.Join(", ", a.Slots.Where(s => s != null).Select(s => $"{s!.Nome} ({s.Raca})"));
 			Dizer($"  {a.Conta}" + (a.Admin ? "  [ADMIN]" : "") + (a.Banida ? "  [BANIDA]" : "") + (a.Calada ? "  [CALADA]" : "")
 				  + (ContaEmUso(a.Conta) ? "  [online]" : "") + (personagens.Length > 0 ? $"  -- {personagens}" : "  -- sem personagem"));
 		}
+		// (2026-11-24, o pedido 246) OS ARQUIVOS DE CONTA QUE NAO ABREM, MARCADOS e no fim -- e o que fica na tela de quem digitou. Antes
+		// a lista so os deixava de fora (`GameServer.PortaDoLogin.cs`, item 4). O MOTIVO VAI JUNTO: o terminal e o console do dono da
+		// maquina, onde o `status` ja diz a pasta de saves; o que fazer esta na linha do log.
+		foreach (IlegivelNaLista i in ilegiveis)
+			Dizer($"  {i.Arquivo}.json  [ILEGIVEL]" + (i.EmUso ? "  [online]" : "") + $"  -- existe e nao abre como conta: {i.Porque}");
+		// (2026-11-25, o pedido 249) ...E OS QUE NAO SAO CONTA ILEGIVEL e nao tinham sinal nenhum na lista: o SOLTO, de nome que conta
+		// nenhuma abre, o arquivo de conta que abre SEM NOME de conta, e o de OUTRO NOME, que traz dentro a conta de outro arquivo. So
+		// aqui tem linha deles: o `admins` e o painel nao os mostram.
+		foreach (AccountStore.ArquivoAParte d in aParte) Dizer(LinhaDoArquivoAParte(d));
+		if (ilegiveis.Count > 0)
+			Dizer("o que fazer com arquivo de conta ilegivel esta no log do servidor (as linhas CONTA ILEGIVEL).");
 	}
+
+	/// <summary>
+	/// (2026-11-25, o pedido 249) A LINHA DE UM ARQUIVO A PARTE no `contas`: o solto, o sem nome ou o de outro nome. O nome do arquivo,
+	/// o motivo e o nome de conta que ele traz dentro perdem o caractere de controle: o primeiro e um nome que so existe no disco (no
+	/// Linux ele pode trazer ate quebra de linha), e os outros dois repetem o que esta escrito DENTRO do arquivo.
+	/// O QUE TRAZ UMA CONTA DENTRO (a copia saudavel) diz qual e "o arquivo desse nome" -- o que a loja abre pro nome de conta que
+	/// ele traz -- e se ESSE esta na pasta: sem ele (alguem renomeou o arquivo da conta), a conta nao esta de pe. Nao diz que o
+	/// arquivo desse nome e de uma conta: o nome de dentro pode ser um que conta nenhuma tem (o de um arquivo do servidor, "mundo").
+	/// (2026-11-25, o pedido 250) ...e diz que ele NAO ENTRA NA LISTA COMO CONTA: ate ali a copia saia tambem como mais uma linha da
+	/// conta (`AccountStore.Ler`). E o "nao abre" segue o que a loja respondeu, e nao o texto do motivo.
+	/// </summary>
+	private static string LinhaDoArquivoAParte(AccountStore.ArquivoAParte d)
+	{
+		string arquivo = SemControle(d.Nome) + ".json", conta = SemControle(d.Conta);
+		string aDeDentro = $"a conta '{conta}' (o arquivo desse nome, {AccountStore.NomeDeArquivo(d.Conta)}.json, "
+						   + $"{(d.ODaContaNaPasta ? "esta" : "NAO esta")} na pasta), e nao entra na lista como conta";
+		if (!d.Solto)
+			return conta.Length == 0
+				? $"  {arquivo}  [SEM NOME]  -- abre, e nao traz nome de conta dentro"
+				: $"  {arquivo}  [OUTRO NOME]  -- traz dentro {aDeDentro}";
+		return $"  {arquivo}  [SOLTO]  -- conta nenhuma abre um arquivo com este nome; "
+			   + (!d.Abre ? $"e ele nao abre como conta: {SemControle(d.Porque)}"
+				  : conta.Length > 0 ? $"ele traz dentro {aDeDentro}"
+				  : "ele abre, e nao traz nome de conta dentro");
+	}
+
+	/// <summary>O comeco da linha do log quando a lista foi pedida no terminal ("... e o arquivo x.json nao abre como conta").</summary>
+	private const string QuemListaNoTerminal = "o terminal listou as contas";
 
 	private void TerminalAdmins()
 	{
 		if (_store == null) { Dizer("este servidor nao guarda contas em disco."); return; }
-		List<string> marcadas = [.. _store.Todas().Where(a => a.Admin).Select(a => a.Conta + (ContaEmUso(a.Conta) ? " [online]" : ""))];
-		Dizer(marcadas.Count == 0
-			? "nenhuma conta e administradora ainda -- use `admin <conta>` (a pessoa precisa ter entrado uma vez no servidor)."
-			: $"administradores ({marcadas.Count}): {string.Join(", ", marcadas)}");
+		List<AccountSave> contas = ContasDaLista(QuemListaNoTerminal, out List<IlegivelNaLista> ilegiveis);
+		List<string> marcadas = [.. contas.Where(a => a.Admin).Select(a => a.Conta + (ContaEmUso(a.Conta) ? " [online]" : ""))];
+		// (2026-11-24, o pedido 246) A CONTA CUJO ARQUIVO NAO ABRE PODE SER ADMINISTRADORA: a marca esta dentro do arquivo. Antes ela so
+		// ficava de fora, e a lista parecia completa. Sem nenhuma que ABRA marcada, a primeira frase nao pode jurar "nenhuma ainda" (nem
+		// mandar promover alguem) uma linha antes de dizer que nao da pra saber.
+		Dizer(marcadas.Count > 0 ? $"administradores ({marcadas.Count}): {string.Join(", ", marcadas)}"
+			: ilegiveis.Count > 0 ? "nenhuma conta que abre e administradora."
+			: "nenhuma conta e administradora ainda -- use `admin <conta>` (a pessoa precisa ter entrado uma vez no servidor).");
+		if (ilegiveis.Count > 0)
+			Dizer($"nao da pra saber se e administradora a conta de arquivo ILEGIVEL: {string.Join(", ", ilegiveis.Select(i => i.Arquivo + ".json"))}"
+				  + " -- o motivo esta em `contas`.");
 	}
 
 	/// <summary>Alguem esta usando esta conta agora, no mundo ou na tela de selecao?</summary>
@@ -151,12 +211,16 @@ public partial class GameServer
 		if (_store == null) { Dizer("este servidor nao guarda contas em disco."); return; }
 		if (quem.Length == 0) { Dizer($"uso: {(virar ? "admin" : "desadmin")} <conta ou personagem>"); return; }
 
-		AccountSave? a = AcharConta(quem, Dizer);
+		AccountSave? a = AcharConta(quem, Dizer, out bool arquivoJaDito);
 		if (a == null)
 		{
 			// A CONTA NASCE NO PRIMEIRO LOGIN, com a senha de quem chegou primeiro: promover um nome que ainda nao e de
 			// ninguem entregaria o servidor a quem o registrasse antes. A mesma regra do `--admin`.
-			if (virar) Dizer("a conta nasce no primeiro login: peca pra pessoa entrar uma vez no servidor e repita o comando.");
+			// (2026-11-24, o pedido 245) ...menos a conta cujo arquivo EXISTE e nao abre: essa nao nasce de login nenhum (o login
+			// dela e recusado), e o `AcharConta` ja disse o que ha com ela.
+			// (2026-11-25, o pedido 252) ...nem a conta que esta numa COPIA, sem o arquivo dela na pasta: o login com esse nome criaria
+			// uma conta nova e vazia (que este comando promoveria em seguida) -- o `AcharConta` ja disse em que arquivo ela esta.
+			if (virar && !arquivoJaDito) Dizer("a conta nasce no primeiro login: peca pra pessoa entrar uma vez no servidor e repita o comando.");
 			return;
 		}
 		if (a.Admin == virar)
@@ -227,7 +291,7 @@ public partial class GameServer
 
 		MarcarMudez(a, calar);
 		foreach (ServerPlayer p in Jogadores.Where(j => string.Equals(j.Conta, a.Conta, StringComparison.OrdinalIgnoreCase)))
-			Avisar(p, calar ? "um administrador te calou." : "voce voltou a poder falar.");
+			Avisar(p, calar ? "voce foi calado." : "voce voltou a poder falar.");   // (o pedido 258) a frase do painel: sem dizer quem calou
 		RastroDaLinhaDeComando($"{(calar ? "calou" : "descalou")} a conta '{a.Conta}'", AssinaturaDoTerminal);
 		Dizer($"conta '{a.Conta}' {(calar ? "calada" : "pode falar de novo")}.");
 	}

@@ -175,7 +175,9 @@ public sealed partial class GameServer
 			Race = c.Raca,
 			Genero = c.Genero,
 			Planeta = dono.Planeta,
-			Idade = (int)Jandirus.Core.Races.Envelhecimento.IdadeAdulta,
+			// (2026-12-02, o pedido 281) adulto, mas nunca alem do auge: o Saibaman (auge 10, lifespan 15) aos 25 estaria dez anos
+			// alem da vida, a 40% do poder (2026-12-03, o pedido 282) -- no auge ele vale 1, como valia. Ver `Envelhecimento.NoMaximoOAuge` e `DivisorDeIdade`
+			Idade = (int)Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(c.Raca, Jandirus.Core.Races.Envelhecimento.IdadeAdulta),
 			Visual = c.Visual?.Copiar() ?? new Jandirus.Core.Appearance.Appearance(),
 			LastInputMs = NowMs(),
 			// O CEREBRO DE FABRICA, E AQUI ELE E O LITERAL (o argumento da copia do Split Form, `CriarSplitformG12`): o
@@ -185,7 +187,11 @@ public sealed partial class GameServer
 			// dela com este argumento. (Os multiplicadores de temperamento de cada capsula -- `linked_mob_behavior` --
 			// nao entram: a criatura nao tem molde nem semente pro `Temperamento` sortear.)
 			Cerebro = new Cerebro(),
-			Ficha = new Fighter { Name = c.Nome, Race = c.Raca, Idade = Jandirus.Core.Races.Envelhecimento.IdadeAdulta },
+			Ficha = new Fighter
+			{
+				Name = c.Nome, Race = c.Raca,
+				Idade = Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(c.Raca, Jandirus.Core.Races.Envelhecimento.IdadeAdulta),
+			},
 			Livro = new SkillBook(),
 		};
 		Fighter f = corpo.Ficha;

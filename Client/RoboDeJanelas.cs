@@ -95,7 +95,14 @@ public partial class RoboDeJanelas : Node
 
 		try
 		{
-			_roteiro ??= Roteiro().GetEnumerator();
+			if (_roteiro == null)
+			{
+				// (2026-12-01, o pedido 277) O RELOGIO DAS BARRAS PARA pelo robo inteiro: as reguas da letra do painel de status comparam DUAS
+				// fotos do topo dele tiradas a ~0,4 s uma da outra, e o Ki a 100% PULSA (o halo dos gomos) -- a diferenca da letra se misturaria
+				// com a do pulso, e a de 70% (`dif < 0,002`) reprovaria o jogo certo. Volta a correr no `Fim` (que tambem fecha a excecao).
+				Barra.RelogioParadoDeTeste = true;
+				_roteiro = Roteiro().GetEnumerator();
+			}
 			if (!_roteiro.MoveNext()) { Fim(); return; }
 			_espera = _roteiro.Current is double d ? d : 0;
 		}
@@ -123,6 +130,7 @@ public partial class RoboDeJanelas : Node
 		ModoDeConstruir.AlcaNaoEInterfaceDeTeste = false;
 		PauseMenu.AbrirAsOpcoesMexeDeTeste = false;
 		Hud.LetraEsticadaDeTeste = Hud.SemReligarAFonteDeTeste = false;
+		Barra.RelogioParadoDeTeste = false;
 		if (_baseDaTela is { } b0 && GetTree()?.Root is { } raizDoJogo) raizDoJogo.ContentScaleSize = b0;
 		Soltar("move_right"); Soltar("move_left"); Soltar("move_up"); Soltar("move_down");
 		if (PauseMenu.Instancia is { Aberto: true } p) p.Fechar("bancada");
@@ -1363,8 +1371,12 @@ public partial class RoboDeJanelas : Node
 				&& Math.Abs(Janelas.TetoDoChat(tela, Hud.PeDoStatus).Y - (tela.Y - 12 - status.End.Y - 8)) <= 1f,
 				$"radio {RadioOuvido.EsquerdaDaFaixaDeTeste} | status ate {status.End} | teto do chat {Janelas.TetoDoChat(tela, Hud.PeDoStatus).Y}");
 		Afirmar("...as alcas acompanham os paineis (cada uma no canto de baixo do painel dela, onde ele termina DE VERDADE)",
-				Igual(hud.AlcaDoStatusDeTeste.GetGlobalRect().End, status.End) && Igual(hud.AlcaDoCorpoDeTeste.GetGlobalRect().Position + new Vector2(0, 18), new Vector2(corpo.Position.X, corpo.End.Y)),
-				$"alca do status {hud.AlcaDoStatusDeTeste.GetGlobalRect()} | alca do corpo {hud.AlcaDoCorpoDeTeste.GetGlobalRect()}");
+				// (2026-12-01, o pedido 277) o canto do STATUS e o da chapa das letras dele -- a caixa que se ve, e que tambem termina DE
+				// VERDADE (com a escala); o retangulo inteiro do status e mais largo que ela (o painel de luta) e ali nao ha nada desenhado
+				Igual(hud.AlcaDoStatusDeTeste.GetGlobalRect().End, (Hud.RetanguloDasLetras ?? default).End)
+				&& Igual(hud.AlcaDoCorpoDeTeste.GetGlobalRect().Position + new Vector2(0, 18), new Vector2(corpo.Position.X, corpo.End.Y)),
+				$"alca do status {hud.AlcaDoStatusDeTeste.GetGlobalRect()} (a chapa das letras termina em {(Hud.RetanguloDasLetras ?? default).End}) "
+				+ $"| alca do corpo {hud.AlcaDoCorpoDeTeste.GetGlobalRect()}");
 		Image? a70 = Fotografar("janelas-07c-paineis-a-70");
 
 		// ---- DE 160% PRA 70%: A LETRA QUE O ARRASTO DEIXOU E A DE 70%, E NAO A DE 160% ESPREMIDA ----

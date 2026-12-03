@@ -85,6 +85,8 @@ public partial class MenuJogo
 		["Kill Target"] = "Corpo do alvo",
 		["Heal Everyone"] = "Corpo do alvo",
 		["Knock Out Everyone Here"] = "Corpo do alvo",
+		["God Mode"] = "Corpo do alvo",
+		["Revive Everyone"] = "Corpo do alvo",
 
 		["Go To Target"] = "Ir e trazer",
 		["Bring Target"] = "Ir e trazer",
@@ -117,6 +119,9 @@ public partial class MenuJogo
 		["Save All"] = "Mundo e servidor",
 		["Weather Report"] = "Mundo e servidor",
 		["Release Weather"] = "Mundo e servidor",
+		["Clear Weather"] = "Mundo e servidor",
+		["Delete Target NPC"] = "Mundo e servidor",
+		["Delete Admin NPCs"] = "Mundo e servidor",
 
 		["Villain (target)"] = "Planeta",
 		["Kill This Planet (slow)"] = "Planeta",
@@ -168,9 +173,12 @@ public partial class MenuJogo
 		// SEM A PORCENTAGEM AQUI. Ela muda a cada quadro durante a transicao e esta pagina so se
 		// remonta quando o TIPO muda -- o numero ficaria congelado mentindo. Quem quer o valor
 		// vivo usa o verb "Weather Report", que imprime no chat na hora em que se pede.
+		// (2026-11-25, o pedido 253) O CEU LIMPO FORCADO E DITO COMO FORCADO: e o "ceu limpo" do seletor, cravado por 20 min. Sem a
+		// marca esta linha ficava igual a do ceu limpo natural, que pode sortear chuva no bloco seguinte -- e forcar o ceu limpo num
+		// ceu que ja estava limpo nao mudava nada aqui.
 		Linha("Agora", agora.Ativo
 			? Jandirus.Core.World.Clima.Nome(agora.Tipo) + (agora.Forcado ? " (forcado)" : " (natural)")
-			: "ceu limpo", null, corpo);
+			: "ceu limpo" + (agora.Forcado && agora.Tipo == Jandirus.Core.World.TipoDeClima.Limpo ? " (forcado)" : ""), null, corpo);
 
 		// ---- o seletor ----
 		var escolha = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -740,7 +748,26 @@ public partial class MenuJogo
 	private void PainelDeContas(GameClient cli)
 	{
 		VBoxContainer corpo = Cartao("Contas deste servidor");
-		if (cli.Contas.Count == 0)
+		// (2026-11-24, o pedido 246) OS ARQUIVOS DE CONTA QUE NAO ABREM, MARCADOS E PRIMEIRO -- antes a lista so os deixava de fora, e o
+		// painel mostrava um servidor sem a conta. Primeiro porque e o que pede atencao, e a lista de contas pode ser comprida. SEM
+		// BOTAO: promover, banir e a classe rara responderiam todos que o arquivo nao abre (`GameServer.DizerQueAContaNaoAbre`).
+		foreach (GameClient.ContaIlegivelInfo i in cli.ContasIlegiveis)
+		{
+			// O ARQUIVO E UM NOME, e nome nao se traduz (como a conta, abaixo): so a etiqueta passa pelo `Idioma`
+			var arquivo = new Label
+			{
+				Text = (i.Online ? "● " : "○ ") + i.Arquivo + ".json" + Idioma.T("   [arquivo ilegível]"),
+				AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+			};
+			arquivo.AddThemeColorOverride("font_color", Tema.Perigo);
+			arquivo.AddThemeFontSizeOverride("font_size", 13);
+			arquivo.SetMeta("conta_ilegivel", i.Arquivo);
+			corpo.AddChild(arquivo);
+			Label nota = Nota("      " + Idioma.T("o arquivo existe e não abre como conta. O motivo e o que fazer estão no log do servidor."), corpo);
+			nota.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
+			nota.AddThemeFontSizeOverride("font_size", 11);
+		}
+		if (cli.Contas.Count == 0 && cli.ContasIlegiveis.Count == 0)
 		{
 			Nota(_pediContas ? "sem contas pra mostrar." : "pedindo a lista ao servidor...", corpo);
 			// UMA VEZ SO, e nao a cada remontagem. Se o servidor devolvesse uma lista VAZIA (um
@@ -1245,5 +1272,8 @@ public partial class MenuJogo
 		// (2026-10-18) E A LISTA DAS SAGAS, pela mesma razao: ela chega pelas escolhas sem mexer em mais nada desta assinatura.
 		+ $"|{(GameClient.Instance?.Escolhas is { Verbo: "admin_sagas" } sagas ? sagas.ChegouEm : 0)}"
 		// (2026-10-20) E O BOTAO DE SAGA ARMADO (o Resetar e o Pular de dois cliques): sem isto ele seguiria dizendo "Confirmar" depois de desarmar.
-		+ $"|{(Time.GetTicksMsec() < _gestoArmadoAteMs ? _gestoArmado : "")}";
+		+ $"|{(Time.GetTicksMsec() < _gestoArmadoAteMs ? _gestoArmado : "")}"
+		// (2026-11-24, o pedido 246) E OS ARQUIVOS DE CONTA QUE NAO ABREM, pela mesma razao: a lista deles chega no `S2C.Contas` sem
+		// as contas mudarem, e o cartao nao desenharia o arquivo marcado (nem o tiraria depois de consertado).
+		+ $"|{string.Join(",", (GameClient.Instance?.ContasIlegiveis ?? []).Select(i => $"{i.Arquivo}{i.Online}"))}";
 }

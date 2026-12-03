@@ -122,7 +122,11 @@ public partial class GameServer
 			ServerPlayer? chefe = est == null ? null : ChefeDoEloNoPlaneta(elo, est);
 			List<ServerPlayer> deles = SoldadosDoElo(elo.Id);
 
-			if (chefe == null)
+			// (2026-11-05, o pedido 230) ENTRE UMA ETAPA E OUTRA DA SAGA A TROPA FICA, e continua chegando: o Cui caiu e as Forcas Ginyu estao a
+			// caminho, ou elas cairam e o Freeza vem -- o dono: *"e em todas as etapas os soldados ja estao no planeta"*. Ver `ProximaEtapaVem`
+			// (`GameServer.SagaGinyu.cs`).
+			ZoneKey? zonaDaTropa = chefe?.Zone ?? (est != null && ProximaEtapaVem(elo, est) ? ZoneKey.Premade(elo.Planeta) : null);
+			if (zonaDaTropa is not { } zona)
 			{
 				if (TropaFicaSemOChefeDeTeste) continue;
 				if (deles.Count > 0) RetirarATropa(elo, tropa, deles);
@@ -137,15 +141,15 @@ public partial class GameServer
 				// O DESEMBARQUE: `chegamJuntos` de uma vez, e o planeta ouve.
 				int nasceram = 0;
 				for (int i = deles.Count; i < tropa.ChegamJuntos; i++)
-					if (NascerSoldado(elo, tropa, chefe.Zone) != null) nasceram++;
-				if (nasceram > 0 && tropa.AnuncioDaChegada.Length > 0) AnunciarNoPlaneta(chefe.Zone, tropa.AnuncioDaChegada);
+					if (NascerSoldado(elo, tropa, zona) != null) nasceram++;
+				if (nasceram > 0 && tropa.AnuncioDaChegada.Length > 0) AnunciarNoPlaneta(zona, tropa.AnuncioDaChegada);
 				_relogioDaTropa[elo.Id] = (_relogioDoMundo + tropa.SegundosEntre, true);
 				continue;
 			}
 
 			// DEPOIS, UM A UM, ate o teto -- e a reposicao de quem caiu, no mesmo passo.
 			if (deles.Count >= tropa.Quantos || _relogioDoMundo < proximoEm) continue;
-			NascerSoldado(elo, tropa, chefe.Zone);
+			NascerSoldado(elo, tropa, zona);
 			_relogioDaTropa[elo.Id] = (_relogioDoMundo + tropa.SegundosEntre, true);
 		}
 	}

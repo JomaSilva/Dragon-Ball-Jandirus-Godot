@@ -131,6 +131,8 @@ public partial class RoboDeVoz
 	{
 		public ushort Seq;
 		public byte[] Dados = [];
+		/// <summary>(pedido 235e) A copia do quadro anterior que o pacote traz de carona; nulo se nao traz.</summary>
+		public byte[]? Anterior;
 		public double ChegaMs;
 		public int Ordem;
 	}
@@ -148,6 +150,15 @@ public partial class RoboDeVoz
 		public readonly GeradorSimulado Gerador = new();
 		public readonly List<QuadroTocado> Tocados = [];
 		public FilaDeJitter Fila = null!;
+
+		/// <summary>(pedido 235) Cada passo em que o gerador secou com fala no ar: quando, e quantas amostras de zero.</summary>
+		public readonly List<(double Quando, long Amostras)> Secas = [];
+
+		/// <summary>(pedido 235) Quadros de pre-carga (silencio posto na frente da fala) entregues.</summary>
+		public int Silencios;
+
+		public double MsDeSecaEntre(double de, double ate) =>
+			Secas.Where(s => s.Quando > de && s.Quando <= ate).Sum(s => s.Amostras) * 1000.0 / VozLocal.TaxaDeSaida;
 	}
 
 	private const int QuadrosNoFio = 150;
@@ -314,18 +325,19 @@ public partial class RoboDeVoz
 	/// O `delta` anda 16,7 ms +- 8 (semente fixa); a cada passo o gerador consome, os pacotes que
 	/// "chegaram" entram, e a fila e puxada -- na mesma ordem do `VozOuvida._Process`.
 	/// </summary>
-	private Rodada RodarOFio(List<Pacote> chegadas)
+	private Rodada RodarOFio(List<Pacote> chegadas, Func<double, bool>? falaNoAr = null, Action<double, FilaDeJitter>? aCadaPasso = null)
 	{
 		var r = new Rodada();
 		double ocupacaoAoEntregar = 0, chegadaDoAtual = 0, agora = 0;
+		// (pedido 235) A CHAVE E O NUMERO DA FILA, anotado quando o pacote entra: depois da primeira fala nova ele nao
+		// e mais o numero do fio (a fila tira o salto), e e o da fila que volta no quadro tocado.
 		var chegadaPorSeq = new Dictionary<ushort, double>();
-		foreach (Pacote p in chegadas) chegadaPorSeq.TryAdd(p.Seq, p.ChegaMs);
 
 		IOpusDecoder dec = OpusCodecFactory.CreateDecoder(VozLocal.TaxaDeSaida, 1);
 		r.Fila = new FilaDeJitter(dec, (pcm, tipo, seq, _, _) =>
 		{
 			r.Gerador.Ocupacao += VozLocal.AmostrasPorQuadroDeSaida;
-			if (tipo == FilaDeJitter.Tipo.Silencio) return;
+			if (tipo == FilaDeJitter.Tipo.Silencio) { r.Silencios++; return; }
 			r.Gerador.Tocando = true;
 			double soma = 0;
 			for (int i = 0; i < VozLocal.AmostrasPorQuadroDeSaida; i++) { double v = pcm[i] / (double)short.MaxValue; soma += v * v; }
@@ -353,17 +365,25 @@ public partial class RoboDeVoz
 			// pausa entre duas frases o gerador vazio e silencio legitimo, e num buraco de 50 ms ele e
 			// picote. (O emissor manda hangover de 260 ms, entao dentro de uma frase nunca ha 120 ms
 			// sem pacote.)
-			r.Gerador.Consumir(delta, agora - ultimaChegada <= 120);
+			//
+			// (pedido 235) A REDE QUE PARA MAIS DE 120 ms escapava desse criterio -- a parada virava "pausa
+			// entre duas frases" justo no pedaco em que o gerador seca. Quem roda uma fala SEGUIDA passa o
+			// `falaNoAr` dela (o roteiro sabe quando ha fala), e o zero da parada e contado.
+			long zerosAntes = r.Gerador.Zeros;
+			r.Gerador.Consumir(delta, falaNoAr?.Invoke(agora) ?? agora - ultimaChegada <= 120);
+			if (r.Gerador.Zeros > zerosAntes) r.Secas.Add((agora, r.Gerador.Zeros - zerosAntes));
 
 			while (proximo < chegadas.Count && chegadas[proximo].ChegaMs <= agora)
 			{
 				Pacote p = chegadas[proximo++];
 				ultimaChegada = p.ChegaMs;
-				r.Fila.Receber(p.Seq, p.Dados, 0, false, (long)agora);
+				r.Fila.Receber(p.Seq, p.Dados, 0, false, (long)agora, p.Anterior);
+				chegadaPorSeq.TryAdd(r.Fila.UltimoRecebido, p.ChegaMs);
 			}
 
 			ocupacaoAoEntregar = r.Gerador.Ocupacao;
 			r.Fila.Puxar(r.Gerador.Ocupacao, GeradorSimulado.Capacidade - r.Gerador.Ocupacao, (long)agora);
+			aCadaPasso?.Invoke(agora, r.Fila);
 		}
 		return r;
 	}
@@ -755,22 +775,743 @@ public partial class RoboDeVoz
 	// =====================================================================
 	/// <summary>
 	/// O BALDE NOVO, no objeto puro (o caminho de verdade e medido na `--vozteste`, pelo contador do
-	/// servidor). Dez de uma vez e a rajada honesta de dois drenos juntos: passa inteira. Trinta e um
-	/// cliente modificado: exatamente quinze morrem.
+	/// servidor). Dez de uma vez e a rajada honesta de dois drenos juntos: passa inteira. Vinte e a rajada
+	/// de quem esta longe, depois de a rota dele parar 400 ms (pedido 235): passa inteira tambem. Quarenta
+	/// e um cliente modificado: exatamente quinze morrem.
 	/// </summary>
 	private void ATorneiraAceitaARajadaHonesta()
 	{
-		GD.Print("[diagvoz] --- 8. a torneira: rajada de 10 passa, rajada de 30 perde 15 ---");
+		GD.Print("[diagvoz] --- 8. a torneira: rajada de 20 passa, rajada de 40 perde 15 ---");
 		var honesta = new VozLocal.Torneira();
 		int passaram = Enumerable.Range(0, 10).Count(_ => honesta.Cabe(1000, 40));
 		Conferir(passaram == 10 && honesta.Recusados == 0,
 			"10 quadros no mesmo instante passam INTEIROS (era 5, e 5 picotava voz honesta)", $"{passaram} passaram, {honesta.Recusados} recusados");
 
+		// (pedido 235) A RAJADA DE QUEM ESTA LONGE: a rota de quem fala parou 400 ms e entregou os 20 quadros de uma vez.
+		// O numero e LITERAL de proposito -- uma regua que lesse a constante passaria com qualquer balde.
+		var longe = new VozLocal.Torneira();
+		passaram = Enumerable.Range(0, 20).Count(_ => longe.Cabe(1000, 40));
+		Conferir(passaram == 20 && longe.Recusados == 0,
+			"20 quadros no mesmo instante (a rota de quem fala parou 400 ms) passam INTEIROS (o balde de 15 matava 5, calado)",
+			$"{passaram} passaram, {longe.Recusados} recusados");
+
 		var desonesta = new VozLocal.Torneira();
-		passaram = Enumerable.Range(0, 30).Count(_ => desonesta.Cabe(1000, 40));
-		Conferir(passaram == (int)VozLocal.RajadaDeQuadros && desonesta.Recusados == 30 - (int)VozLocal.RajadaDeQuadros,
-			$"30 no mesmo instante: {VozLocal.RajadaDeQuadros} passam e {30 - VozLocal.RajadaDeQuadros} sao recusados",
+		passaram = Enumerable.Range(0, 40).Count(_ => desonesta.Cabe(1000, 40));
+		Conferir(passaram == (int)VozLocal.RajadaDeQuadros && desonesta.Recusados == 40 - (int)VozLocal.RajadaDeQuadros,
+			$"40 no mesmo instante: {VozLocal.RajadaDeQuadros} passam e {40 - VozLocal.RajadaDeQuadros} sao recusados",
 			$"{passaram} passaram, {desonesta.Recusados} recusados");
-		Conferir(VozLocal.RajadaDeQuadros * VozLocal.MsPorQuadro == 300, "o balde vale 300 ms", $"{VozLocal.RajadaDeQuadros * VozLocal.MsPorQuadro} ms");
+		Conferir(VozLocal.RajadaDeQuadros * VozLocal.MsPorQuadro == 500, "o balde vale 500 ms", $"{VozLocal.RajadaDeQuadros * VozLocal.MsPorQuadro} ms");
+		Conferir(VozLocal.RajadaDeQuadros < FilaDeJitter.Capacidade,
+			"e continua menor que a janela de quem ouve: rajada que passa na torneira cabe na fila",
+			$"{VozLocal.RajadaDeQuadros} < {FilaDeJitter.Capacidade}");
+	}
+
+	// =====================================================================
+	// 10. A REDE DE QUEM ESTA LONGE (pedido 235)
+	// =====================================================================
+	/// <summary>
+	/// *"uns jogadores gringos estavam reclamando de bugs no audio, brasileiro tava dboa, mas alguns gringos
+	/// tiveram problemas de voz picotar ou perda de qualidade"* -- o dono, 2026-11-15.
+	///
+	/// As familias de cima medem jitter de ate 55 ms e perda avulsa: a rede de quem esta PERTO num dia ruim. A
+	/// de quem esta longe tem duas coisas que nenhuma delas tinha -- a rota que PARA mais de 100 ms e entrega
+	/// de uma vez o que segurou, e a perda em RAJADA. Pra a fila, a primeira era "fim de fala" (o gerador
+	/// secava e ela nao aprendia nada) e a segunda era uma fileira de remendos tocados no relogio (a fala
+	/// voltava atrasada e a deriva soltava quadro bom pra desfazer).
+	///
+	/// Cada medida aqui roda a MESMA rede com o conserto e com o defeito de volta (os `Sem...DeTeste` da
+	/// fila, ou a sequencia sem o salto do emissor): a linha verde so vale se a vermelha existe.
+	/// </summary>
+	private void ARedeDeQuemEstaLonge()
+	{
+		GD.Print("[diagvoz] --- 10. a rede de quem esta longe: a parada de rede, a pausa de fala e o buraco grande (pedido 235) ---");
+		AParadaDeRedeEhMedida();
+		APausaDeFalaNaoEhParada();
+		ARajadaPartidaNaoViraSilencio();
+		AFronteiraDeFalaNaRajada();
+		OBuracoGrandeEhPulado();
+		OsReordenadosNaoSaoBuraco();
+		ATravadaDeQuemOuveNaoEhParada();
+		AContaDaAVoltaSemRecomecar();
+		OEmissorMarcaAFalaNova();
+	}
+
+	/// <summary>
+	/// UMA FALA SEGUIDA COM PARADAS DE REDE: o que chegaria dentro de cada parada so chega no fim dela, em
+	/// ordem (uma fila de roteador nao embaralha). A sequencia e a do emissor de producao
+	/// (<see cref="VozLocal.ContaDeQuadros"/>). Com `restoDepois`, so o PRIMEIRO pacote segurado chega no fim
+	/// da parada, e o resto da rajada tantos ms depois -- a rajada que atravessa duas visitas do `_Process`.
+	/// </summary>
+	private static List<Pacote> ComParadas(List<Pacote> fio, IReadOnlyList<(double De, double Dura)> paradas, double restoDepois = 0)
+	{
+		var conta = new VozLocal.ContaDeQuadros();
+		var chegadas = new List<Pacote>();
+		int ordem = 0;
+		foreach (Pacote p in fio)
+		{
+			double t = 100 + 20.0 * p.Seq;
+			foreach ((double de, double dura) in paradas)
+			{
+				if (t < de || t >= de + dura + restoDepois) continue;
+				t = de + dura + (t - 20 < de ? 0 : restoDepois);
+				break;
+			}
+			chegadas.Add(new Pacote { Seq = conta.Proximo(), Dados = p.Dados, ChegaMs = t, Ordem = ordem++ });
+		}
+		chegadas.Sort((a, b) => a.ChegaMs != b.ChegaMs ? a.ChegaMs.CompareTo(b.ChegaMs) : a.Ordem.CompareTo(b.Ordem));
+		return chegadas;
+	}
+
+	/// <summary>
+	/// 130 s de fala seguida. Nos primeiros 43 s a rota para 160 ms a cada 10 s (5 paradas) e entrega de uma
+	/// vez o que segurou; depois fica limpa. A primeira parada seca o gerador (ninguem adivinha a primeira);
+	/// o que se cobra e que as OUTRAS nao sequem, que o alvo fique la em cima enquanto a rota para, e que
+	/// ele desca de novo quando ela parar de parar.
+	/// </summary>
+	private void AParadaDeRedeEhMedida()
+	{
+		const int Quadros = 6500;
+		const double Dura = 160;
+		var paradas = Enumerable.Range(0, 5).Select(i => (De: 2100.0 + 10000 * i, Dura)).ToList();
+		List<Pacote> chegadas = ComParadas(CodificarOFio(Quadros), paradas);
+		double fim = chegadas[^1].ChegaMs;
+		double fimDaPrimeira = paradas[0].De + Dura + 100;
+
+		(Rodada R, int AlvoAos70, int SoltosAos70) Rodar(bool semMedir)
+		{
+			FilaDeJitter.SemMedirParadaDeTeste = semMedir;
+			try
+			{
+				int alvo = 0, soltos = 0;
+				Rodada r = RodarOFio(chegadas, t => t >= 140 && t <= fim, (t, f) => { if (t <= 70000) { alvo = f.Alvo; soltos = f.Soltos; } });
+				return (r, alvo, soltos);
+			}
+			finally { FilaDeJitter.SemMedirParadaDeTeste = false; }
+		}
+
+		string Linha(string nome, Rodada r, int alvoAos70, int soltosAos70) =>
+			$"[diagvoz]   ...  {nome}: paradas medidas {r.Fila.Paradas} | gerador seco {r.MsDeSecaEntre(0, fimDaPrimeira):0} ms na 1a parada e "
+		  + $"{r.MsDeSecaEntre(fimDaPrimeira, fim):0} ms nas outras 4 | quadros bons soltos ate os 70 s: {soltosAos70} | alvo aos 70 s {alvoAos70} quadros, no fim {r.Fila.Alvo}";
+
+		(Rodada hoje, int alvoHoje, int soltosHoje) = Rodar(semMedir: false);
+		(Rodada antes, int alvoAntes, int soltosAntes) = Rodar(semMedir: true);
+		GD.Print($"[diagvoz]   ...  rede: {Quadros} quadros (130 s de fala seguida), 5 paradas de {Dura:0} ms, uma a cada 10 s, a mesma nas duas rodadas");
+		GD.Print(Linha("a fila de HOJE (mede a parada)        ", hoje, alvoHoje, soltosHoje));
+		GD.Print(Linha("a fila de ANTES (vao > 100 ms = fim de fala)", antes, alvoAntes, soltosAntes));
+
+		Conferir(hoje.Fila.Paradas == 5, "(parada) as 5 paradas de 160 ms foram MEDIDAS como parada de rede (a mesma fala, segurada)", $"{hoje.Fila.Paradas}");
+		Conferir(hoje.MsDeSecaEntre(fimDaPrimeira, fim) == 0,
+			"(parada) depois da primeira, NENHUMA parada seca o gerador: a fila cresceu ate cobrir uma igual",
+			$"{hoje.MsDeSecaEntre(fimDaPrimeira, fim):0} ms de zero (a primeira custou {hoje.MsDeSecaEntre(0, fimDaPrimeira):0} ms)");
+		Conferir(soltosHoje == 0, "(parada) e nenhum quadro bom foi solto pra desfazer atraso enquanto a rota parava", $"{soltosHoje}");
+		Conferir(alvoHoje >= 9 && alvoHoje <= FilaDeJitter.AlvoMaximo,
+			"(parada) 28 s depois da ultima parada o alvo AINDA cobre uma igual (a memoria de 60 s)", $"alvo {alvoHoje} quadros");
+		Conferir(hoje.Fila.Alvo < 9,
+			"(parada) e 88 s depois ele ja desceu de novo: o atraso so e pago enquanto a rota para", $"alvo final {hoje.Fila.Alvo} quadros");
+		int normais = hoje.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal);
+		Conferir(normais + hoje.Fila.Soltos == Quadros,
+			"(parada) a fala inteira tocou (o que nao tocou foi solto de proposito, na descida do alvo)", $"{normais} + {hoje.Fila.Soltos}");
+
+		Injetar("sem medir a parada (a fila de antes) as paradas seguintes SECAM o gerador de novo, e a rajada vira quadro bom solto",
+			antes.Fila.Paradas == 0 && antes.MsDeSecaEntre(fimDaPrimeira, fim) >= 60 && soltosAntes >= 8 && alvoAntes < 9,
+			$"{antes.MsDeSecaEntre(fimDaPrimeira, fim):0} ms de zero nas outras 4, {soltosAntes} soltos, alvo aos 70 s {alvoAntes}");
+	}
+
+	/// <summary>
+	/// O CONTRA-EXEMPLO DA PARADA: a pessoa que PAROU DE FALAR. O portao fecha, abre de novo, e o emissor
+	/// marca a fala nova com o salto na sequencia -- entao o mesmo vao de 240 ms nao e parada de rede, e o
+	/// alvo nao se mexe. A injecao e a sequencia SEM o salto (o emissor de antes): ai a pausa e lida como
+	/// parada e todo mundo ganharia 200 ms de atraso a cada frase.
+	///
+	/// E a pausa CURTA (80 ms: cabe dentro da janela em que a fila ainda acha que ha fala): a fila estica o
+	/// fim da frase, que e o que ela deve fazer, e isso nao e engasgo.
+	/// </summary>
+	private void APausaDeFalaNaoEhParada()
+	{
+		List<Pacote> fio = CodificarOFio(80);
+		Rodada Rodar(double vaoMs, bool salta)
+		{
+			var conta = new VozLocal.ContaDeQuadros();
+			var chegadas = new List<Pacote>();
+			for (int k = 0; k < 80; k++)
+			{
+				if (k == 40 && salta) conta.Calou();   // o portao fechou: a segunda frase e fala nova
+				chegadas.Add(new Pacote { Seq = conta.Proximo(), Dados = fio[k].Dados, ChegaMs = 100 + 20 * k + (k >= 40 ? vaoMs - 20 : 0), Ordem = k });
+			}
+			return RodarOFio(chegadas);
+		}
+		string Estado(Rodada r) => $"paradas {r.Fila.Paradas}, alvo {r.Fila.Alvo}, falas novas {r.Fila.FalasNovas}, fluxos {r.Fila.Reinicios}, "
+								 + $"esticados {r.Fila.Esticados}, silencios {r.Silencios}, zeros {r.Gerador.Zeros}";
+
+		Rodada longa = Rodar(240, salta: true), longaSemSalto = Rodar(240, salta: false);
+		GD.Print($"[diagvoz]   ...  duas frases com 240 ms sem pacote entre elas: com o salto do emissor -> {Estado(longa)} | sem -> {Estado(longaSemSalto)}");
+		Conferir(longa.Fila.Paradas == 0 && longa.Fila.Alvo == FilaDeJitter.AlvoInicial && longa.Fila.FalasNovas == 1 && longa.Fila.Reinicios == 1,
+			"(pausa) a pausa de quem fala (240 ms, a fala nova marcada pelo emissor) NAO e parada de rede: o alvo fica no inicial", Estado(longa));
+		Conferir(longa.Gerador.Zeros == 0 && longa.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 80,
+			"(pausa) e as duas frases tocaram inteiras, sem zero", Estado(longa));
+		Injetar("sem o salto do emissor (a sequencia seguida de antes) a MESMA pausa e lida como parada de rede: o alvo vai ao teto",
+			longaSemSalto.Fila.Paradas == 1 && longaSemSalto.Fila.Alvo >= 9, Estado(longaSemSalto));
+
+		Rodada curta = Rodar(80, salta: true), curtaSemSalto = Rodar(80, salta: false);
+		GD.Print($"[diagvoz]   ...  duas frases com 80 ms sem pacote entre elas: com o salto -> {Estado(curta)} | sem -> {Estado(curtaSemSalto)}");
+		Conferir(curta.Fila.Esticados > 0 && curta.Fila.Alvo == FilaDeJitter.AlvoInicial && curta.Fila.FalasNovas == 1 && curta.Fila.Reinicios == 1,
+			"(pausa) a pausa CURTA (80 ms) estica o fim da frase e NAO conta como engasgo: quem chegou foi fala nova", Estado(curta));
+		Rodada semPausa = Rodar(20, salta: false);
+		Conferir(curta.Silencios > semPausa.Silencios && curta.Gerador.Zeros == 0
+				 && curta.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 80,
+			"(pausa) e a fala nova colada na anterior repoe com silencio a folga que a pausa gastou (as duas frases tocam inteiras)",
+			$"{curta.Silencios} quadros de silencio, contra {semPausa.Silencios} da fala sem pausa");
+		Injetar("sem o salto, a mesma pausa curta conta como engasgo e o alvo sobe (o atraso que todo mundo ganhava a cada pausa)",
+			curtaSemSalto.Fila.Alvo > FilaDeJitter.AlvoInicial, Estado(curtaSemSalto));
+	}
+
+	/// <summary>
+	/// A RAJADA QUE ATRAVESSA DUAS VISITAS: a parada acaba, UM pacote chega, e o resto do que a rede segurou
+	/// so entra 30 ms depois (no `_Process` seguinte). O alvo acabou de subir pra 10 e a fila tem 1 quadro:
+	/// encher a diferenca de silencio seriam 180 ms de buraco em cima do buraco. Depois de uma parada a
+	/// pre-carga e no maximo UM quadro.
+	/// </summary>
+	private void ARajadaPartidaNaoViraSilencio()
+	{
+		List<Pacote> fio = CodificarOFio(300);
+		Rodada semParada = RodarOFio(ComParadas(fio, []));
+		Rodada partida = RodarOFio(ComParadas(fio, [(2100, 160)], restoDepois: 30));
+		GD.Print($"[diagvoz]   ...  uma parada de 160 ms com a rajada partida em duas (1 pacote, e o resto 30 ms depois): paradas {partida.Fila.Paradas}, "
+			   + $"alvo {partida.Fila.Alvo}, quadros de silencio {partida.Silencios} (sem parada nenhuma: {semParada.Silencios})");
+		Conferir(partida.Fila.Paradas == 1 && partida.Fila.Alvo >= 9, "(rajada) a parada foi medida e o alvo subiu", $"paradas {partida.Fila.Paradas}, alvo {partida.Fila.Alvo}");
+		Conferir(partida.Silencios - semParada.Silencios <= 1,
+			"(rajada) e a retomada pos NO MAXIMO um quadro de silencio na frente da fala (o alvo novo NAO e enchido de silencio)",
+			$"{partida.Silencios - semParada.Silencios} a mais que a fala sem parada");
+		Conferir(partida.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 300 && partida.Fila.Soltos == 0,
+			"(rajada) a fala inteira tocou, e nada sobrou pra deriva soltar", $"soltos {partida.Fila.Soltos}");
+	}
+
+	/// <summary>
+	/// A FRONTEIRA ENTRE DUAS FALAS, NA REDE DE QUEM ESTA LONGE. Duas frases de 40 quadros com 60 ms sem pacote
+	/// entre elas (o portao fechou e abriu: a segunda leva o salto do emissor).
+	///
+	///   (1) A rota para e segura o FIM da primeira frase e o COMECO da segunda: os 10 ultimos quadros de uma e
+	///       os 3 primeiros da outra chegam juntos. A fila nao pode recomecar na fala nova -- recomecar limpa as
+	///       vagas, e o fim da primeira frase ia pro lixo sem ter tocado. Ela traduz o numero e continua.
+	///   (2) O ultimo quadro da primeira frase chega DEPOIS do primeiro da segunda (a rota trocou a ordem), e na
+	///       segunda dois quadros chegam trocados. O atrasado e da fala ANTERIOR: cai na vaga dele e toca, em vez
+	///       de ser lido como "o falante relogou" (que derrubava a fala nova inteira).
+	/// </summary>
+	private void AFronteiraDeFalaNaRajada()
+	{
+		List<Pacote> fio = CodificarOFio(80);
+		List<Pacote> Chegadas(Func<int, double, double> quando, Func<int, int> ordem)
+		{
+			var conta = new VozLocal.ContaDeQuadros();
+			var chegadas = new List<Pacote>();
+			for (int k = 0; k < 80; k++)
+			{
+				if (k == 40) conta.Calou();   // o portao fechou: a segunda frase e fala nova
+				double t = 100 + 20 * k + (k >= 40 ? 40 : 0);
+				chegadas.Add(new Pacote { Seq = conta.Proximo(), Dados = fio[k].Dados, ChegaMs = quando(k, t), Ordem = ordem(k) });
+			}
+			chegadas.Sort((a, b) => a.ChegaMs != b.ChegaMs ? a.ChegaMs.CompareTo(b.ChegaMs) : a.Ordem.CompareTo(b.Ordem));
+			return chegadas;
+		}
+		string Estado(Rodada r, int posicaoErrada, int tomErrado) =>
+			$"{r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal)} normais de 80, {posicaoErrada} fora da posicao, {tomErrado} com o tom errado, "
+		  + $"paradas {r.Fila.Paradas}, falas novas {r.Fila.FalasNovas}, fluxos {r.Fila.Reinicios}, atrasados {r.Fila.Atrasados}, duplicados {r.Fila.Duplicados}";
+
+		// (1) o que chegaria entre 700 e 1000 ms chega tudo aos 1000, em ordem
+		Rodada rajada = RodarOFio(Chegadas((k, t) => t >= 700 && t < 1000 ? 1000 : t, k => 2 * k));
+		(int posRajada, int tomRajada) = ForaDaOrdem(rajada.Tocados);
+		GD.Print($"[diagvoz]   ...  a parada de 300 ms que segura o fim de uma frase e o comeco da outra: {Estado(rajada, posRajada, tomRajada)}");
+		Conferir(rajada.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 80 && posRajada == 0 && tomRajada == 0,
+			"(fronteira) a rajada que traz o fim de uma frase e o comeco da outra toca as DUAS inteiras, em ordem (nada do fim da primeira e jogado fora)",
+			Estado(rajada, posRajada, tomRajada));
+		Conferir(rajada.Fila.Paradas == 1 && rajada.Fila.FalasNovas == 1 && rajada.Fila.Reinicios == 1,
+			"(fronteira) e a fila viu o que houve: UMA parada de rede, UMA fala nova, e nenhum recomeco", Estado(rajada, posRajada, tomRajada));
+
+		// (2) o quadro 39 (o ultimo da primeira frase) chega junto com o 40, DEPOIS dele; e o 42 chega depois do 43
+		Rodada trocada = RodarOFio(Chegadas((k, t) => k == 39 ? 940 : k == 42 ? 1000 : t, k => k == 39 ? 81 : k == 42 ? 87 : 2 * k));
+		(int posTrocada, int tomTrocada) = ForaDaOrdem(trocada.Tocados);
+		GD.Print($"[diagvoz]   ...  o ultimo quadro de uma frase chegando DEPOIS do primeiro da outra (e dois trocados na segunda): {Estado(trocada, posTrocada, tomTrocada)}");
+		Conferir(trocada.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 80 && posTrocada == 0 && tomTrocada == 0
+				 && trocada.Fila.Atrasados == 0 && trocada.Fila.Reinicios == 1,
+			"(fronteira) o pacote atrasado da fala anterior cai na vaga DELE e toca na ordem; a fala nova nao e derrubada",
+			Estado(trocada, posTrocada, tomTrocada));
+
+		// (3) entre as duas frases houve uma fala CURTA (2 quadros: um toque) que se perdeu inteira -- o passo traz
+		// DOIS saltos. A parada segura o fim da primeira frase e o comeco da terceira, como em (1).
+		var conta3 = new VozLocal.ContaDeQuadros();
+		var comToque = new List<Pacote>();
+		for (int k = 0; k < 80; k++)
+		{
+			if (k == 40) { conta3.Calou(); conta3.Proximo(); conta3.Proximo(); conta3.Calou(); }   // o toque perdido, e a fala seguinte
+			double t = 100 + 20 * k + (k >= 40 ? 120 : 0);
+			comToque.Add(new Pacote { Seq = conta3.Proximo(), Dados = fio[k].Dados, ChegaMs = t >= 700 && t < 1100 ? 1100 : t, Ordem = k });
+		}
+		comToque.Sort((a, b) => a.ChegaMs != b.ChegaMs ? a.ChegaMs.CompareTo(b.ChegaMs) : a.Ordem.CompareTo(b.Ordem));
+		Rodada toque = RodarOFio(comToque);
+		(int posToque, int tomToque) = ForaDaOrdem(toque.Tocados);
+		GD.Print($"[diagvoz]   ...  o mesmo, com uma fala de 2 quadros perdida inteira entre as duas frases (dois saltos no passo): {Estado(toque, posToque, tomToque)}");
+		Conferir(toque.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 80 && posToque == 0 && tomToque == 0 && toque.Fila.Reinicios == 1,
+			"(fronteira) uma fala curta inteira perdida no meio (dois saltos no passo) nao faz a fila recomecar: as duas frases tocam inteiras",
+			Estado(toque, posToque, tomToque));
+	}
+
+	/// <summary>
+	/// 22 MINUTOS DE MICROFONE ABERTO: uma fala curta, e depois UMA fala de 66.000 quadros seguidos -- mais que a
+	/// volta da conta de 16 bits. O corte entre a fala anterior e a de agora fica pra tras, e a certa altura os
+	/// numeros de agora, dando a volta, passam por baixo dele. O deslocamento da fala anterior ja tem que ter saido
+	/// de cena: a fila nao pode recomecar, nem tratar pacote de agora como atrasado.
+	/// O gerador e dado como dois quadros abaixo do alvo, pra cada visita tocar exatamente o quadro que chegou.
+	/// </summary>
+	private void AContaDaAVoltaSemRecomecar()
+	{
+		byte[] dados = CodificarOFio(1)[0].Dados;
+		var f = new FilaDeJitter(OpusCodecFactory.CreateDecoder(VozLocal.TaxaDeSaida, 1), (_, _, _, _, _) => { });
+		var conta = new VozLocal.ContaDeQuadros();
+		int quase = (FilaDeJitter.AlvoInicial - 1) * VozLocal.AmostrasPorQuadroDeSaida;
+		long t = 100;
+		void Quadro() { f.Receber(conta.Proximo(), dados, 0, false, t); f.Puxar(quase, 16384, t); t += 20; }
+		for (int k = 0; k < 10; k++) Quadro();
+		conta.Calou();
+		const int Longa = 66000;
+		for (int k = 0; k < Longa; k++) Quadro();
+		GD.Print($"[diagvoz]   ...  uma fala de 10 quadros e outra de {Longa} seguidos (a conta de 16 bits da a volta): falas novas {f.FalasNovas}, "
+			   + $"fluxos {f.Reinicios}, atrasados {f.Atrasados}, tocados {f.Entregues}");
+		Conferir(f.FalasNovas == 1 && f.Reinicios == 1 && f.Atrasados == 0 && f.Entregues == 10 + Longa,
+			"(volta) numa fala mais longa que a volta da conta de 16 bits, a fila nao recomeca nem joga fora pacote de agora",
+			$"falas novas {f.FalasNovas}, fluxos {f.Reinicios}, atrasados {f.Atrasados}, tocados {f.Entregues} de {10 + Longa}");
+	}
+
+	/// <summary>
+	/// O CONTRA-EXEMPLO DO BURACO PULADO: com a fala ATIVA, tres pacotes que a rota atrasou 70 ms e um quarto
+	/// que passou na frente deles. Vaga vazia com pacote adiante, ali, e REORDENACAO: a primeira vaga e remendada
+	/// (nao deu pra esperar), e as outras duas chegam a tempo e tocam. Pular o "buraco" jogaria as duas fora.
+	/// </summary>
+	private void OsReordenadosNaoSaoBuraco()
+	{
+		List<Pacote> fio = CodificarOFio(100);
+		var conta = new VozLocal.ContaDeQuadros();
+		var chegadas = new List<Pacote>();
+		for (int k = 0; k < 100; k++)
+			chegadas.Add(new Pacote { Seq = conta.Proximo(), Dados = fio[k].Dados, ChegaMs = k is 50 or 51 or 52 ? 100 + 20 * 50 + 70 : 100 + 20 * k, Ordem = k });
+		chegadas.Sort((a, b) => a.ChegaMs != b.ChegaMs ? a.ChegaMs.CompareTo(b.ChegaMs) : a.Ordem.CompareTo(b.Ordem));
+		Rodada r = RodarOFio(chegadas);
+		int normais = r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal);
+		GD.Print($"[diagvoz]   ...  tres pacotes atrasados 70 ms com a fala ativa (o quarto passou na frente): {normais} normais de 100, "
+			   + $"puladas {r.Fila.Pulados}, atrasados {r.Fila.Atrasados}, paradas {r.Fila.Paradas}");
+		Conferir(r.Fila.Pulados == 0 && normais == 99 && r.Fila.Atrasados == 1,
+			"(reordenados) com a fala ativa NADA e pulado: so a primeira vaga e remendada, e os outros dois pacotes chegam a tempo e tocam",
+			$"puladas {r.Fila.Pulados}, {normais} normais, atrasados {r.Fila.Atrasados}");
+	}
+
+	/// <summary>
+	/// O CONTRA-EXEMPLO DA PARADA, DO LADO DE QUEM OUVE: 220 ms sem pacote e depois 10 de uma vez. Se a fila foi
+	/// VISITADA durante o vao (o `_Process` de quem ouve rodou), foi a rede que segurou: parada medida. Se nao foi
+	/// (a tela de quem ouve travou), os pacotes estavam la o tempo todo: nao e parada de rede, e o alvo nao se mexe.
+	/// O gerador e dado como cheio, pra a fila so receber e ser visitada -- o que se mede e a decisao, nao o som.
+	/// </summary>
+	private void ATravadaDeQuemOuveNaoEhParada()
+	{
+		List<Pacote> fio = CodificarOFio(20);
+		(int Paradas, int Alvo) Rodar(bool visitadaNoVao)
+		{
+			var f = new FilaDeJitter(OpusCodecFactory.CreateDecoder(VozLocal.TaxaDeSaida, 1), (_, _, _, _, _) => { });
+			int cheio = FilaDeJitter.AlvoMaximo * VozLocal.AmostrasPorQuadroDeSaida;
+			var conta = new VozLocal.ContaDeQuadros();
+			long t = 100;
+			for (int k = 0; k < 10; k++, t += 20) { f.Receber(conta.Proximo(), fio[k].Dados, 0, false, t); f.Puxar(cheio, 0, t); }
+			for (int i = 0; i < 10; i++, t += 20) if (visitadaNoVao) f.Puxar(cheio, 0, t);
+			for (int k = 10; k < 20; k++) f.Receber(conta.Proximo(), fio[k].Dados, 0, false, t);
+			f.Puxar(cheio, 0, t);
+			return (f.Paradas, f.Alvo);
+		}
+		(int paradasDaRede, int alvoDaRede) = Rodar(visitadaNoVao: true);
+		(int paradasDaTela, int alvoDaTela) = Rodar(visitadaNoVao: false);
+		GD.Print($"[diagvoz]   ...  220 ms sem pacote e 10 de uma vez: com a fila visitada no vao (a rede segurou) -> paradas {paradasDaRede}, alvo {alvoDaRede} | "
+			   + $"sem visita (a tela de quem ouve travou) -> paradas {paradasDaTela}, alvo {alvoDaTela}");
+		Conferir(paradasDaRede == 1 && alvoDaRede == FilaDeJitter.AlvoMaximo,
+			"(travada) o vao que a fila VIU passar (ela foi visitada o tempo todo) e parada de rede: medida", $"paradas {paradasDaRede}, alvo {alvoDaRede}");
+		Conferir(paradasDaTela == 0 && alvoDaTela == FilaDeJitter.AlvoInicial,
+			"(travada) o MESMO vao sem visita nenhuma (o jogo de quem ouve travou) NAO e parada de rede: o alvo fica onde estava",
+			$"paradas {paradasDaTela}, alvo {alvoDaTela}");
+
+		// E O JOGO DE QUEM FALA: travou 300 ms, 15 quadros fecharam de uma vez, o anel derrubou 10 e mandou 5. Quem
+		// ouve (visitando a fila o tempo todo) ve 320 ms sem pacote e 5 de uma vez. O emissor deixa as 10 vagas E
+		// marca fala nova; so com as vagas, o que sobra do vao (120 ms) ainda seria medido como parada.
+		(int Paradas, int Alvo, int FalasNovas) DoEmissor(bool marcaFalaNova)
+		{
+			var f = new FilaDeJitter(OpusCodecFactory.CreateDecoder(VozLocal.TaxaDeSaida, 1), (_, _, _, _, _) => { });
+			int cheio = FilaDeJitter.AlvoMaximo * VozLocal.AmostrasPorQuadroDeSaida;
+			var conta = new VozLocal.ContaDeQuadros();
+			long t = 100;
+			for (int k = 0; k < 10; k++, t += 20) { f.Receber(conta.Proximo(), fio[k].Dados, 0, false, t); f.Puxar(cheio, 0, t); }
+			for (int i = 0; i < 15; i++, t += 20) f.Puxar(cheio, 0, t);
+			conta.Pulou(10);
+			if (marcaFalaNova) conta.Calou();
+			for (int k = 10; k < 15; k++) f.Receber(conta.Proximo(), fio[k].Dados, 0, false, t);
+			f.Puxar(cheio, 0, t);
+			return (f.Paradas, f.Alvo, f.FalasNovas);
+		}
+		(int paradasDoEmissor, int alvoDoEmissor, int falasDoEmissor) = DoEmissor(marcaFalaNova: true);
+		(int paradasSoComVagas, int alvoSoComVagas, _) = DoEmissor(marcaFalaNova: false);
+		GD.Print($"[diagvoz]   ...  o jogo de quem FALA travou 300 ms (10 quadros derrubados, 5 mandados de uma vez): com as vagas e a fala nova -> "
+			   + $"paradas {paradasDoEmissor}, alvo {alvoDoEmissor} | so com as vagas -> paradas {paradasSoComVagas}, alvo {alvoSoComVagas}");
+		Conferir(paradasDoEmissor == 0 && alvoDoEmissor == FilaDeJitter.AlvoInicial && falasDoEmissor == 1,
+			"(travada) o engasgo do jogo de quem FALA (vagas + fala nova, como o `Microfone` manda) NAO e parada de rede pra quem ouve",
+			$"paradas {paradasDoEmissor}, alvo {alvoDoEmissor}, falas novas {falasDoEmissor}");
+		Injetar("so com as vagas (sem marcar fala nova) o mesmo engasgo de quem fala ainda e medido como parada de rede",
+			paradasSoComVagas == 1 && alvoSoComVagas > FilaDeJitter.AlvoInicial, $"paradas {paradasSoComVagas}, alvo {alvoSoComVagas}");
+	}
+
+	/// <summary>
+	/// A PERDA EM RAJADA: 8 quadros seguidos somem (160 ms), e mais adiante 2 seguidos. O buraco de 8 nao e
+	/// tocado vaga a vaga -- 7 vagas sao puladas e a ultima sai pela copia FEC do pacote seguinte. O de 2 e o
+	/// CONTRA-EXEMPLO: continua sendo remendado um a um (um PLC e um FEC), que e o que o Opus faz bem.
+	/// </summary>
+	private void OBuracoGrandeEhPulado()
+	{
+		List<Pacote> fio = CodificarOFio(120);
+		(Rodada R, double EsperaAntes, double EsperaDepois) Rodar(bool semPular)
+		{
+			FilaDeJitter.SemPularBuracoDeTeste = semPular;
+			try
+			{
+				var conta = new VozLocal.ContaDeQuadros();
+				var chegadas = new List<Pacote>();
+				var seqDe = new Dictionary<ushort, int>();
+				for (int k = 0; k < 120; k++)
+				{
+					ushort seq = conta.Proximo();
+					seqDe[seq] = k;
+					if (k is >= 40 and <= 47 or 80 or 81) continue;   // perdidos
+					chegadas.Add(new Pacote { Seq = seq, Dados = fio[k].Dados, ChegaMs = 100 + 20 * k, Ordem = k });
+				}
+				Rodada r = RodarOFio(chegadas);
+				double Espera(int de, int ate) => r.Tocados
+					.Where(q => q.Tipo == FilaDeJitter.Tipo.Normal && seqDe[q.Seq] >= de && seqDe[q.Seq] <= ate)
+					.Select(q => q.LatenciaMs).DefaultIfEmpty(0).Average();
+				return (r, Espera(10, 35), Espera(50, 75));
+			}
+			finally { FilaDeJitter.SemPularBuracoDeTeste = false; }
+		}
+		string Estado(Rodada r, double antes, double depois) =>
+			$"puladas {r.Fila.Pulados}, PLC {r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Plc)}, FEC {r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Fec)}, "
+		  + $"soltos {r.Fila.Soltos}, espera no ouvinte {antes:0} ms antes do buraco e {depois:0} ms depois";
+
+		(Rodada hoje, double antesHoje, double depoisHoje) = Rodar(semPular: false);
+		(Rodada velha, double antesVelha, double depoisVelha) = Rodar(semPular: true);
+		GD.Print($"[diagvoz]   ...  8 perdidos seguidos e, adiante, 2 seguidos: HOJE -> {Estado(hoje, antesHoje, depoisHoje)}");
+		GD.Print($"[diagvoz]   ...                                           ANTES -> {Estado(velha, antesVelha, depoisVelha)}");
+
+		int plc = hoje.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Plc), fec = hoje.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Fec);
+		Conferir(hoje.Fila.Pulados == 7 && fec == 2 && plc == 1,
+			"(buraco) dos 8 perdidos seguidos, 7 vagas sao PULADAS e so a ultima e remendada (FEC); os 2 seguidos continuam um PLC e um FEC",
+			$"puladas {hoje.Fila.Pulados}, PLC {plc}, FEC {fec}");
+		Conferir(depoisHoje <= antesHoje + 40,
+			"(buraco) e a fala depois do buraco NAO ficou atrasada", $"{antesHoje:0} ms antes, {depoisHoje:0} ms depois");
+		Conferir(hoje.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 110 && hoje.Fila.Soltos == 0,
+			"(buraco) tudo o que chegou tocou, e nada foi solto", $"soltos {hoje.Fila.Soltos}");
+		Injetar("sem pular (a fila de antes) as 8 vagas viram remendo tocado no relogio e a fala volta mais de 100 ms atrasada",
+			velha.Fila.Pulados == 0 && velha.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Plc) >= 8 && depoisVelha >= depoisHoje + 100,
+			Estado(velha, antesVelha, depoisVelha));
+	}
+
+	/// <summary>
+	/// O SALTO, PELO `Mandar` DE PRODUCAO: 10 quadros de fala, 40 de ar de quarto (o portao manda o hangover e
+	/// fecha), 5 de fala. No fio, a sequencia anda de 1 em 1 dentro de cada fala e salta
+	/// <see cref="VozLocal.SaltoDeFalaNova"/> na segunda -- e o servidor repassa o salto como veio.
+	/// </summary>
+	private void OEmissorMarcaAFalaNova()
+	{
+		var rng = new Random(9);
+		var seqs = new List<ushort>();
+		void Anotar(ushort s) => seqs.Add(s);
+		Microfone.EspiaoDaSequencia += Anotar;
+		Microfone.PorOndeDeTeste = RadioDoScouter.Destino.Perto;
+
+		var fila = new Queue<short[]>();
+		int cota = 0;
+		Microfone.FonteDeTeste = q =>
+		{
+			if (fila.Count == 0 || cota <= 0) return false;
+			cota--;
+			Array.Copy(fila.Dequeue(), q, q.Length);
+			return true;
+		};
+		var mic = new Microfone { Name = "MicrofoneDaFalaNova" };
+		AddChild(mic);
+		int naFala = 0, derrubados = 0;
+		try
+		{
+			for (int i = 0; i < 10; i++) fila.Enqueue(QuadroAlto());
+			for (int i = 0; i < 40; i++) fila.Enqueue(QuadroBaixo(0.004f, rng));
+			for (int i = 0; i < 5; i++) fila.Enqueue(QuadroAlto());
+			while (fila.Count > 0) { cota = 1; mic.DrenarDeTeste(); }
+
+			// O ENGASGO DO JOGO DE QUEM FALA, no meio da fala: 25 quadros fecham numa visita so, o anel fica com
+			// os 5 mais novos e derruba os 20 mais velhos.
+			naFala = seqs.Count;
+			for (int i = 0; i < 25; i++) fila.Enqueue(QuadroAlto());
+			cota = 25;
+			mic.DrenarDeTeste();
+			derrubados = mic.QuadrosDescartadosPorEngasgo;
+		}
+		finally
+		{
+			Microfone.EspiaoDaSequencia -= Anotar;
+			Microfone.PorOndeDeTeste = default;
+			Microfone.FonteDeTeste = null;
+			mic.QueueFree();
+		}
+
+		int primeira = 10 + Microfone.PortaoDeVoz.QuadrosDeHangover;
+		// o ultimo quadro antes do engasgo + os que sairam depois dele; o resto da medida olha so a fala de antes
+		List<ushort> doEngasgo = seqs.Skip(Math.Max(0, naFala - 1)).ToList();
+		seqs = seqs.Take(naFala).ToList();
+		var passosDoEngasgo = doEngasgo.Zip(doEngasgo.Skip(1), (x, y) => (int)(ushort)(y - x)).ToList();
+		var passos = seqs.Zip(seqs.Skip(1), (x, y) => (int)(ushort)(y - x)).ToList();
+		GD.Print($"[diagvoz]   ...  10 de fala + 40 de ar + 5 de fala, pelo `Mandar`: {seqs.Count} quadros no fio, "
+			   + $"sequencias {(seqs.Count > 0 ? seqs[0] : -1)}..{(seqs.Count > 0 ? seqs[^1] : -1)}, passos diferentes de 1: "
+			   + $"[{string.Join(", ", passos.Select((p, i) => (p, i)).Where(x => x.p != 1).Select(x => $"+{x.p} no quadro {x.i + 1}"))}]");
+		Conferir(seqs.Count == primeira + 5, $"(emissor) sairam {primeira} quadros da primeira fala (com o hangover) e 5 da segunda", $"{seqs.Count}");
+		Conferir(seqs.Count > 0 && seqs[0] == VozLocal.SaltoDeFalaNova,
+			"(emissor) o primeiro quadro da primeira fala ja sai com o salto", $"{(seqs.Count > 0 ? seqs[0] : -1)}");
+		Conferir(passos.Count == primeira + 4 && passos[primeira - 1] == 1 + VozLocal.SaltoDeFalaNova
+				 && passos.Where((_, i) => i != primeira - 1).All(p => p == 1),
+			$"(emissor) dentro da fala a sequencia anda de 1 em 1; a fala nova (o portao fechou e abriu) salta {VozLocal.SaltoDeFalaNova}",
+			$"passo na fala nova: {(passos.Count >= primeira ? passos[primeira - 1] : -1)}");
+		Conferir(derrubados == 20 && passosDoEngasgo.Count == Microfone.QuadrosProntos.Teto
+				 && passosDoEngasgo[0] == 1 + 20 + VozLocal.SaltoDeFalaNova && passosDoEngasgo.Skip(1).All(p => p == 1),
+			"(emissor) o engasgo do jogo de quem fala (25 quadros numa visita, 20 derrubados) deixa as 20 VAGAS na sequencia e marca fala nova: "
+		  + "quem ouve ve perda, e nao a rede segurando a fala",
+			$"derrubados {derrubados}, passos [{string.Join(", ", passosDoEngasgo)}]");
+
+		// O OBJETO PURO, E O CAMINHO ATE QUEM OUVE: o quadro vazio do Opus deixa a vaga dele, e o relay do
+		// servidor repassa o salto como veio (ele e menor que o maior salto honesto).
+		var conta = new VozLocal.ContaDeQuadros();
+		var relay = new VozLocal.NumeradorDoRelay();
+		ushort a = conta.Proximo(), b = conta.Proximo();
+		conta.Pulou();
+		ushort c = conta.Proximo();
+		conta.Calou();
+		conta.Pulou();   // calado, o quadro vazio nao e vaga de ninguem
+		ushort d = conta.Proximo();
+		ushort ra = relay.Carimbar(a), rb = relay.Carimbar(b), rc = relay.Carimbar(c), rd = relay.Carimbar(d);
+		Conferir((ushort)(b - a) == 1 && (ushort)(c - b) == 2 && (ushort)(d - c) == 1 + VozLocal.SaltoDeFalaNova,
+			"(emissor) a conta pura: +1 na fala, +2 por cima do quadro vazio (a vaga fica), salto na fala nova",
+			$"{a}, {b}, {c}, {d}");
+		Conferir((ushort)(rb - ra) == 1 && (ushort)(rc - rb) == 2 && (ushort)(rd - rc) == 1 + VozLocal.SaltoDeFalaNova,
+			"(emissor) o relay do servidor repassa os mesmos passos (o salto e menor que o maior salto honesto)",
+			$"{ra}, {rb}, {rc}, {rd}");
+		Conferir(VozLocal.SaltoDeFalaNova >= FilaDeJitter.Capacidade && VozLocal.SaltoDeFalaNova < VozLocal.NumeradorDoRelay.MaiorSaltoHonesto,
+			"(emissor) o salto cobre a janela de quem ouve (fala nova cai sempre em fluxo novo) e cabe no relay",
+			$"{FilaDeJitter.Capacidade} <= {VozLocal.SaltoDeFalaNova} < {VozLocal.NumeradorDoRelay.MaiorSaltoHonesto}");
+	}
+
+	// =====================================================================
+	// 11. A COPIA DO QUADRO ANTERIOR NO PACOTE (pedido 235e)
+	// =====================================================================
+	/// <summary>
+	/// O dono, perguntado se queria a redundancia de voz no pacote: *"Sim, fazer"*.
+	///
+	/// O LiteNetLib funde num datagrama so o que sai no mesmo instante: dois quadros de voz da mesma visita (e, na
+	/// descida, os dois que o servidor repassa no mesmo tique) viajam JUNTOS, e um datagrama perdido leva os dois. A
+	/// copia FEC que o Opus poe no quadro seguinte cobre um; o outro virava PLC, o som extrapolado. Agora cada pacote
+	/// leva tambem o quadro anterior INTEIRO: perdidos k-1 e k-2, o pacote k devolve o k-1 inteiro e, pela FEC que
+	/// vem dentro dele, o k-2.
+	/// </summary>
+	private void ACopiaDoQuadroAnterior()
+	{
+		GD.Print("[diagvoz] --- 11. a copia do quadro anterior no pacote: dois perdidos seguidos voltam sem PLC (pedido 235e) ---");
+		ACopiaCobreDoisPerdidos();
+		ACopiaNaRetomadaENaFalaNova();
+		OEmissorMandaACopia();
+	}
+
+	/// <summary>
+	/// UMA FALA SEGUIDA COM PERDAS, pelo emissor de producao (<see cref="VozLocal.ContaDeQuadros"/>). Com `comCopia`,
+	/// cada pacote que vem colado no anterior traz o quadro anterior -- o que o `Microfone.Mandar` faz.
+	/// </summary>
+	private static List<Pacote> ComPerdas(List<Pacote> fio, Func<int, bool> perdido, bool comCopia, Func<int, double>? quando = null)
+	{
+		var conta = new VozLocal.ContaDeQuadros();
+		var chegadas = new List<Pacote>();
+		for (int k = 0; k < fio.Count; k++)
+		{
+			ushort seq = conta.Proximo();
+			if (perdido(k)) continue;
+			chegadas.Add(new Pacote
+			{
+				Seq = seq, Dados = fio[k].Dados, Anterior = comCopia && conta.ColadoNoAnterior ? fio[k - 1].Dados : null,
+				ChegaMs = quando?.Invoke(k) ?? 100 + 20 * k, Ordem = k,
+			});
+		}
+		chegadas.Sort((a, b) => a.ChegaMs != b.ChegaMs ? a.ChegaMs.CompareTo(b.ChegaMs) : a.Ordem.CompareTo(b.Ordem));
+		return chegadas;
+	}
+
+	private static string EstadoDaCopia(Rodada r) =>
+		$"{r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal)} normais, {r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Fec)} FEC, "
+	  + $"{r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Plc)} PLC, recuperados {r.Fila.Recuperados}, pulados {r.Fila.Pulados}, "
+	  + $"duplicados {r.Fila.Duplicados}, atrasados {r.Fila.Atrasados}, esticados {r.Fila.Esticados}, alvo {r.Fila.Alvo}, pendentes {r.Fila.Pendentes}";
+
+	/// <summary>
+	/// 120 quadros com tres perdas: DOIS seguidos (o datagrama que levava dois quadros), TRES seguidos e um avulso. Com
+	/// a copia no pacote, o mais novo de cada perda volta inteiro, o anterior a ele pela FEC que vem dentro da copia, e
+	/// so o primeiro do trio vira PLC. Sem a copia (o fio de antes) sao 3 PLC. O contra-exemplo e a fala SEM perda,
+	/// chegando aos pares: ali a copia nao pode fazer nada -- nem contar como duplicata ou atrasado.
+	/// </summary>
+	private void ACopiaCobreDoisPerdidos()
+	{
+		List<Pacote> fio = CodificarOFio(120);
+		static bool Perdido(int k) => k is 40 or 41 or 60 or 61 or 62 or 80;
+		static int De(Rodada r, FilaDeJitter.Tipo tipo) => r.Tocados.Count(q => q.Tipo == tipo);
+
+		Rodada com = RodarOFio(ComPerdas(fio, Perdido, comCopia: true));
+		Rodada sem = RodarOFio(ComPerdas(fio, Perdido, comCopia: false));
+		(int posicaoErrada, int tomErrado) = ForaDaOrdem(com.Tocados);
+		GD.Print($"[diagvoz]   ...  perdidos 2 seguidos, 3 seguidos e 1 avulso, COM a copia no pacote: {EstadoDaCopia(com)}");
+		GD.Print($"[diagvoz]   ...                                       SEM a copia (o fio de antes): {EstadoDaCopia(sem)}");
+		Conferir(com.Fila.Recuperados == 3 && De(com, FilaDeJitter.Tipo.Plc) == 1 && De(com, FilaDeJitter.Tipo.Fec) == 2
+				 && De(com, FilaDeJitter.Tipo.Normal) == 117,
+			"(copia) dois perdidos seguidos voltam SEM PLC -- o mais novo inteiro (a copia) e o outro pela FEC que vem dentro dela; do trio so um vira PLC",
+			EstadoDaCopia(com));
+		Conferir(posicaoErrada == 0 && tomErrado == 0,
+			"(copia) e o quadro recuperado toca na vaga DELE, com o som dele (ouvido)", $"{posicaoErrada} fora da posicao, {tomErrado} com o tom errado");
+		Injetar("sem a copia no pacote (o fio de antes) as mesmas perdas custam 3 PLC: um da dupla e dois do trio",
+			De(sem, FilaDeJitter.Tipo.Plc) == 3 && De(sem, FilaDeJitter.Tipo.Fec) == 3 && sem.Fila.Recuperados == 0, EstadoDaCopia(sem));
+
+		// O CONTRA-EXEMPLO: nada perdido, dois pacotes por visita (como o servidor repassa). O pacote par acha o anterior ja
+		// tocado; o impar acha o anterior ainda na fila. Nos dois casos a copia nao e nada.
+		Rodada limpaCom = RodarOFio(ComPerdas(fio, _ => false, comCopia: true, k => 100 + 40 * (k / 2)));
+		Rodada limpaSem = RodarOFio(ComPerdas(fio, _ => false, comCopia: false, k => 100 + 40 * (k / 2)));
+		GD.Print($"[diagvoz]   ...  sem perda nenhuma, aos pares, COM a copia: {EstadoDaCopia(limpaCom)}");
+		Conferir(limpaCom.Fila.Recuperados == 0 && limpaCom.Fila.Duplicados == 0 && limpaCom.Fila.Atrasados == 0 && limpaCom.Fila.Pendentes == 0
+				 && De(limpaCom, FilaDeJitter.Tipo.Normal) == 120 && limpaCom.Fila.Alvo == limpaSem.Fila.Alvo
+				 && limpaCom.Fila.Esticados == limpaSem.Fila.Esticados && limpaCom.Gerador.Zeros == limpaSem.Gerador.Zeros,
+			"(copia, contra-exemplo) sem perda nenhuma a copia nao faz NADA: nao e duplicata nem atrasado, nao ocupa vaga, e a fila anda igual a de sem copia",
+			$"com: {EstadoDaCopia(limpaCom)} | sem: {EstadoDaCopia(limpaSem)}");
+
+		// O OUTRO CONTRA-EXEMPLO: nada perdido, mas o pacote 50 chega 30 ms DEPOIS do 51 (a rota trocou a ordem). A copia que
+		// o 51 trazia ja serviu a vaga do 50; o pacote dele, quando chega, nao e duplicata, nem atrasado, nem recuperado.
+		Rodada trocada = RodarOFio(ComPerdas(fio, _ => false, comCopia: true, k => 100 + 20 * k + (k == 50 ? 30 : 0)));
+		Rodada trocadaSem = RodarOFio(ComPerdas(fio, _ => false, comCopia: false, k => 100 + 20 * k + (k == 50 ? 30 : 0)));
+		GD.Print($"[diagvoz]   ...  o pacote 50 chegando 30 ms depois do 51, COM a copia: {EstadoDaCopia(trocada)}");
+		GD.Print($"[diagvoz]   ...                                           SEM a copia: {EstadoDaCopia(trocadaSem)}");
+		Conferir(trocada.Fila.Atrasados == 0 && trocada.Fila.Duplicados == 0 && trocada.Fila.Recuperados == 0 && trocada.Fila.Pendentes == 0
+				 && De(trocada, FilaDeJitter.Tipo.Normal) == 120 && trocada.Fila.Alvo <= trocadaSem.Fila.Alvo,
+			"(copia, contra-exemplo) o pacote que chega DEPOIS de a copia dele ja ter servido a vaga nao e atrasado nem duplicata, e nao sobe o alvo",
+			$"com: {EstadoDaCopia(trocada)} | sem: {EstadoDaCopia(trocadaSem)}");
+	}
+
+	/// <summary>
+	/// (1) A VOLTA DE UM BURACO GRANDE: 8 perdidos seguidos, e o pacote que volta traz a copia do ultimo. Ele entra
+	/// inteiro, a FEC dele remenda o penultimo, e o RESTO do buraco continua sendo pulado (o pulo acaba na copia).
+	/// (2) A FALA NOVA: o PRIMEIRO quadro dela se perdeu (o comeco da palavra). O segundo e quem anuncia a fala nova pra
+	/// fila, e traz a copia do primeiro: ela entra na vaga dele. (O emissor nunca poe copia no primeiro quadro de uma
+	/// fala -- a medida do emissor cobra isso --, entao pacote de fala nova com copia e sempre o segundo.)
+	/// </summary>
+	private void ACopiaNaRetomadaENaFalaNova()
+	{
+		List<Pacote> fio = CodificarOFio(120);
+		Rodada r = RodarOFio(ComPerdas(fio, k => k is >= 40 and <= 47, comCopia: true));
+		GD.Print($"[diagvoz]   ...  8 perdidos seguidos e a fala volta com a copia do ultimo: {EstadoDaCopia(r)}");
+		Conferir(r.Fila.Recuperados == 1 && r.Fila.Pulados == 6 && r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Plc) == 0
+				 && r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Fec) == 1 && r.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 113,
+			"(copia) na volta de um buraco grande a copia poe o ultimo perdido INTEIRO, a FEC dela remenda o penultimo, e o resto continua sendo pulado",
+			EstadoDaCopia(r));
+
+		var conta = new VozLocal.ContaDeQuadros();
+		var chegadas = new List<Pacote>();
+		for (int k = 0; k < 80; k++)
+		{
+			if (k == 40) conta.Calou();   // a segunda frase e fala nova
+			ushort seq = conta.Proximo();
+			if (k == 40) continue;        // o PRIMEIRO quadro da fala nova se perdeu
+			chegadas.Add(new Pacote
+			{
+				Seq = seq, Dados = fio[k].Dados, Anterior = conta.ColadoNoAnterior ? fio[k - 1].Dados : null,
+				ChegaMs = 100 + 20 * k + (k >= 40 ? 40 : 0), Ordem = k,
+			});
+		}
+		Rodada nova = RodarOFio(chegadas);
+		(int posicaoDaNova, int tomDaNova) = ForaDaOrdem(nova.Tocados);
+		GD.Print($"[diagvoz]   ...  o primeiro quadro de uma fala nova perdido, e o segundo trazendo a copia dele: {EstadoDaCopia(nova)}, falas novas {nova.Fila.FalasNovas}");
+		Conferir(nova.Fila.Recuperados == 1 && nova.Fila.FalasNovas == 1 && nova.Tocados.Count(q => q.Tipo == FilaDeJitter.Tipo.Normal) == 80
+				 && posicaoDaNova == 0 && tomDaNova == 0,
+			"(copia) o primeiro quadro de uma fala nova se perdeu: o segundo traz a copia dele, e ela entra na vaga dele (as duas frases tocam inteiras)",
+			$"{EstadoDaCopia(nova)}, {posicaoDaNova} fora da posicao, {tomDaNova} com o tom errado");
+	}
+
+	/// <summary>
+	/// O EMISSOR, PELO `Mandar` DE PRODUCAO: 10 quadros de fala, 40 de ar (o portao fecha), 5 de fala, e um engasgo
+	/// (25 quadros numa visita: 20 derrubados, 5 mandados). Todo pacote que vem colado no anterior leva o quadro
+	/// anterior INTEIRO, byte a byte; o primeiro de cada fala (a primeira, a nova, a de depois do engasgo) nao leva nada.
+	/// </summary>
+	private void OEmissorMandaACopia()
+	{
+		var rng = new Random(13);
+		var pacotes = new List<(ushort Seq, byte[] Quadro, byte[] Copia)>();
+		void Anotar(ushort seq, byte[] quadro, int tam, byte[] copia, int tamDaCopia) =>
+			pacotes.Add((seq, quadro.AsSpan(0, tam).ToArray(), copia.AsSpan(0, tamDaCopia).ToArray()));
+		Microfone.EspiaoDoPacote += Anotar;
+		Microfone.PorOndeDeTeste = RadioDoScouter.Destino.Perto;
+
+		var fila = new Queue<short[]>();
+		int cota = 0;
+		Microfone.FonteDeTeste = q =>
+		{
+			if (fila.Count == 0 || cota <= 0) return false;
+			cota--;
+			Array.Copy(fila.Dequeue(), q, q.Length);
+			return true;
+		};
+		var mic = new Microfone { Name = "MicrofoneDaCopia" };
+		AddChild(mic);
+		try
+		{
+			for (int i = 0; i < 10; i++) fila.Enqueue(QuadroAlto());
+			for (int i = 0; i < 40; i++) fila.Enqueue(QuadroBaixo(0.004f, rng));
+			for (int i = 0; i < 5; i++) fila.Enqueue(QuadroAlto());
+			while (fila.Count > 0) { cota = 1; mic.DrenarDeTeste(); }
+			for (int i = 0; i < 25; i++) fila.Enqueue(QuadroAlto());
+			cota = 25;
+			mic.DrenarDeTeste();
+		}
+		finally
+		{
+			Microfone.EspiaoDoPacote -= Anotar;
+			Microfone.PorOndeDeTeste = default;
+			Microfone.FonteDeTeste = null;
+			mic.QueueFree();
+		}
+
+		int esperados = 10 + Microfone.PortaoDeVoz.QuadrosDeHangover + 5 + Microfone.QuadrosProntos.Teto;
+		int semCopia = pacotes.Count(p => p.Copia.Length == 0);
+		int coladosCertos = 0, coladosErrados = 0, soltosComCopia = 0;
+		for (int i = 1; i < pacotes.Count; i++)
+		{
+			bool colado = (ushort)(pacotes[i].Seq - pacotes[i - 1].Seq) == 1;
+			if (!colado) { if (pacotes[i].Copia.Length > 0) soltosComCopia++; continue; }
+			if (pacotes[i].Copia.AsSpan().SequenceEqual(pacotes[i - 1].Quadro)) coladosCertos++; else coladosErrados++;
+		}
+		GD.Print($"[diagvoz]   ...  pelo `Mandar`: {pacotes.Count} pacotes, {semCopia} sem copia, {coladosCertos} colados no anterior com a copia certa, "
+			   + $"{coladosErrados} colados com a copia errada ou sem ela, {soltosComCopia} soltos com copia");
+		Conferir(pacotes.Count == esperados && semCopia == 3 && pacotes.Count > 0 && pacotes[0].Copia.Length == 0 && soltosComCopia == 0,
+			"(copia) o primeiro pacote de cada fala (a primeira, a nova, a de depois do engasgo) sai SEM copia",
+			$"{pacotes.Count} pacotes (esperados {esperados}), {semCopia} sem copia, {soltosComCopia} soltos com copia");
+		Conferir(coladosCertos == esperados - 3 && coladosErrados == 0,
+			"(copia) todo pacote colado no anterior leva o quadro anterior INTEIRO, byte a byte",
+			$"{coladosCertos} certos, {coladosErrados} errados");
+
+		// A CONTA PURA: colado e so quem vem logo depois do anterior -- nem o primeiro, nem depois de vaga pulada, nem na fala nova.
+		var conta = new VozLocal.ContaDeQuadros();
+		conta.Proximo(); bool primeiro = conta.ColadoNoAnterior;
+		conta.Proximo(); bool segundo = conta.ColadoNoAnterior;
+		conta.Pulou(); conta.Proximo(); bool depoisDoPulo = conta.ColadoNoAnterior;
+		conta.Proximo(); bool depoisDele = conta.ColadoNoAnterior;
+		conta.Calou(); conta.Proximo(); bool naFalaNova = conta.ColadoNoAnterior;
+		Conferir(!primeiro && segundo && !depoisDoPulo && depoisDele && !naFalaNova,
+			"(copia) a conta pura: colado no anterior e so o quadro que vem LOGO depois dele (nao o primeiro, nao depois de vaga pulada, nao a fala nova)",
+			$"primeiro={primeiro} segundo={segundo} depois do pulo={depoisDoPulo} o seguinte={depoisDele} fala nova={naFalaNova}");
 	}
 }

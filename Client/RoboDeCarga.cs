@@ -882,12 +882,14 @@ public partial class RoboDeCarga : Node
 	///     ANTES de o quadro B ser desenhado, entao a neve de B, C e D e a mesma da foto A. Medido
 	///     na neve: B e D saem identicas byte a byte na tela inteira, e de A pra C mudam uns 45 dos
 	///     52 mil pontos de fora da janela -- com o jogo andando mudavam 1200;
-	///   * a foto D peneira o que a pausa nao alcanca, e aqui isso tem nome: o berco da Terra e o
+	///   * a foto D peneira o que a pausa nao alcanca, e aqui isso tinha nome: o berco da Terra era o
 	///     `obj/SpawnPoint` do original (`SpawnPoints.dm:40`, 'Spirit Energy.dmi'), que o conversor
-	///     de mapas fez virar TILE ANIMADO, quatro quadros de 0,1 s, bem atras do corpo. Tile animado
-	///     anda pelo relogio do renderizador e nao pelo da arvore: ate 810 pixels dele mudam entre B
+	///     de mapas fazia virar TILE ANIMADO, quatro quadros de 0,1 s, bem atras do corpo. Tile animado
+	///     anda pelo relogio do renderizador e nao pelo da arvore: ate 810 pixels dele mudavam entre B
 	///     e D com tudo pausado. Onde B e D discordam o fundo se mexeu sozinho, e aquele pixel sai
-	///     da conta -- a leitura honesta de "nao da pra saber quem pintou aqui".
+	///     da conta -- a leitura honesta de "nao da pra saber quem pintou aqui". (O pedido 272,
+	///     2026-11-30: o dono mandou tirar o marcador da tela e ele saiu dos mapas. A peneira fica:
+	///     ela serve pra qualquer tile animado que caia atras do corpo.)
 	///
 	/// ============================ E A LUZ DO QUADRO JULGADO E DESCONTADA ============================
 	/// A foto A e a unica que nao se tira de novo, e o mundo pode estar com outra LUZ nela: numa
@@ -1069,7 +1071,7 @@ public partial class RoboDeCarga : Node
 		Guardar(retrato, $"corpo{Marca}-{_provaDe}-M-mascara.png");
 
 		// A LUZ DO QUADRO JULGADO, DESCONTADA -- ver o cabecalho. E a MEDIANA do entorno, e nao a media:
-		// um pedaco dele pode ter mudado por outro motivo entre A e C (o tile do berco trocou de quadro,
+		// um pedaco dele pode ter mudado por outro motivo entre A e C (um tile animado trocou de quadro,
 		// entrou uma linha no chat), e a mediana nao segue um pedaco.
 		(float R, float G, float B) luz = (Mediana(luzR), Mediana(luzG), Mediana(luzB));
 		double somaSem = 0, somaCom = 0;

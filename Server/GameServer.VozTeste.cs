@@ -366,7 +366,8 @@ public partial class GameServer
 
 		// A RAJADA E LEGITIMA: a rede entrega em lote, e recusar isso picotaria voz honesta.
 		int passaram = 0;
-		for (int i = 0; i < 20; i++)
+		// (pedido 235) 40 de uma vez, e nao 20: o balde subiu pra 25, e 20 passariam inteiros sem tocar no teto.
+		for (int i = 0; i < 40; i++)
 			if (t.Cabe(1000, 40)) passaram++;
 		AfirmarVoz($"a rajada inicial deixa passar a folga ({VozLocal.RajadaDeQuadros}) e nao mais",
 			passaram == (int)VozLocal.RajadaDeQuadros, $"passaram {passaram}");
@@ -410,7 +411,7 @@ public partial class GameServer
 		// O emissor despeja no maximo 5 quadros por visita (`Microfone.QuadrosProntos`), e duas visitas
 		// juntas pela rede sao 10. Dez de uma vez tem que passar SEM recusa -- recusar aqui e picotar
 		// voz honesta em silencio, que foi o defeito de quando o balde tinha 5. Trinta de uma vez e um
-		// cliente modificado: exatamente 15 passam e 15 morrem, pelo caminho de verdade e pelo contador
+		// cliente modificado: exatamente 25 passam e 5 morrem (o balde e 25 desde o pedido 235), pelo caminho de verdade e pelo contador
 		// que a bancada de dois clientes tambem le.
 		// ==========================================================================================================
 		ServerPlayer honestoNoFio = forjar(81, "bancada: rajada de 10", zona,

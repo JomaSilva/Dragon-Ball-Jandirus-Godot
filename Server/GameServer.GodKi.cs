@@ -578,7 +578,7 @@ public partial class GameServer
 	/// </summary>
 	private void AdminDespertarOGodKi(ServerPlayer adm, string alvo)
 	{
-		ServerPlayer p = PorNome(alvo) ?? adm;
+		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;   // (pedido 257) o id que nao e de ninguem nao cai em quem usa
 		if (!EhPessoa(adm, p)) return;   // ficha de corpo sem dono nao vai pra disco nenhum
 
 		if (!DespertarOGodKi(p, FonteDaExposicao.Admin))

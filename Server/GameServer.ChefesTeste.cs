@@ -41,6 +41,9 @@ namespace Jandirus.Server;
 ///      planeta fica. As familias estao em `GameServer.NamekSalvaTeste.cs`. Contra: `EsferaSobeNoChaoDeTeste`.
 ///   T. A TROPA DO FREEZA EM NAMEK (2026-10-18) -- o desembarque, a esfera do chao, o povo, quem carrega, o derrotado e a partida com o
 ///      chefe. As familias estao em `GameServer.TropaTeste.cs`, com os contra-exemplos de cada uma.
+///   Q. O CHEFE COM FORMA POR VIR NAO SE ABSORVE (2026-11-13, o pedido 232k) -- o Freeza de Namek e o Cell da cadeia, nocauteados antes da
+///      ultima forma, ouvem o Majin e o bio-androide recusar e continuam no mundo; a ultima forma, o corpo de saga fora da cadeia e o chefe
+///      de um degrau so continuam se absorvendo. Contra: os binarios do ciclo (`ag/babidi`).
 ///
 /// O MUNDO VOLTA COMO ESTAVA: o estado das sagas e fotografado e devolvido (e regravado) no fim, os chefes e corpos saem, e a conta
 /// plantada no disco e apagada.
@@ -99,6 +102,7 @@ public sealed partial class GameServer
 			PularUmaSaga(pl);
 			ATropaDoFreeza(pl);
 			AAfterimageDosViloes();   // (2026-10-30, o pedido 187)
+			OChefeComFormaPorVirNaoSeAbsorve();   // (2026-11-13, o pedido 232k)
 		}
 		catch (Exception e)
 		{
@@ -369,9 +373,12 @@ public sealed partial class GameServer
 		}
 		// (2026-11-01, o pedido 210) a cadeia ganhou os tres da saga Saiyajin (Raditz, Nappa e Vegeta): nove chefes, o Cell Jr. e o Bills
 		// (2026-11-01, o pedido 214) ...e os seis Saibamen que o Nappa planta: quinze chefes, o Cell Jr. e o Bills
-		AfirmarCh("(o pedido 187) ...e sao todos: os quinze chefes da cadeia (os seis do DM, os tres da saga Saiyajin e os seis Saibamen do "
-				  + "Nappa), o Cell Jr. e o Bills",
-				  moldes.Count == 17, string.Join(", ", moldes));
+		// (2026-11-05, o pedido 230) ...e o Cui e as cinco Forcas Ginyu na saga do Freeza: vinte e um chefes, o Cell Jr. e o Bills
+		// (2026-11-13, o pedido 232) ...e o Pui Pui e o Dabura na saga do Boo: vinte e tres chefes, o Cell Jr. e o Bills (o Babidi nao e chefe de
+		// elo nenhum: quem o poe no mundo e o Fat Boo, e ele fica fora desta regua)
+		AfirmarCh("(o pedido 187) ...e sao todos: os vinte e tres chefes da cadeia (os seis do DM, os tres da saga Saiyajin, os seis Saibamen do "
+				  + "Nappa, o Cui com as cinco Forcas Ginyu e o Pui Pui e o Dabura da nave do Babidi), o Cell Jr. e o Bills",
+				  moldes.Count == 25, string.Join(", ", moldes));
 	}
 
 	// =====================================================================
@@ -534,9 +541,10 @@ public sealed partial class GameServer
 		EstadoDoElo? depois = _sagas.Do(elo.Id);
 		bool sobraSaiu = sobra == null || !_players.ContainsKey(sobra.Id);
 		AfirmarCh("**RESETAR A SAGA DO FREEZA DE NAMEK** (*\"pra eu poder resetar a do freeza de namek ja q ele morreu antes da hora\"*): o chefe que "
-				  + "estava no mundo sai, e ela recomeca do marco -- contando os dias, com o Freeza a caminho na forma 1",
+				  + "estava no mundo sai, e ela recomeca do marco -- contando os dias, com todos a caminho na forma 1 (desde o pedido 230 o Cui pelos "
+				  + "dias, e as Forcas Ginyu e o Freeza pela queda de quem vem antes)",
 				  depois is { Disparou: true, Fase: FaseDaSaga.Contando } && depois.Chefes.Count == elo.Chefes.Length
-				  && depois.Chefes.All(c => c.Fase == FaseDoChefe.ACaminho && c.Degrau == 0 && c.DiasRestantes > 0) && sobraSaiu
+				  && depois.Chefes.All(c => c.Fase == FaseDoChefe.ACaminho && c.Degrau == 0 && (c.DiasRestantes > 0 || ChegaPelaQueda(elo, c))) && sobraSaiu
 				  && resetou.Any(f => f.Contains("resetada", StringComparison.Ordinal)),
 				  $"fase {depois?.Fase}; chefes {string.Join(", ", depois?.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d") ?? [])}; o de antes saiu {sobraSaiu}; "
 				  + string.Join(" | ", resetou));
@@ -1014,5 +1022,201 @@ public sealed partial class GameServer
 
 		pl.Ficha.BP = bpDeVolta;
 		SagasLimpas();
+	}
+
+	// =====================================================================
+	// Q) O CHEFE DA CADEIA COM FORMA POR VIR NAO SE ABSORVE (2026-11-13, o pedido 232k)
+	// =====================================================================
+	/// <summary>
+	/// O dono, perguntado se a recusa da absorcao do Boo devia valer pro Freeza de Namek e pro Cell antes da ultima forma: *"Sim, estender"*. A
+	/// absorcao do Majin e a execucao do bio-androide matam pulando o seguro do chefe (`Morrer(ignorarSeguro: true)`): o Freeza nocauteado na
+	/// forma 1 e absorvido morria, e a saga fechava sem as outras quatro. Pelas portas de producao -- o nascimento do chefe pela cadeia
+	/// (`SagaComOChefeNoMundo`), o nocaute, o `UsarHabilidade` dos dois verbos, o dreno dos mortos e o `MonitorarElos` --, com um Majin e um
+	/// bio-androide de bancada a um tile do chefe (o forjador e o da `--buuteste`). Os contra-exemplos: a ULTIMA forma, o corpo de saga que NAO
+	/// e da cadeia e o chefe de um degrau so continuam se absorvendo.
+	/// </summary>
+	private void OChefeComFormaPorVirNaoSeAbsorve()
+	{
+		GD.Print("[chefes] -- Q) o chefe da cadeia com forma por vir nao se absorve (dono, 2026-11-13, o pedido 232k) --");
+		var forjados = new List<ServerPlayer>();
+		int obrasAntes = _noChao.Count;
+		List<string> Absorver(ServerPlayer quem)
+		{
+			_prontoAbsorver.Remove(quem.Id);   // os 2 s entre um aperto e outro: a bancada nao espera o relogio
+			return Ouvir(() => UsarHabilidade(quem, "absorver"));
+		}
+		// O CHEFE CAIDO NESTE DEGRAU: fora de qualquer cena, inteiro, e nocauteado pelo nocaute de producao
+		void Derrubar(ServerPlayer chefe, int degrau)
+		{
+			chefe.Papel!.Estagio = degrau;
+			EntrarNoDegrau(chefe, cura: 0, anunciar: false);
+			chefe.CenaSegundos = 0;
+			chefe.Combate.Curar();
+			chefe.Combate.Nocautear(600);
+		}
+		// A CENA: o elo em curso com o chefe pelo nascimento de PRODUCAO da cadeia, no chao e caido no degrau pedido; um Majin (com o verbo no
+		// livro) um tile a leste dele e um bio-androide um tile a oeste
+		(ServerPlayer Chefe, ServerPlayer Majin, ServerPlayer Bio)? Cena(string eloId, string molde, int degrau)
+		{
+			SagasLimpas();
+			(_, _, EstadoDoChefe ec) = SagaComOChefeNoMundo(eloId, molde);
+			if (!_players.TryGetValue(ec.Corpo, out ServerPlayer? chefe) || chefe.Papel == null) return null;
+			chefe.Voando = false;
+			chefe.Altitude = 0;
+			Derrubar(chefe, degrau);
+			ServerPlayer majin = ForjarAoLadoDe($"bancada: o Majin ({molde})", "Majin", chefe, 1, forjados);
+			majin.Livro.Dar(AbsorcaoMajin.Skill);
+			ServerPlayer bio = ForjarAoLadoDe($"bancada: o bio-androide ({molde})", Jandirus.Core.Races.BioAndroids.Raca, chefe, -1, forjados);
+			return (chefe, majin, bio);
+		}
+		bool NoMundo(ServerPlayer corpo) => _players.ContainsKey(corpo.Id) && !corpo.Ficha.dead && !corpo.SumiuAbsorvido && !_npcsPraTirar.Contains(corpo);
+		string Recusa(ServerPlayer chefe) => string.Format(Sagas.RecusaDaAbsorcaoDoChefe, NomeVisivel(chefe));
+		const string Recusou = "não se deixa absorver";
+		try
+		{
+			// ============================ O FREEZA DE NAMEK ============================
+			EloDaSaga? namek = Array.Find(_cadeia, e => e.Chefes.Any(ch => ch.Molde == "freeza_namek"));
+			if (namek == null || Cena(namek.Id, "freeza_namek", 0) is not { } f)
+			{ AfirmarCh("(montagem) a cadeia poe o Freeza de Namek no mundo, na forma 1, nocauteado", false); return; }
+			int formas = f.Chefe.Papel!.Molde.Estagios.Length;
+
+			List<string> majinF1 = Absorver(f.Majin);
+			AfirmarCh("Q1. (o pedido 232k) **O MAJIN NAO ABSORVE O FREEZA DE NAMEK ANTES DA ULTIMA FORMA** (o dono: *\"Sim, estender\"*): o Freeza da "
+					  + $"cadeia nocauteado na forma 1 de {formas}, um Majin a um tile dele aperta o Absorver -- ouve a recusa com o nome dele, nao ganha "
+					  + "poder, e o Freeza continua no mundo, vivo",
+					  f.Chefe.Ficha.KO && f.Chefe.Papel.Proximo != null && Disse(majinF1, Recusa(f.Chefe)) && NoMundo(f.Chefe)
+					  && f.Majin.Ficha.majin_absorb_bp == 0,
+					  $"caido {f.Chefe.Ficha.KO}, forma {f.Chefe.Papel.Estagio + 1}; no mundo {NoMundo(f.Chefe)}; poder emprestado "
+					  + $"{f.Majin.Ficha.majin_absorb_bp:N0}; ouviu: {Ultimos(majinF1)}");
+
+			List<string> bioF1 = Absorver(f.Bio);
+			bool abriuF1 = _execucoesDoBio.Remove(f.Bio.Id);
+			MonitorarElos();
+			AfirmarCh("Q1b. **NEM O BIO-ANDROIDE O BEBE**: a um tile do mesmo Freeza caido, o Absorver do bio-androide ouve a mesma recusa, a execucao de "
+					  + "cinco segundos nem abre -- e a saga de Namek continua em curso, com o Freeza no mundo",
+					  Disse(bioF1, Recusa(f.Chefe)) && !abriuF1 && f.Bio.Ficha.AbsorbBP == 0 && NoMundo(f.Chefe)
+					  && _sagas.Do(namek.Id) is { Fase: FaseDaSaga.EmCurso },
+					  $"execucao aberta {abriuF1}; no mundo {NoMundo(f.Chefe)}; elo {_sagas.Do(namek.Id)?.Fase}; ouviu: {Ultimos(bioF1)}");
+
+			Derrubar(f.Chefe, formas - 2);
+			List<string> majinF4 = Absorver(f.Majin), bioF4 = Absorver(f.Bio);
+			bool abriuF4 = _execucoesDoBio.Remove(f.Bio.Id);
+			AfirmarCh($"Q2. **...NEM NA FORMA {formas - 1} DE {formas}** (a ultima que ainda tem forma por vir): os dois verbos ouvem a recusa, e o Freeza "
+					  + "continua no mundo",
+					  f.Chefe.Papel.Estagio == formas - 2 && f.Chefe.Ficha.KO && Disse(majinF4, Recusa(f.Chefe)) && Disse(bioF4, Recusa(f.Chefe))
+					  && !abriuF4 && NoMundo(f.Chefe) && f.Majin.Ficha.majin_absorb_bp == 0,
+					  $"forma {f.Chefe.Papel.Estagio + 1}, caido {f.Chefe.Ficha.KO}; execucao aberta {abriuF4}; no mundo {NoMundo(f.Chefe)}; o Majin ouviu: "
+					  + $"{Ultimos(majinF4)} / o bio ouviu: {Ultimos(bioF4)}");
+
+			Derrubar(f.Chefe, formas - 1);
+			List<string> majinFim = Absorver(f.Majin);
+			bool freezaAbsorvido = f.Chefe.Ficha.dead && f.Chefe.SumiuAbsorvido && f.Majin.Ficha.majin_absorb_bp > 0;
+			TirarOsNpcsMortos();   // a ordem de producao: o absorvido sai no dreno do tique de combate, antes de a cadeia olhar pra ele
+			MonitorarElos();
+			AfirmarCh("Q3. (contra-exemplo) **NA FORMA FINAL O FREEZA SE ABSORVE, E A SAGA ACABA NELE**: sem forma por vir, nocauteado, ele e absorvido "
+					  + "pelo Majin sem recusa, sai do mundo sem cadaver -- e o elo de Namek fecha vencido",
+					  f.Chefe.Papel.Proximo == null && freezaAbsorvido && !Disse(majinFim, Recusou) && !_players.ContainsKey(f.Chefe.Id)
+					  && _sagas.Do(namek.Id) is { Fase: FaseDaSaga.Vencida },
+					  $"forma {f.Chefe.Papel.Estagio + 1} de {formas}; absorvido {freezaAbsorvido}; fora do mundo {!_players.ContainsKey(f.Chefe.Id)}; elo "
+					  + $"{_sagas.Do(namek.Id)?.Fase}; ouviu: {Ultimos(majinFim)}");
+
+			// ============================ O CELL ============================
+			if (Cena("cell", "cell", 0) is not { } c) { AfirmarCh("(montagem) a cadeia poe o Cell no mundo, imperfeito, nocauteado", false); return; }
+			int formasDoCell = c.Chefe.Papel!.Molde.Estagios.Length;
+
+			List<string> majinC1 = Absorver(c.Majin);
+			AfirmarCh("Q4. **O MAJIN NAO ABSORVE O CELL DA SAGA ANTES DA ULTIMA FORMA**: o Cell da cadeia nocauteado na forma imperfeita (a 1 de "
+					  + $"{formasDoCell}), um Majin a um tile dele aperta o Absorver -- ouve a recusa com o nome dele, nao ganha poder, e o Cell continua no "
+					  + "mundo, vivo",
+					  c.Chefe.Ficha.KO && c.Chefe.Papel.Proximo != null && Disse(majinC1, Recusa(c.Chefe)) && NoMundo(c.Chefe)
+					  && c.Majin.Ficha.majin_absorb_bp == 0,
+					  $"caido {c.Chefe.Ficha.KO}, forma {c.Chefe.Papel.Estagio + 1}; no mundo {NoMundo(c.Chefe)}; poder emprestado "
+					  + $"{c.Majin.Ficha.majin_absorb_bp:N0}; ouviu: {Ultimos(majinC1)}");
+
+			List<string> bioC1 = Absorver(c.Bio);
+			bool abriuC1 = _execucoesDoBio.Remove(c.Bio.Id);
+			AfirmarCh("Q4b. **NEM O BIO-ANDROIDE O BEBE**: a um tile do mesmo Cell caido, o Absorver do bio-androide ouve a mesma recusa, e a execucao nem "
+					  + "abre",
+					  Disse(bioC1, Recusa(c.Chefe)) && !abriuC1 && c.Bio.Ficha.AbsorbBP == 0 && NoMundo(c.Chefe),
+					  $"execucao aberta {abriuC1}; no mundo {NoMundo(c.Chefe)}; ouviu: {Ultimos(bioC1)}");
+
+			Derrubar(c.Chefe, formasDoCell - 2);
+			List<string> majinC3 = Absorver(c.Majin), bioC3 = Absorver(c.Bio);
+			bool abriuC3 = _execucoesDoBio.Remove(c.Bio.Id);
+			AfirmarCh($"Q5. **...NEM NA FORMA PERFEITA** (a {formasDoCell - 1} de {formasDoCell}, de onde ele volta Super Perfeito): os dois verbos ouvem a "
+					  + "recusa, e o Cell continua no mundo",
+					  c.Chefe.Papel.Estagio == formasDoCell - 2 && c.Chefe.Ficha.KO && Disse(majinC3, Recusa(c.Chefe)) && Disse(bioC3, Recusa(c.Chefe))
+					  && !abriuC3 && NoMundo(c.Chefe) && c.Majin.Ficha.majin_absorb_bp == 0,
+					  $"forma {c.Chefe.Papel.Estagio + 1}, caido {c.Chefe.Ficha.KO}; execucao aberta {abriuC3}; no mundo {NoMundo(c.Chefe)}; o Majin ouviu: "
+					  + $"{Ultimos(majinC3)} / o bio ouviu: {Ultimos(bioC3)}");
+
+			Derrubar(c.Chefe, formasDoCell - 1);
+			List<string> majinCFim = Absorver(c.Majin);
+			bool cellAbsorvido = c.Chefe.Ficha.dead && c.Chefe.SumiuAbsorvido && c.Majin.Ficha.majin_absorb_bp > 0;
+			_npcsPraTirar.Remove(c.Chefe);
+			AfirmarCh("Q6. (contra-exemplo) **NA ULTIMA FORMA O CRIVO DEIXA PASSAR**: o Cell da cadeia na forma Super Perfeita (sem forma por vir), "
+					  + "nocauteado, e absorvido pelo Majin sem recusa -- a regra que o dono aprovou e \"antes da ultima forma\"",
+					  c.Chefe.Papel.Proximo == null && cellAbsorvido && !Disse(majinCFim, Recusou),
+					  $"forma {c.Chefe.Papel.Estagio + 1} de {formasDoCell}; absorvido {cellAbsorvido} (morto {c.Chefe.Ficha.dead}); ouviu: {Ultimos(majinCFim)}");
+
+			// ============================ FORA DA CADEIA, E O CHEFE DE UM DEGRAU SO ============================
+			// O RADITZ PRIMEIRO, pela cadeia: com o elo dele EM CURSO e ele no mundo, o Freeza de fora da cadeia (a Q7) e medido contra o crivo
+			// inteiro -- o corpo tem de ser O chefe registrado no elo, e nao basta haver um chefe no mundo
+			if (Cena("raditz", "raditz", 0) is not { } r) { AfirmarCh("(montagem) a cadeia poe o Raditz no mundo, nocauteado", false); return; }
+			bool cadeiaEmCurso = _sagas.Do("raditz") is { Fase: FaseDaSaga.EmCurso } && NoMundo(r.Chefe);
+			ServerPlayer? solto = ChefeCaidoNoDegrau("freeza_namek", 0, 9_760);
+			bool soltoDeSaga = false, soltoRecusado = true, soltoAbsorvido = false;
+			List<string> majinSolto = [];
+			if (solto?.Papel != null)
+			{
+				soltoDeSaga = solto.Papel.DaSaga && solto.Papel.Proximo != null && solto.Ficha.KO;
+				soltoRecusado = ChefeQueNaoSeAbsorve(solto);
+				ServerPlayer majinS = ForjarAoLadoDe("bancada: o Majin (o Freeza fora da cadeia)", "Majin", solto, 1, forjados);
+				majinS.Livro.Dar(AbsorcaoMajin.Skill);
+				majinSolto = Absorver(majinS);
+				soltoAbsorvido = solto.Ficha.dead && solto.SumiuAbsorvido && majinS.Ficha.majin_absorb_bp > 0;
+				_npcsPraTirar.Remove(solto);
+				if (_players.ContainsKey(solto.Id)) RemoverNpc(solto);
+			}
+			AfirmarCh("Q7. (contra-exemplo) **A REGRA E DA CADEIA, E NAO DO CORPO DE SAGA**: um Freeza de Namek de saga que NAO e o chefe da cadeia (como o "
+					  + "que volta no Inferno e o vilao solto), na forma 1, nocauteado, com um elo da cadeia em curso e o chefe dele no mundo -- o Majin o "
+					  + "absorve, sem recusa nenhuma",
+					  cadeiaEmCurso && solto != null && soltoDeSaga && !soltoRecusado && soltoAbsorvido && !Disse(majinSolto, Recusou),
+					  $"um elo em curso com o chefe no mundo {cadeiaEmCurso}; nasceu {solto != null}; corpo de saga com forma por vir, caido {soltoDeSaga}; o crivo o recusa {soltoRecusado}; absorvido "
+					  + $"{soltoAbsorvido}; ouviu: {Ultimos(majinSolto)}");
+
+			List<string> majinR = Absorver(r.Majin);
+			bool raditzAbsorvido = r.Chefe.Ficha.dead && r.Chefe.SumiuAbsorvido && r.Majin.Ficha.majin_absorb_bp > 0;
+			_npcsPraTirar.Remove(r.Chefe);
+			AfirmarCh("Q8. (contra-exemplo) **O CHEFE DE UM DEGRAU SO SE ABSORVE COMO SEMPRE**: o Raditz da cadeia (sem forma por vir), nocauteado -- o "
+					  + "Majin o absorve, sem recusa nenhuma",
+					  r.Chefe.Papel!.Proximo == null && r.Chefe.Papel.Molde.Estagios.Length == 1 && raditzAbsorvido && !Disse(majinR, Recusou),
+					  $"degraus {r.Chefe.Papel.Molde.Estagios.Length}; absorvido {raditzAbsorvido} (morto {r.Chefe.Ficha.dead}); ouviu: {Ultimos(majinR)}");
+		}
+		finally
+		{
+			foreach (ServerPlayer x in forjados)
+			{
+				_execucoesDoBio.Remove(x.Id);
+				_prontoAbsorver.Remove(x.Id);
+				CuspirTodosDoMajin(x.Id, "");
+				if (_players.ContainsKey(x.Id)) { _players.Remove(x.Id); ZoneList(x.Zone.Hash).Remove(x); }
+			}
+			foreach (ServerPlayer chefe in ChefesNoMundo()) { _npcsPraTirar.Remove(chefe); RemoverNpc(chefe); }
+			SagasLimpas();
+			// A POD DO RADITZ (e os registros dela) SAI DO CHAO: e mobilia do mapa -- nao iria pro disco, mas ficaria no mundo ate o reinicio
+			_observadoresDaSaga.Clear();
+			_cenasDePodNaFila.Clear();
+			_podsDosChefes.Clear();
+			_podDoChefe.Clear();
+			_esperaNaFila.Clear();
+			_ladoDaFila.Clear();
+			if (_noChao.Count > obrasAntes)
+			{
+				var zonas = _noChao.Skip(obrasAntes).Select(o => o.Zona).Distinct().ToList();
+				_noChao.RemoveRange(obrasAntes, _noChao.Count - obrasAntes);
+				foreach (ZoneKey z in zonas) { AplicarColisaoDasObras(z); MandarObras(z); }
+			}
+		}
 	}
 }

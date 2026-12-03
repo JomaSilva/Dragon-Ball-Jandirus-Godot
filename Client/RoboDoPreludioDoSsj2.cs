@@ -12,7 +12,8 @@ namespace Jandirus.Client;
 ///   P0. o roteiro: a estreia do SSJ2 e a cena do DM com o fundo no segundo zero e o resto 4 s depois; a encurtada e as outras formas, sem;
 ///   P1. o fundo abre com a estreia, o corpo por cima da cortina, o resto do jogo sumido e a musica do SSJ2 ja no ar;
 ///   P2. a linha fina entra pela esquerda (0,9 s), a faixa se abre em fogo (2,0 s) e cobre a tela (3,1 s) -- os pixels das fotos;
-///   P3. aos 4 s o fundo fecha (o painel e o plano do corpo de volta) e a cena de sempre segue ate o SSJ2 ficar;
+///   P3. aos 4 s o fundo fecha (o plano do corpo de volta) e a cena de sempre segue ate o SSJ2 ficar -- a interface, que a cutscene da
+///       primeira vez tira da tela (2026-11-16, o pedido 236; deslocada, e nao apagada), so volta pro lugar quando a cena acaba;
 ///   P4. so na tela de quem vira: a mesma cena num corpo visto de fora nao abre nada (contra-exemplo `FundoDaEstreia.PraQuemAssisteDeTeste`);
 ///   P5. o contra-exemplo da regra: `Cinematicas.EstreiaDoSsj2SemPreludioDeTeste` devolve a cena do DM, e o fundo nao abre.
 /// Fotos `user://preludio-*.png`.
@@ -148,15 +149,24 @@ public partial class RoboDoPreludioDoSsj2 : Node
 		// ---- P3. o fundo fecha aos 4 s, e a cena de sempre segue ----
 		bool fechou = await Ate(() => FundoDaEstreia.Ativo == null, 3);
 		await Quadros(2);
-		Checa("P3. **NOS 4 s O FUNDO FECHA**: a cortina saiu, o painel voltou e o corpo voltou ao plano dele",
-			  fechou && hud.Visible && corpo.ZIndex == zAntes && corpo.ZAsRelative == relativoAntes,
-			  $"fechou {fechou}, painel {hud.Visible}, plano {corpo.ZIndex} (era {zAntes})");
+		// (2026-11-16, o pedido 236) A INTERFACE NAO VOLTA AQUI: a estreia agora e uma cutscene, e ela tira a interface da tela do
+		// nascimento da cena ate o fim dela (o dono: *"Esconder o painel"* e, depois, *"Esconda toda a UI do jogo"*). O fundo ACENDE de volta
+		// o que ELE apagou -- e o painel e o chat continuam fora da tela, deslocados pela cutscene; voltam pro lugar no P3d.
+		Checa("P3. **NOS 4 s O FUNDO FECHA**: a cortina saiu e o corpo voltou ao plano dele -- e a interface (o painel, o chat), que ele acendeu "
+			  + "de volta, continua FORA da tela pela cutscene",
+			  fechou && Chat.Instancia is { Visible: true, Offset.Y: > 50_000f } && hud.Visible && hud.Offset.Y > 50_000f
+			  && corpo.ZIndex == zAntes && corpo.ZAsRelative == relativoAntes,
+			  $"fechou {fechou}, chat em {Chat.Instancia?.Offset}, painel em {hud.Offset}, plano {corpo.ZIndex} (era {zAntes})");
 		Checa("P3b. ...e a cena de sempre segue, com o corpo preso pelo servidor (a virada vem {s:0.#} s depois da do DM)",
 			  mundo.CenaEmCursoDeTeste(eu) != null && srv.EmCenaDeTeste(eu));
 		await Segundos(0.6);
 		await Foto("a-cena-de-sempre");
 		bool virou = await Ate(() => srv.FormaDoCorpoDeTeste(eu) == "ssj2" && !srv.EmCenaDeTeste(eu), estreia.SegundosPreso + 6);
 		Checa("P3c. ...e no fim da cena o robo esta no SSJ2", virou, $"forma {srv.FormaDoCorpoDeTeste(eu)}");
+		bool painelDeVolta = await Ate(() => mundo.CenaEmCursoDeTeste(eu) == null && hud.Visible && hud.Offset == Vector2.Zero
+											 && Chat.Instancia is { Visible: true } oChat && oChat.Offset == Vector2.Zero, 8);
+		Checa("P3d. ...e a INTERFACE volta quando a cena acaba (a cutscene da primeira vez a tira da tela enquanto dura): o painel e o chat no lugar",
+			  painelDeVolta, $"painel em {hud.Offset}, chat em {Chat.Instancia?.Offset}");
 		await Quadros(10);
 
 		// ---- P4. so na tela de quem vira ----

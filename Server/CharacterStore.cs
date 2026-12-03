@@ -65,11 +65,13 @@ public sealed class CharacterSave
     public int Idade = 18;
 
     /// <summary>
-    /// (2026-10-17) OS MESES DA IDADE e O MES DO CALENDARIO JA CONTADO -- ver `ServerPlayer.MesesDaIdade`. O save de antes do calendario
-    /// volta com zero e zero: o calendario nasce no mes zero, e a idade dele comeca a contar dali.
+    /// (2026-10-17) OS MESES DA IDADE -- ver `ServerPlayer.MesesDaIdade`. (2026-12-02, o pedido 281) E O CARIMBO DO RELOGIO DA IDADE e o
+    /// relogio do sorteio da velhice -- ver `ServerPlayer.IdadeContadaAteMs` e `MsDeVelhice`. O save de antes do pedido 281 volta com zero
+    /// e zero: a idade comeca a contar no primeiro login, com a que tem (o `MesDaIdade` do calendario que ele trazia e ignorado na leitura).
     /// </summary>
     public int MesesDaIdade;
-    public long MesDaIdade;
+    public long IdadeContadaAteMs;
+    public long MsDeVelhice;
 
     /// <summary>
     /// (2026-10-18) O QUE FALTA DA HORA DE BEBE, em segundos de jogo -- ver `ServerPlayer.BebeRestanteS`. O save de antes volta com zero:
@@ -750,14 +752,53 @@ public sealed class AccountStore(string pasta)
     /// </summary>
     internal static bool SorteioVelhoFicaDeTeste;
 
+    /// <summary>(2026-11-23, o pedido 244) O que o <see cref="Abrir"/> achou no disco.</summary>
+    public enum Leitura { NaoExiste, Lida, Ilegivel }
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`): o arquivo que nao abre como conta volta a ser "nao existe" -- o jogo de antes do pedido
+    /// 244, em que o login fazia dele uma conta nova e gravava por cima. Lido pelo <see cref="Abrir"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool IlegivelViraNovaDeTeste;
+
+    /// <summary>
+    /// A CONTA OU NADA: nulo quando ela nao existe e TAMBEM quando o arquivo dela nao abre. Quem precisa separar os dois casos -- o login,
+    /// que cria a conta que nao existe -- pergunta ao <see cref="Abrir"/>.
+    /// </summary>
     public AccountSave? Carregar(string conta)
     {
-        string p = Caminho(conta);
-        if (!File.Exists(p)) return null;
+        if (Abrir(conta, out AccountSave? a, out string porque) == Leitura.Ilegivel)
+            Console.Error.WriteLine($"[store] conta ilegivel '{conta}': {porque}");
+        return a;
+    }
+
+    /// <summary>
+    /// (2026-11-23, o pedido 244) ABRE A CONTA E DIZ O QUE ACHOU: ela nao existe, foi lida (sai em <paramref name="a"/>) ou o arquivo
+    /// existe e NAO ABRE COMO CONTA (o motivo sai em <paramref name="porque"/>) -- JSON cortado ou quebrado, arquivo vazio, `null`,
+    /// erro do disco na leitura.
+    ///
+    /// SAO TRES RESPOSTAS porque o <see cref="Carregar"/> devolve nulo nas duas ruins, e o login lia nulo como "conta nova": a conta de
+    /// arquivo ilegivel nascia de novo, com a senha de quem chegou, e era gravada por cima da antiga (medido em 2026-11-23 na
+    /// `--loginteste`, com o defeito ligado: um arquivo de 16.580 bytes cortado pela metade virou uma conta nova de 562). Ver
+    /// `GameServer.PortaDoLogin.cs`.
+    /// </summary>
+    public Leitura Abrir(string conta, out AccountSave? a, out string porque) => AbrirOArquivo(Caminho(conta), out a, out porque);
+
+    /// <summary>
+    /// (2026-11-24, o pedido 246) O `Abrir`, PELO CAMINHO DO ARQUIVO -- o miolo dele, sem mudar uma linha. Existe pras listas de contas
+    /// (<see cref="Todas(out List{ArquivoIlegivel})"/>): elas tem o arquivo na mao, e nao um nome de conta, e precisam do MESMO juizo
+    /// de "nao abre como conta" que o login e os comandos de admin usam -- com um segundo juizo a lista marcaria um arquivo que o
+    /// comando chama de conta, ou o contrario.
+    /// </summary>
+    private Leitura AbrirOArquivo(string p, out AccountSave? a, out string porque)
+    {
+        a = null;
+        porque = "";
+        if (!File.Exists(p)) return Leitura.NaoExiste;
         try
         {
-            AccountSave? a = JsonSerializer.Deserialize<AccountSave>(File.ReadAllText(p), Opcoes);
-            if (a == null) return null;
+            a = JsonSerializer.Deserialize<AccountSave>(File.ReadAllText(p), Opcoes);
+            if (a == null) throw new JsonException("o arquivo traz `null` no lugar de uma conta");
             // save de uma versao com menos slots nao pode explodir na primeira indexacao
             if (a.Slots.Length < Slots) Array.Resize(ref a.Slots, Slots);
             // (v0.3.0) nem a de antes dos sorteios de vaga (o modo de racas aleatorias)
@@ -768,14 +809,40 @@ public sealed class AccountStore(string pasta)
             // planeta": `SorteioDeRaca.PlanetaDaRaca("Icer")` e vazio) -- e o jogador caia na tela cinza da criacao, sem raca pra trocar.
             foreach (RacaSorteada? s in a.Sorteios)
                 if (s != null && !SorteioVelhoFicaDeTeste) s.Raca = Jandirus.Core.Races.FormasDeFrost.Canonica(s.Raca);
-            return a;
+            return Leitura.Lida;
         }
         catch (Exception e)
         {
-            // save corrompido nao pode virar conta nova por cima da antiga
-            Console.Error.WriteLine($"[store] conta ilegivel '{conta}': {e.Message}");
-            return null;
+            // save corrompido nao pode virar conta nova por cima da antiga: e a terceira resposta, e o login a recusa
+            a = null;
+            porque = e.Message;
+            return IlegivelViraNovaDeTeste ? Leitura.NaoExiste : Leitura.Ilegivel;
         }
+    }
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`): pra quem administra, o arquivo que nao abre como conta volta a ser "nao existe" -- o
+    /// jogo de antes do pedido 245, em que o `--admin`, o terminal e o painel respondiam "ainda nao existe" e "nao achei conta". Lido
+    /// pelo <see cref="AbrirSeForNomeDeConta"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool IlegivelSomeDoAdminDeTeste;
+
+    /// <summary>
+    /// (2026-11-24, o pedido 245) O <see cref="Abrir"/> DE QUEM ADMINISTRA -- o `--admin`, o terminal do servidor e o painel, direto ou
+    /// pelo `Achar`. Eles liam o nulo do <see cref="Carregar"/> e diziam "a conta ainda nao existe" e "nao achei conta" pra conta de
+    /// arquivo ilegivel, mandando o dono a um login que e recusado; por aqui a terceira resposta chega a eles.
+    ///
+    /// A DIFERENCA PRO `Abrir` E O NOME RESERVADO: `mundo`, `naves`... caem num arquivo do servidor que existe e nunca foi conta. Chamar
+    /// esse arquivo de conta ilegivel mandaria o dono restaurar ou APAGAR o mundo -- pra quem administra, esse nome nao e de conta
+    /// nenhuma. (O login recusa o nome reservado antes de perguntar.)
+    /// </summary>
+    public Leitura AbrirSeForNomeDeConta(string conta, out AccountSave? a, out string porque)
+    {
+        a = null;
+        porque = "";
+        if (NomeReservado(conta)) return Leitura.NaoExiste;
+        Leitura achada = Abrir(conta, out a, out porque);
+        return achada == Leitura.Ilegivel && IlegivelSomeDoAdminDeTeste ? Leitura.NaoExiste : achada;
     }
 
     /// <summary>
@@ -784,12 +851,55 @@ public sealed class AccountStore(string pasta)
     /// </summary>
     public void Gravar(AccountSave a)
     {
+        if (GravarEstouraDeTeste) throw new IOException("disco de bancada: a gravacao falhou");
         Directory.CreateDirectory(Pasta);
         string destino = Caminho(a.Conta);
         string tmp = destino + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(a, Opcoes), new UTF8Encoding(false));
+        long t0 = CronometroDeTeste ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        string json = JsonSerializer.Serialize(a, Opcoes);
+        long t1 = CronometroDeTeste ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        File.WriteAllText(tmp, json, new UTF8Encoding(false));
         File.Move(tmp, destino, overwrite: true);
+        ContasGravadas++;
+        if (CustoAMaisPorContaDeTeste > 0)
+        {
+            long ate = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(CustoAMaisPorContaDeTeste * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+            while (System.Diagnostics.Stopwatch.GetTimestamp() < ate) Thread.SpinWait(64);
+        }
+        if (CronometroDeTeste)
+        {
+            PassosSerializandoDeTeste += t1 - t0;
+            PassosNoDiscoDeTeste += System.Diagnostics.Stopwatch.GetTimestamp() - t1;
+            BytesGravadosDeTeste += json.Length;
+        }
     }
+
+    /// <summary>
+    /// (2026-11-23, o pedido 243) QUANTAS CONTAS ESTE PROCESSO JA GRAVOU, por qualquer loja. E o que deixa a regua do tique
+    /// (`GameServer.Perf.cs`) e a bancada de carga dizerem quantas gravacoes cairam dentro de UM tique.
+    /// </summary>
+    internal static int ContasGravadas;
+
+    /// <summary>
+    /// O CRONOMETRO DA BANCADA DE CARGA (`--cargateste`): ligado, cada <see cref="Gravar"/> soma quanto custou escrever o JSON
+    /// (<see cref="PassosSerializandoDeTeste"/>) e quanto custou o disco (<see cref="PassosNoDiscoDeTeste"/>), em passos do
+    /// `Stopwatch`, e o tamanho do texto. Desligado em jogo, sempre.
+    /// </summary>
+    internal static bool CronometroDeTeste;
+
+    /// <summary>
+    /// O DISCO QUE FALHA, da bancada de carga: ligado, todo <see cref="Gravar"/> estoura antes de escrever. E como ela prova que a
+    /// gravacao da fila e o fim de um login nao derrubam o tique nem deixam o jogador sem resposta. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool GravarEstouraDeTeste;
+
+    /// <summary>
+    /// O DISCO LENTO SIMULADO da bancada de carga: quantos ms A MAIS cada <see cref="Gravar"/> custa (uma espera ocupada, depois de
+    /// gravar). E como a bancada mostra, numa maquina rapida, o que a gravacao de todos no mesmo tique faz num servidor de disco ou
+    /// processador lentos. Zero em jogo, sempre.
+    /// </summary>
+    internal static double CustoAMaisPorContaDeTeste;
+    internal static long PassosSerializandoDeTeste, PassosNoDiscoDeTeste, BytesGravadosDeTeste;
 
     /// <summary>
     /// OS ARQUIVOS DA PASTA QUE NAO SAO CONTA -- e esta lista **nao e escrita a mao**.
@@ -887,26 +997,281 @@ public sealed class AccountStore(string pasta)
     /// pequenos, e um cache aqui seria uma copia pra manter em sincronia com sete pontos de
     /// gravacao. So o painel chama, e so quando o admin abre a aba.
     /// </summary>
-    public List<AccountSave> Todas()
+    public List<AccountSave> Todas() => Ler(trecho: null);
+
+    /// <summary>
+    /// (2026-11-24, o pedido 246) UM ARQUIVO DE CONTA DA PASTA QUE EXISTE E NAO ABRE COMO CONTA, como as listas de contas o mostram: o
+    /// nome do arquivo sem o `.json` (o nome gravado DENTRO dele nao da pra ler) e o motivo.
+    /// </summary>
+    public readonly record struct ArquivoIlegivel(string Nome, string Porque);
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancadas `--loginteste` e `--diagadmin`): as listas de contas voltam a so deixar de fora o arquivo que nao abre
+    /// -- o jogo de antes do pedido 246, em que a conta ilegivel sumia do `contas` e do `admins` do terminal e da lista do painel. Lido
+    /// pelo <see cref="Todas(out List{ArquivoIlegivel})"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool IlegivelSomeDasListasDeTeste;
+
+    /// <summary>
+    /// (2026-11-24, o pedido 246) AS CONTAS, COMO O <see cref="Todas()"/> AS DEVOLVE, E TAMBEM OS ARQUIVOS QUE NAO ABREM -- pras listas
+    /// que alguem le: o `contas` e o `admins` do terminal e a lista do painel de admin (`GameServer.PortaDoLogin.cs`, item 4). O
+    /// `Todas()` pula calado o arquivo que nao abre: a conta sumia da lista, e quem olhava concluia que ela nao existia -- enquanto o
+    /// login a recusava e os comandos de admin diziam "o arquivo existe e nao abre".
+    ///
+    /// E A MESMA VARREDURA: a pasta e lida uma vez, e so o arquivo que ficou de fora e aberto de novo, pelo juizo do `Abrir`. O que sai
+    /// em <paramref name="ilegiveis"/> e o arquivo DE CONTA (<see cref="AlgumaContaAbre"/>) que o `Abrir` chama de ilegivel -- o que
+    /// abre e nao traz nome de conta, e o que conta nenhuma abre, nao sao conta ilegivel: saem A PARTE, e so pra lista que os pede
+    /// (<see cref="Todas(out List{ArquivoIlegivel}, List{ArquivoAParte}?)"/>). EM ORDEM DE NOME: a pasta nao promete ordem nenhuma (no
+    /// Linux do servidor dedicado ela vem embaralhada), e a lista de quem le tem de sair igual toda vez.
+    /// </summary>
+    public List<AccountSave> Todas(out List<ArquivoIlegivel> ilegiveis) => Todas(out ilegiveis, aParte: null);
+
+    /// <summary>
+    /// (2026-11-25, o pedido 249) UM ARQUIVO DA PASTA DE CONTAS QUE NAO E "CONTA ILEGIVEL" E QUE A LISTA MOSTRA A PARTE, pelo nome dele
+    /// sem o `.json`. Sao tres tipos:
+    ///   * o SOLTO (<paramref name="Solto"/>): o de nome que conta nenhuma abre (<see cref="AlgumaContaAbre"/>) -- a copia que alguem
+    ///     deixou na pasta, "goku - Copia.json". Ele nao abre como conta (<paramref name="Porque"/> diz por que), ou abre sem nome de
+    ///     conta, ou abre e traz uma conta dentro (<paramref name="Conta"/>): a copia saudavel;
+    ///   * o SEM NOME: o arquivo que alguma conta abre e que ABRE sem nome de conta dentro (`{}`, `"Conta": null`);
+    ///   * o DE OUTRO NOME: o arquivo que alguma conta abre e que traz dentro a conta de OUTRO arquivo (<paramref name="Conta"/>) -- a
+    ///     copia de nome que o saneamento escreveria, "goku_backup.json" com a conta goku dentro.
+    /// A COPIA SAUDAVEL (o solto e o de outro nome que trazem uma conta dentro) as listas nao contam como conta desde o pedido 250:
+    /// ela so sai aqui. E desde o pedido 251 varredura nenhuma a le como conta.
+    /// <paramref name="Abre"/> e o que o `Abrir` respondeu (falso: nao abre como conta) -- a lista fala por ele, e nao pelo texto do
+    /// motivo. <paramref name="ODaContaNaPasta"/>, pro que traz uma conta dentro: o arquivo que a loja abre pro NOME dela esta na
+    /// pasta. Sem ele (alguem renomeou o arquivo da conta), essa conta nao esta de pe: o login dela nao abre este arquivo.
+    /// COM ele, nada mais e prometido: e so "o arquivo existe". Ele pode nao abrir, abrir sem nome ou trazer outra conta (a linha
+    /// dele na lista diz), e com um nome reservado dentro ("mundo") e um arquivo do servidor, que nunca foi conta.
+    /// </summary>
+    public readonly record struct ArquivoAParte(string Nome, bool Solto, bool Abre, string Conta, bool ODaContaNaPasta, string Porque);
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`): o arquivo solto, o que abre sem nome de conta e o de outro nome voltam a nao ter
+    /// linha propria no `contas` do terminal -- o jogo de antes do pedido 249. Lido pelo <see cref="Todas(out List{ArquivoIlegivel}, List{ArquivoAParte}?)"/>. Falso
+    /// em jogo, sempre.
+    /// </summary>
+    internal static bool SoltoESemNomeForaDoContasDeTeste;
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancadas `--loginteste` e `--diagadmin`): o arquivo que traz dentro a conta de OUTRO arquivo (a copia
+    /// saudavel) volta a ser lido como conta -- nas listas, mais uma linha dessa conta: o jogo de antes do pedido 250. Lido pelo
+    /// <see cref="Ler"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool CopiaSaudavelSaiComoContaDeTeste;
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`): a copia saudavel so deixa de ser conta nas LISTAS -- o jogo de antes do pedido 251,
+    /// em que as outras varreduras (a da faxina da subida e da busca por personagem, a da reciclagem de vaga) a liam como a conta e
+    /// quem grava de volta a gravava por cima do arquivo de verdade. Lido pelo <see cref="Ler"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool CopiaSaudavelSoSaiDasListasDeTeste;
+
+    /// <summary>
+    /// (2026-11-25, o pedido 249) AS CONTAS E OS ARQUIVOS QUE NAO ABREM, como o <see cref="Todas(out List{ArquivoIlegivel})"/> os
+    /// devolve, E TAMBEM OS ARQUIVOS A PARTE (<see cref="ArquivoAParte"/>), postos em <paramref name="aParte"/> em ordem de nome -- pra
+    /// lista que os pede passando uma lista pra encher: o `contas` do terminal. Sem ela (nula: o `admins` e a lista do painel), a
+    /// varredura e a de sempre, e o solto nem e aberto de novo.
+    /// </summary>
+    public List<AccountSave> Todas(out List<ArquivoIlegivel> ilegiveis, List<ArquivoAParte>? aParte)
     {
+        var achados = new List<ArquivoIlegivel>();
+        List<AccountSave> contas = Ler(trecho: null, IlegivelSomeDasListasDeTeste ? null : achados, SoltoESemNomeForaDoContasDeTeste ? null : aParte);
+        ilegiveis = [.. achados.OrderBy(i => i.Nome, StringComparer.Ordinal)];
+        aParte?.Sort((a, b) => string.CompareOrdinal(a.Nome, b.Nome));
+        return contas;
+    }
+
+    /// <summary>
+    /// (2026-11-24, o pedido 246) ESTE ARQUIVO E O DE ALGUMA CONTA? -- ha nome de conta que o abre: o nome dele (sem o `.json`) e um dos
+    /// que o saneamento escreve (<see cref="Arquivo"/>: letras minusculas, digitos e '_').
+    ///
+    /// O arquivo de OUTRO nome nao e a "conta ilegivel": a copia que o Explorer faz ("goku - Copia.json"), o nome com maiuscula no
+    /// Linux. Login nenhum chega nele e comando nenhum o acha -- dizer dele "o login e recusado" ou "apagar faz a conta nascer de novo"
+    /// seria falso --, e ele nao sai marcado como conta ilegivel em lista nenhuma (desde o pedido 249 o `contas` do terminal o mostra
+    /// a parte, como arquivo SOLTO: <see cref="ArquivoAParte"/>). No Windows o disco junta maiusculas e minusculas: ali o
+    /// `Goku.json` E o arquivo da conta goku, e o login o enxerga.
+    /// </summary>
+    private static bool AlgumaContaAbre(string nome) => MesmoArquivo(Arquivo(nome), nome);
+
+    /// <summary>DOIS NOMES DE ARQUIVO (sem o `.json`) SAO O MESMO ARQUIVO NESTE DISCO? -- no Windows, sem contar maiusculas.</summary>
+    private static bool MesmoArquivo(string um, string outro) =>
+        string.Equals(um, outro, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    /// <summary>
+    /// SO BANCADA (`--loginteste`): a varredura percorre a pasta de tras pra frente. No Windows a pasta ja vem em ordem de nome, e sem
+    /// isto nada provaria que a lista dos ilegiveis sai ordenada por conta propria. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool PastaAoContrarioDeTeste;
+
+    /// <summary>
+    /// (2026-11-23, o pedido 243) AS CONTAS CUJO ARQUIVO TRAZ ESTE TEXTO, lidas do disco como o <see cref="Todas"/> le -- as outras
+    /// nem sao desserializadas.
+    ///
+    /// Existe pra reciclagem de uma vaga (`GameServer.EsquecerAAssinaturaNoConvivio`), que roda a cada personagem criado, apagado,
+    /// reencarnado ou absorvido e so quer as contas que CITAM uma assinatura: ela lia e desserializava a pasta inteira na thread
+    /// do jogo -- medido em 2026-11-23 na `--cargateste` (cinco corridas), com 334 contas de 74 KB no disco: 199 a 211 ms por personagem
+    /// criado ou apagado (322 a 338 quando as contas dos jogadores trazem trinta conhecidos cada); com o crivo, 42 a 50 ms.
+    ///
+    /// O CRIVO E SOBRE OS BYTES DO ARQUIVO, e ele so pode errar pra mais: a conta que traz o texto noutro lugar e lida a toa, e a
+    /// que nao o traz nao tem como ter o que quem chama procura -- desde que o texto procurado saia no arquivo como e escrito.
+    /// Vale pra assinatura (dez digitos, que o JSON nunca escapa); nao serve pra texto com acento, aspas ou barra.
+    /// </summary>
+    public List<AccountSave> QueCitam(string trecho) => Ler(trecho);
+
+    /// <summary>
+    /// QUANTAS CONTAS ESTE PROCESSO JA DESSERIALIZOU numa varredura da pasta (<see cref="Todas"/> e <see cref="QueCitam"/>). E a
+    /// regua da bancada de carga: a reciclagem de uma vaga so pode ler as contas que citam a assinatura.
+    /// </summary>
+    internal static int ContasLidasEmVarredura;
+
+    /// <summary>
+    /// (2026-11-24, o pedido 246) QUANTOS ARQUIVOS UMA VARREDURA ABRIU DE NOVO pra saber se sao contas ilegiveis
+    /// (<see cref="Todas(out List{ArquivoIlegivel})"/>). E a regua da `--loginteste`: so o arquivo que ficou de fora da lista e
+    /// reaberto -- a lista que alguem pede nao le a pasta duas vezes. (Pedido 249: o solto que ficou de fora so e reaberto pra lista
+    /// que pede os arquivos a parte.)
+    /// </summary>
+    internal static int ArquivosReabertosEmVarredura;
+
+    /// <summary>
+    /// SO BANCADA (`--loginteste`): chamado com o caminho do arquivo ENTRE a leitura da varredura e a reabertura dele. E como a bancada
+    /// poe na mao o arquivo que muda nesse meio tempo -- o que um programa segurava e soltou, o que saiu da pasta -- sem depender de
+    /// relogio. Nulo em jogo, sempre.
+    /// </summary>
+    internal static Action<string>? EntreALeituraEAReaberturaDeTeste;
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`): a varredura das LISTAS volta a escrever na saida de erro o "[store] conta ilegivel"
+    /// de cada arquivo que ela nao le -- o jogo de antes do pedido 247, em que cada `contas`, cada `admins` e cada lista do painel
+    /// repetiam a linha. Lido pelo <see cref="Ler"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool AvisoACadaListaDeTeste;
+
+    /// <summary>
+    /// (2026-11-24, o pedido 248) O QUE A VARREDURA JA AVISOU: cada arquivo que ela nao leu, com o motivo dito por ultimo. O aviso
+    /// "[store] conta ilegivel" sai UMA VEZ por arquivo e motivo enquanto ele continuar sem abrir; lido de novo sem erro, ou fora da
+    /// pasta, o arquivo sai daqui -- e o aviso volta se ele estragar outra vez. Sem trava: so a thread do jogo varre a pasta.
+    /// </summary>
+    private readonly Dictionary<string, string> _avisados = [];
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`): a varredura volta a avisar TODA VEZ de cada arquivo que nao le -- o jogo de antes do
+    /// pedido 248, em que cada comando de admin por nome de personagem repetia as linhas. Lido pelo <see cref="Ler"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool AvisoACadaVarreduraDeTeste;
+
+    /// <summary>SO BANCADA (`--loginteste`): a varredura esquece o que ja avisou, e a medida seguinte parte do zero.</summary>
+    internal void EsquecerOsAvisosDeTeste() => _avisados.Clear();
+
+    private List<AccountSave> Ler(string? trecho, List<ArquivoIlegivel>? ilegiveis = null, List<ArquivoAParte>? aParte = null)
+    {
+        byte[]? agulha = trecho == null ? null : Encoding.UTF8.GetBytes(trecho);
         var l = new List<AccountSave>();
-        foreach (string f in ArquivosDeConta())
+        // (pedido 248) os arquivos que esta varredura percorreu (o crivo das que citam um texto nao tira nenhum da conta)
+        var naPasta = new HashSet<string>();
+        foreach (string f in PastaAoContrarioDeTeste ? ArquivosDeConta().Reverse() : ArquivosDeConta())
         {
+            naPasta.Add(f);
+            bool entrou = false, lido = false, deOutro = false;
+            AccountSave? a = null;
+            // (o NOME do arquivo: o do que ficou de fora das listas, e o do que traz dentro a conta de outro)
+            string nome = Path.GetFileNameWithoutExtension(f);
             try
             {
-                AccountSave? a = JsonSerializer.Deserialize<AccountSave>(File.ReadAllText(f), Opcoes);
-                if (a == null || a.Conta.Length == 0) continue;
+                if (agulha != null && File.ReadAllBytes(f).AsSpan().IndexOf(agulha) < 0) continue;
+                a = JsonSerializer.Deserialize<AccountSave>(File.ReadAllText(f), Opcoes);
+                ContasLidasEmVarredura++;
+                if (a == null || a.Conta.Length == 0) { lido = true; continue; }
                 if (a.Slots.Length < Slots) Array.Resize(ref a.Slots, Slots);
                 a.Sorteios ??= new RacaSorteada?[Slots];
                 if (a.Sorteios.Length < Slots) Array.Resize(ref a.Sorteios, Slots);
+                lido = true;
+                // (2026-11-25, o pedido 250 do dono -- "Sim, tirar") NAS LISTAS, O ARQUIVO QUE TRAZ DENTRO A CONTA DE OUTRO ARQUIVO NAO E
+                // UMA CONTA: a copia saudavel ("goku - Copia.json", "goku_backup.json" com a conta goku dentro). A varredura a lia como
+                // mais uma conta, e ela saia no `contas`, no `admins` e na lista do painel como uma linha igual a da conta de verdade,
+                // sem marca -- o admin via duas contas "goku", e a marca de administradora de uma copia velha valia na lista. Medido em
+                // 2026-11-25 na `--loginteste`, com o defeito ligado e duas copias da conta da prova na pasta (uma delas marcada
+                // administradora): o `contas` mostrou TRES linhas iguais da conta e contou nove contas onde ha sete, o `admins`
+                // respondeu "administradores (1)" com o nome dela -- a marca era da copia -- e o pacote do painel a trouxe tres vezes.
+                // Agora: uma linha, "nenhuma conta e administradora ainda", sete contas no pacote. A copia so sai a parte, marcada, pra
+                // lista que pede (o `contas`: `aParte`, no `finally`).
+                // (2026-11-25, o pedido 251 do dono -- "Sim, consertar") ...E EM TODA VARREDURA, nao so nas listas. As outras duas (a
+                // da pasta inteira e a das contas que citam um texto) sao as de quem GRAVA DE VOLTA: a faxina da subida e a reciclagem
+                // de vaga tiram fichas da lista de conhecidos de cada conta lida e a gravam pelo nome de dentro -- no arquivo da conta
+                // de verdade. Medido em 2026-11-25 na `--loginteste`, com o defeito ligado e uma copia VELHA da conta da prova na pasta
+                // (calada, com um conhecido a mais): as DUAS gravaram a copia no arquivo da conta de verdade -- ele deixou de ser o que
+                // era e passou a trazer a marca da copia (a conta relida saiu calada). Agora a conta e a copia ficam byte a byte como
+                // estavam. O "descalar todos" do painel grava do mesmo jeito (lido no codigo), e a busca por nome de personagem dos
+                // comandos de admin achava a conta duas vezes e recusava por empate (medido: agora acha uma).
+                deOutro = (ilegiveis != null || !CopiaSaudavelSoSaiDasListasDeTeste) && !MesmoArquivo(Arquivo(a.Conta), nome);
+                if (deOutro && !CopiaSaudavelSaiComoContaDeTeste) continue;
                 l.Add(a);
+                entrou = true;
             }
             catch (Exception e)
             {
                 // uma conta ilegivel nao pode esconder as outras do painel
-                Console.Error.WriteLine($"[store] conta ilegivel '{f}': {e.Message}");
+                // (2026-11-24, o pedido 247) ...E A LISTA NAO REPETE ESTE AVISO. A varredura que pede os ilegiveis e a das tres listas
+                // (o `contas` e o `admins` do terminal, a do painel), e desde o 246 elas mesmas dizem o que ha com o arquivo de conta
+                // que nao abre: a marca na lista e a linha "CONTA ILEGIVEL" do log, uma vez por arquivo e motivo. Este aviso saia por
+                // cima, a CADA lista e por arquivo -- o erro que aparece toda hora e que ninguem le mais. Medido em 2026-11-24 na
+                // `--loginteste`, com o defeito ligado e quatro arquivos que a varredura nao le na pasta: o `contas`, o `admins` e a
+                // lista do painel escreveram quatro linhas cada (doze nas tres); agora, nenhuma.
+                // FICA DE FORA DO `admins` E DA LISTA DO PAINEL, sem aviso delas, o arquivo que elas nao mostram: o solto (de nome que
+                // conta nenhuma abre) e o que abre sem nome de conta -- o `contas` do terminal os mostra a parte desde o pedido 249, no
+                // `finally` abaixo. As outras varreduras (a busca por nome de personagem, a faxina da subida, as sagas...)
+                // avisam de cada arquivo que leem e nao conseguem ler -- a da reciclagem de vaga, so dos que trazem a assinatura
+                // procurada: ninguem mais fala por elas.
+                // (2026-11-24, o pedido 248) ...MAS UMA VEZ SO por arquivo e motivo (`_avisados`), e nao a cada varredura: cada comando de
+                // admin por nome de personagem repetia a linha de cada arquivo. Medido em 2026-11-24 na `--loginteste`, com o defeito
+                // ligado e quatro arquivos que a varredura nao le: a segunda varredura e o comando de admin escreveram quatro linhas
+                // cada; agora, nenhuma (so a primeira avisa, dos quatro).
+                bool avisar = ilegiveis != null
+                    ? AvisoACadaListaDeTeste
+                    : AvisoACadaVarreduraDeTeste || !(_avisados.TryGetValue(f, out string? dito) && dito == e.Message);
+                if (ilegiveis == null) _avisados[f] = e.Message;
+                if (avisar) Console.Error.WriteLine($"[store] conta ilegivel '{f}': {e.Message}");
+            }
+            finally
+            {
+                // (pedido 248) o arquivo que foi lido sem erro deixa de estar avisado: se estragar de novo, o aviso volta
+                if (lido) _avisados.Remove(f);
+                // (2026-11-24, o pedido 246) ...e ela nao some das listas que pedem os ilegiveis: o arquivo DE CONTA que ficou de fora e
+                // mostrado ao juizo do `Abrir`, e so o que ele chama de ilegivel entra em `ilegiveis`.
+                // (2026-11-25, o pedido 249) E OS OUTROS QUE FICAVAM DE FORA SAEM A PARTE, pra lista que os pede (`aParte`: o `contas` do
+                // terminal): o arquivo de conta que abre SEM NOME de conta (`{}`, `"Conta": null`) e o SOLTO, de nome que conta nenhuma
+                // abre -- com o motivo, quando nao abre. Eles so ficavam de fora, sem sinal nenhum na lista. Medido em 2026-11-25 na
+                // `--loginteste`, com o defeito ligado e seis contas que abrem, tres arquivos de conta que nao abrem, dois que abrem sem
+                // nome e um solto na pasta: o `contas` respondeu o cabecalho "-- 6 conta(s), e 3 arquivo(s) de conta que NAO ABRE(M) (no
+                // fim da lista) --", as seis contas, os tres arquivos que nao abrem e a linha do log -- os outros tres, em lugar nenhum.
+                // E A COPIA SAUDAVEL -- o arquivo que traz dentro a conta de OUTRO arquivo, seja ele solto ("goku - Copia.json") ou de
+                // nome que uma conta abre ("goku_backup.json") -- sai a parte tambem, dizendo que conta traz dentro e se o arquivo do
+                // nome dela esta na pasta. (Ate o pedido 250 ela saia ALEM DISSO como mais uma linha da conta; ver o `try` acima.)
+                // O arquivo que a varredura nao leu e que abre COM nome um instante depois (um programa o segurava), ou que saiu da
+                // pasta nesse meio tempo, nao e nenhum deles: fica so de fora desta lista, como sempre.
+                if (ilegiveis != null)
+                {
+                    if (deOutro)
+                        aParte?.Add(new ArquivoAParte(nome, Solto: !AlgumaContaAbre(nome), Abre: true, a!.Conta,
+                                                      ODaContaNaPasta: File.Exists(Caminho(a.Conta)), Porque: ""));
+                    else if (!entrou)
+                    {
+                        bool deConta = AlgumaContaAbre(nome);
+                        if (deConta || aParte != null)
+                        {
+                            ArquivosReabertosEmVarredura++;
+                            EntreALeituraEAReaberturaDeTeste?.Invoke(f);
+                            Leitura como = AbrirOArquivo(f, out AccountSave? aberta, out string porque);
+                            if (como == Leitura.Ilegivel && deConta) ilegiveis.Add(new ArquivoIlegivel(nome, porque));
+                            else if (como == Leitura.Ilegivel || aberta is { Conta: null or "" })
+                                aParte?.Add(new ArquivoAParte(nome, Solto: !deConta, Abre: como != Leitura.Ilegivel, Conta: "",
+                                                              ODaContaNaPasta: false, porque));
+                        }
+                    }
+                }
             }
         }
+        // (pedido 248) ...e o que saiu da pasta tambem: posto la de novo com o mesmo estrago, e avisado de novo
+        foreach (string fora in _avisados.Keys.Where(k => !naPasta.Contains(k)).ToList()) _avisados.Remove(fora);
         return [.. l.OrderBy(a => a.Conta, StringComparer.OrdinalIgnoreCase)];
     }
 
@@ -918,7 +1283,7 @@ public sealed class AccountStore(string pasta)
     /// a decorar. Personagem so casa com nome inteiro -- prefixo casaria "Go" com "Goku" e com
     /// "Gohan", e o verb que promove nao pode acertar o alvo errado.
     /// </summary>
-    public AccountSave? Achar(string quem) => Achar(quem, out _);
+    public AccountSave? Achar(string quem) => Achar(quem, out _, out _);
 
     /// <summary>
     /// Acha a conta por NOME DE CONTA ou por NOME DE PERSONAGEM, e AVISA quando ha empate.
@@ -936,16 +1301,58 @@ public sealed class AccountStore(string pasta)
     /// Por isso: nome de CONTA sempre vence (e unico, e o arquivo), e nome de PERSONAGEM so
     /// resolve quando ha um candidato so. Havendo mais, quem chamou recusa e pede pra desambiguar.
     /// =================================================================================
+    ///
+    /// (2026-11-24, o pedido 245) E A CONTA QUE EXISTE E NAO ABRE TAMBEM VENCE: <paramref name="naoAbre"/> sai com o motivo (nulo nos
+    /// outros casos) e a busca PARA ali. O arquivo ilegivel continua sendo o da conta desse nome; seguir pra busca por personagem
+    /// trocaria o alvo calado -- o `banir goku` de sempre, no dia em que o `goku.json` estraga, cairia na conta de OUTRA pessoa que
+    /// tem um personagem chamado Goku. Medido em 2026-11-24 na `--loginteste`, com o defeito ligado: o `banir` do terminal com o
+    /// nome da conta ilegivel respondeu "conta 'bancada_login_dupla2' banida." -- a conta vizinha, dona de um personagem desse nome.
     /// </summary>
-    public AccountSave? Achar(string quem, out List<string> empate)
+    /// <remarks>
+    /// (2026-11-25, o pedido 252) Desde entao o nulo tambem vem com o <paramref name="empate"/> de UMA conta: quando o nome casa com
+    /// uma copia sem o arquivo da conta dela -- ver a sobrecarga que devolve as copias.
+    /// </remarks>
+    public AccountSave? Achar(string quem, out List<string> empate, out string? naoAbre) => Achar(quem, out empate, out naoAbre, out _);
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`, a L8oa e a L8ta): com UMA conta dona de um personagem do nome digitado, a copia que
+    /// tambem casa com ele PERDE -- o jogo do pedido 251, em que o comando caia calado nessa conta. Lido pelo
+    /// <see cref="Achar(string, out List{string}, out string?, out List{CopiaSemAConta})"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool CopiaPerdeProPersonagemDeTeste;
+
+    /// <summary>
+    /// O MESMO, DIZENDO TAMBEM AS COPIAS (2026-11-25, o pedido 252 do dono -- "Sim, avisar"): em <paramref name="copias"/>, os arquivos
+    /// da pasta que abrem e trazem dentro a conta procurada -- pelo nome dela ou pelo de um personagem dela -- sem que o arquivo DELA
+    /// esteja la (o de quem renomeou o arquivo da conta: ver o <see cref="CopiasSemAConta"/>). Duas horas:
+    ///
+    ///   * NINGUEM COM ESSE NOME (nem conta, nem personagem de conta nenhuma): a busca continua devolvendo nulo, e quem chama diz
+    ///     "nao achei" e em que arquivo a conta esta.
+    ///   * O NOME E DE UM PERSONAGEM de outra conta E TAMBEM casa com uma copia: O COMANDO NAO ESCOLHE. A busca devolve nulo, com as
+    ///     donas do personagem no <paramref name="empate"/> e a copia aqui. Desde o pedido 251 a copia nao e conta em leitura nenhuma,
+    ///     e com o arquivo renomeado o nome dela ficava "livre": o `banir goku` de sempre caia CALADO na conta de quem tivesse um
+    ///     personagem chamado Goku. Medido em 2026-11-25 na `--loginteste` (a L8oa, com o defeito religado): o `desadmin` com o nome
+    ///     da conta renomeada respondeu "a conta 'bancada_login_dupla2' nao e administradora." -- a vizinha. Antes do 251 a varredura
+    ///     lia a copia como conta: o nome da conta vencia, e o personagem que a copia e outra conta tinham dava empate.
+    ///
+    /// CUSTA uma varredura a mais da pasta quando a conta nao foi achada pelo nome (o comando que acha o personagem tambem a paga).
+    /// </summary>
+    public AccountSave? Achar(string quem, out List<string> empate, out string? naoAbre, out List<CopiaSemAConta> copias)
     {
         empate = [];
+        naoAbre = null;
+        copias = [];
         quem = quem.Trim();
         if (quem.Length == 0) return null;
 
         // pelo nome da CONTA primeiro: e unico, e nao ha o que desempatar
-        AccountSave? direta = Carregar(quem);
-        if (direta != null) return direta;
+        Leitura daConta = AbrirSeForNomeDeConta(quem, out AccountSave? direta, out string porque);
+        if (daConta == Leitura.Lida) return direta;
+        if (daConta == Leitura.Ilegivel)
+        {
+            naoAbre = porque;
+            return null;
+        }
 
         var candidatas = new List<AccountSave>();
         foreach (AccountSave a in Todas())
@@ -958,9 +1365,62 @@ public sealed class AccountStore(string pasta)
                     break;
                 }
         }
-        if (candidatas.Count == 1) return candidatas[0];
+        copias = CopiasSemAConta(quem, porPersonagem: true);
+        if (candidatas.Count == 1 && (copias.Count == 0 || CopiaPerdeProPersonagemDeTeste)) return candidatas[0];
         empate = [.. candidatas.Select(a => a.Conta)];
         return null;
+    }
+
+    /// <summary>
+    /// (2026-11-25, o pedido 252) UMA COPIA QUE TRAZ A CONTA QUE UM COMANDO DE ADMIN PROCUROU: o arquivo, a conta que ele traz dentro
+    /// e -- quando o que casou foi um personagem dela, e nao o nome da conta -- o nome do personagem (vazio no outro caso).
+    /// </summary>
+    public readonly record struct CopiaSemAConta(string Arquivo, string Conta, string Personagem);
+
+    /// <summary>
+    /// DEFEITO INJETADO (bancada `--loginteste`, familia L8): a busca das copias nao acha nenhuma -- o jogo de antes do pedido 252, em
+    /// que o comando de admin respondia so "nao achei conta nem personagem" (e "a conta nasce no primeiro login") pra conta de arquivo
+    /// renomeado. Lido pelo <see cref="CopiasSemAConta"/>. Falso em jogo, sempre.
+    /// </summary>
+    internal static bool CopiaNaoEDitaDeTeste;
+
+    /// <summary>
+    /// (2026-11-25, o pedido 252) AS COPIAS QUE TRAZEM A CONTA PROCURADA. Desde o pedido 251 a copia saudavel (o arquivo que traz
+    /// dentro a conta de OUTRO arquivo) nao e conta em leitura nenhuma, e a conta cujo arquivo foi RENOMEADO deixou de ser achada
+    /// pelos comandos de admin: "nao achei conta nem personagem", como se nunca tivesse existido. Isto responde o que faltava dizer:
+    /// os arquivos da pasta que abrem e trazem dentro a conta de nome <paramref name="quem"/> -- ou, com
+    /// <paramref name="porPersonagem"/>, uma conta com um personagem desse nome -- SEM que o arquivo dessa conta esteja la.
+    ///
+    /// SO QUANDO O ARQUIVO DA CONTA NAO ESTA NA PASTA: com ele la a conta e a dele, e a copia e so uma copia (o `contas` do terminal
+    /// a mostra, marcada). O nome casa como o login casa -- pelo ARQUIVO que o nome abre -- e o personagem como o `Achar`: inteiro,
+    /// sem contar maiusculas. Ficam de fora o arquivo que abre SEM nome de conta (nao e copia de conta nenhuma) e a copia de nome
+    /// RESERVADO dentro (`mundo`...): esse nome nao e de conta, e "renomeie de volta" mandaria gravar uma conta por cima de um
+    /// arquivo do servidor.
+    ///
+    /// CUSTA uma varredura da pasta, e mais uma abertura por copia sem o arquivo da conta quando se procura personagem. Em ordem de
+    /// nome de arquivo, como a varredura as entrega.
+    /// </summary>
+    public List<CopiaSemAConta> CopiasSemAConta(string quem, bool porPersonagem)
+    {
+        var achadas = new List<CopiaSemAConta>();
+        quem = quem.Trim();
+        if (quem.Length == 0 || CopiaNaoEDitaDeTeste) return achadas;
+
+        var aParte = new List<ArquivoAParte>();
+        Todas(out _, aParte);
+        foreach (ArquivoAParte d in aParte)
+        {
+            if (d.Conta.Length == 0 || d.ODaContaNaPasta || NomeReservado(d.Conta)) continue;
+            string personagem = "";
+            if (!MesmoArquivo(Arquivo(d.Conta), Arquivo(quem)))
+            {
+                if (!porPersonagem || AbrirOArquivo(Path.Combine(Pasta, d.Nome + ".json"), out AccountSave? copia, out _) != Leitura.Lida) continue;
+                personagem = copia!.Slots.FirstOrDefault(s => s != null && string.Equals(s.Nome, quem, StringComparison.OrdinalIgnoreCase))?.Nome ?? "";
+                if (personagem.Length == 0) continue;
+            }
+            achadas.Add(new CopiaSemAConta(d.Nome, d.Conta, personagem));
+        }
+        return achadas;
     }
 
     // =====================================================================
@@ -972,13 +1432,19 @@ public sealed class AccountStore(string pasta)
         return (Convert.ToBase64String(sal), Convert.ToBase64String(Derivar(senha, sal)));
     }
 
-    public static bool Confere(AccountSave a, string senha)
+    public static bool Confere(AccountSave a, string senha) => Confere(a.Sal, a.Hash, senha);
+
+    /// <summary>
+    /// (2026-11-23, o pedido 243) A MESMA CONFERENCIA, so com o sal e o hash: e a que o login roda FORA da thread do jogo
+    /// (`GameServer.LoginForaDoTique.cs`), e por isso ela nao recebe a conta -- o objeto e de quem esta na thread do jogo.
+    /// </summary>
+    public static bool Confere(string sal, string hash, string senha)
     {
-        if (a.Sal.Length == 0) return true;   // conta antiga, sem senha: deixa entrar
+        if (sal.Length == 0) return true;   // conta antiga, sem senha: deixa entrar
         try
         {
-            byte[] esperado = Convert.FromBase64String(a.Hash);
-            byte[] veio = Derivar(senha, Convert.FromBase64String(a.Sal));
+            byte[] esperado = Convert.FromBase64String(hash);
+            byte[] veio = Derivar(senha, Convert.FromBase64String(sal));
             // comparacao em tempo FIXO: comparar byte a byte e sair no primeiro erro vaza,
             // pelo tempo de resposta, quantos bytes estavam certos
             return CryptographicOperations.FixedTimeEquals(esperado, veio);
@@ -986,8 +1452,18 @@ public sealed class AccountStore(string pasta)
         catch { return false; }
     }
 
-    private static byte[] Derivar(string senha, byte[] sal) =>
-        Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(senha), sal, Rodadas, HashAlgorithmName.SHA256, TamanhoHash);
+    /// <summary>
+    /// A REGUA DA BANCADA DE CARGA (`--cargateste`): a thread que a bancada vigia (a do jogo; -1 = nenhuma, o padrao) e quantas
+    /// contas de senha rodaram NELA. O login de producao nao pode somar aqui.
+    /// </summary>
+    internal static int ThreadVigiadaDeTeste = -1;
+    internal static int SenhasNaThreadVigiadaDeTeste;
+
+    private static byte[] Derivar(string senha, byte[] sal)
+    {
+        if (Environment.CurrentManagedThreadId == ThreadVigiadaDeTeste) SenhasNaThreadVigiadaDeTeste++;
+        return Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(senha), sal, Rodadas, HashAlgorithmName.SHA256, TamanhoHash);
+    }
 
     // =====================================================================
     // PONTE COM O JOGADOR VIVO
@@ -1001,7 +1477,8 @@ public sealed class AccountStore(string pasta)
         Linhagem = pl.Linhagem,
         Idade = pl.Idade,
         MesesDaIdade = pl.MesesDaIdade,
-        MesDaIdade = pl.MesDaIdade,
+        IdadeContadaAteMs = pl.IdadeContadaAteMs,
+        MsDeVelhice = pl.MsDeVelhice,
         BebeRestanteS = pl.BebeRestanteS,
         Historia = pl.Historia,
         Porte = pl.Porte,
@@ -1154,7 +1631,8 @@ public sealed class AccountStore(string pasta)
         pl.PoderDaRacaVersao = s.PoderDaRacaVersao;     // (2026-10-21) idem -- ver `GameServer.MigrarPoderDaRaca`
         pl.Idade = s.Idade;
         pl.MesesDaIdade = s.MesesDaIdade;
-        pl.MesDaIdade = s.MesDaIdade;
+        pl.IdadeContadaAteMs = s.IdadeContadaAteMs;
+        pl.MsDeVelhice = s.MsDeVelhice;
         pl.BebeRestanteS = s.BebeRestanteS;
         pl.Historia = s.Historia;
         pl.Porte = s.Porte.Length > 0 ? s.Porte : "Medium";

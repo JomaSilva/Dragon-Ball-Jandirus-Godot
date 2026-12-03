@@ -31,7 +31,7 @@ namespace Jandirus.Server;
 ///   voo      voar sobe o BP        x  quem esta no chao nao sobe
 ///   nado     nadar sobe o BP       x  nadar em linha reta nao sobe
 ///   marco    a porta do SSJ1 da patamar  x  1,4 milhao nao da
-///   velhice  o corpo de 75 morre   x  o de 25 atravessa o mesmo funil e vive
+///   velhice  a hora cheia aos 75 mata  x  o de 27 atravessa o mesmo tique e vive (sem sorteio)
 ///   exp      a bola sobe a arvore  x  as arvores de raio e de debuff ficam em ZERO
 ///   genoma   o filho herda dos 2   x  o neto nao colapsa em dois nomes
 /// ==========================================================================================
@@ -43,7 +43,7 @@ namespace Jandirus.Server;
 ///   `FlightGain`               "voar TREINA"                (`GameServer.Voo.cs`, TickDoVoo)
 ///   `SwimGain`                 "NADAR TREINA"               (`GameServer.Nado.cs`, TickDoNado)
 ///   `CheckAscensionMilestone`  "o marco `asc5` rompe"       (`GameServer.cs`, Treinar)
-///   `MorreuDeVelhice`          "o aniversario de 75 MATA"   (`GameServer.SalaSessao.cs`)
+///   `SortearAVelhice`          "a hora cheia aos 75 MATA"   (`GameServer.cs`, TickFichas -- 2026-12-02, o pedido 281)
 ///   `Creditar` (contador)      "ATIRAR credita exp"         (`GameServer.Projeteis.cs`)
 ///   `Creditar` (Light Buster)  "o Light Buster credita 1"   (`GameServer.Tecnicas.G3.cs`)
 ///
@@ -355,23 +355,52 @@ public partial class GameServer
 			}
 
 			// =====================================================================
-			// 3. MorreuDeVelhice -- `Aging.dm:176-183`, ligado no `EnvelhecerNaSala`
+			// 3. A VELHICE -- `Aging.dm:176-183`. (2026-12-02, o pedido 281) Quem mata e o SORTEIO de hora
+			//    em hora (`SortearAVelhice`), ligado no `TickFichas`; o aniversario na Sala nao mata mais.
 			// =====================================================================
 			{
-				// UM ANO ANTES DA LINHA. O Humano tem auge 50 e morre em 75 (auge x 1,5); nascer em
-				// 74 faz o proximo aniversario ser o que mata -- e assim quem mede e a TRAVESSIA da
-				// linha, nao o corpo ja nascido do outro lado. Nascer morto testaria o `if`, e nao
-				// o funil que leva ate ele.
+				// UM ANO ANTES DA LINHA. O Humano tem auge 50 e lifespan 75 (auge x 1,5); nascer em 74
+				// faz o aniversario da Sala ser o que o leva ao lifespan -- e assim quem mede e a
+				// TRAVESSIA da linha, nao o corpo ja nascido do outro lado. (2026-12-02, o pedido 281)
+				// A travessia nao mata mais: ela poe o corpo no sorteio, e o sorteio e que mata, com a
+				// hora cheia no relogio da velhice e o dado (forcado pela bancada) abaixo da chance.
 				ServerPlayer velho = Forjar("VelhoDeTeste", "Human", 74, NoCentroDe(46, 40));
 
-				Checa("aos 74 (auge 50, morte em 75) o Humano ainda esta vivo",
+				Checa("aos 74 (auge 50, lifespan 75) o Humano ainda esta vivo",
 					  !velho.Ficha.dead && !velho.Ficha.aged_out,
 					  $"morreu cedo demais aos {velho.Idade}");
 
-				EnvelhecerNaSala(velho);   // o unico calendario que este port tem
+				EnvelhecerNaSala(velho);   // o ano da Sala do Tempo, que ate 2026-12-02 matava aqui
 
-				Checa("o aniversario de 75 MATA de velhice (o `MorreuDeVelhice` tem chamador)",
-					  velho.Ficha.dead, $"idade {velho.Idade}, Body {Jandirus.Core.Races.Envelhecimento.IdadeDoCorpo("Human", velho.Idade):0.##}, dead={velho.Ficha.dead}");
+				Checa("o aniversario de 75 na Sala NAO mata mais (2026-12-02, o pedido 281: so o sorteio mata)",
+					  velho.Idade == 75 && !velho.Ficha.dead && !velho.Ficha.aged_out,
+					  $"idade {velho.Idade}, dead={velho.Ficha.dead}, aged_out={velho.Ficha.aged_out}");
+
+				// O CORPO NOVO ENTRA AGORA, e nao no fim: ele atravessa a MESMA Sala e o MESMO tique do
+				// sorteio que o velho -- o contra-exemplo la embaixo.
+				ServerPlayer novo = Forjar("NovoDeTeste", "Human", 25, NoCentroDe(48, 40));
+				EnvelhecerNaSala(novo);
+				EnvelhecerNaSala(novo);
+
+				// A HORA CHEIA NOS DOIS (3.600.000 ms no relogio da velhice) e o dado forcado em 0,0999,
+				// abaixo dos 10% dos 75 -- contado, porque "nao sorteou" se prova pelo dado nao consultado.
+				// Um tique de fichas so: e ele que chama o sorteio de todo jogador (estes corpos tem o
+				// `Peer` do host -- ver `Forjar`).
+				int consultas = 0;
+				Func<double>? dadoDeAntes = DadoDaVelhiceDeTeste;
+				DadoDaVelhiceDeTeste = () => { consultas++; return 0.0999; };
+				try
+				{
+					velho.MsDeVelhice = 3_600_000;
+					novo.MsDeVelhice = 3_600_000;
+					TickFichas();
+				}
+				finally { DadoDaVelhiceDeTeste = dadoDeAntes; }
+
+				Checa("a HORA CHEIA aos 75, com o dado abaixo da chance, MATA de velhice pelo `TickFichas` (o `SortearAVelhice` tem chamador)",
+					  velho.Ficha.dead && consultas == 1,
+					  $"idade {velho.Idade}, chance {Jandirus.Core.Races.Envelhecimento.ChanceDeMorrerDeVelhice("Human", velho.Idade):0.##}, "
+					  + $"dead={velho.Ficha.dead}, {consultas} consulta(s) ao dado");
 
 				Checa("...e a morte fica marcada como `aged_out` (`Aging.dm:177`)",
 					  velho.Ficha.aged_out, "aged_out ficou falso");
@@ -407,16 +436,14 @@ public partial class GameServer
 					  !comum.Ficha.dead, "o Ressuscitar parou de funcionar pra todo mundo");
 
 				// ============ O CONTRA-EXEMPLO, PELO MESMO FUNIL ============
-				// "O velho morreu" fica VERDE tambem quando morre todo mundo -- um `MorreuDeVelhice`
-				// que devolvesse verdadeiro sempre (ou um `IdadeDoCorpo` com a curva invertida)
-				// passaria em todas as conferencias de cima. Quem separa "a linha esta no lugar" de
-				// "a linha nao existe" e um corpo NOVO atravessando o MESMO `EnvelhecerNaSala`.
-				ServerPlayer novo = Forjar("NovoDeTeste", "Human", 25, NoCentroDe(48, 40));
-				EnvelhecerNaSala(novo);
-				EnvelhecerNaSala(novo);
-				Checa("...e o corpo NOVO atravessa o mesmo funil duas vezes e sai VIVO (aos 27)",
-					  !novo.Ficha.dead && !novo.Ficha.aged_out && novo.Idade == 27,
-					  $"idade {novo.Idade}, dead={novo.Ficha.dead}, aged_out={novo.Ficha.aged_out}");
+				// "O velho morreu" fica VERDE tambem quando morre todo mundo -- um sorteio que nao
+				// olhasse o lifespan (ou uma chance que nao fosse zero abaixo dele) passaria em todas as
+				// conferencias de cima. Quem separa "a linha esta no lugar" de "a linha nao existe" e o
+				// corpo NOVO que atravessou a MESMA Sala e o MESMO tique, com a mesma hora cheia e o
+				// mesmo dado: vivo, sem consulta (a unica foi a do velho) e com o relogio zerado.
+				Checa("...e o corpo NOVO atravessa os mesmos funis (dois anos de Sala e o mesmo tique, com a hora cheia) e sai VIVO aos 27, sem sorteio",
+					  !novo.Ficha.dead && !novo.Ficha.aged_out && novo.Idade == 27 && novo.MsDeVelhice == 0 && consultas == 1,
+					  $"idade {novo.Idade}, dead={novo.Ficha.dead}, aged_out={novo.Ficha.aged_out}, velhice {novo.MsDeVelhice} ms");
 			}
 
 			// =====================================================================

@@ -2028,7 +2028,7 @@ public partial class GameServer
 	/// </summary>
 	private void AdminVilao(ServerPlayer adm, string arg)
 	{
-		ServerPlayer alvo = PorNome(arg) ?? adm;
+		if (AlvoOuQuemUsa(adm, arg) is not { } alvo) return;   // (pedido 257) o id que nao e de ninguem nao cai em quem usa
 		alvo.Ficha.isVillain = !alvo.Ficha.isVillain;
 
 		MandarSkills(alvo, forcar: true);
@@ -2041,10 +2041,15 @@ public partial class GameServer
 				: "a vontade de destruir te abandona.");
 	}
 
-	/// <summary>Acende o pavio lento no planeta em que o admin esta -- 20 min ate a explosao.</summary>
+	/// <summary>
+	/// Acende o pavio lento no planeta em que o admin esta -- 20 min ate a explosao.
+	///
+	/// (2026-11-27, o pedido 260) SEM AUTOR, como o <see cref="AdminDestruirPlaneta"/> (la esta o porque): o id do admin nao vai junto, e a
+	/// destruicao em que o pavio acaba nao e creditada ao personagem dele.
+	/// </summary>
 	private void AdminMorteLenta(ServerPlayer adm)
 	{
-		if (!ComecarMorteLenta(adm.Zone, adm.Ficha.expressedBP, $"admin {adm.Name}", adm.Id))
+		if (!ComecarMorteLenta(adm.Zone, adm.Ficha.expressedBP, $"admin {adm.Name}"))
 		{
 			Avisar(adm, $"nao da pra matar {adm.Zone.Name} devagar (nao e planeta, ou ja esta condenado).");
 			return;
@@ -2053,10 +2058,26 @@ public partial class GameServer
 				  + "quatro estagios, e entao a explosao.");
 	}
 
-	/// <summary>Pula o pavio: os cinco minutos e o commit. O BP do commit e o do admin.</summary>
+	/// <summary>
+	/// Pula o pavio: os cinco minutos e o commit. O BP do commit e o do admin.
+	///
+	/// (2026-11-27, o pedido 260) O PLANETA DESTRUIDO PELO COMANDO DE ADMIN NAO TEM AUTOR. O dono, perguntado se os atos de admin
+	/// creditados ao personagem do admin passam a sair sem o nome ("`/destroyplanet`: o jornal publica 'destruido por Fulano', e isso
+	/// conta como crime dele na Patrulha"): *"Sim, sem o nome"*. O comando deixou de passar o id do admin como algoz: e a destruicao sem
+	/// autor que o jogo ja tinha (o desejo das Black Star; o algoz que saiu do jogo antes do fim). Com isso, no
+	/// <see cref="ConsumarDestruicao"/>: o jornal conta o planeta destruido sem o "por Fulano"; o planeta nao entra na conta de planetas
+	/// destruidos do personagem nem na ficha dele na Patrulha Galactica (o "Fulano e PROCURADO ... destruiu o planeta X" tambem ia pro
+	/// jornal); e o dano da explosao entra sem autor (com autor a vitima ganhava o admin como ultimo agressor e a queda dela passava
+	/// pelo funil da derrota: o convivio com o nome dele, o trono tomado "por Fulano").
+	/// O JOGO DE ANTES, medido em 2026-11-27 (a `--cargomissoes`, as reguas novas sobre o jogo intocado): a conta de planetas de quem
+	/// usou o comando subiu 1; a ficha dele na Patrulha ganhou 25 pontos e o planeta; o jornal do dia ganhou "bancada: o mestre e
+	/// PROCURADO pela Patrulha Galactica (nivel 2): destruiu o planeta Arlia." e "o planeta Arlia foi destruido por bancada: o mestre."
+	/// (aqui sem os acentos); e a vitima da explosao ficou com ele como ultimo agressor. Pelo pavio lento, o mesmo.
+	/// O motivo ("admin Fulano") continua indo so pro console e pro registro do disco, que jogador nenhum le.
+	/// </summary>
 	private void AdminDestruirPlaneta(ServerPlayer adm)
 	{
-		if (!ComecarDestruicao(adm.Zone, adm.Ficha.expressedBP, $"admin {adm.Name}", adm.Id))
+		if (!ComecarDestruicao(adm.Zone, adm.Ficha.expressedBP, $"admin {adm.Name}"))
 		{
 			Avisar(adm, $"nao da pra destruir {adm.Zone.Name} (nao e planeta, ou ja esta explodindo).");
 			return;

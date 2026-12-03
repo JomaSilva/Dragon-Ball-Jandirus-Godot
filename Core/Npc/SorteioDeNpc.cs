@@ -155,9 +155,13 @@ public static class SorteioDeNpc
 		//
 		// Fora dele o NPC bateria com ate 3/4 do que a ficha promete, e o dono leria isso como
 		// "o Freeza de 530 mil bate como 400 mil" sem nada na tela explicando.
+		//
+		// (2026-12-02, o pedido 281) A RACA DE AUGE MENOR QUE OS 25 (o Saibaman: auge 10, lifespan 15): os 25 de antes o poem dez anos alem
+		// da vida, a 40% do poder (o peso do lifespan; 36% ate 2026-12-03, o pedido 282, com a curva antiga). Ele nasce no auge (`Envelhecimento.NoMaximoOAuge`), onde a
+		// curva vale 1 pra raca que chega ao auge antes dos 25 (`DivisorDeIdade`) -- o mesmo 1 que os 25 lhe davam.
 		double auge = Envelhecimento.AugeDaRaca(raca);
 		f.Idade = auge <= Envelhecimento.IdadeAdulta
-			? Envelhecimento.IdadeAdulta
+			? Envelhecimento.NoMaximoOAuge(raca, Envelhecimento.IdadeAdulta)
 			: Sorteador(semente, "idade").Next((int)Envelhecimento.IdadeAdulta, (int)auge + 1);
 
 		// --- 3. O PODER ----------------------------------------------------

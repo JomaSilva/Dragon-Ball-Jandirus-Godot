@@ -63,7 +63,7 @@ public partial class RoboDeMostrador : Node
 	/// DESENHOU, lado a lado, porque a diferenca entre os dois foi o bug desta rodada.
 	/// </summary>
 	private readonly record struct Amostra(
-		string Rotulo, double RazaoKi, double TextoDaBarra, double Preenchimento,
+		string Rotulo, double RazaoKi, double TextoDaBarra, double Preenchimento, double Sobrecarga,
 		double Inteireza, double MultTotal, double RazaoNutricao);
 
 	private readonly List<Amostra> _amostras = [];
@@ -78,6 +78,7 @@ public partial class RoboDeMostrador : Node
 			f.RazaoDeKi,
 			TextoEmRazao(b?.TextoDeTeste),
 			b?.PreenchimentoDeTeste ?? double.NaN,
+			b?.SobrecargaDeTeste ?? double.NaN,
 			f.Inteireza,
 			f.MultTotal,
 			f.RazaoDeNutricao);
@@ -85,7 +86,7 @@ public partial class RoboDeMostrador : Node
 		_amostras.Add(a);
 		Nota($"  --     [{rotulo}] ficha: Ki={a.RazaoKi * 100:0.0}%  inteireza={a.Inteireza * 100:0.0}%  "
 		   + $"mult={a.MultTotal:0.###}x  nutricao={a.RazaoNutricao * 100:0.0}%   |   "
-		   + $"BARRA escreveu {a.TextoDaBarra * 100:0.0}% e encheu {a.Preenchimento:0.000} do trilho");
+		   + $"BARRA escreveu {a.TextoDaBarra * 100:0.0}%, amarelo {a.Preenchimento:0.000} e roxo {a.Sobrecarga:0.000} do comprimento");
 		return a;
 	}
 
@@ -184,8 +185,11 @@ public partial class RoboDeMostrador : Node
 	/// </summary>
 	private static void OQueOOlhoVaiJulgar()
 	{
-		Nota("  --     1. A FOTO 1 tem que mostrar a barra de KI com o numero ACIMA de 100% e o trilho");
-		Nota("  --        com FOLGA -- se o desenho encostar na ponta direita, o teto nao virou trilho.");
+		// (2026-12-01, o pedido 277) a barra de Ki virou a do Budokai Tenkaichi 3: cinco gomos amarelos, cheios a 100%, e o ROXO
+		// cobrindo o amarelo da esquerda acima disso. O que a foto 1 mostra mudou junto -- e o que o olho julga nela tambem.
+		Nota("  --     1. A FOTO 1 tem que mostrar a barra de luta com o KI com o numero ACIMA de 100%, os");
+		Nota("  --        cinco gomos AMARELOS cheios e o ROXO cobrindo uma parte deles a partir da esquerda,");
+		Nota("  --        sem chegar ao fim -- roxo no fim e Ki no teto de carga, nao no excedente medido.");
 		Nota("  --     2. A FOTO 2 e a queixa inteira: HUD e menu P no MESMO quadro. Os dois numeros de");
 		Nota("  --        Ki tem que ser o mesmo. Se a HUD disser 100% e o menu 118%, o bug esta vivo.");
 		Nota("  --     3. AS QUATRO BARRAS: VIDA, KI, VIGOR e NUTRICAO, nesta ordem. A quarta e nova.");
@@ -265,11 +269,13 @@ public partial class RoboDeMostrador : Node
 		Conferir(Math.Abs(a.TextoDaBarra - a.RazaoKi) < 0.005,
 				 $"e ele e o MESMO numero da ficha ({a.RazaoKi * 100:0.0}%) -- uma fonte so");
 
-		// O DESENHO TAMBEM: um numero certo com o trilho no talo seria meia correcao, e e justamente a
-		// metade que o dono ve de longe sem ler o texto.
-		Conferir(a.Preenchimento is > 0 and < 0.999,
-				 $"e o trilho ainda tem FOLGA ({a.Preenchimento:0.000} do teto de carga) -- a barra "
-			   + "nao esta no talo");
+		// O DESENHO TAMBEM: um numero certo com o desenho parado no de 100% seria meia correcao, e e justamente a
+		// metade que o dono ve de longe sem ler o texto. (2026-12-01, o pedido 277) No desenho novo a 100% o amarelo esta CHEIO, e o
+		// excedente e o ROXO que sobe por cima dele: acima de 100% o amarelo tem de estar no talo E o roxo tem de aparecer sem chegar
+		// ao fim (ainda ha pra onde crescer ate o teto de carga).
+		Conferir(a.Preenchimento >= 0.999 && a.Sobrecarga is > 0 and < 0.999,
+				 $"e o amarelo esta CHEIO ({a.Preenchimento:0.000}) com o ROXO por cima ({a.Sobrecarga:0.000} do comprimento) "
+			   + "-- o roxo aparece e ainda tem pra onde crescer");
 
 		Fotografar("1-ki-acima-de-100");
 		_espera = 0.3;
@@ -528,8 +534,8 @@ public partial class RoboDeMostrador : Node
 	/// DUAS IMAGENS POR PASSO, e as duas servem:
 	///
 	///   * O QUADRO INTEIRO -- e a unica que mostra HUD e menu P juntos, que e o pedido 1.
-	///   * O CANTO ESQUERDO AMPLIADO -- as quatro barras tem 12 px de altura cada; num quadro de
-	///     1152 px de largura ninguem le "118%" nem distingue o segmento de sobrecarga do trilho.
+	///   * O CANTO ESQUERDO AMPLIADO -- as quatro barras tem de 6 a 12 px de altura; num quadro de
+	///     1152 px de largura ninguem le "118%" nem distingue o roxo do amarelo.
 	///
 	/// O RECORTE SAI DO NODE, e nao de um retangulo cravado: a HUD e ancorada e o painel cresce com o
 	/// conteudo (foi assim que o painel da direita ja empurrou o boneco pra fora da tela). Cravar
@@ -557,15 +563,16 @@ public partial class RoboDeMostrador : Node
 	}
 
 	/// <summary>
-	/// O CANTO ESQUERDO, achado pela BARRA DE KI e nao por coordenada. A barra vive dentro da coluna
-	/// da HUD; subindo dois pais chega-se ao painel inteiro (nome, as quatro barras, a linha do BP com
-	/// a % efetivo ao lado) -- que e exatamente o conjunto que esta rodada mexeu.
+	/// O CANTO ESQUERDO, achado pelo RETANGULO DO PAINEL DE STATUS e nao por coordenada: o painel inteiro
+	/// (rosto, nome, as quatro barras, e a chapa com a linha do BP e a % efetivo ao lado) -- que e
+	/// exatamente o conjunto que esta rodada mexeu. (2026-12-01, o pedido 277) Era o pai da barra de Ki,
+	/// que era a coluna do painel; no painel de luta o pai dela e o `PainelDeLuta`, sem a chapa das letras.
 	/// </summary>
 	private static Image? RecorteDaHud(Image quadro)
 	{
-		if (Hud.Instancia?.BarraDeKi.GetParent() is not Control coluna) return null;
+		if (Hud.RetanguloDoStatus is not { } status) return null;
 
-		Rect2 r = coluna.GetGlobalRect().Grow(16);
+		Rect2 r = status.Grow(16);
 		int x = Mathf.Clamp((int)r.Position.X, 0, quadro.GetWidth() - 1);
 		int y = Mathf.Clamp((int)r.Position.Y, 0, quadro.GetHeight() - 1);
 		int w = Mathf.Clamp((int)r.Size.X, 1, quadro.GetWidth() - x);
@@ -576,8 +583,8 @@ public partial class RoboDeMostrador : Node
 
 	/// <summary>
 	/// VIZINHO-MAIS-PROXIMO, e nao bilinear -- mesma razao do `RoboDeOlhada.Ampliar`: interpolacao
-	/// suave inventa cor entre dois pixels vizinhos, e aqui a pergunta e "que cor tem o segmento
-	/// acima do traco dos 100%".
+	/// suave inventa cor entre dois pixels vizinhos, e aqui a pergunta e "que cor tem o que cobre o
+	/// amarelo acima dos 100%" (o roxo, desde o pedido 277; antes, o segmento acima do traco dos 100%).
 	/// </summary>
 	private static Image Ampliar(Image src, int vezes)
 	{
@@ -598,14 +605,18 @@ public partial class RoboDeMostrador : Node
 
 		Nota("");
 		Nota("=================== A TABELA, PRA LER AS FOTOS ===================");
-		Nota("rotulo                  Ki(ficha)  Ki(BARRA)  trilho  efetivo   mult   nutricao");
+		Nota("rotulo                  Ki(ficha)  Ki(BARRA)  amarelo   roxo  efetivo   mult   nutricao");
 		foreach (Amostra a in _amostras)
 			Nota($"{a.Rotulo,-22}  {a.RazaoKi * 100,7:0.0}%  {a.TextoDaBarra * 100,8:0.0}%  "
-			   + $"{a.Preenchimento,6:0.000}  {a.Inteireza * 100,6:0.0}%  {a.MultTotal,6:0.##}x  "
+			   + $"{a.Preenchimento,7:0.000}  {a.Sobrecarga,5:0.000}  {a.Inteireza * 100,6:0.0}%  {a.MultTotal,6:0.##}x  "
 			   + $"{a.RazaoNutricao * 100,7:0.0}%");
 		Nota("=================================================================");
 		Nota($"{_oks} ok / {_falhas.Count} falhas");
 		foreach (string f in _falhas) Nota("  FALHA  " + f);
+		// (2026-12-01, o pedido 277) O VEREDITO no formato dos robos novos: e por ele que o ciclo de bancada le o placar desta rodada (o
+		// "N ok / M falhas" de cima nao casa com a regua de placar dele, e a rodada saia "SEM PLACAR"). A ULTIMA linha continua a das
+		// fotos: e ela que os lancadores esperam.
+		Nota(_falhas.Count == 0 ? $"===== TUDO OK ({_oks} conferencias) =====" : $"===== {_falhas.Count} FALHA(S) =====");
 		Nota("As fotos estao em: " + ProjectSettings.GlobalizePath("user://"));
 	}
 }

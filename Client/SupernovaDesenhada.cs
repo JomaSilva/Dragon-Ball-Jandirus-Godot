@@ -95,7 +95,11 @@ public partial class SupernovaDesenhada : Node2D
 	{
 		// NA FRENTE DOS CORPOS E DO ESTOURO COMUM (40): e o maior objeto da tela, e ele tapa quem esta embaixo dele.
 		ZIndex = 41;
-		_sol = new AnimatedSprite2D { Name = "Sol", SpriteFrames = ResourceLoader.Load<SpriteFrames>(Folha) };
+		// (2026-11-20, o pedido 239) PELA PORTA DE TODA FOLHA (`FolhasPresas`), e com a folha vinda do lobby (o `Aquecimento` pede as duas).
+		// Lida aqui pelo `ResourceLoader` cru, a do sol (um PNG de 1044 x 1110) fazia do quadro em que o chefe o erguia um de 22,0 e 24,5 ms
+		// (20,5 e 23,0 de script) -- medido na `--diagestouro --avulsos`, contra 8,3 de um quadro parado e 8,6 a 13,9 com a folha vinda
+		// do lobby --, e nada a segurava depois de a esfera se apagar.
+		_sol = new AnimatedSprite2D { Name = "Sol", SpriteFrames = FolhasPresas.Carregar(Folha) };
 		if (Ataque == AtaqueDoUltimato.EsferaRosa) VestirARosa();   // (2026-11-01, o pedido 218) o shader da Death Ball, rosa
 		AddChild(_sol);
 		_sol.Play("default");

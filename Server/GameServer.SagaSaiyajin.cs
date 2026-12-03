@@ -154,6 +154,10 @@ public partial class GameServer
 		if (!ReferenceEquals(o.Corpo, npc)) { _observadoresDaSaga.Remove(npc.Id); return false; }
 		if (!ParceiroDePe(o.Est, o.Ficha)) { EntrarNaLuta(o); return false; }
 
+		// (2026-11-05, o pedido 230) QUEM POUSOU NA FILA DAS PODS (as Forcas Ginyu) espera a vez AO LADO DA PROPRIA POD, olhando quem luta -- ver
+		// `GameServer.SagaGinyu.cs`.
+		if (EsperaNaFilaDasPods(o, npc, dt)) return true;
+
 		// (2026-11-01, o pedido 214) QUEM FOI PLANTADO ESPERA A VEZ NA FILEIRA AO PE DE QUEM O PLANTOU (os Saibamen ao lado do Nappa), olhando
 		// a luta do que esta lutando...
 		if (o.Ficha.PlantadoPor.Length > 0 && CorpoDoChefeDoElo(o.Est, o.Ficha.PlantadoPor) is { } plantador && plantador.Zone.Equals(npc.Zone))
@@ -269,6 +273,10 @@ public partial class GameServer
 	private void EntrarNaLuta(ObservadorDaSaga o)
 	{
 		_observadoresDaSaga.Remove(o.Corpo.Id);
+		// (2026-11-13, o pedido 232) O MORTO NAO ENTRA NA LUTA: os dois caidos no mesmo tique (o planeta destruido com eles nele mata os dois de
+		// uma vez) -- o corpo de quem observava ainda esta no mundo por um instante, e o mundo lia a fala de entrada de quem ja tinha caido.
+		// Ele sai da lista calado; a queda dele e anunciada pelo tique dele, como a de todo chefe.
+		if (o.Corpo.Ficha.dead) return;
 		o.Corpo.Combate.NaoSeFere = false;
 		if (o.Ficha.AnuncioAoEntrarNaLuta.Length > 0) AnunciarNoMundo(o.Ficha.AnuncioAoEntrarNaLuta);
 		GD.Print($"[server] SAGA: '{o.Ficha.ObservaAteCair}' caiu -- {o.Corpo.Name} para de observar e entra na luta");

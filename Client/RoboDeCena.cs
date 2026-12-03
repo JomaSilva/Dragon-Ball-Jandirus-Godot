@@ -134,18 +134,55 @@ public partial class RoboDeCena : Node
 	// =====================================================================
 	private void Preparar()
 	{
-		// ============================ MEIO-DIA, E ELE E O CONSERTO E NAO O ZELO ============================
-		// Um dia dura 24 minutos (`Ceu.SegundosPorDia`), entao "vai anoitecer no meio da rodada" e uma
-		// rodada em cada duas -- e ja produziu relatorio errado nesta casa: o `RoboDeOlhada.Preparar`
-		// conta a vez em que o mesmo dourado mediu quase preto e a `--diagforma` conta a vez em que a
-		// neve da nevasca foi lida como faisca. As duas coisas que estas fotos vem julgar -- raio no
-		// ceu e pedra no chao -- sao pontos claros num fundo, exatamente o que a noite e a neve
-		// falsificam.
-		// ==============================================================================================
-		C?.SendVerbo("admin_meio_dia");
-		C?.SendVerbo("admin_clima", "Neblina|0.05");
+		if (!_preparado)
+		{
+			_preparado = true;
 
-		OQueOOlhoVaiJulgar();
+			// ============================ MEIO-DIA, E ELE E O CONSERTO E NAO O ZELO ============================
+			// Um dia dura 24 minutos (`Ceu.SegundosPorDia`), entao "vai anoitecer no meio da rodada" e uma
+			// rodada em cada duas -- e ja produziu relatorio errado nesta casa: o `RoboDeOlhada.Preparar`
+			// conta a vez em que o mesmo dourado mediu quase preto e a `--diagforma` conta a vez em que a
+			// neve da nevasca foi lida como faisca. As duas coisas que estas fotos vem julgar -- raio no
+			// ceu e pedra no chao -- sao pontos claros num fundo, exatamente o que a noite e a neve
+			// falsificam.
+			// ==============================================================================================
+			C?.SendVerbo("admin_meio_dia");
+			C?.SendVerbo("admin_clima", "Neblina|0.05");
+
+			// (2026-11-17, o pedido 237) NENHUM BICHO NOVO DAQUI EM DIANTE (a chave do `--semfauna`, devolvida no fim): o servidor
+			// repoe a fauna do planeta de segundo em segundo ate o estoque, e os 16 voltavam pra zona depois de cada limpeza do
+			// palco -- nas duas rodadas de 2026-11-17 sem esta linha, 17 corpos sairam antes da terceira cena (os 16 e o vizinho).
+			_faunaDeAntes = Jandirus.Core.Npc.Animais.Ligado;
+			Jandirus.Core.Npc.Animais.Ligado = false;
+
+			OQueOOlhoVaiJulgar();
+
+			_preparadoEm = Time.GetTicksMsec();
+			_espera = 0;   // daqui ate o mundo acabar de nascer, a pergunta e por quadro
+			return;
+		}
+
+		// ============================ (2026-11-17, o pedido 237) O MUNDO ACABOU DE NASCER ============================
+		// O servidor desta bancada povoa o mundo na partida, um cidadao por tique (uns 16 s pros 468 do plano), e limpar o palco
+		// antes de a fila acabar deixa pra tras quem ainda vai nascer na zona. Limpo aos 3 s (a primeira versao), ficavam os 6 ou 7
+		// ultimos cidadaos da Terra. Limpo depois de 1 s sem corpo novo na zona (a segunda: uns 8 s em Vegeta), ficavam o Rei e o
+		// Principe Vegeta, que sao dos ultimos do plano inteiro (uns 12 s): nasceram com o palco ja limpo, acharam so o robo e o
+		// atacaram no meio da cena do `ssj1` (a rodada c16: 17 e 12 pedidos de quadrado marrom, a cratera aos 23,5 s). A primeira
+		// limpeza espera a fila do povoamento ESVAZIAR; com a fauna desligada, depois dela nao nasce mais ninguem na zona, e o
+		// `EsvaziarOPalco` de cada cena seguinte confere isso.
+		// ==========================================================================================================
+		if (Jandirus.Server.GameServer.Instance is { Running: true } servidor)
+		{
+			// (com prazo: uma fila que nao esvazia nao pode deixar a bancada parada, sem veredito)
+			bool noPrazo = Time.GetTicksMsec() - _preparadoEm < PrazoDoMundoMs;
+			if (servidor.PorNascerNoPovoamentoDeTeste > 0 && noPrazo) return;
+			// REGUA DE GUARDA, lida de novo na hora em que a espera acaba: com a espera ela so reprova se a fila estourar o prazo
+			// -- e, sem a espera, sempre (aos 3 s ha centenas na fila). Quem mede o EFEITO e o "NINGUEM VOLTOU" das limpezas seguintes.
+			int porNascer = servidor.PorNascerNoPovoamentoDeTeste;
+			Conferir(porNascer == 0, $"o mundo acabou de nascer antes da primeira limpeza do palco ({porNascer} cidadao(s) na fila do povoamento)");
+		}
+
+		EsvaziarOPalco(Roteiro[0]);
 
 		Nota($"  --     zoom={World.Instancia?.ZoomDeTeste}  janela={GetViewport().GetVisibleRect().Size}");
 		Nota($"  --     PoeiraDeEstrago.PedidosDeTeste na largada = {PoeiraDeEstrago.PedidosDeTeste}");
@@ -178,6 +215,82 @@ public partial class RoboDeCena : Node
 	}
 
 	// =====================================================================
+	// O PALCO SEM POVO
+	// =====================================================================
+	/// <summary>
+	/// (2026-11-17, o pedido 237) NINGUEM MAIS NA ZONA E O CHAO LIMPO, antes de cada cena.
+	///
+	/// ============================ A CENA ERA REPROVADA PELA BRIGA DO VIZINHO ============================
+	/// O que esta bancada conta e o que esta PLANTADO -- a cratera e a nuvem nos filhos do `Decalques`, o quadrado marrom no
+	/// `PoeiraDeEstrago.PedidosDeTeste` --, e o mundo inteiro planta nesses dois lugares: um par de habitantes em `Sparring` perto
+	/// do berco abre cratera, levanta poeira e pede o quadrado marrom na tela de quem esta por perto. Medido nas 12 rodadas de
+	/// 2026-11-16/17 com `--diagia`: as 5 com um par treinando reprovaram de 4 a 9 reguas ("ZERO quadrado marrom", "nao apareceu
+	/// ANTES da troca", "nenhuma nuvem de poeira antes da cratera", "a folha da cratera e a pequena"), e as 7 sem ele, nenhuma delas.
+	///
+	/// A limpeza do povo e a do servidor (`PalcoC_SemPovo`: a zona inteira) e ela e CONFERIDA: um corpo de bancada posto a
+	/// <see cref="TilesDoVizinho"/> tiles -- fora da tela, dentro do palco -- tem que ter saido do mundo quando ela volta. Sem a
+	/// limpeza ele fica e a regua daqui reprova: e o contra-exemplo, e ele nao depende de haver vizinho treinando na rodada. A do
+	/// chao (`Decalques.Limpar`) e conferida no `Comecar`: a cratera da cena anterior e o contra-exemplo dela.
+	///
+	/// E OS TIROS DE QUEM SAIU SAEM JUNTO (`PalcoC_SemPovo`): um tiro sem dono nao fere, mas estoura no fim do voo e planta cratera e
+	/// quadrado marrom no meio da cena seguinte -- visto na rodada c16, na cena do `legendary`. O vizinho sai com uma esfera na mao
+	/// (`PalcoC_VizinhoAtira`), e a regua daqui conta os tiros que ficaram sem dono na zona: sem a limpeza dos tiros, fica a dele.
+	///
+	/// ANTES DA ESPERA, e nao colada na cena: o que ja vinha pela rede quando o povo saiu (um estouro, uma marca) tem os segundos da
+	/// espera pra chegar, e ai e o "chao INTEIRO quando a cena comeca" que diz que o palco nao estava limpo.
+	/// ====================================================================================================
+	/// </summary>
+	private void EsvaziarOPalco(string id)
+	{
+		Decalques.Instancia?.Limpar();
+
+		if (Jandirus.Server.GameServer.Instance is not { Running: true } srv || C is not { } cli)
+		{
+			Conferir(false, $"`{id}`: o palco fica SEM POVO antes da cena (nao ha servidor neste processo: suba com `--host`)");
+			return;
+		}
+
+		int vizinho = srv.PalcoC_Vizinho(cli.LocalId, TilesDoVizinho);
+		bool comEsfera = srv.PalcoC_VizinhoAtira(vizinho);
+		int sairam = srv.PalcoC_SemPovo(cli.LocalId);
+		Conferir(vizinho != 0 && !srv.PalcoC_NoMundo(vizinho),
+				 $"`{id}`: o palco fica SEM POVO antes da cena -- o corpo de bancada posto a {TilesDoVizinho} tiles saiu do mundo "
+			   + $"com a limpeza ({sairam} corpo(s) sem cliente sairam da zona)");
+		int semDono = srv.PalcoC_TirosSemDono(cli.LocalId);
+		Conferir(comEsfera && semDono == 0,
+				 $"`{id}`: ...e os TIROS de quem saiu saem junto -- a esfera que o vizinho de bancada segurava nao ficou no ar "
+			   + $"(a esfera nasceu: {(comEsfera ? "sim" : "NAO")}; {semDono} tiro(s) sem dono na zona)");
+
+		// DA SEGUNDA LIMPEZA EM DIANTE NAO HA MAIS QUEM TIRAR: o mundo ja tinha nascido inteiro na primeira e a fauna esta
+		// desligada (ver `Preparar`). Quem sai e so o vizinho que esta propria limpeza pos.
+		if (_limpezas++ > 0)
+			Conferir(sairam == 1,
+					 $"`{id}`: e NINGUEM VOLTOU pra zona desde a limpeza anterior -- so o vizinho de bancada saiu agora ({sairam} corpo(s))");
+	}
+
+	/// <summary>Quantas vezes o palco ja foi limpo nesta rodada.</summary>
+	private int _limpezas;
+
+	/// <summary>O <see cref="Preparar"/> ja fez a parte de uma vez so, e como a chave da fauna estava antes de ele a desligar.</summary>
+	private bool _preparado, _faunaDeAntes;
+
+	/// <summary>Quando (relogio do processo, ms) o <see cref="Preparar"/> comecou a esperar o mundo nascer, e ate quanto ele espera.</summary>
+	private ulong _preparadoEm;
+	private const ulong PrazoDoMundoMs = 60_000;
+
+	/// <summary>A fauna volta a ser o que era: no veredito e, se a janela fechar antes dele, na saida da arvore.</summary>
+	private void DevolverAFauna() { if (_preparado) Jandirus.Core.Npc.Animais.Ligado = _faunaDeAntes; }
+
+	public override void _ExitTree() => DevolverAFauna();
+
+	/// <summary>
+	/// A que distancia do robo o vizinho de bancada e posto, em tiles: fora da tela (o plano aberto mostra 10 pra cada lado) e ALEM
+	/// dos 30 tiles da limpeza de perto do `--diaglimite` (`PalcoL_SemPovo`) -- uma limpeza que so tirasse quem esta perto deixaria o
+	/// vizinho no mundo, e a regua do palco sem povo reprova: o que esta bancada precisa e a zona INTEIRA vazia.
+	/// </summary>
+	private const int TilesDoVizinho = 40;
+
+	// =====================================================================
 	// 2. COMECAR UMA CENA -- pelo caminho do jogo
 	// =====================================================================
 	/// <summary>
@@ -203,6 +316,12 @@ public partial class RoboDeCena : Node
 			_estado = 3;
 			return;
 		}
+
+		// (2026-11-17, o pedido 237) O CHAO DE ANTES: o que ja esta plantado quando a cena nasce nao e dela. Ver `EsvaziarOPalco`.
+		(int craterasDeAntes, _, int nuvensDeAntes) = ContarDecalques();
+		Conferir(craterasDeAntes == 0 && nuvensDeAntes == 0,
+				 $"`{id}`: o chao esta INTEIRO quando a cena comeca ({craterasDeAntes} cratera(s) e {nuvensDeAntes} nuvem(ns) de poeira "
+			   + "no mundo)");
 
 		ushort b = Jandirus.Core.Forms.Catalogo.Rede(Jandirus.Core.Forms.Catalogo.IdBase);
 		mundo.AoMudarForma(eu, b, b, Jandirus.Core.Forms.DegrauDeCena.Nenhuma);
@@ -574,19 +693,143 @@ public partial class RoboDeCena : Node
 			// grande 40 (`Decalques.Prazo`). Emendar direto faria a cratera da cena ANTERIOR estar
 			// viva na arvore quando a proxima comeca, e o `_primeiraCratera` da proxima marcaria
 			// zero -- ou seja a checagem de "nao apareceu antes da troca" reprovaria por heranca.
-			// Tres segundos nao apagam a cratera velha; quem a apaga e a linha abaixo.
-			Decalques.Instancia?.Limpar();
+			// Tres segundos nao apagam a cratera velha; quem a apaga e o `EsvaziarOPalco`, na linha abaixo.
+			EsvaziarOPalco(Roteiro[_cenaAtual]);
 			_espera = 3.0;
 			_estado = 1;
 			return;
 		}
 
+		// (2026-11-17, o pedido 237) DEPOIS DAS TRES CENAS, AS PEDRAS PERTO DE PAREDE: duas cenas com o relogio na mao, uma por passo
+		// -- a volta pra base de cada uma e a do comeco deste metodo, na chamada seguinte.
+		if (_passoDasPedras < 2)
+		{
+			AsPedrasPertoDeParede(comODefeito: _passoDasPedras == 1);
+			_passoDasPedras++;
+			_espera = 1.0;
+			return;
+		}
+
 		_acabou = true;
+		DevolverAFauna();
 		Nota("");
 		Nota("===== BANCADA DE OLHAR A CINEMATICA =====");
 		GD.Print(_falhas.Count == 0
 			? "[cena] ===== TUDO OK ====="
 			: $"[cena] ===== {_falhas.Count} FALHA(S) =====\n[cena]   " + string.Join("\n[cena]   ", _falhas));
 		Nota("as fotos estao em " + ProjectSettings.GlobalizePath("user://"));
+	}
+
+	// =====================================================================
+	// 5. AS PEDRAS PERTO DE PAREDE -- duas cenas com o relogio na mao
+	// =====================================================================
+	/// <summary>
+	/// (2026-11-17, o pedido 237) COM METADE DO CHAO DE PAREDE, A CENA SOLTA UMA PEDRA POR VAGA DA CADENCIA -- e o defeito injetado, nao.
+	///
+	/// ============================ A PEDRA SORTEADA NA PAREDE PERDIA A VEZ ============================
+	/// O `Transformacao.NascerPedra` sorteia um tile, e quando ele era parede devolvia falso: a vez daquela pedra estava gasta e a
+	/// proxima so vinha um intervalo depois. Num berco de beira de agua e de cidade o chao enchia mais devagar do que a cadencia
+	/// promete, e duas paredes seguidas no comeco deixavam a cena sem pedra nenhuma -- a regua "havia pedra na tela em mais de 95%
+	/// dos quadros" reprovou o `ssg` (92%: a primeira pedra aos 1,5 s de 17,2) e o `ssj1` em 3 das 7 rodadas de 2026-11-16/17
+	/// nascidas na Terra, e em nenhuma das 11 nascidas em Vegeta. E o pedido 3 do dono: pedra "em TODAS as fotos, inclusive na
+	/// primeira".
+	///
+	/// O berco e sorteado, entao a regua daqui poe a parede ela mesma: `Transformacao.MetadeDoChaoEParedeDeTeste` faz de parede os
+	/// tiles de soma par, em qualquer chao. A cena e a ENCURTADA da ultima forma do roteiro (a mesma conta de cadencia, sem cutscene
+	/// e sem musica), com o relogio na mao: bombeada ate o meio da ultima vaga medida, antes de qualquer pedra morrer, as nascidas
+	/// sao as vivas. Com o defeito, cada vaga nasce com meia chance: as <see cref="VagasDePedra"/> todas, uma vez em 4 mil.
+	/// ====================================================================================================
+	/// </summary>
+	private void AsPedrasPertoDeParede(bool comODefeito)
+	{
+		if (!comODefeito)
+		{
+			Nota("");
+			Nota($"===== AS PEDRAS PERTO DE PAREDE (a encurtada do `{Roteiro[^1]}`, metade do chao de parede, o relogio na mao) =====");
+		}
+
+		(int nascidas, int vagas, string porque) = PedrasNascidasComMetadeDoChaoDeParede(comODefeito);
+		if (porque.Length > 0)
+		{
+			Conferir(false, $"deu pra medir as pedras perto de parede ({porque})");
+			return;
+		}
+
+		if (comODefeito)
+			Conferir(nascidas < vagas,
+					 "(defeito injetado: a parede sorteada gasta a vez da pedra) a mesma regua REPROVA "
+				   + $"({nascidas} nascida(s) em {vagas} vaga(s))");
+		else
+			Conferir(nascidas == vagas,
+					 "com metade do chao de parede, a cena solta UMA PEDRA POR VAGA da cadencia "
+				   + $"({nascidas} nascida(s) em {vagas} vaga(s))");
+	}
+
+	/// <summary>Quantas vagas da cadencia a regua das pedras mede.</summary>
+	private const int VagasDePedra = 12;
+
+	/// <summary>O passo do relogio na mao, em segundos de cena: um quadro de 100 fps.</summary>
+	private const double PassoDoRelogioDasPedras = 0.01;
+
+	/// <summary>
+	/// Ate quando da pra contar nascida como viva, em segundos antes do fim da cena e da vida mais curta de uma pedra
+	/// (`Transformacao.VidaMinima`, que o `NascerPedra` ainda arredonda pra baixo em ciclos da folha, de 1,2 s): a pedra que nao tem
+	/// um ciclo pela frente nao nasce, e a que viveu a vida minima ja morreu.
+	/// </summary>
+	private const double FolgaDeUmCicloDaPedra = 1.5;
+
+	/// <summary>Em qual das duas cenas das pedras o roteiro esta. Ver <see cref="Entre"/>.</summary>
+	private int _passoDasPedras;
+
+	/// <summary>
+	/// Roda a encurtada com metade do chao de parede e o relogio na mao, e devolve quantas pedras nasceram em quantas vagas -- ou por
+	/// que nao deu pra medir. A cena sai pelo caminho da interrompida (`QueueFree`).
+	/// </summary>
+	private (int Nascidas, int Vagas, string Porque) PedrasNascidasComMetadeDoChaoDeParede(bool paredeGastaAVez)
+	{
+		if (Mundo is not { } mundo || Corpo is not { } corpo || C is not { } cli) return (0, 0, "a bancada nao esta no mundo");
+		string id = Roteiro[^1];
+		if (Jandirus.Core.Forms.Catalogo.Def(id) is not { } def
+			|| Jandirus.Core.Forms.Cinematicas.NoDegrau(def, Jandirus.Core.Forms.DegrauDeCena.Curta) is not { } roteiro)
+			return (0, 0, $"a forma `{id}` nao tem cena encurtada");
+
+		Transformacao.MetadeDoChaoEParedeDeTeste = true;
+		Transformacao.ParedeGastaAVezDeTeste = paredeGastaAVez;
+		try
+		{
+			ushort b = Jandirus.Core.Forms.Catalogo.Rede(Jandirus.Core.Forms.Catalogo.IdBase);
+			mundo.AoMudarForma(cli.LocalId, b, b, Jandirus.Core.Forms.DegrauDeCena.Nenhuma);
+			mundo.AoMudarForma(cli.LocalId, b, def.IdRede, Jandirus.Core.Forms.DegrauDeCena.Curta);
+
+			Transformacao? cena = null;
+			foreach (Node n in corpo.GetParent().GetChildren()) if (n is Transformacao tr) cena = tr;
+			if (cena is null) return (0, 0, $"nao nasceu cena viva no corpo pra encurtada do `{id}`");
+			cena.SetProcess(false);
+
+			// A CADENCIA, pela conta do `Transformacao.MontarOChaoSolto`: a janela de enchimento dividida pelo alvo de pedras.
+			int alvo = cena.AlvoDePedrasDeTeste;
+			double intervalo = Math.Min(Math.Max(roteiro.SegundosPreso, 0.1), Transformacao.EnchimentoMaximo) / Math.Max(1, alvo);
+			// O MEIO DA ULTIMA VAGA MEDIDA: longe das duas beiradas do relogio, onde um passo a mais ou a menos mudaria a conta.
+			double ate = (VagasDePedra - 0.5) * intervalo;
+			if (alvo < VagasDePedra || ate > Math.Min(roteiro.Segundos, Transformacao.VidaMinima) - FolgaDeUmCicloDaPedra)
+			{
+				cena.QueueFree();
+				return (0, 0, $"a encurtada do `{id}` nao comporta {VagasDePedra} vagas antes de a primeira pedra morrer: alvo {alvo}, "
+							+ $"uma a cada {intervalo:0.000}s, cena de {roteiro.Segundos:0.0}s");
+			}
+
+			int passos = (int)(ate / PassoDoRelogioDasPedras) + 50;
+			for (int i = 0; i < passos && cena.TempoDeTeste < ate; i++) cena._Process(PassoDoRelogioDasPedras);
+			double chegou = cena.TempoDeTeste;
+			int nascidas = cena.PedrasVivasDeTeste;
+			cena.QueueFree();
+			if (chegou < ate) return (0, 0, $"o relogio da encurtada do `{id}` parou aos {chegou:0.00}s, antes dos {ate:0.00}s da medida");
+			return (nascidas, VagasDePedra, "");
+		}
+		finally
+		{
+			Transformacao.MetadeDoChaoEParedeDeTeste = false;
+			Transformacao.ParedeGastaAVezDeTeste = false;
+		}
 	}
 }

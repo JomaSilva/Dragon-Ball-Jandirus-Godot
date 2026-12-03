@@ -600,8 +600,11 @@ public partial class GameServer
 		if (pl.Karma < 0) { JulgarProInferno(pl); return; }
 		if (pl.Ficha.aged_out)
 		{
-			// (v0.3.0) ...e a frase inteira do DM (`SkyNPCs.dm:166`): a reencarnacao e o que resta.
-			Avisar(pl, "Enma Daioh: \"Sua ampulheta virou pela última vez -- morte de velhice não tem volta. Só a reencarnação resta a essa alma.\"");
+			// (v0.3.0) ...e a frase inteira do DM (`SkyNPCs.dm:166`): a reencarnacao e o que resta. (2026-12-02, o pedido 281) E o passe pros
+			// vivos tambem, que sempre esteve aberto a ele: *"morrer pela idade desativa a opcao de reviver do emna so podendo reencarnar ou
+			// ir pra algum planeta q ele escolher como morto"*.
+			Avisar(pl, "Enma Daioh: \"Sua ampulheta virou pela última vez -- morte de velhice não tem volta. Restam dois caminhos a essa alma: "
+					 + "reencarnar, ou um passe pra visitar os vivos como morto.\"");
 			return;
 		}
 		// O PRECO E O DESTA ALMA: quem foi apagado por Hakai le o dobro aqui, e nao so na recusa -- ver `PrecoDoEnmaPara`.

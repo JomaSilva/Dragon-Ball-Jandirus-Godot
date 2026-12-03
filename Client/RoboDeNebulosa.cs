@@ -266,10 +266,10 @@ public partial class RoboDeNebulosa : Node
 			// com a grama em RGB(79,111,24) e a seguinte, com chuva, em RGB(38,58,17). Sao fundos
 			// DIFERENTES, e comparar o efeito entre elas nao diz nada -- metade da diferenca era o tempo.
 			//
-			// Nao da pra pedir "limpo": o `admin_clima` recusa `Limpo` de proposito (e o valor que ele usa
-			// pra dizer "nao conheco esse clima") e a forca tem piso de 0,05. Entao pede-se o clima mais
-			// discreto da lista na forca MINIMA -- que e o mesmo que limpar, e usa a ferramenta que ja
-			// existe em vez de abrir uma porta nova no servidor so pra bancada.
+			// Quando isto foi escrito nao dava pra pedir "limpo": o `admin_clima` recusava `Limpo` (era o valor
+			// que ele usava pra dizer "nao conheco esse clima"; ele o aceita desde 2026-11-25, o pedido 253).
+			// Ficou o clima mais discreto da lista na forca MINIMA (o piso e 0,05): o palco com que os numeros
+			// desta bancada foram medidos.
 			// ================================================================================================
 			// (o pedido de ceu sai junto do passo 0 -- ver o fim de `OsTresQueSoOJogoResponde`)
 
@@ -319,7 +319,7 @@ public partial class RoboDeNebulosa : Node
 			// precisa de um corpo que JA ACENDEU a nuvem (o `Definir(true)` e quem remede a silhueta --
 			// no `_Ready` o boneco ainda nao tem folha e vale o fallback), e um caso novo aqui
 			// renumeraria os trinta e tres abaixo por causa de uma linha.
-			case 11: DepoisDeVestir("sign"); AFolgaEDerivada(); break;
+			case 11: OTanqueEODeReferencia(); DepoisDeVestir("sign"); AFolgaEDerivada(); break;
 			case 12: Carregar(true, "segurando C -- o Ki passa de 100% e a sobrecarga acende"); break;
 			case 13: ASobrecargaNaoEmpilhaChama(); break;
 			case 14: Carregar(false, "soltando C -- agora o Ki cai sozinho pelo dreno da forma"); break;
@@ -483,16 +483,17 @@ public partial class RoboDeNebulosa : Node
 			// (O voo escapou por acidente: ele ja tinha passo proprio por causa da rampa de subida, e por
 			// isso foi a unica das tres que saiu com a pose certa -- `flight_south`.)
 			// ==========================================================================================
-			case 40: Tecla("move_right", true); break;
-			case 41: ALinhaDaPose("andando", "walk"); Tecla("move_right", false); break;
+			// (2026-11-30, o pedido 271) PRO OESTE, e nao pro leste: o passo 7 ja andou 4 s pro leste e PAROU no que o barra -- a foto
+			// `neb-lb` de 2026-10-26 e as `neb-sign`/`neb-andando` de hoje poem o corpo na beirada leste da casa do berco, com o vazio do mapa
+			// encostado. Empurrando a parede o `LocalPlayer` nao anda (*"ANDANDO = saiu do lugar"*) e a pose fica `default_east`: era a
+			// FALHA de 5 das 6 rodadas de 2026-10-26. O oeste e o caminho por onde o passo 7 veio, entao esta livre por construcao.
+			case 40: _ondeAPoseComecou = Corpo?.GlobalPosition ?? Vector2.Zero; Tecla("move_left", true); break;
+			case 41: OCorpoSaiuDoLugar(); ALinhaDaPose("andando", "walk"); Tecla("move_left", false); break;
 			case 42: Soco(true); break;
 			case 43: ALinhaDaPose("socando", "attack"); Soco(false); break;
 			case 44: Voar(true); break;
 			case 45: PoseVoando(); break;
 			case 46: Voar(false); break;
-
-			case 47: AcharUmaArvore(); break;
-			case 48: AndarAteOAlvo(); break;
 
 			// ============================ A MASCARA ACOMPANHA A ANIMACAO? ============================
 			// Este passo entrou com a mascara colada na silhueta, e ele nao existia antes porque nao
@@ -501,10 +502,14 @@ public partial class RoboDeNebulosa : Node
 			// da caixa da pose parada --, e "a nuvem esta a 5 px do corpo" continua VERDE com a mascara
 			// congelada no quadro errado. Nenhuma outra linha desta bancada ve isso.
 			//
-			// Ele vem depois da caminhada de proposito: o robo ja esta em pe, em terreno limpo e com a
-			// nuvem acesa, e so precisa dar alguns passos. Ver `AMascaraSegueAAnimacao`.
+			// (2026-11-30, o pedido 271) ELE VEM ANTES DA CAMINHADA, e nao depois: os 40 quadros com o `move_right` apertado levavam o
+			// boneco ~70 px pro LESTE do alvo antes das fotos da arvore. Medido nas fotos -tela de 2026-11-30: o marco do berco (a celula
+			// de `Objetos` que a busca achava) aparece 68 px a oeste do boneco em Vegeta e 73 px na Terra -- a foto "embaixo da arvore"
+			// era tirada longe do que devia estar na frente. Ver `AMascaraSegueAAnimacao`.
 			// ====================================================================================
-			case 49: AMascaraSegueAAnimacao(); break;
+			case 47: AMascaraSegueAAnimacao(); break;
+			case 48: AcharUmaArvore(); break;
+			case 49: IrProAlvoPeloPalco(); break;
 			case 50: OCenarioTapaANuvem(); break;
 
 			// ============================ OS DOIS ESTADOS DA NUVEM, EM PIXEL -- E O CONTRA-EXEMPLO ============
@@ -1176,6 +1181,20 @@ public partial class RoboDeNebulosa : Node
 		_espera = aperta ? 0.5 : 0.3;
 	}
 
+	/// <summary>Onde o corpo estava quando a tecla de andar desceu (o passo 40). Ver <see cref="OCorpoSaiuDoLugar"/>.</summary>
+	private Vector2 _ondeAPoseComecou;
+
+	/// <summary>
+	/// (2026-11-30, o pedido 271) A GUARDA DA POSE DE ANDAR, com nome: a tecla MOVEU o corpo. Parado contra uma parede o `LocalPlayer` nao
+	/// entra em `walk` (*"ANDANDO = saiu do lugar"*), e a regua da pose reprovava dizendo `default_east` sem dizer por que -- foi assim de
+	/// 2026-10-26 a 2026-11-30, com o corpo encostado na parede leste do berco (na Terra e em Vegeta: as duas corridas de 2026-11-30).
+	/// </summary>
+	private void OCorpoSaiuDoLugar()
+	{
+		float andou = Corpo?.GlobalPosition.DistanceTo(_ondeAPoseComecou) ?? 0;
+		Conferir(andou > 4f, $"(montagem) [andando] a tecla MOVEU o corpo: {andou:0.0} px em meio segundo -- contra uma parede a pose nao vira `walk`");
+	}
+
 	/// <summary>
 	/// SOCA. O gatilho e `IsActionJustPressed` no `LocalPlayer`, e `Input.ActionPress` NAO o dispara
 	/// quando a bancada roda antes dele no quadro -- ver a mesma armadilha, com o mesmo conserto, em
@@ -1372,6 +1391,19 @@ public partial class RoboDeNebulosa : Node
 		Nota("  --     e o ceu adiantado pro MEIO-DIA (`admin_meio_dia`) -- a foto de um efeito claro "
 		   + "contra fundo escuro nao se compara com a mesma foto de dia");
 
+		// ============================ E O TANQUE DE QUEM TEM A FORMA (2026-11-30, o pedido 271) ============================
+		// Desde 2026-10-26 (o pedido 93, *"Pontos puros pra todos"*) a forma cobra PONTOS: a fracao do DM tirada do Ki de quem tem o BP em
+		// que ela libera (`Catalogo.PontosDeDrenoPorSegundo`). O `ui_sign` tira 0,35% de 15.659 = 54,8 pontos/s e o Limit Breaker 2,72% de
+		// 18.598 x 4,5 = ~2.276/s -- e o corpo desta bancada nasce com o Ki base de recem-nascido (100, um tanque de ~130). O Sign o esvazia
+		// em ~2,4 s: o chat da foto `neb-sign` de 2026-11-30 diz *"o Ki acaba e a forma se desfaz"* depois de cada `admin_forma`, e ~17
+		// reguas (19 a 21 FALHA por rodada desde 2026-11-14) caem atras do corpo que ja voltou pra base. O palco e o do `RoboDaCutscene`
+		// (C16): o Ki base de quem tem o BP da forma mais cara que a bancada veste (`KiMaximoDoBp` do BP do Limit Breaker, 5 bi). O dreno
+		// continua o de producao; so o tanque e o de quem chega nessas formas jogando. O BP fica o do `--bpteste` (as fotos foram medidas com ele).
+		_baseKiDeReferencia = Jandirus.Core.Forms.Catalogo.KiMaximoDoBp(
+			Jandirus.Core.Forms.Catalogo.BpDeReferencia(Jandirus.Core.Forms.Catalogo.Def("ssj4_limit_breaker")!));
+		C?.SendVerbo("admin_por", $"0|baseKi|{_baseKiDeReferencia:0}");
+		Nota($"  --     Ki base posto em {_baseKiDeReferencia:0} (`admin_por`): o de quem tem o BP do Limit Breaker -- o Ki acompanha o tanque (99% no passo 11)");
+
 		// E O MESMO EM PIXEL DE TELA, que e a unidade da FOTO. Sem isto eu ficava convertendo mundo
 		// pra tela na mao, multiplicando pelo zoom que eu supunha, e a conta nunca fechava com o
 		// recorte -- a bancada tem que dizer o zoom em vez de me deixar adivinhar.
@@ -1404,6 +1436,23 @@ public partial class RoboDeNebulosa : Node
 		Nota($"  --     `admin_forma {id}`: {porque}");
 		_ultimaFormaForcada = id;
 		_espera = espera;
+	}
+
+	/// <summary>O Ki base que o passo 0 pede ao servidor. Ver <see cref="OTanqueEODeReferencia"/>.</summary>
+	private double _baseKiDeReferencia;
+
+	/// <summary>
+	/// (2026-11-30, o pedido 271) A GUARDA DO PALCO, com nome: o `admin_por` pegou. Sem ela, um verb recusado (o
+	/// campo travado por um buff, o nome do campo mudado) devolveria a cascata das ~17 reguas de 11-14 a 11-30, e cada uma diria um defeito
+	/// de nuvem que nao existe. O `MaxKi` da ficha e o Ki base vezes multiplicadores de raca que no Saiyajin nao baixam de 1 (o "Energy
+	/// Level" dele e 1,2 a 1,4).
+	/// </summary>
+	private void OTanqueEODeReferencia()
+	{
+		double tanque = C?.Sheet.MaxKi ?? 0;
+		Conferir(tanque >= _baseKiDeReferencia,
+				 $"(montagem) o tanque e o de quem tem a forma: MaxKi {tanque:0} contra o Ki base de referencia {_baseKiDeReferencia:0} "
+			   + $"(Ki em {RazaoDeKi * 100:0}%) -- com o de recem-nascido o dreno em pontos derruba o Ultra Instinto em ~2 s");
 	}
 
 	/// <summary>
@@ -1809,12 +1858,13 @@ public partial class RoboDeNebulosa : Node
 		// ============================ E A BARRA TEM QUE DIZER O MESMO ============================
 		// A checagem de cima sozinha e a que ficou verde por meses com o dono olhando uma barra
 		// travada em 100%: ela le a FICHA, e o corte morava depois dela, no widget. Estas duas leem
-		// o que saiu na tela -- o texto desenhado e o quanto do trilho o desenho encheu.
+		// o que saiu na tela -- o texto desenhado e o quanto da barra o desenho coloriu.
 		//
-		// O PREENCHIMENTO CONFERE O TRILHO, e nao so a cor: com o Ki a 118% e o teto de carga em
-		// 140%, a barra tem que estar em 0,84 do trilho. Se ela estivesse cheia (1,0) o numero
-		// poderia ate estar certo ao lado, mas o DESENHO -- que e o que o dono olha a partida
-		// inteira -- estaria de novo dizendo "no talo" com 22 pontos de folga.
+		// (2026-12-01, o pedido 277) O DESENHO MUDOU DE MODELO, e a checagem mede o novo com a mesma dureza: a barra de Ki e a do
+		// Budokai Tenkaichi 3 -- a 100% o amarelo esta CHEIO, e o excedente e o ROXO que cobre o amarelo da esquerda, chegando ao fim
+		// so no teto de carga. Com o Ki a 118% e o teto em 140%, o amarelo tem que estar no talo (1,0) e o roxo em 0,45 do
+		// comprimento. Sem o roxo o numero poderia ate estar certo ao lado, mas o DESENHO -- que e o que o dono olha a partida
+		// inteira -- estaria de novo dizendo "100%"; com o roxo no fim, diria "no teto" com 22 pontos de folga.
 		// =========================================================================================
 		// SEM HUD MONTADO A CHECAGEM NAO RODA, E ELA DIZ ISSO. Uma rodada sem painel (o headless de
 		// diagnostico pode subir sem ele) daria FALHA num codigo intacto, e uma falha mentirosa custa
@@ -1825,9 +1875,10 @@ public partial class RoboDeNebulosa : Node
 			double escrito = KiEscritoNaBarra;
 			Conferir(escrito > 100,
 					 $"e a BARRA DO HUD ESCREVE o excedente ({escrito:0}%) -- nao e a ficha, e o texto desenhado");
-			Conferir(h.BarraDeKi.PreenchimentoDeTeste < 0.999,
-					 $"e o trilho dela ainda tem folga ({h.BarraDeKi.PreenchimentoDeTeste:0.###} do "
-				   + "teto de carga) -- a barra cresce pro excedente em vez de saturar");
+			double amarelo = h.BarraDeKi.PreenchimentoDeTeste, roxo = h.BarraDeKi.SobrecargaDeTeste;
+			Conferir(amarelo >= 0.999 && roxo is > 0 and < 0.999,
+					 $"e o amarelo dela esta cheio ({amarelo:0.###}) com o ROXO por cima ({roxo:0.###} do comprimento) "
+				   + "-- o roxo aparece e ainda tem pra onde crescer, em vez de saturar");
 		}
 		else
 		{
@@ -1868,7 +1919,7 @@ public partial class RoboDeNebulosa : Node
 
 	/// <summary>
 	/// O KI CAINDO SOZINHO. Depois de soltar o C, o dreno da forma nao-masterizada derruba o tanque;
-	/// esta enquete espera ele cruzar a metade e fotografa NA HORA -- se esperasse um prazo fixo, o
+	/// esta enquete espera ele cruzar o alvo e fotografa NA HORA -- se esperasse um prazo fixo, o
 	/// corpo ja poderia ter caido da forma (o ciclo de Ki e quem derruba) e a foto seria da base.
 	/// </summary>
 	private void OKiCaindo()
@@ -1892,9 +1943,15 @@ public partial class RoboDeNebulosa : Node
 		// ====================================================================================================
 		if (aindaVestido && r < _kiMinimoComNuvem) _kiMinimoComNuvem = r;
 
-		// O ALVO E 45%, e a saida por queda da forma NAO e mais um caminho de falha (e so o fim da
+		// O ALVO E UM PISO DE KI, e a saida por queda da forma NAO e mais um caminho de falha (e so o fim da
 		// coleta): o quanto o dreno consegue descer antes de derrubar o corpo varia por rodada.
-		if (r > 0.45 && aindaVestido && _voltas++ < 90)
+		// (2026-11-30, o pedido 271) O ALVO ERA 45% E O TETO 45 s, e os dois numeros eram do dreno de 1,6%/s (o `Dreno = [0.05]` do
+		// Sign ate 2026-10-11), que fazia 45% em ~35 s. Com os 0,35%/s do DM (`UI_KI_DRAIN_SIGN`) os 45 s de teto paravam a enquete
+		// a 89-91% nas seis rodadas de 2026-10-26 -- a FALHA "vista acesa ate 90%" de cinco delas, e a conta fecha: o excesso escorre de
+		// 123% a 100% em ~17 s (`CargaDeKi.VazamentoPorSegundo` mais o dreno) e os 10 pontos ate 90% levam ~29 s. Com o tanque de
+		// referencia do passo 0 o Sign tira 54,8 / (18.598 x 1,2..1,4) = 0,21..0,25%/s: ~19 s ate 100% e 60-71 s ate 85%. A regua
+		// (o menor Ki com a nuvem acesa <= 90%) nao mudou; 85% e so onde a coleta pode parar com 5 pontos de sobra.
+		if (r > 0.85 && aindaVestido && _voltas++ < 240)
 		{
 			_passo--;              // repete este mesmo passo
 			_espera = 0.5;
@@ -2847,7 +2904,7 @@ public partial class RoboDeNebulosa : Node
 	/// </summary>
 	private void AFolgaNaImagem(string nOn = "par-on", string nOff = "par-off",
 								string nSem = "sem-corpo", string onde = "em campo aberto",
-								bool cobrarCobertura = true)
+								bool cobrarCobertura = true, string? corpoDe = null)
 	{
 		Nota($"== A FOLGA, MEDIDA NA IMAGEM ({onde}) ==");
 
@@ -2908,6 +2965,23 @@ public partial class RoboDeNebulosa : Node
 			   + $"tela) as duas so discordam em {fora} px. Muito acima disso e coisa animada na tela, e a "
 			   + "subtracao passa a medir ela em vez do efeito");
 
+		// (2026-11-30, o pedido 271) E DEPOIS DO FILTRO, NOS DOIS PARES: a linha de cima so olha o par com/sem boneco, e cru, com 500
+		// de folga pra bruma. O tile animado do berco (`Spirit Energy`, quatro quadros de 0,1 s) virou de quadro entre `arvore-off` e
+		// `arvore-on` nas 6 rodadas de 2026-11-30 e deixou 216 a 396 px de mancha na beirada do recorte, que o filtro de poeira NAO
+		// tira (pedacos de 27 a 369 px): a caixa do EFEITO foi ate ela (232x177 em (0, 137)) e a folga esquerda deu 50 px de mundo.
+		int foraDoEfeito = 0, foraDoCorpo = 0;
+		for (int i = 0; i < mEfeito.Length; i++)
+		{
+			int x = i % on.GetWidth(), y = i / on.GetWidth();
+			if (Mathf.Abs(x - meio.X) <= longe && Mathf.Abs(y - meio.Y) <= longe) continue;
+			if (mEfeito[i]) foraDoEfeito++;
+			if (mCorpo[i]) foraDoCorpo++;
+		}
+
+		Conferir(foraDoEfeito == 0 && foraDoCorpo == 0,
+				 $"[{onde}] e nada se mexeu longe do boneco DEPOIS do filtro de poeira: {foraDoEfeito} px no par ligado/desligado e "
+			   + $"{foraDoCorpo} no com/sem boneco (alem de {longe} px de tela) -- senao as caixas abaixo medem a coisa animada");
+
 		// ============================ E O FILTRO NAO PODE VIRAR A MEDIDA ============================
 		// Um corte por tamanho que apagasse metade do personagem estaria ESCOLHENDO o que medir, e as
 		// folgas abaixo passariam a descrever o que sobrou do filtro em vez do que esta na tela. Entao
@@ -2924,6 +2998,22 @@ public partial class RoboDeNebulosa : Node
 		Conferir(efeito != null, $"[{onde}] a subtracao ligado/desligado achou PIXEL do efeito na tela");
 		Conferir(corpo != null, $"[{onde}] a subtracao com/sem boneco achou PIXEL do personagem na tela");
 		if (efeito is not { } e || corpo is not { } c) return;
+
+		// (2026-11-30, o pedido 271) A CAIXA DO CORPO DE VERDADE. Embaixo de uma copa a subtracao com/sem boneco so acha o que a folhagem
+		// deixa a vista, e as folgas sairiam contra essa sobra: medido na rodada `af6`, a arvore da Terra tapa 99% do boneco (3024 -> 24
+		// px), a "caixa do personagem" foi de 2x12 px e a folga esquerda deu 26,7 px de mundo com a nuvem no lugar. Quem chama diz de que
+		// trio vem a caixa inteira (o mesmo lugar e a mesma pose, sem a camada da arvore): a nuvem que sobra a vista cabe nela + o teto.
+		_caixaDoCorpo[onde] = c;
+		if (corpoDe != null)
+		{
+			if (!_caixaDoCorpo.TryGetValue(corpoDe, out Rect2I inteira))
+			{
+				Conferir(false, $"(montagem) [{onde}] falta a caixa do corpo de `{corpoDe}`: sem ela as folgas daqui nao tem com o que comparar");
+				return;
+			}
+			Nota($"  --     [{onde}] o corpo a vista cabe em {c.Size.X}x{c.Size.Y} px; as folgas vao contra a caixa inteira dele, a de `{corpoDe}`");
+			c = inteira;
+		}
 
 		// EMBAIXO DA COPA O CHAO DA FOLGA NAO VALE, e nao e frouxidao: a folhagem RECORTA a nuvem, entao
 		// a caixa dela encolhe pra dentro da do boneco por um motivo legitimo -- e e justamente isso que
@@ -3330,6 +3420,9 @@ public partial class RoboDeNebulosa : Node
 	/// <inheritdoc cref="OCenarioTapaANuvem"/>
 	private readonly Dictionary<string, int> _pixelsDoEfeito = [], _pixelsDoCorpo = [];
 
+	/// <summary>(2026-11-30, o pedido 271) A caixa do corpo que cada trio mediu: o trio debaixo da copa se mede contra a do mesmo lugar sem ela.</summary>
+	private readonly Dictionary<string, Rect2I> _caixaDoCorpo = [];
+
 	/// <inheritdoc cref="AFolgaNaImagem"/>
 	private readonly Dictionary<string, Image> _cortes = [];
 
@@ -3463,25 +3556,40 @@ public partial class RoboDeNebulosa : Node
 		// A MAIS PERTO QUE AINDA DE UMA CAMINHADA. Uma celula colada no corpo pode estar embaixo dele
 		// (o robo acabou de andar pra sair da cratera) e a foto sairia sem margem; uma longe demais
 		// estoura o prazo da caminhada e a bancada desiste no meio do mapa.
+		//
+		// (2026-11-30, o pedido 271) E SO CELULA DE VEGETACAO (`EhArvore`). "Ocupada" nao bastava: a mais perto, nas 15 rodadas de
+		// 2026-10-26 a 2026-11-30, era o `/obj/SpawnPoint` do berco -- (4048, 6992) em Vegeta, (2352, 8336) na Terra --, que e o tile
+		// animado translucido da 'Spirit Energy.dmi' (~16 px de mundo, quatro quadros de 0,1 s) e nao tapa ninguem, ou o pote da casa
+		// da Terra em (2448, 8304), que fica ATRAS do boneco. Nenhuma foto `neb-arvore-on` de 2026-11-30 tem coisa na frente do corpo.
+		// (O pedido 272, no mesmo dia: o marcador do berco saiu dos mapas -- o dono, "Tirar da tela". O pote continua la, e o filtro tambem.)
+		// (2026-11-30, o pedido 271) E A QUALQUER DISTANCIA: as duas distancias de cima eram da CAMINHADA, e o corpo nao anda mais ate la --
+		// o palco do servidor o poe (`IrProAlvoPeloPalco`). Medido na rodada `af5`: do berco da Terra (dentro do Banco) a arvore mais perto
+		// fica a 403 px, atras de parede (o boneco travava a 362 px do alvo); do de Vegeta, a 1360 px (3 celulas de vegetacao na camada).
 		Vector2 aqui = corpo.GlobalPosition;
 		Vector2? melhor = null;
 		float perto = float.MaxValue;
+		int arvores = 0;
 		foreach (Vector2I celula in escolhida.GetUsedCells())
 		{
+			if (!EhArvore(escolhida, celula)) continue;
 			Vector2 p = escolhida.ToGlobal(escolhida.MapToLocal(celula));
 			float d = p.DistanceTo(aqui);
-			if (d < 40f || d > 700f || d >= perto) continue;
+			arvores++;
+			if (d >= perto) continue;
 			perto = d;
 			melhor = p;
 		}
 
 		if (melhor is not { } alvo)
 		{
-			Nota($"  --     a camada `{escolhida.Name}` nao tem celula entre 40 e 700 px daqui -- nada "
-			   + "alcancavel pra ficar na frente");
+			// GUARDA DE MONTAGEM, VERMELHA E COM NOME: sem arvore nao ha o que medir, e pular calado deixava o placar verde.
+			Conferir(false, $"(montagem) a camada `{escolhida.Name}` nao tem ARVORE nenhuma ({arvores} celula(s) de vegetacao) -- sem copa "
+						  + "na frente a cena da arvore nao mede nada");
 			return;
 		}
 
+		_camadaDaArvore = escolhida;
+		_antesDaArvore = aqui;
 		// 20 px ACIMA: a copa fica com Y maior e desenha depois. Ver o cabecalho.
 		_alvo = alvo - new Vector2(0, 20);
 		Nota($"  --     achei cenario de `{escolhida.Name}` em {alvo} (a {perto:0} px daqui); vou ficar "
@@ -3489,69 +3597,57 @@ public partial class RoboDeNebulosa : Node
 	}
 
 	/// <summary>
-	/// Anda ate <see cref="_alvo"/> apertando as MESMAS acoes que um jogador aperta -- o corpo e do
-	/// servidor, entao nao ha como teleporta-lo daqui, e nem se quisesse: o que se quer fotografar e o
-	/// personagem parado num lugar do mapa, exatamente como ele chegaria la jogando.
-	///
-	/// Uma tecla por vez, a do eixo que falta mais. Diagonal chegaria antes mas passa raspando na
-	/// arvore (que e solida), e o robo ficaria empurrando a quina ate estourar o prazo.
+	/// (2026-11-30, o pedido 271) A CELULA E DE VEGETACAO? A mesma pergunta que o vento faz ao tileset
+	/// (`VentoNaVegetacao.EhVegetacao`, pela folha do atlas), pra a busca nao parar no que nao e arvore
+	/// (o pote da casa da Terra; ate o pedido 272, tambem o marco do berco).
 	/// </summary>
-	private void AndarAteOAlvo()
+	private static bool EhArvore(TileMapLayer camada, Vector2I celula) =>
+		camada.TileSet?.GetSource(camada.GetCellSourceId(celula)) is TileSetAtlasSource { Texture: { } folha }
+		&& VentoNaVegetacao.EhVegetacao(folha.ResourcePath);
+
+	/// <summary>A camada da arvore achada -- a que o <see cref="OCenarioTapaANuvem"/> esconde pro trio de referencia.</summary>
+	private TileMapLayer? _camadaDaArvore;
+
+	/// <summary>(2026-11-30, o pedido 271) Onde o corpo estava antes de o palco o por na arvore: e pra la que ele volta no fim da cena.</summary>
+	private Vector2? _antesDaArvore;
+
+	/// <summary>
+	/// (2026-11-30, o pedido 271) O CORPO VAI PRO ALVO PELO PALCO DO SERVIDOR, e nao mais andando. A caminhada que havia aqui so chegava
+	/// ao que estivesse a poucos passos do berco, e ali NAO HA ARVORE (os numeros estao no `AcharUmaArvore`). E ENCENACAO, E NAO MEDIDA
+	/// -- a porta e a do `RoboDeBorrao` (`GameServer.PorNoPontoNaFotoDoBorrao`: escreve o lugar e manda a correcao ao cliente): o que a
+	/// cena mede e a ordem de desenho debaixo da copa, e nao o caminho ate ela. Quem confere que deu certo e o `OCorpoEstaNoAlvo`.
+	/// </summary>
+	private void IrProAlvoPeloPalco()
 	{
-		string[] teclas = ["move_left", "move_right", "move_up", "move_down"];
+		if (_alvo is not { } alvo || C == null || Jandirus.Server.GameServer.Instance is not Jandirus.Server.GameServer srv) return;
 
-		if (_alvo is not { } alvo || Corpo is not { } corpo)
-		{
-			foreach (string t in teclas) Input.ActionRelease(t);
-			return;
-		}
-
-		Vector2 falta = alvo - corpo.GlobalPosition;
-
-		// ============================ 24 px, E O NUMERO E UM PASSO -- NAO E FROUXIDAO ============================
-		// Com 10 px aqui o robo NUNCA chegava: ele decide a tecla a cada 0,2 s, e um corpo de 3 M de BP
-		// anda ~108 px/s, ou seja ~22 px por decisao. Alvo dentro de meio passo = passa por cima dele,
-		// corrige pro outro lado, passa de novo -- as tres rodadas anteriores gastaram o prazo INTEIRO
-		// (24,2 s, 24,2 s, 40,2 s) oscilando a 20 px do destino e sairam pelo teto, com um log que se le
-		// como falha e nao era.
-		//
-		// A tolerancia tem que ser maior que um passo, e menor que um tile (32 px) -- senao o robo para
-		// fora da copa e a foto perde o assunto. 24 px cabe nos dois lados, e e onde ele ja estava
-		// parando de qualquer jeito.
-		// ==================================================================================================
-		bool chegou = falta.Length() <= 24f;
-		bool travou = _voltasDaCaminhada > 0 && corpo.GlobalPosition.DistanceTo(_ondeEuEstava) < 0.5f;
-
-		// 200 VOLTAS (40 s) e prazo pra nao travar pra sempre, e nao aperto: com a tolerancia certa a
-		// caminhada acaba em ~5 s. Estourar o prazo nao devolve erro -- devolve uma foto tirada no meio
-		// do campo, com nada na frente --, e quem pega isso e o controle de area do
-		// <see cref="OCenarioTapaANuvem"/> ("o boneco tem que ter encolhido"), nao esta linha.
-		if (!chegou && !travou && _voltasDaCaminhada++ < 200)
-		{
-			_ondeEuEstava = corpo.GlobalPosition;
-			foreach (string t in teclas) Input.ActionRelease(t);
-			Input.ActionPress(Mathf.Abs(falta.X) > Mathf.Abs(falta.Y)
-				? falta.X > 0 ? "move_right" : "move_left"
-				: falta.Y > 0 ? "move_down" : "move_up");
-			_passo--;
-			_espera = 0.2;
-			return;
-		}
-
-		foreach (string t in teclas) Input.ActionRelease(t);
-		Nota($"  --     caminhada: parei a {falta.Length():0} px do alvo em {_voltasDaCaminhada * 0.2:0.0}s"
-		   + (travou ? " (TRAVEI num obstaculo -- e o que se queria: estou encostado nele)" : ""));
-		// A POEIRA DO PASSO e o proprio boneco tem que parar. Sem isso a subtracao de quadros
-		// consecutivos traz o personagem se mexendo junto com o efeito.
-		_espera = 1.5;
+		// E SEM POVO NA ZONA: a arvore de Vegeta fica em campo aberto, e na rodada `af7` dois habitantes ao lado dela (um treinando soco,
+		// o outro falando "Uuuuh...") mexeram 5278 px longe do boneco entre duas fotos -- a regua "nada se mexeu longe" reprovou com nome,
+		// e tres folgas do trio foram junto. O palco e o do `RoboDeCena` (`PalcoC_SemPovo`: todo corpo sem cliente da zona, e os tiros sem
+		// dono), com a fauna desligada ate a cena acabar (ela repoe um bicho por segundo).
+		_faunaAntesDaArvore = Jandirus.Core.Npc.Animais.Ligado;
+		Jandirus.Core.Npc.Animais.Ligado = false;
+		int sairam = srv.PalcoC_SemPovo(C.LocalId);
+		srv.PorNoPontoNaFotoDoBorrao(C.LocalId, new Jandirus.Core.World.Vec2(alvo.X, alvo.Y), Jandirus.Core.World.Facing.South);
+		Nota($"  --     o palco tirou {sairam} corpo(s) sem cliente da zona e pos o corpo em {alvo} (`PorNoPontoNaFotoDoBorrao`): a arvore "
+		   + "fica 20 px abaixo, na frente dele");
+		_espera = 1.5;   // a correcao chega, os que sairam somem da tela e a camera assenta
 	}
 
-	/// <inheritdoc cref="AndarAteOAlvo"/>
-	private int _voltasDaCaminhada;
+	/// <summary>Se a fauna estava ligada antes da cena da arvore: e o que o fim dela devolve.</summary>
+	private bool _faunaAntesDaArvore = true;
 
-	/// <inheritdoc cref="AndarAteOAlvo"/>
-	private Vector2 _ondeEuEstava;
-
+	/// <summary>
+	/// (2026-11-30, o pedido 271) A GUARDA DO PALCO DA ARVORE, com nome: o corpo esta onde o palco o pos, 20 px acima da celula da
+	/// arvore. Sem ela, uma correcao que nao chegasse deixaria as fotos "embaixo da arvore" sem arvore -- que era o que a cena fazia,
+	/// calada, ate este pedido (a busca parava no marco do berco e a caminhada seguinte tirava o boneco de la).
+	/// </summary>
+	private void OCorpoEstaNoAlvo()
+	{
+		if (_alvo is not { } alvo || Corpo is not { } corpo) return;   // sem arvore: a guarda do `AcharUmaArvore` ja reprovou
+		float fora = corpo.GlobalPosition.DistanceTo(alvo);
+		Conferir(fora < 6f, $"(montagem) o corpo esta no alvo, 20 px acima da arvore (a {fora:0.0} px do ponto pedido, {alvo})");
+	}
 	/// <summary>
 	/// A FOTO DE BAIXO DA ARVORE, e o numero que ela devolve.
 	///
@@ -3578,14 +3674,23 @@ public partial class RoboDeNebulosa : Node
 
 		switch (_fasesDaArvore++)
 		{
-			case 0: Alternar(false); EsconderOBoneco(true); _passo--; return;
+			case 0: OCorpoEstaNoAlvo(); Alternar(false); EsconderOBoneco(true); _passo--; return;
 			case 1: Fotografar("arvore-sem-corpo", Corpo); EsconderOBoneco(false); _passo--; return;
 			case 2: Fotografar("arvore-off", Corpo); Alternar(true); _passo--; return;
+			// (2026-11-30, o pedido 271) O MESMO TRIO DE NOVO, COM A CAMADA DA ARVORE ESCONDIDA: e a referencia da AREA la embaixo.
+			// Ela era o trio de campo aberto, tirado em outra pose: o boneco "perdia 25%" em TODA rodada (4014 -> 3024 em Vegeta,
+			// 3627 -> 2712 na Terra) com nada na frente dele -- era a caixa de 78 px de largura virando 69, e nao a copa.
+			case 3: Fotografar("arvore-on", Corpo); EsconderACopa(true); Alternar(false); EsconderOBoneco(true); _passo--; return;
+			case 4: Fotografar("arvore-sem-copa-sem-corpo", Corpo); EsconderOBoneco(false); _passo--; return;
+			case 5: Fotografar("arvore-sem-copa-off", Corpo); Alternar(true); _passo--; return;
 		}
 
-		Fotografar("arvore-on", Corpo);
-		AFolgaNaImagem("arvore-on", "arvore-off", "arvore-sem-corpo", "embaixo da arvore",
+		Fotografar("arvore-sem-copa-on", Corpo);
+		EsconderACopa(false);
+		AFolgaNaImagem("arvore-sem-copa-on", "arvore-sem-copa-off", "arvore-sem-copa-sem-corpo", "no mesmo lugar sem a copa",
 					   cobrarCobertura: false);
+		AFolgaNaImagem("arvore-on", "arvore-off", "arvore-sem-corpo", "embaixo da arvore",
+					   cobrarCobertura: false, corpoDe: "no mesmo lugar sem a copa");
 
 		// ============================ E AGORA A PERGUNTA DA COPA, QUE E DE AREA E NAO DE CAIXA ============================
 		// As quatro folgas la de cima passam embaixo da arvore por um motivo bobo: com a nuvem
@@ -3600,10 +3705,11 @@ public partial class RoboDeNebulosa : Node
 		//   * o BONECO tem que ter encolhido  -> prova que ha mesmo coisa na frente (sem isso, uma
 		//                                        caminhada que parou no meio do nada daria verde);
 		//   * a NUVEM tem que ter encolhido junto -> e a resposta do tombo.
+		// (2026-11-30, o pedido 271) "ABERTO" E O TRIO SEM A CAMADA DA ARVORE, no mesmo lugar e na mesma pose -- ver o `case 3`.
 		// ==============================================================================================================
-		if (_pixelsDoCorpo.TryGetValue("em campo aberto", out int corpoAberto)
+		if (_pixelsDoCorpo.TryGetValue("no mesmo lugar sem a copa", out int corpoAberto)
 		 && _pixelsDoCorpo.TryGetValue("embaixo da arvore", out int corpoArvore)
-		 && _pixelsDoEfeito.TryGetValue("em campo aberto", out int nuvemAberto)
+		 && _pixelsDoEfeito.TryGetValue("no mesmo lugar sem a copa", out int nuvemAberto)
 		 && _pixelsDoEfeito.TryGetValue("embaixo da arvore", out int nuvemArvore)
 		 && corpoAberto > 0 && nuvemAberto > 0)
 		{
@@ -3636,13 +3742,36 @@ public partial class RoboDeNebulosa : Node
 				   + "do boneco inteira, entao tem que perder pelo menos o mesmo tanto; com `ZIndex` "
 				   + "acima de 0 ela desenharia por cima da copa e perderia ~0");
 		}
-		else Nota("  --     faltou uma das duas medidas (campo aberto / arvore): sem comparacao de area");
+		else Nota("  --     faltou uma das duas medidas (sem a copa / arvore): sem comparacao de area");
 
-		_espera = 0.3;
+		// (2026-11-30, o pedido 271) E O CORPO VOLTA PRA ONDE ESTAVA, pela mesma porta do palco: o resto do roteiro (o par da carga, o
+		// contra-exemplo do `ssj1`, as cenas do Ultra Ego e do Limit Breaker) sempre foi medido em campo aberto, e debaixo da copa da Terra
+		// -- que tapa 99% do boneco -- a carga so repintava 1085 px a vista (a regua "a nuvem MUDA DE ESTADO" caiu ali na rodada `af6`).
+		if (_antesDaArvore is { } volta && C != null && Jandirus.Server.GameServer.Instance is Jandirus.Server.GameServer srv)
+		{
+			srv.PorNoPontoNaFotoDoBorrao(C.LocalId, new Jandirus.Core.World.Vec2(volta.X, volta.Y), Jandirus.Core.World.Facing.South);
+			Jandirus.Core.Npc.Animais.Ligado = _faunaAntesDaArvore;
+			Nota($"  --     o palco devolveu o corpo a {volta} (e a fauna ao que era)");
+			_antesDaArvore = null;
+		}
+
+		_espera = 1.5;
 	}
 
 	/// <inheritdoc cref="OCenarioTapaANuvem"/>
 	private int _fasesDaArvore;
+
+	/// <summary>
+	/// (2026-11-30, o pedido 271) Esconde a camada da arvore por um trio de fotos: a referencia, e nao o que se mede -- o trio
+	/// "embaixo da arvore" ja foi tirado com ela acesa. Mesmo idioma do <see cref="EsconderOBoneco"/>.
+	/// </summary>
+	private void EsconderACopa(bool esconder)
+	{
+		if (_camadaDaArvore == null || !IsInstanceValid(_camadaDaArvore)) return;
+		_camadaDaArvore.Visible = !esconder;
+		Nota($"  --     a camada `{_camadaDaArvore.Name}` {(esconder ? "SUMIU" : "voltou")} (o trio de referencia, no mesmo lugar)");
+		_espera = 0;
+	}
 
 	private void ABaseApaga()
 	{

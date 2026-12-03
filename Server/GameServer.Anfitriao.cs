@@ -136,6 +136,12 @@ public partial class GameServer
 	public const string FlagDoAdmin = "--admin";
 
 	/// <summary>
+	/// A ultima linha de "ainda nao existe" que o `--admin` mandou pro log -- pra bancada conferir quando ela sai, e quando nao. Desde
+	/// o pedido 252 e tambem a da conta que so esta numa copia ("NAO TEM ARQUIVO na pasta de saves").
+	/// </summary>
+	internal string UltimoAindaNaoExisteDoAdmin { get; private set; } = "";
+
+	/// <summary>
 	/// `--admin &lt;conta&gt;`, lido a cada subida: poe a MARCA DE ADMIN na conta, no disco -- a mesma do painel de
 	/// contas (<see cref="AccountSave.Admin"/>), que vale de qualquer endereco e continua valendo sem a flag.
 	///
@@ -144,6 +150,11 @@ public partial class GameServer
 	/// ainda nao e de ninguem seria entregar o servidor a quem o registrasse antes do dono. Entao a flag so marca
 	/// conta que JA EXISTE quando o servidor sobe; se nao existe, ninguem e promovido e o log diz o que fazer
 	/// (entrar uma vez com a conta, o que a cria, e ligar o servidor de novo).
+	///
+	/// (2026-11-24, o pedido 245) A conta cujo arquivo existe e NAO ABRE tambem nao e promovida, e a linha e outra: a da conta
+	/// ilegivel (`GameServer.PortaDoLogin.cs`), com o arquivo e o motivo -- "entre uma vez com ela" mandaria o dono a um login
+	/// que e recusado. E a linha avisa do que a flag faria depois de um arquivo APAGADO: ela promove quem tiver registrado o
+	/// nome, e o nome de uma conta apagada volta a ser de quem entrar primeiro.
 	/// ====================================================================================
 	/// </summary>
 	/// <returns>A conta foi (ou ja estava) marcada.</returns>
@@ -157,10 +168,27 @@ public partial class GameServer
 			GD.PushWarning($"[server] {FlagDoAdmin}: faltou o nome da conta ({FlagDoAdmin} <conta>) -- ninguem foi promovido");
 			return false;
 		}
-		if (_store?.Carregar(conta) is not { } a)
+		AccountSave? a = null;
+		if (_store?.AbrirSeForNomeDeConta(conta, out a, out string naoAbre) == AccountStore.Leitura.Ilegivel)
 		{
-			GD.PushWarning($"[server] {FlagDoAdmin}: a conta '{conta}' AINDA NAO EXISTE neste servidor -- ninguem foi promovido. "
-						 + "Entre uma vez no servidor com ela (isso a cria, com a senha que voce escolher) e ligue o servidor de novo.");
+			AnotarAContaIlegivel($"o {FlagDoAdmin} da linha de comando procurou uma conta", conta, naoAbre,
+								 "Ninguem foi promovido e o arquivo ficou como esta: com ele consertado, ligue o servidor de novo com a flag."
+								 + " Se a saida for apagar o arquivo, entre voce mesmo com a conta ANTES de subir de novo com a flag: ela promove quem"
+								 + " tiver registrado esse nome.");
+			return false;
+		}
+		if (_store == null || a == null)
+		{
+			// (2026-11-25, o pedido 252) A CONTA QUE ESTA NUMA COPIA NAO "AINDA NAO EXISTE": o arquivo dela foi renomeado, e "entre uma
+			// vez no servidor com ela" criaria uma conta nova e vazia -- que a flag promoveria na subida seguinte. So pelo NOME DA
+			// CONTA: a flag nao procura personagem. Ver o `FrasesDaCopiaSemAConta`.
+			List<string> daCopia = FrasesDaCopiaSemAConta(conta, porPersonagem: false);
+			UltimoAindaNaoExisteDoAdmin = daCopia.Count > 0
+				? $"[server] {FlagDoAdmin}: a conta '{conta}' NAO TEM ARQUIVO na pasta de saves -- ninguem foi promovido. "
+				  + string.Join(" ", daCopia) + " Com o arquivo renomeado, ligue o servidor de novo com a flag."
+				: $"[server] {FlagDoAdmin}: a conta '{conta}' AINDA NAO EXISTE neste servidor -- ninguem foi promovido. "
+				  + "Entre uma vez no servidor com ela (isso a cria, com a senha que voce escolher) e ligue o servidor de novo.";
+			GD.PushWarning(UltimoAindaNaoExisteDoAdmin);
 			return false;
 		}
 		if (!a.Admin)

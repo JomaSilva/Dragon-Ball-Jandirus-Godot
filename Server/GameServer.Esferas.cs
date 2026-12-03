@@ -936,8 +936,8 @@ public sealed partial class GameServer
 		// ---------------------------------------------------------- 0. a divida do "Mais Forte do Universo"
 		// ============================ ELA PRECISA DE UM RELOGIO QUE ANDA SOZINHO ============================
 		// O `Aging.dm:114-122` mora no `AgeCheck`, que o DM chama do login e do virar do ANO -- e o virar
-		// do ano la acontece sozinho, com o servidor de pe. Este port **nao tem calendario** (o
-		// `ConferirMorteDeVelhice` documenta isso: aqui a idade so anda por gesto), entao pendurar a
+		// do ano la acontece sozinho, com o servidor de pe. Este port **nao tinha calendario** quando
+		// isto foi escrito (a idade so andava por gesto; desde 2026-12-02 ela anda pelo relogio), e pendurar a
 		// cobranca so no login deixaria de fora justamente quem fica online -- e quem pede este desejo
 		// vai ficar online: ele acabou de virar o ser mais forte do universo.
 		//

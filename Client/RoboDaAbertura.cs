@@ -956,6 +956,15 @@ public partial class RoboDaAbertura : Node
 		// (as fotos levaram uns segundos: o que a abertura segurou do aquecimento ja teve tempo de acabar)
 		Afirmar("B. o AQUECIMENTO terminou inteiro depois da abertura: a fila fechada e o ensaio feito (ela so o segura enquanto o titulo se mexe)",
 				Aquecimento.Terminou && Aquecimento.Ensaiou, $"fila {Aquecimento.Prontos} de {Aquecimento.Total}, ensaio feito: {Aquecimento.Ensaiou}");
+
+		// (2026-11-20, o pedido 239) A FILA DAS APARENCIAS REPETE UMA FOLHA DA PRIMEIRA -- a do Dabura, que e corpo do catalogo e tambem folha
+		// de corpo de ramo proprio --, e o `Aquecimento.Pedir` nao a pede de novo. E esta bancada que ve as duas filas: nas de `--host` o
+		// login e mais rapido que a primeira, e a das aparencias nem e pedida. (O corpo padrao so vem na das aparencias: com ele seguro,
+		// ela rodou -- sem isso a regua passaria sem ter medido nada.)
+		bool aparencias = Aquecimento.SeguraDeTeste(Jandirus.Core.Appearance.VisualCatalog.CorpoPadraoM);
+		Afirmar("B. a fila do AQUECIMENTO nao segura o mesmo recurso duas vezes (a das aparencias rodou, e nao pede de novo o que a primeira ja entregou)",
+				aparencias && Aquecimento.RepetidosDeTeste == 0,
+				$"{Aquecimento.RepetidosDeTeste} repetido(s) nos {Aquecimento.Prontos} que ela segura; a fila das aparencias rodou: {aparencias}");
 	}
 
 	/// <summary>

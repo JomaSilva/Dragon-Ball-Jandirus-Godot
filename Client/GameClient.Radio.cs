@@ -34,12 +34,12 @@ public partial class GameClient
 	/// MANDA UM QUADRO PELO RADIO. Como na voz de perto, nao ha destinatario nem frequencia no pacote: o
 	/// servidor le a frequencia da MINHA ficha e decide quem ouve. Nao confiavel, pelo motivo de sempre.
 	/// </summary>
-	public void MandarVozDeRadio(ushort seq, byte[] dados, int tam)
+	public void MandarVozDeRadio(ushort seq, byte[] dados, int tam, byte[]? anterior = null, int tamAnterior = 0)
 	{
 		if (!Connected || tam <= 0 || tam > VozLocal.MaxBytesDeQuadro) return;
 
 		var w = Protocol.Begin(Protocol.C2S.VozDeRadio);
-		FioDoRadio.EscreverQuadroDeQuemFala(w, seq, dados, tam);
+		FioDoRadio.EscreverQuadroDeQuemFala(w, seq, dados, tam, anterior, tamAnterior);
 		_peer!.Send(w, Protocol.ChannelVoz, DeliveryMethod.Unreliable);
 	}
 
@@ -50,8 +50,10 @@ public partial class GameClient
 	/// <summary>O tratador do `S2C.VozDeRadio`. Sem filtro: o pacote so chega porque o servidor ja decidiu que eu posso ouvir.</summary>
 	private void LerVozDeRadio(NetDataReader reader)
 	{
-		if (!FioDoRadio.LerQuadroPraQuemOuve(reader, _vozEntrando, out int quem, out ushort seq, out int tam)) return;
-		VozDeRadioRecebida?.Invoke(quem, seq, _vozEntrando, tam);
+		if (!FioDoRadio.LerQuadroPraQuemOuve(reader, _vozEntrando, out int quem, out ushort seq, out int tam, out int cauda)) return;
+		GuardarACopiaQueVeio(tam, cauda);
+		try { VozDeRadioRecebida?.Invoke(quem, seq, _vozEntrando, tam); }
+		finally { _tamDaCopia = 0; }
 	}
 
 	/// <summary>O tratador do `S2C.Radio`.</summary>

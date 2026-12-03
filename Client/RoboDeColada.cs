@@ -303,8 +303,9 @@ public partial class RoboDeColada : Node
 	{
 		// O CEU PARADO. Mesmo motivo do `RoboDeNebulosa`: o clima natural sorteia sozinho e ja fez duas
 		// rodadas sairem com a grama em cores diferentes. Metade da diferenca entre duas fotos era o
-		// tempo, e nao o efeito. `admin_clima` recusa "Limpo" de proposito, entao pede-se o clima mais
-		// discreto na forca minima -- que da no mesmo e usa a porta que ja existe.
+		// tempo, e nao o efeito. Quando isto foi escrito o `admin_clima` recusava "Limpo" (ele o aceita desde
+		// 2026-11-25, o pedido 253); ficou o clima mais discreto na forca minima, o palco com que as fotos
+		// desta bancada foram medidas.
 		C?.SendVerbo("admin_clima", "Neblina|0.05");
 
 		Nota($"  --     zoom={World.Instancia?.ZoomDeTeste}  janela={GetViewport().GetVisibleRect().Size}  "

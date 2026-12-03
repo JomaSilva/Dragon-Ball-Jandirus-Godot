@@ -211,18 +211,29 @@ public partial class GameServer
 			return;
 		}
 
+		// (2026-11-27, o pedido 260) O BATISMO PELO DIREITO DE ADMIN NAO DIZ QUEM BATIZOU. O dono, perguntado se os atos de admin creditados
+		// ao personagem do admin passam a sair sem o nome ("Renomear planeta pelo direito de admin: sai 'Fulano batizou um mundo'"):
+		// *"Sim, sem o nome"*. Saem sem assinatura as duas coisas que levavam o nome a todo mundo: o anuncio e o "por quem" do livro, que
+		// viaja no `S2C.NomesDePlanetas` e a aba World de quem esta no planeta desenhava ("Batizado por Fulano"). Vale pra TODO batismo
+		// feito com o direito de admin -- e o admin tem esse direito ate no mundo que ele descobriu ou domina (`Batismo.DireitoDe`).
+		// O JOGO DE ANTES, medido em 2026-11-27 (a `--batismoteste`, as reguas novas sobre o jogo intocado): o servidor inteiro leu
+		// "Padrinho batizou um mundo: Terra agora se chama Terra Dois!", e o livro guardou o por quem "Padrinho".
+		bool semAssinatura = direito == Batismo.Direito.Admin;
+
 		registro ??= _batismos.Abrir(chave.Texto, pl.Zone.Name);
 		registro.Nome = nome;
-		registro.PorQuem = pl.Name;
+		registro.PorQuem = semAssinatura ? "" : pl.Name;
 		registro.Quando = TempoDoMundo;
 		if (direito == Batismo.Direito.Descobridor) registro.DireitoUsado = true;
 
 		SalvarBatismos();
 		MandarBatismosPraTodos();
 
-		// A FRASE E A DO ORIGINAL (`pspace_rename_planet`, ProceduralSpace.dm:733).
+		// A FRASE E A DO ORIGINAL (`pspace_rename_planet`, ProceduralSpace.dm:733); a sem assinatura e a do direito de admin (o pedido 260).
 		GD.Print($"[batismo] {pl.Name} ({direito}) batizou {pl.Zone.Name} ({chave.Texto}): '{antes}' -> '{nome}'");
-		AnunciarNoMundo($"{pl.Name} batizou um mundo: {antes} agora se chama {nome}!");
+		AnunciarNoMundo(semAssinatura
+			? $"um mundo foi batizado: {antes} agora se chama {nome}!"
+			: $"{pl.Name} batizou um mundo: {antes} agora se chama {nome}!");
 	}
 
 	private string PorQueNaoBatiza(ServerPlayer pl, NomeDePlaneta? registro)

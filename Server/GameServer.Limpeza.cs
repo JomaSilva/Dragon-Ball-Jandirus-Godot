@@ -1030,7 +1030,7 @@ public sealed partial class GameServer
 		{
 			Avisar(p, p == adm
 				? "limpeza total em curso -- voce sera desconectado."
-				: "o servidor foi limpo por um administrador. Tudo recomeca do zero.");
+				: "o servidor foi limpo. Tudo recomeca do zero.");   // (2026-11-26, o pedido 258) sem dizer por quem: era "...foi limpo por um administrador."
 			p.Peer?.Disconnect();
 			n++;
 		}
@@ -1038,6 +1038,13 @@ public sealed partial class GameServer
 		// E QUEM ESTA PRESO NA TELA DE SELECAO. Essa gente nao tem `ServerPlayer` -- o laco acima nao
 		// a alcanca --, e sem isto ela clicaria num slot e entraria com um personagem apagado.
 		foreach (NetPeer preso in _logados.Keys.ToList()) { preso.Disconnect(); n++; }
+
+		// (2026-11-23, o pedido 243) E QUEM ESTA NO MEIO DO LOGIN, esperando a conta da senha (ela roda fora da thread do jogo --
+		// `GameServer.LoginForaDoTique.cs`): sem isto a conta ficaria pronta depois da limpeza e ele entraria sem ter caido. E a fila
+		// da gravacao periodica esvazia junto: os corpos que ela anotou nao existem mais (`GameServer.GravacaoPeriodica.cs`).
+		foreach (NetPeer noMeio in _loginsEmCurso.Keys.ToList()) { noMeio.Disconnect(); n++; }
+		_loginsEmCurso.Clear();
+		_aGravar.Clear();
 
 		_players.Clear();
 		_byPeer.Clear();

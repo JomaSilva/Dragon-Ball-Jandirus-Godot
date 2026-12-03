@@ -134,16 +134,22 @@ public sealed partial class Fighter
 		expressedAdd = HVBPExpAdd + MagAdd + TMagAdd;
 
 		gravFelt = StatCurves.GravFelt(GravMastered, Planetgrav + gravmult, gravBalance);
-		gravBuff = gravFelt;
+		// (2026-11-27, o pedido 261) QUEM TEM A MARCA `SemBonusDeAclimatacao` (o chefe de saga) NAO GANHA PODER DA MAESTRIA: sai o bonus,
+		// que e o que passa de 1; a penalidade de um chao mais pesado do que a maestria fica como a de todo corpo. O `gravFelt` segue cru.
+		gravBuff = SemBonusDeAclimatacao ? Math.Min(gravFelt, 1) : gravFelt;
 
-		// A IDADE ENTRA AQUI, e ate hoje nao entrava em lugar nenhum. Crianca e ancia batem com
-		// ate 3/4 do que o BP diria; o adulto no auge nao sente nada. Ver `Envelhecimento`.
+		// A IDADE ENTRA AQUI, e ate hoje nao entrava em lugar nenhum. A crianca bate com ate 3/4 do
+		// que o BP diria (o velho, desde o pedido 281, ate x0,10); o adulto no auge nao sente nada. Ver `Envelhecimento`.
 		//
 		// O SSJ4 E OS IMORTAIS PASSAM DIREITO no original (`Stats.dm:230` testa `ssj<4`, vampiro e
 		// `biologicallyimmortal`). Aqui a excecao que ja da pra fazer honestamente e a da RACA que
 		// nao envelhece -- e a propria funcao trata dela. As outras ficam pra quando o port tiver
 		// vampirismo e imortalidade de verdade, e nao fingidas com um `if`.
-		AgeDiv = Races.Envelhecimento.DivisorDeIdade(Race, Idade);
+		//
+		// (2026-12-02, o pedido 281) O MORTO sem os debuffs da velhice: a idade dele conta no maximo como o auge. (2026-12-03, o pedido
+		// 282) A curva da crianca vezes a velhice (1 ate o auge, reta ate x0,90 no lifespan, dali 5% a menos por ano, piso x0,10). Ver
+		// `Envelhecimento.PoderDaIdade`.
+		AgeDiv = Races.Envelhecimento.PoderDaIdade(Race, Idade, dead);
 
 		// O PACOTE FECHADO: estado, idade, buffs de corpo e os divisores. Vale como UM fator
 		// -- abrir os membros dele numa UI e contar duas vezes.
@@ -450,6 +456,8 @@ public sealed partial class Fighter
 			gap += BPBuffer;
 			BPBuffer = 0;
 		}
+		// (2026-12-02, o pedido 281) A IDADE DEPOIS DO AUGE (x0,75) -- depois do buffer, que tambem e ganho. Ver `GanhoDaIdade`.
+		gap *= GanhoDaIdade;
 
 		double check = relBPmax - (gap + BP);
 		if (check > 0) return Math.Max(Math.Min(gap * GainsRate, (relBPmax - BP) * 1.25), 0);

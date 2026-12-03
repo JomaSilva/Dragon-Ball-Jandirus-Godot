@@ -265,9 +265,21 @@ public partial class Transformacao : Node2D
 		// (2026-10-19) A CENA COM COR PROPRIA (o descontrole do Mutante, `Cinematica.CorPropria`) acende a chama nela, e nao na da forma:
 		// e o `fd_red_aura_icon()` do DM, a aura grande tingida de vermelho (`IcerTransform.dm:172-176`). A folha continua a da forma.
 		string corPropria = CorPropriaDe(_cena);
+		// (2026-11-14, o pedido 233) A CHAMA PESSOAL NAO ESTOURA NA CENA. A forca da chama grande passa de 1 de proposito -- o
+		// `Aura.gdshader` multiplica a COR por ela, e e o branco-quente da cena. Numa cor do JOGADOR, que agora e viva, multiplicar nao
+		// clareia: DESVIA O TOM (o canal do meio estoura antes do mais fraco -- um verde vivo saia ciano na cinematica do Mistico, visto na
+		// foto da bancada). A cor de forma continua estourando como sempre; a do jogador entra com o teto que deixa o produto do
+		// `_Process` (forca x 0,8) em 1: a chama inteira, na cor dele. O branco sorteado nao muda (branco vezes qualquer coisa e branco).
+		bool daCorDoJogador = corPropria.Length == 0 && Jandirus.Core.Forms.Catalogo.ChamaDoJogador(d);
 		_chamaDaCena = (corPropria.Length > 0 ? new Color(corPropria) : Aura.CorDaChamaDe(d, CorPessoalDoAlvo),
-						Aura.ForcaDaChamaDe(d));
+						daCorDoJogador ? Mathf.Min(Aura.ForcaDaChamaDe(d), TetoDaChamaPessoalNaCena) : Aura.ForcaDaChamaDe(d));
 	}
+
+	/// <summary>
+	/// O teto da forca da chama grande quando a cor e a do JOGADOR: 1,25, que vezes o 0,8 do `_Process` da 1 -- a chama inteira, sem
+	/// multiplicar a cor. Ver o bloco do `_chamaDaCena`, logo acima.
+	/// </summary>
+	private const float TetoDaChamaPessoalNaCena = 1.25f;
 
 	/// <summary>
 	/// A COR DA CHAMA PESSOAL DE QUEM ESTA NESTA CENA. Ver <see cref="Aura.CorPessoal"/>.
@@ -441,6 +453,28 @@ public partial class Transformacao : Node2D
 		if (_souEu) _presos = Mathf.Max(0, _presos - 1);
 	}
 
+	/// <summary>
+	/// (2026-11-29, o pedido 267) ESTA CENA TRAVOU A POSE DO CORPO E AINDA NAO A DEVOLVEU? A trava da pose conta donos
+	/// (`CharacterVisual.TravarPose`), e a devolucao era seca nos dois pontos de saida -- o prazo e o <see cref="Soltar"/>: toda cena
+	/// descontava DUAS vezes, e a que nunca travou (a da furia) descontava uma. Com uma cena so, o piso do contador escondia; com duas
+	/// no mesmo corpo, a que saia levava a trava da que ainda prendia -- e a cena que acaba no quadro em que outra comeca (a troca de
+	/// forma no meio da cena, <see cref="AcabarSeViraDepois"/>) sai da arvore DEPOIS de a nova travar.
+	/// MEDIDO ANTES (2026-11-29, a sonda do pedido 266, a cena curta do Super Saiyajin seguida da estreia do Super Saiyajin 2, duas
+	/// corridas): a cena curta saia da arvore aos 11,55 s e a pose ficava sem dono nenhum, com a estreia ainda prendendo o corpo ate
+	/// os 20,8 s. E NAS REGUAS NOVAS, no jogo de antes: (2026-11-29, a rodada `va2`, duas corridas iguais) -- a cena do Super Saiyajin
+	/// ja virada, ao sair da arvore com a do Super Saiyajin 2 correndo, deixava a pose destravada e sem dono nenhum.
+	/// E a guarda do <see cref="_contado"/>, pela mesma razao.
+	/// </summary>
+	private bool _poseTravada;
+
+	/// <inheritdoc cref="_poseTravada"/>
+	private void DestravarAPose()
+	{
+		if (!_poseTravada) return;
+		_poseTravada = false;
+		if (IsInstanceValid(_alvo)) _alvo.GetNodeOrNull<CharacterVisual>("Visual")?.TravarPose(false);
+	}
+
 	/// <summary>Quantas cenas seguram o corpo agora. Pra bancada.</summary>
 	public static int PresosDeTeste => _presos;
 
@@ -537,6 +571,12 @@ public partial class Transformacao : Node2D
 		/// nunca conta o tempo e nenhum beat dispara -- e quem varre a arvore atras de "uma cena rodando" nao a acha.
 		/// </summary>
 		Ensaio = 4,
+
+		/// <summary>
+		/// (2026-11-29, o pedido 267) O SERVIDOR TROCOU A FORMA DO CORPO por outra no meio da cena, e ela acabou ali, sem vestir a
+		/// dela. Nao e defeito: e a cena obedecendo ao servidor. Ver <see cref="AcabarSeViraDepois"/>.
+		/// </summary>
+		FormaMudou = 5,
 	}
 
 	private FimDaCena _fim;
@@ -597,8 +637,13 @@ public partial class Transformacao : Node2D
 	/// O SEGUNDO CORPO EM QUADRO -- so a cena da fusao tem um. Ver o campo <see cref="_alvoIrmao"/>:
 	/// ele governa **uma** coisa (o ponto medio onde a unica luz da fusao fica) e nada mais.
 	/// </param>
+	/// <param name="estreia">
+	/// (2026-11-16, o pedido 236) ESTA E A CENA DA PRIMEIRA VEZ DA FORMA -- o degrau `Estreia` que o servidor mandou
+	/// (`Jandirus.Core.Forms.Cutscene.Vale`). Liga a cutscene na tela de quem vira: as faixas e a camera (`Transformacao.Cutscene.cs`). O
+	/// tocador recebe o roteiro pronto e nao tem como saber o degrau; falso (o padrao das bancadas) e a cena como sempre foi.
+	/// </param>
 	public static Transformacao Rodar(Node pai, Node2D alvo, FormaDef? forma, Cinematica cena,
-									  bool souEu, string nome = "", Node2D? irmao = null)
+									  bool souEu, string nome = "", Node2D? irmao = null, bool estreia = false)
 	{
 		string corPropria = CorPropriaDe(cena);
 		var t = new Transformacao
@@ -613,13 +658,14 @@ public partial class Transformacao : Node2D
 			// existe pra "forma desconhecida" e nao pra "cena sem forma".)
 			// (2026-10-19) A COR PROPRIA DA CENA PASSA NA FRENTE DAS DUAS -- o vermelho do descontrole do Mutante (`Cinematica.CorPropria`).
 			_corAura = corPropria.Length > 0 ? new Color(corPropria)
-					 : forma != null ? new Color(forma.Aura) : CorSemForma(alvo, cena),
+					 : forma != null ? CorDosAneisDaForma(alvo, forma) : CorSemForma(alvo, cena),
 			_corRaios = corPropria.Length > 0 ? new Color(corPropria)
 					  : forma != null
 							? new Color(Jandirus.Core.Forms.Catalogo.CorDosRaios(forma))
 							: CorSemForma(alvo, cena),
 			_souEu = souEu,
 			_nome = nome,
+			_estreia = estreia,
 		};
 		pai.AddChild(t);
 		return t;
@@ -670,6 +716,24 @@ public partial class Transformacao : Node2D
 			: new Color(Cinematicas.CorDaCenaSemForma);
 
 	/// <summary>
+	/// (2026-11-14, o pedido 234b) A COR DOS ANEIS DE CHOQUE E DO CLARAO DA CENA DE UMA FORMA (os feixes de chao sao da cor dos raios, e
+	/// nao passam por aqui) -- a `Aura` da entrada dela, como
+	/// sempre, MENOS na forma cujo contorno sai na cor da aura do PERSONAGEM (`Catalogo.ContornoNaCorDaAura`: o Potential Unleashed). O dono,
+	/// perguntado *"Ponho os anéis da cinemática do Potential Unleashed na cor da aura também?"*: *"Sim, pôr"*. A chama, o banho e o
+	/// contorno dessa forma ja eram da cor do jogador; os aneis e o clarao saiam no lilas da entrada dela.
+	///
+	/// A MESMA COR DA AURA E A MESMA CONTA da chama da cena (`Aura.CorDaChamaDe`, com a cor pessoal do proprio alvo). E DEPOIS AS DO
+	/// FROST DEMON (2026-11-15: perguntado *"Levo os anéis das cenas do Frost Demon pra cor da aura também?"*, o dono: *"Sim, levar"*)
+	/// -- quem responde QUAIS formas e o Core (`Catalogo.AneisNaCorDaAura`). A God Fury, a outra forma de chama do jogador, nao foi
+	/// pedida (e hoje nem tem cena).
+	/// </summary>
+	/// <remarks>`internal` pra bancada perguntar a MESMA funcao que o `Rodar` chama.</remarks>
+	internal static Color CorDosAneisDaForma(Node2D alvo, FormaDef forma) =>
+		Jandirus.Core.Forms.Catalogo.AneisNaCorDaAura(forma)
+			? Aura.CorDaChamaDe(forma, alvo.GetNodeOrNull<Aura>("Aura")?.CorPessoal ?? Aura.CorDoKiCru)
+			: new Color(forma.Aura);
+
+	/// <summary>
 	/// O ENSAIO DO LOBBY (ver `Aquecimento.AtosDaCena`): NASCE uma cena de verdade -- o mesmo <see cref="Rodar"/>, o
 	/// mesmo `_Ready` -- em volta de um corpo que nao e de ninguem, num palco fora da tela, so pra o processo pagar
 	/// ALI, e nao no quadro em que a primeira transformacao comeca, o primeiro uso da cinematica.
@@ -711,6 +775,10 @@ public partial class Transformacao : Node2D
 	/// a musica dela a maquina de som, no lobby) e, com `souEu` falso e um corpo sem boneco, nao prende nem trava
 	/// ninguem. QUAL forma nao importa pro que se paga aqui -- o shader e o codigo sao os mesmos de todas --, e a
 	/// folha da chama de cada linha de forma o aquecimento carrega por fora (`Aquecimento.FolhasDeChama`).
+	///
+	/// (2026-11-17, o pedido 236) A CUTSCENE DA PRIMEIRA VEZ ENTRA POR FORA: a encurtada de quem assiste nao tem cutscene, e o codigo
+	/// dela so rodaria na primeira estreia de quem joga. O ensaio a abre e fecha no mesmo gesto, com o roteiro da estreia da mesma forma
+	/// -- ver `EnsaiarACutscene` (`Transformacao.Cutscene.cs`).
 	/// ================================================================================================
 	/// </summary>
 	public static void Ensaiar(Node2D pai, Vector2 onde)
@@ -726,6 +794,9 @@ public partial class Transformacao : Node2D
 		// QUEM POE A CENA EM CIMA DO CORPO E O `_Process`, que aqui nao roda. Sem esta linha as duas cenas do ensaio
 		// ficariam empilhadas na origem do palco, e nenhuma debaixo da luz dele.
 		t.Position = onde;
+
+		// (2026-11-17, o pedido 236) E A CUTSCENE DA PRIMEIRA VEZ, que esta cena nao tem: abre e fecha aqui -- ver `EnsaiarACutscene`.
+		if (Cinematicas.NoDegrau(forma, DegrauDeCena.Estreia) is { } estreia) t.EnsaiarACutscene(estreia);
 	}
 
 	public override void _Ready()
@@ -830,6 +901,10 @@ public partial class Transformacao : Node2D
 		// poder sair de la. Ver `MontarATempestade` -- em 33 das 34 cenas ela nao faz nada.
 		MontarATempestade();
 
+		// (2026-11-16, o pedido 236) A CUTSCENE DA PRIMEIRA VEZ (as faixas e o plano de camera, so na tela de quem vira) e o quad da esfera
+		// de cores invertidas das estreias lendarias (em toda tela). Nascem apagados -- ver `Transformacao.Cutscene.cs`.
+		MontarACutscene();
+
 		// ============================ CENA QUE NAO PRENDE NAO TRANCA NADA ============================
 		// `SegundosPreso == 0` e a cena da FURIA, e o zero e do proprio DM: `AngerCinematic()` abre com
 		// `set waitfor = 0` e o comentario do original explica -- *"Non-blocking so it never freezes the
@@ -883,7 +958,12 @@ public partial class Transformacao : Node2D
 		// **SO QUEM PRENDE TRAVA A POSE**, e as duas andam juntas por definicao: travar a pose de um
 		// corpo que continua andando (a furia) deixaria o boneco deslizando pelo chao em pose parada.
 		// Ver o bloco de cima.
-		if (!_soltou) _alvo.GetNodeOrNull<CharacterVisual>("Visual")?.TravarPose(true);
+		// (2026-11-29, o pedido 267) ...E A CENA ANOTA QUE A TRAVA E DELA: so quem travou devolve, e uma vez so -- ver `DestravarAPose`.
+		if (!_soltou && _alvo.GetNodeOrNull<CharacterVisual>("Visual") is { } visualDaPose)
+		{
+			visualDaPose.TravarPose(true);
+			_poseTravada = true;
+		}
 
 		// (2026-10-19) A CAMADA DA CENA ACENDE NA LARGADA -- a aura ameacadora vermelha do descontrole do Mutante
 		// (`Cinematica.ColadaDaCena`), o `updateOverlay(fd_menacing_red)` que abre o `fd_grand_cinematic()` (`IcerTransform.dm:202`).
@@ -1154,6 +1234,9 @@ public partial class Transformacao : Node2D
 		float zoom = GetViewport()?.GetCamera2D() is { } cam && cam.Zoom.X > 0.01f
 			? cam.Zoom.X
 			: Math.Max(1, Boot.Config.Zoom);
+		// (2026-11-16, o pedido 236) NA CUTSCENE A CAMERA ABRE UM DEGRAU (o plano aberto do anel e da virada): o chao solto mede a tela
+		// DESSE plano, senao as beiradas dele ficariam sem pedra nenhuma -- a area e medida uma vez so, aqui.
+		if (TemCutscene()) zoom = Math.Min(zoom, Cutscene.Zoom(Cutscene.Enquadre.Aberto, Boot.Config.Zoom, Settings.ZoomMin));
 		Vector2 meiaVista = GetViewportRect().Size / (2f * zoom);
 		_alcanceX = Math.Max(1, Mathf.CeilToInt(meiaVista.X / T));
 		_alcanceY = Math.Max(1, Mathf.CeilToInt(meiaVista.Y / T));
@@ -1270,7 +1353,16 @@ public partial class Transformacao : Node2D
 			//
 			// A CELULA FICA MARCADA MESMO ASSIM: ela e um lugar onde nao vai nascer pedra nunca, e
 			// devolve-la a sacola faria o sorteio insistir na mesma parede a cena inteira.
-			if (mapa != null && mapa.BlockedCell(tx, ty)) return false;
+			//
+			// (2026-11-17, o pedido 237) ...E O SORTEIO SEGUE PRO PROXIMO TILE: a parede sorteada nao gasta a vez da pedra. Gastava
+			// (era um `return false`), e a vez so voltava um intervalo depois: perto de parede e de agua o chao enchia mais devagar
+			// do que a cadencia promete, e duas paredes seguidas no comeco deixavam a cena 1,5 s sem pedra nenhuma (medido na
+			// `--diagcena`, o `ssg` nascido na Terra: pedra em 92% dos quadros, contra o "do inicio ao fim" do dono).
+			if (EhParedeDoChaoSolto(mapa, tx, ty))
+			{
+				if (ParedeGastaAVezDeTeste) return false;
+				continue;
+			}
 
 			var p = new AnimatedSprite2D
 			{
@@ -1308,6 +1400,25 @@ public partial class Transformacao : Node2D
 		}
 		return false;
 	}
+
+	/// <summary>
+	/// ESTE TILE DO CHAO SOLTO E PAREDE? O mapa da zona responde; sem mapa (bancada, zona ainda carregando) nada e parede.
+	/// O <see cref="MetadeDoChaoEParedeDeTeste"/> e o palco da `--diagcena`.
+	/// </summary>
+	private static bool EhParedeDoChaoSolto(ZoneCollision? mapa, int tx, int ty) =>
+		(mapa != null && mapa.BlockedCell(tx, ty)) || (MetadeDoChaoEParedeDeTeste && ((tx + ty) & 1) == 0);
+
+	/// <summary>
+	/// PALCO DE BANCADA (`--diagcena`): os tiles de soma par -- metade do chao, em xadrez -- contam como parede pro chao solto.
+	/// E o chao de beira de agua e de cidade posto de proposito, em qualquer berco. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool MetadeDoChaoEParedeDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--diagcena`): a parede sorteada volta a gastar a vez da pedra -- o jogo de antes do pedido 237.
+	/// Lido pelo <see cref="NascerPedra"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool ParedeGastaAVezDeTeste;
 
 	/// <summary>
 	/// QUANTO DURA UMA VOLTA DA FOLHA, LIDO DO `.tres` -- e nao "1,2 s" escrito aqui.
@@ -1447,7 +1558,7 @@ public partial class Transformacao : Node2D
 		{
 			_soltou = true;
 			Devolver();
-			_alvo.GetNodeOrNull<CharacterVisual>("Visual")?.TravarPose(false);
+			DestravarAPose();
 		}
 		// --- dispara os beats que venceram ---
 		Pedaco("antes dos beats");
@@ -1470,6 +1581,11 @@ public partial class Transformacao : Node2D
 		// (2026-10-25) AS ESTREIAS DIVINAS, DEPOIS DOS BEATS pelo motivo da luz da fusao: o beat que acende pinta no proprio quadro.
 		TocarAEstreiaDivina(delta);
 		Pedaco("a estreia divina");
+
+		// (2026-11-16, o pedido 236) A CUTSCENE E A ESFERA, DEPOIS DOS BEATS pelo mesmo motivo: o beat que arma a esfera a desenha no quadro dele.
+		// (2026-11-30, o pedido 269) ...e a frase do gesto ignorado, que conta o tempo dela pelo `delta` deste quadro.
+		TocarACutscene(delta);
+		Pedaco("a cutscene");
 
 		// DEPOIS DOS BEATS TAMBEM, e o motivo aqui e o inverso do das pedras: o beat que ASSUME acende
 		// o `ClaraoDeTela`, e um raio caindo no MESMO quadro tem que somar clarao POR CIMA dele em vez
@@ -1594,6 +1710,12 @@ public partial class Transformacao : Node2D
 	/// <summary>Desfaz TUDO o que a cena prendeu. Chamado de todo caminho de saida.</summary>
 	private void Soltar()
 	{
+		// (2026-11-17, o pedido 236) A CUTSCENE SAI PRIMEIRO, antes de qualquer outro passo desta saida: a camera volta pro jogador e a
+		// interface volta pra tela -- uma cena interrompida nao pode deixar a camera presa num enquadre, nem a tela sem painel. PRIMEIRO
+		// porque a lista do que saiu da tela e ESTATICA: se um passo de baixo quebrasse antes de a cena devolver, o painel ficaria fora da
+		// tela ate o jogo fechar. (As faixas e a esfera sao filhas da cena: saem da arvore com ela.) Ver `Transformacao.Cutscene.cs`.
+		FecharACutscene();
+		if (SaidaQuebradaDeTeste) return;
 		Devolver();
 
 		// A SILHUETA DE LUZ E O TERCEIRO EMPRESTIMO DESTA CENA, e ela volta em TODO caminho de saida
@@ -1631,7 +1753,7 @@ public partial class Transformacao : Node2D
 		// ==========================================================================================
 		if (IsInstanceValid(_alvo))
 		{
-			_alvo.GetNodeOrNull<CharacterVisual>("Visual")?.TravarPose(false);
+			DestravarAPose();
 
 			// ============================ O CABELO VOLTA PRO LADO CERTO DA PISCADA ============================
 			// A cena pode morrer no meio de um piscar (o teto, a troca de zona, a morte, o alvo sumindo) --
@@ -2258,10 +2380,18 @@ public partial class Transformacao : Node2D
 		// Ver `Efeito.FundoDaEstreia` e `FundoDaEstreia`.
 		if (b.Faz.HasFlag(Efeito.FundoDaEstreia) && (_souEu || FundoDaEstreia.PraQuemAssisteDeTeste))
 			FundoDaEstreia.Abrir(_alvo, Cinematicas.SegundosDoPreludio);
+		// (2026-11-17, o pedido 237) o pedaco com o nome de quem custa: ate aqui o fundo saia somado ao do tremor, la embaixo
+		Pedaco("o fundo da estreia");
 
 		// (2026-10-25) AS ESTREIAS DIVINAS: a coluna de luz, o branco com a sombra, a galaxia e o fogo -- o beat so acende. Ver
 		// `Transformacao.EstreiaDivina.cs`.
 		AcenderAEstreiaDivina(b);
+		// (2026-11-19, o pedido 238) o pedaco com o nome de quem custa, como o do fundo: os quadros da estreia divina saiam somados ao do tremor
+		Pedaco("os quadros da estreia divina");
+
+		// (2026-11-16, o pedido 236) A ESFERA DE CORES INVERTIDAS DAS ESTREIAS LENDARIAS: o beat arma, e o relogio dela e conta. Ver
+		// `Transformacao.Cutscene.cs`.
+		ArmarAEsfera(b);
 
 		// ============================ O TREMOR E DE QUEM ESTA NO PLANETA ============================
 		// A FORCA, A QUEDA E A CADENCIA SAO DA CENA e por isso saem do Core (ver
@@ -2410,8 +2540,8 @@ public partial class Transformacao : Node2D
 		// relogio so. `LSSj()` usa `time=7` (0,7 s); a diferenca de um tique nao vale um segundo campo.
 		// =====================================================================================================
 		//
-		// SEM FORMA NAO HA BANHO: `Aura.CorDaChamaDe(null)` devolve o branco do ki cru, e lavar o
-		// corpo de branco no meio de uma cena vermelha nao e o gesto do DM -- os cinco `animate` que
+		// SEM FORMA NAO HA BANHO: `Aura.CorDaChamaDe(null)` devolve a chama do proprio corpo (era o branco do ki cru
+		// quando isto foi escrito), e lavar o corpo nela no meio de uma cena vermelha nao e o gesto do DM -- os cinco `animate` que
 		// isto porta sao todos de transformacao.
 		// (2026-10-19) A CENA COM COR PROPRIA (o descontrole do Mutante) lava o corpo NELA, pela mesma regra da chama.
 		if (b.Faz.HasFlag(Efeito.BanhoDeCor) && _forma != null
@@ -2574,7 +2704,9 @@ public partial class Transformacao : Node2D
 		// chama `Efeito.AuraBase` e a aura da base e pessoal -- com a constante, o Oozaru era o
 		// unico momento do jogo em que o jogador via a chama de outra pessoa acender no proprio
 		// corpo. O node ja tem a resposta; pedir a ele e o que impede uma segunda.
-		aura.Acender(aura.CorPessoal, 1.4f);
+		// (2026-11-14, o pedido 233) ...E MAIS VIVA, como a chama de carga (`Aura.Viva`): o dono, perguntado se a cor viva valia nas cenas
+		// que mostram a cor da aura do personagem, *"Sim, levar"*. A aura base da cena e a mesma que a tecla C acende.
+		aura.Acender(Aura.Viva(aura.CorPessoal), 1.4f);
 		_auraBaseAcesa = true;
 	}
 
@@ -2685,8 +2817,8 @@ public partial class Transformacao : Node2D
 	/// pendura no mesmo lugar em vez de inventar o segundo relogio.
 	///
 	/// ============================ ELE DISPARA EM TODO CAMINHO DE SAIDA, E ISSO E A REGRA ============================
-	/// `Assumir` e o fim BOM. Mas cena tem quatro fins (ver <see cref="FimDaCena"/>), e os outros tres
-	/// -- o teto, o alvo sumindo (nocaute, morte, troca de zona, logout) e o `_ExitTree` -- tambem
+	/// `Assumir` e o fim BOM. Mas cena tem outros fins (ver <see cref="FimDaCena"/>) -- o teto, o alvo sumindo (morte, troca de zona,
+	/// logout), o `_ExitTree` e, desde o pedido 267, a forma trocada pelo servidor (<see cref="AcabarSeViraDepois"/>) --, e todos
 	/// passam pelo <see cref="Soltar"/>, que chama isto. **Ninguem pode ficar com a aparencia velha pra
 	/// sempre**: uma cena de 28 s interrompida aos 3 s entrega a aparencia nova aos 3 s, adiantada, e
 	/// nunca "nunca". E a mesma logica dos tres emprestimos que o `Soltar` ja devolve (a silhueta, o
@@ -2743,6 +2875,43 @@ public partial class Transformacao : Node2D
 	/// entre duas cenas no mesmo corpo, a que guarda a aparencia nova (ver `World.CenaEmCurso`).
 	/// </summary>
 	public double FaltaPraVirada => _virou ? 0 : Math.Max(0, _cena.SegundosAteAVirada - _t);
+
+	/// <summary>
+	/// (2026-11-29, o pedido 267) O SERVIDOR TROCOU A FORMA DESTE CORPO POR OUTRA. A cena que ainda fosse virar DEPOIS de a forma nova
+	/// estar vestida acaba agora, sem vestir a dela (<see cref="FimDaCena.FormaMudou"/>) -- o `World.AoMudarForma` pergunta isto a toda
+	/// cena do corpo, antes de escrever a forma nova. E o que eu disse ao dono no fecho do pedido 266: a cena nunca deixa no boneco uma
+	/// forma que o servidor ja trocou.
+	///
+	/// MEDIDO ANTES (2026-11-29, a sonda do pedido 266; e a do 262, com o X): nada encerrava a cena quando a forma dela era trocada, e
+	/// cada cena vestia a propria forma na virada -- o boneco terminava com o cabelo da cena que virava POR ULTIMO, e nao com o da forma
+	/// do servidor. Com a forma de baixo em 50% de maestria ou mais (ela entra sem cena): o X no instante em que o servidor solta o
+	/// corpo (ele solta de 20 a 70 ms antes da virada na tela, 12 de 12 vezes) descia a forma, e a virada vestia a de cima em seguida
+	/// (2 de 2); e o X entre a virada e o raio da cauda da cena curta do Super Saiyajin 2 deixava as faiscas dele num boneco que o
+	/// servidor tinha no Super Saiyajin (1 de 1). E com a forma caindo no meio da estreia o cliente seguia a cena inteira -- o corpo
+	/// preso por mais 18,3 s e a interface fora da tela por mais 20,7 s.
+	/// E NAS REGUAS NOVAS, no jogo de antes: (2026-11-29, a rodada `va2`, duas corridas iguais) -- o X mandado quando o servidor
+	/// soltava o corpo (faltavam 0,04 s pra virada na tela) descia pro Super Saiyajin, e dois segundos depois o boneco vestia o Super
+	/// Saiyajin 2, com a faisca; a base devolvida pelo servidor aos 4 s da estreia deixava a cena rodando, a interface fora da tela e o
+	/// corpo preso; e o Super Saiyajin 2 posto aos 2 s da cena curta do Super Saiyajin deixava duas cenas e duas travas de pose no
+	/// boneco, que terminava com o cabelo do Super Saiyajin, sem faisca.
+	///
+	/// QUEM FICA: (1) a cena da MESMA forma -- o pacote de estado (quem domina a forma, quem entra na zona) nao troca forma nenhuma;
+	/// (2) a cena sem forma (a furia, a fusao, o bio) e a do Oozaru, que nao e degrau da escada: quem o veste e o desfaz e o pacote
+	/// dele; (3) a cena que vira ANTES de a forma nova ser vestida. <paramref name="viradaDaNova"/> e quanto falta pra isso: zero
+	/// quando a forma nova entra sem cena, o tempo ate a virada quando ela tem cena. Essa cena veste a forma de ONDE o corpo vem, e
+	/// a cena nova veste a de agora por cima, depois -- a ordem certa. E o caso de quem pede a forma seguinte no instante em que o
+	/// servidor solta o corpo, um instante antes da virada na tela: cortar ali tiraria o desfecho de uma transformacao que acabou.
+	/// (A cena que fica segue escrevendo no corpo como sempre -- a virada dela, o raio da cauda --, e quem fecha a aparencia e a virada
+	/// da cena nova.)
+	/// </summary>
+	internal void AcabarSeViraDepois(FormaDef? agora, double viradaDaNova)
+	{
+		if (_fim != FimDaCena.Rodando || _forma == null || _forma.Id == agora?.Id || Catalogo.NaoSeSobePraEla(_forma)) return;
+		if (FaltaPraVirada < viradaDaNova) return;
+		_fim = FimDaCena.FormaMudou;
+		Soltar();
+		QueueFree();
+	}
 
 	/// <summary>
 	/// VESTE O DEGRAU SEGUINTE DA ESCADA -- o <see cref="Efeito.VesteDegrau"/>.

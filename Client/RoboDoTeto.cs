@@ -303,8 +303,10 @@ public partial class RoboDoTeto : Node
 
 				// A PENEIRA TEM DUAS METADES: "sem" contra "sem de novo", e "com" contra "com de novo". So
 				// com a primeira, o que mudasse sozinho exatamente entre a foto COM e a foto SEM passava
-				// por obra da camada -- e o berco do Banco tem um tile animado debaixo do corpo: numa
+				// por obra da camada -- e o berco do Banco tinha um tile animado debaixo do corpo: numa
 				// rodada ele trocou de quadro nesse intervalo e pos 360 px de "neblina" dentro da sala.
+				// (O pedido 272, 2026-11-30: esse tile era o marcador de nascimento, e saiu dos mapas. A
+				// segunda metade fica, pra qualquer outro tile animado.)
 				int ruido = Math.Max(Math.Abs(b[k] - d[k]), Math.Max(Math.Abs(b[k + 1] - d[k + 1]), Math.Abs(b[k + 2] - d[k + 2])));
 				ruido = Math.Max(ruido, Math.Max(Math.Abs(a[k] - e[k]), Math.Max(Math.Abs(a[k + 1] - e[k + 1]), Math.Abs(a[k + 2] - e[k + 2]))));
 				if (ruido >= 2)

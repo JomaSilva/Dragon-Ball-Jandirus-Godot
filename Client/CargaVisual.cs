@@ -71,7 +71,17 @@ public partial class CargaVisual : Node2D
 	private static readonly NodePath CaminhoDaAura = "Aura", CaminhoDaNebulosa = "Nebulosa";
 
 	private bool _ligado, _excesso;
-	private double _fase;
+
+	/// <summary>
+	/// (2026-11-14, o pedido 233) A FORCA DA CHAMA DE CARGA E CONSTANTE -- o dono: *"a aura fica pulsando (branco padrao e dps virando a cor q
+	/// deveria ser mas mesmo assim ela vem bem fraca) ao inves de se manter constante na cor individual [...] faça a cor da aura de carga ser
+	/// constante e parar de pulsar [...] transformaçoes q mudam a cor da aura de carga devem parar de pulsar tb, mas a cor da transformacao
+	/// como ssj ficar dourado etc se mantem igual"*. Era uma onda (0,70..0,95 abaixo de 100% de Ki, 0,95..1,50 acima), e acima de 1 o
+	/// `Aura.gdshader` multiplica a COR pela forca: a cor estourava pro branco no topo de cada onda. Agora sao dois numeros parados, e nenhum
+	/// passa de 1 -- a cor que sai e a que entrou. A SOBRECARGA CONTINUA SE DISTINGUINDO pela forca (a chama inteira, e com forma a luz mais
+	/// acesa que a da carga comum), e nao pela cor nem pelo pulso. ESCOLHA MINHA, a confirmar: 85% abaixo de 100% e 100% acima.
+	/// </summary>
+	internal const float ForcaDaCarga = 0.85f, ForcaDoExcesso = 1f;
 
 	/// <summary>O desenho proprio deste node. Pra bancada -- ele NAO e o mesmo do node `Aura`.</summary>
 	public SpriteDeAura DesenhoDeTeste => _desenho;
@@ -288,7 +298,6 @@ public partial class CargaVisual : Node2D
 
 	private void Acender()
 	{
-		_fase = 0;
 		SetProcess(true);
 		Pintar();
 	}
@@ -364,12 +373,10 @@ public partial class CargaVisual : Node2D
 		// faz continuo e parar de chamar e o que o deixa morrer. A distancia e medida ate o CHAO deste corpo
 		// (o pai), e nao ate este node -- em voo ele sobe com o desenho.
 		if (_tremendo) World.Instancia?.TremerPelaCarga((GetParent() as Node2D)?.GlobalPosition ?? GlobalPosition);
-		if (!_ligado) return;   // so o ronco mantinha este node acordado: nao ha chama pra pulsar
+		if (!_ligado) return;   // so o ronco mantinha este node acordado: nao ha chama pra pintar
 
-		// PULSA. Desenho de intensidade fixa le como "estado"; o que respira le como ESFORCO em
-		// andamento, que e o que carregar e. Acima dos 100% pulsa mais rapido -- o corpo esta
-		// segurando mais do que cabe.
-		_fase += delta * (_excesso ? 9.0 : 5.5);
+		// (2026-11-14, o pedido 233) NAO PULSA MAIS: a onda que morava aqui (a fase que andava a cada quadro) saiu -- ver `ForcaDaCarga`. A
+		// pintada por quadro fica: e ela que rele a cor da `Aura` (a forma que troca com o C seguro, o Kaio-ken que acende).
 		Pintar();
 	}
 
@@ -412,6 +419,10 @@ public partial class CargaVisual : Node2D
 		// SEM IRMA `Aura` nao ha luz nem cor guardada; o padrao e o MESMO campo que ela usa, pra os
 		// dois nao poderem divergir num corpo montado pela metade. (Em jogo nunca acontece: os dois
 		// nodes nascem juntos, `World.cs:1241-1242`.)
+		// (2026-11-14, o pedido 233) A COR INDIVIDUAL SAI MAIS VIVA, NO MESMO TOM -- o dono, perguntado: *"Mais vivas, mesmo tom"*. O sorteio
+		// da cor e claro de proposito (metade branca, o resto pastel: a distribuicao do DM), e parada na cor crua a chama continuaria parecendo
+		// branca. A conta mora na `Aura` (`CorDaChamaDe`): a `CorDaChama` de quem usa a cor do jogador ja vem viva -- pra carga, pra luz e
+		// pras cenas --, e a cor de forma, a emprestada e o vermelho do Kaio-ken saem como entraram.
 		Color cor = aura?.CorDaChama ?? Aura.CorDoKiCru;
 		// a chama DIVINA leva a cor da forma, e nunca o vermelho do Kaio-ken -- esse e do sprite, por cima dela
 		Color corDaForma = aura?.CorDaForma ?? Aura.CorDoKiCru;
@@ -428,16 +439,11 @@ public partial class CargaVisual : Node2D
 			return;
 		}
 
-		float onda = 0.5f + 0.5f * Mathf.Sin((float)_fase);
-		// A SOBRECARGA CONTINUA SE DISTINGUINDO, so que pela FORCA e nao pela cor: ela pulsa mais
-		// forte aqui e mais rapido no `_Process`. E a leitura certa -- passar dos 100% nao troca a
-		// energia do corpo, so aperta mais dela no mesmo lugar; o corpo esta RECLAMANDO. Trocar o
-		// tom dizia "outro tipo de ki", que e o que o dono estranhou.
-		// A FAIXA DA CARGA COMUM SUBIU (era 0,45..0,75). Com a `forca` governando so o ALFA, 0,45
-		// virava uma chama quase invisivel em vez de uma chama fraca -- e o que se quer e presenca
-		// discreta, nao ausencia. 0,70..0,95 le como "esta reunindo energia" sem competir com o
-		// excesso, que continua estourando a cor (acima de 1).
-		float forca = _excesso ? 0.95f + onda * 0.55f : 0.70f + onda * 0.25f;
+		// A SOBRECARGA CONTINUA SE DISTINGUINDO, so que pela FORCA e nao pela cor: passar dos 100% nao troca a
+		// energia do corpo, so aperta mais dela no mesmo lugar. Trocar o tom dizia "outro tipo de ki", que e o
+		// que o dono estranhou. (2026-11-14, o pedido 233) E NAO PULSA: dois numeros parados, nenhum acima de 1
+		// -- a forca governa so o ALFA do desenho (e a luz e a nuvem), e a cor sai como entrou. Ver `ForcaDaCarga`.
+		float forca = _excesso ? ForcaDoExcesso : ForcaDaCarga;
 
 		// FOLHA JA COLORIDA IGNORA A COR (ver `SpriteDeAura.SemTinta` e o uniform `tingir`): num
 		// Super Saiyajin a chama sai dourada da arte, e nao do que vai aqui. A cor continua sendo

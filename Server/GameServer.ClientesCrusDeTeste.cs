@@ -55,6 +55,11 @@ public partial class GameServer
 		/// assinatura, o nome, o convivio e a declaracao. Nulo ate a primeira chegar nesta conexao. Ver `--recicladoteste`.
 		/// </summary>
 		public List<(string Sig, string Nome, int Convivio, byte Relacao)>? Conhecidos { get; private set; }
+		/// <summary>
+		/// (2026-11-26, o pedido 257) AS LINHAS DE CHAT que chegaram nesta conexao (`S2C.Chat`), na ordem: o canal e o texto. E por
+		/// aqui que a `--comandosteste` ve QUEM recebeu o aviso de um comando de admin -- e quem nao recebeu.
+		/// </summary>
+		public List<(Protocol.Fala Canal, string Texto)> Falas { get; } = [];
 		public int PortaLocal => Rede.LocalPort;
 
 		/// <summary>
@@ -113,6 +118,13 @@ public partial class GameServer
 					Conhecidos = lista;
 					break;
 				}
+				case Protocol.S2C.Chat:
+				{
+					var canal = (Protocol.Fala)r.GetByte();
+					r.GetString(Protocol.MaxNomeNoFio);   // o autor
+					Falas.Add((canal, r.GetString(Protocol.MaxFala)));
+					break;
+				}
 			}
 		}
 
@@ -123,6 +135,7 @@ public partial class GameServer
 			Caiu = Recusa = null;
 			Slots = null;
 			Conhecidos = null;
+			Falas.Clear();
 			FichasLentas = 0;
 			UltimosPoderes = PoderesJaVistos = 0;
 			_par = Rede.Connect("127.0.0.1", porta, FioDaVersao.PedidoDeConexao(versao, ProvaAoDiscar?.Invoke()));
@@ -182,7 +195,7 @@ public partial class GameServer
 		var relogio = System.Diagnostics.Stopwatch.StartNew();
 		while (relogio.ElapsedMilliseconds < tetoMs)
 		{
-			if (Running) _net.PollEvents();
+			if (Running) LerARede();
 			foreach (ClienteCruDeTeste c in clientes) c.Rede.PollEvents();
 			if (ate()) return true;
 			Thread.Sleep(2);
@@ -277,7 +290,7 @@ public partial class GameServer
 		{
 			foreach (ClienteCruDeTeste cli in todos) cli.Fechar();
 			// O servidor le a despedida dos clientes de bancada (o `Drop` de cada um) antes de seguir a vida.
-			for (int i = 0; i < 20 && servidor.Running; i++) { servidor._net.PollEvents(); Thread.Sleep(2); }
+			for (int i = 0; i < 20 && servidor.Running; i++) { servidor.LerARede(); Thread.Sleep(2); }
 		}
 	}
 }

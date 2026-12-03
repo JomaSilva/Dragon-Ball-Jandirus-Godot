@@ -309,7 +309,8 @@ public partial class RoboDeFera : Node
 			Nota($"  --     [{p.Rotulo}] node Carga: folha={cg.DesenhoDeTeste.FolhaDeTeste.GetFile()} "
 			   + $"semTinta={cg.DesenhoDeTeste.SemTinta} "
 			   + $"corNoMaterial={cg.DesenhoDeTeste.CorNoMaterialDeTeste?.ToHtml(false) ?? "-"} "
-			   + $"carregando={cg.CarregandoDeTeste} visivel={cg.DesenhoDeTeste.Visible}");
+			   + $"carregando={cg.CarregandoDeTeste} visivel={cg.DesenhoDeTeste.Visible} "
+			   + $"chamaDivina={cg.ChamaDeTeste.AcesaDeTeste} estilo={cg.ChamaDeTeste.EstiloDeTeste?.ToString() ?? "-"}");
 
 		if (Corpo?.GetNodeOrNull<RaiosDaForma>("Raios") is { } raios)
 			Nota($"  --     [{p.Rotulo}] node Raios: cor={raios.CorDeTeste.ToHtml(false)} "
@@ -323,8 +324,17 @@ public partial class RoboDeFera : Node
 
 		// A CHAMA TEM QUE ESTAR ACESA, senao a foto desta pose nao responde nada. Isto e falha de
 		// BANCADA e nao do jogo -- e e a diferenca entre "a chama esta apagada" e "nao consegui olhar".
-		bool desenhando = Corpo?.GetNodeOrNull<CargaVisual>("Carga") is { DesenhoDeTeste.Visible: true }
-					   || Corpo?.GetNodeOrNull<Aura>("Aura") is { AcesaDeTeste: true };
+		//
+		// (2026-11-30, o pedido 271) PERGUNTA A QUEM DESENHA DE VERDADE NESTA POSE, e so a ele. A guarda de antes perguntava os dois
+		// desenhistas de SPRITE (o da carga e o `Aura.AcesaDeTeste`), que era o mundo de quando este robo foi escrito: o SSG vestia a
+		// folha `FieryGod`. Desde a v0.3.0 (o adendo 13 do dono: *"manter essa aura shaders pras formas divinas"*) a chama do SSG e do
+		// SSG da linha Rose e a `ChamaDeAura` da CARGA, e o sprite fica mudo sem folha -- e a guarda reprovava os casos 4 e 5 com o fogo
+		// na foto (af1_solta_dfera, 2026-11-30: `visivel=False` e as oito fotos de cada um com a luz laranja acesa). Quem decide o
+		// desenhista e o simbolo (`ChamaDeAura.Desenha`), o mesmo que a producao usa; o `Aura` nao entra: com o C seguro ele cede o
+		// desenho a carga (`Aura.Aplicar`, `chama && !_cargaAtiva`), e o `AcesaDeTeste` dele nao diz que ha nada na tela.
+		bool divina = ChamaDeAura.Desenha(Jandirus.Core.Forms.Catalogo.Folha(df));
+		bool desenhando = Corpo?.GetNodeOrNull<CargaVisual>("Carga") is { } carga
+					   && (divina ? carga.ChamaDeTeste.AcesaDeTeste : carga.DesenhoDeTeste.Visible);
 		Conferir(desenhando, $"[{p.Rotulo}] ha chama DESENHADA pra fotografar (o C pegou)");
 
 		_espera = 0.3;

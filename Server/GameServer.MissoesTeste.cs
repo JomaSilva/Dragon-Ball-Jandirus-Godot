@@ -134,6 +134,7 @@ public partial class GameServer
 			ORelogio(guardiao, vilao);
 			OsTextosDasTarefas();
 			OKaioshinEODestruidor(kaio, aluno);   // (2026-10-29) os pedidos 149 e 150 -- o aluno: gente comum, sem selo e de karma neutro
+			OPlanetaDestruidoPeloAdmin(mestre, presidente);   // (2026-11-27) o pedido 260 -- o mestre usa os comandos de admin; o presidente e quem a explosao pega
 		}
 		catch (Exception e) { AfirmarMis($"a bancada rodou inteira (estourou: {e.Message})", false, e.StackTrace ?? ""); }
 		finally
@@ -229,6 +230,152 @@ public partial class GameServer
 			if (ZonaMorta(arlia)) RessuscitarPlaneta(arlia);
 			_tronos.Remove(MissoesDeCargo.CargoQueReconstroi);
 			_missoes.Remove(MissoesDeCargo.CargoQueReconstroi);
+		}
+	}
+
+	// =====================================================================
+	// (2026-11-27, o pedido 260) O PLANETA DESTRUIDO PELO COMANDO DE ADMIN NAO TEM AUTOR
+	// =====================================================================
+	/// <summary>
+	/// O dono, perguntado se os atos de admin creditados ao personagem do admin passam a sair sem o nome ("`/destroyplanet`: o jornal publica
+	/// 'destruido por Fulano', e isso conta como crime dele na Patrulha"): *"Sim, sem o nome"*. Os dois comandos -- o `admin_destruir_planeta`
+	/// e o irmao de pavio lento, o `admin_morte_lenta` -- pelos metodos que o despacho de admin chama, e a destruicao de PRODUCAO ate o fim:
+	/// o que fica na ficha de quem usou o comando, o que o jornal conta e de quem e o dano. E a guarda: destruido por um JOGADOR, o mesmo
+	/// planeta continua na conta e no jornal com o nome dele.
+	///
+	/// QUEM USA O COMANDO SAI DO PLANETA logo depois (como o admin que acende e vai embora): no fim, o algoz so e resolvido se estiver no
+	/// jogo e VIVO, e ficar em cima da explosao poria a regua na mao da sorte do dano.
+	/// O JOGO DE ANTES, medido aqui em 2026-11-27 (a rodada `nc3`: estas reguas sobre o jogo intocado, duas vezes): a conta de planetas de
+	/// quem usou o comando subiu 1; a ficha dele na Patrulha ganhou 25 pontos e o planeta; o jornal do dia ganhou "bancada: o mestre e
+	/// PROCURADO pela Patrulha Galactica (nivel 2): destruiu o planeta Arlia." e "o planeta Arlia foi destruido por bancada: o mestre."
+	/// (aqui sem os acentos); e a vitima ficou com ele como ultimo agressor. Pelo pavio lento, o mesmo (o procurado foi ao nivel 3).
+	/// </summary>
+	private void OPlanetaDestruidoPeloAdmin(ServerPlayer adm, ServerPlayer vitima)
+	{
+		GD.Print("[missoes] -- (260) o planeta destruido pelo comando de admin nao tem autor --");
+		const int T = ZoneCollision.TileSize;
+		ZoneKey arlia = ZoneKey.Premade("Arlia");
+		ZoneKey zonaDoAdm = adm.Zone, zonaDaVitima = vitima.Zone;
+		Vec2 posDoAdm = adm.Pos, posDaVitima = vitima.Pos;
+		// longe do ponto de chegada: no jogo ali e zona segura, e a explosao nao fere quem esta nela (nesta bancada a zona segura esta
+		// desligada, e a medida nao depende disso)
+		Vec2 longe = PontoDeNascimento(arlia) + new Vec2(30 * T, 18 * T);
+
+		// A FOTO do que as tres destruicoes mexem em quem as acende e no jornal do dia (a guarda credita de proposito)
+		int contaDeAntes = adm.Ficha.planetasDestruidos;
+		int karmaDeAntes = adm.Karma;
+		FichaDaPatrulha? fichaDeAntes = FichaOuNulo(adm);
+		double pontosDeAntes = fichaDeAntes?.Pontos ?? 0;
+		List<string> planetasDeAntes = [.. fichaDeAntes?.PlanetasDestruidos ?? []];
+		List<Noticia> noticiasDeAntes = [.. NoticiasDoDiaDeTeste];
+
+		void DePe(ServerPlayer corpo)
+		{
+			corpo.Ficha.dead = false;
+			corpo.Ficha.KO = false;
+			corpo.Combate.Corpo.Curar(1e9);
+			corpo.Combate.SincronizarVida();
+		}
+
+		// UMA DESTRUICAO DE ARLIA, do gesto ao fim: o planeta vivo, a vitima nele, quem acende em cima dele so durante o gesto. Devolve o
+		// que mudou em quem acendeu, as noticias que o dia ganhou e o que a explosao fez com a vitima.
+		(int Planetas, double Pontos, int NaFicha, List<Noticia> Noticias, bool Destruiu, bool Feriu, int Agressor) Destruir(Action acender, bool pavio)
+		{
+			if (ZonaCondenada(arlia)) RessuscitarPlaneta(arlia);
+			DePe(adm);
+			DePe(vitima);
+			MoveToZone(vitima.Id, arlia, longe);
+			vitima.UltimoAgressor = 0;
+			double vidaDaVitima = vitima.Ficha.HP;
+
+			int planetas = adm.Ficha.planetasDestruidos;
+			double pontos = FichaOuNulo(adm)?.Pontos ?? 0;
+			int naFicha = FichaOuNulo(adm)?.PlanetasDestruidos.Count ?? 0;
+			List<Noticia> doDia = [.. NoticiasDoDiaDeTeste];
+
+			MoveToZone(adm.Id, arlia, longe + new Vec2(4 * T, 0));
+			acender();
+			MoveToZone(adm.Id, zonaDoAdm, posDoAdm);
+			if (pavio && MorteDaZona(arlia) is { Fase: FaseDaMorte.Morrendo } lenta)
+			{
+				// O ULTIMO SEGUNDO DO PAVIO, pelo passo de producao (o tique so o chama com alguem online, e aqui nao ha jogador de tela):
+				// a destruicao comeca com o autor que o pavio guardou.
+				lenta.Estagio = MortePlanetaria.UltimoEstagio;
+				lenta.Faltam = 1;
+				PassoDaMorteLenta(lenta, arlia);
+			}
+			for (int i = 0; i < 400 && MorteDaZona(arlia)?.Fase == FaseDaMorte.Explodindo; i++) TickDaDestruicao(1);
+
+			return (adm.Ficha.planetasDestruidos - planetas, (FichaOuNulo(adm)?.Pontos ?? 0) - pontos,
+					(FichaOuNulo(adm)?.PlanetasDestruidos.Count ?? 0) - naFicha, [.. NoticiasDoDiaDeTeste.Where(n => !doDia.Contains(n))],
+					ZonaMorta(arlia), vitima.Ficha.dead || vitima.Ficha.KO || vitima.Ficha.HP < vidaDaVitima, vitima.UltimoAgressor);
+		}
+		string Lidas(List<Noticia> noticias) => noticias.Count == 0 ? "(nenhuma noticia nova)" : string.Join(" | ", noticias.Select(n => $"{n.Tipo}: {n.Texto}"));
+		string semNome = $"o planeta {NomeDoMundo(arlia)} foi destruído.";
+
+		using PalcoDeMortes palco = PalcoDeMortesDeBancada();
+		try
+		{
+			AfirmarMis("(montagem, o pedido 260) quem usa o comando tem pra onde sair: a zona da bancada nao e Arlia",
+				!zonaDoAdm.Equals(arlia), $"a zona da bancada e {zonaDoAdm.Name}");
+
+			// ---- o `/destroyplanet` ----
+			var r = Destruir(() => AdminDestruirPlaneta(adm), pavio: false);
+			AfirmarMis("(montagem, o pedido 260) Arlia foi destruida pelo comando de admin, pela destruicao de producao, e a explosao pegou quem estava nela",
+				r.Destruiu && r.Feriu, $"destruida: {r.Destruiu}; a vitima foi ferida: {r.Feriu}");
+			AfirmarMis("(o pedido 260) **O PLANETA DESTRUIDO PELO COMANDO DE ADMIN NAO ENTRA NA CONTA DE QUEM USOU O COMANDO**: a conta de planetas destruidos do personagem nao sobe",
+				r.Destruiu && r.Planetas == 0, $"a conta subiu {r.Planetas}");
+			AfirmarMis("(o pedido 260) **...NEM NA FICHA DELE NA PATRULHA GALACTICA**: nenhum ponto, nenhum planeta na lista de crimes",
+				r.Destruiu && r.Pontos == 0 && r.NaFicha == 0, $"{r.Pontos:0} ponto(s) e {r.NaFicha} planeta(s) a mais na ficha");
+			AfirmarMis("(o pedido 260) **...E O JORNAL CONTA O PLANETA DESTRUIDO SEM DIZER POR QUEM**: a noticia e \"" + semNome + "\", e nenhuma noticia nova traz o nome de quem usou o comando",
+				r.Noticias.Count(n => n.Tipo == TipoDeNoticia.PlanetaDestruido) == 1 && r.Noticias.Exists(n => n.Tipo == TipoDeNoticia.PlanetaDestruido && n.Texto == semNome)
+				&& !r.Noticias.Exists(n => n.Texto.Contains(adm.Name, StringComparison.Ordinal)), Lidas(r.Noticias));
+			AfirmarMis("(o pedido 260) **...E O DANO DA EXPLOSAO NAO TEM AUTOR**: quem ela fere nao fica com quem usou o comando como ultimo agressor",
+				r.Feriu && r.Agressor != adm.Id, $"ferida: {r.Feriu}; ultimo agressor {r.Agressor} (quem usou o comando e o {adm.Id})");
+
+			// ---- o `/killplanet` (o pavio lento), que acaba na mesma destruicao ----
+			r = Destruir(() => AdminMorteLenta(adm), pavio: true);
+			AfirmarMis("(montagem, o pedido 260) Arlia foi destruida pelo PAVIO LENTO do admin: o ultimo segundo do pavio comeca a destruicao, e ela corre ate o fim",
+				r.Destruiu && r.Feriu, $"destruida: {r.Destruiu}; a vitima foi ferida: {r.Feriu}");
+			AfirmarMis("(o pedido 260) **O PAVIO LENTO DO ADMIN TAMBEM NAO TEM AUTOR**: nem a conta de planetas nem a ficha da Patrulha de quem usou o comando mudam",
+				r.Destruiu && r.Planetas == 0 && r.Pontos == 0 && r.NaFicha == 0, $"a conta subiu {r.Planetas}; {r.Pontos:0} ponto(s) e {r.NaFicha} planeta(s) a mais na ficha");
+			AfirmarMis("(o pedido 260) ...o jornal conta o planeta sem dizer por quem, e o dano da explosao nao tem autor",
+				r.Noticias.Exists(n => n.Tipo == TipoDeNoticia.PlanetaDestruido && n.Texto == semNome)
+				&& !r.Noticias.Exists(n => n.Texto.Contains(adm.Name, StringComparison.Ordinal)) && r.Feriu && r.Agressor != adm.Id,
+				$"{Lidas(r.Noticias)}; ferida: {r.Feriu}; ultimo agressor {r.Agressor} (quem usou o comando e o {adm.Id})");
+
+			// ---- A GUARDA: destruido por um JOGADOR (o Planet Destroy, o ki, a Final Explosion passam o autor), nada disso mudou ----
+			r = Destruir(() => ComecarDestruicao(arlia, adm.Ficha.expressedBP, "bancada-missoes: a guarda do pedido 260", adm.Id), pavio: false);
+			AfirmarMis("(guarda, o pedido 260) DESTRUIDO POR UM JOGADOR, o mesmo planeta continua na conta dele, na ficha da Patrulha e no jornal com o nome, e o dano e dele",
+				r.Destruiu && r.Planetas == 1 && r.Pontos == Jandirus.Core.Npc.PatrulhaGalactica.PontosPorPlaneta && r.NaFicha == 1
+				&& r.Noticias.Exists(n => n.Tipo == TipoDeNoticia.PlanetaDestruido && n.Texto == $"o planeta {NomeDoMundo(arlia)} foi destruído por {adm.Name}.")
+				&& r.Feriu && r.Agressor == adm.Id,
+				$"a conta subiu {r.Planetas}; {r.Pontos:0} ponto(s) e {r.NaFicha} planeta(s) a mais na ficha; {Lidas(r.Noticias)}; ferida: {r.Feriu}; ultimo agressor {r.Agressor}");
+		}
+		finally
+		{
+			if (ZonaCondenada(arlia)) RessuscitarPlaneta(arlia);
+
+			// QUEM ACENDEU VOLTA A SER QUEM ERA: a conta, o karma (a guarda mata com autor), a ficha da Patrulha e o jornal do dia (a
+			// pasta de saves e a da bancada, e a proxima corrida comeca do mesmo lugar).
+			adm.Ficha.planetasDestruidos = contaDeAntes;
+			adm.Karma = karmaDeAntes;
+			if (fichaDeAntes == null) EsquecerNaPatrulha(adm.Assinatura);
+			else
+			{
+				fichaDeAntes.Pontos = pontosDeAntes;
+				fichaDeAntes.PlanetasDestruidos.Clear();
+				fichaDeAntes.PlanetasDestruidos.AddRange(planetasDeAntes);
+				SalvarAPatrulha();
+			}
+			_jornal.DoDia.RemoveAll(n => !noticiasDeAntes.Contains(n));
+			SalvarOJornal();
+
+			DePe(adm);
+			DePe(vitima);
+			vitima.UltimoAgressor = 0;
+			if (!adm.Zone.Equals(zonaDoAdm)) MoveToZone(adm.Id, zonaDoAdm, posDoAdm); else adm.Pos = posDoAdm;
+			if (!vitima.Zone.Equals(zonaDaVitima)) MoveToZone(vitima.Id, zonaDaVitima, posDaVitima); else vitima.Pos = posDaVitima;
 		}
 	}
 

@@ -28,6 +28,9 @@ public partial class FundoDaEstreia : Node2D
 	/// <summary>O nome do node no mundo.</summary>
 	public const string NomeDoNode = "FundoDaEstreia";
 
+	/// <summary>O shader da cortina. O aquecimento o pede na fila do lobby e o desenha no palco do ensaio -- ver <see cref="Ensaiar"/>.</summary>
+	public const string CaminhoDoShader = "res://Assets/Shaders/FundoDaEstreia.gdshader";
+
 	/// <summary>O plano da cortina: acima do mundo inteiro (os planos dele nao passam de ~100).</summary>
 	public const int CamadaDaCortina = 1000;
 
@@ -70,18 +73,9 @@ public partial class FundoDaEstreia : Node2D
 		ZIndex = CamadaDaCortina;
 		ZAsRelative = false;
 		LightMask = 0;   // a luz das tochas e dos tiros nao clareia a cortina
-		_mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://Assets/Shaders/FundoDaEstreia.gdshader") };
-		_mat.SetShaderParameter("inclinacao", Inclinacao);
 		const float lado = 8000f;   // a tela inteira em qualquer zoom: e o corpo que anda, e a cortina anda com ele
-		AddChild(new ColorRect
-		{
-			Color = Colors.Black,
-			Size = new Vector2(lado, lado),
-			Position = new Vector2(-lado / 2, -lado / 2),
-			Material = _mat,
-			MouseFilter = Control.MouseFilterEnum.Ignore,
-			LightMask = 0,
-		});
+		(ColorRect cortina, _mat) = NovaCortina(lado);
+		AddChild(cortina);
 		GlobalPosition = _corpo.GlobalPosition;
 		_zDoCorpo = _corpo.ZIndex;
 		_zRelativoDoCorpo = _corpo.ZAsRelative;
@@ -90,6 +84,56 @@ public partial class FundoDaEstreia : Node2D
 		EsconderOResto();
 		Aplicar(0);
 	}
+
+	/// <summary>
+	/// A RECEITA DA CORTINA, UMA SO PRO JOGO E PRO ENSAIO: o retangulo preto de <paramref name="lado"/> px, centrado na origem, com o
+	/// material do shader do fundo e SEM LUZ (a `LightMask` zero: a luz das tochas e dos tiros nao a clareia -- e e o que dispensa a
+	/// pipeline gemea com luz, que o motor montaria pra qualquer outro item).
+	/// </summary>
+	private static (ColorRect Cortina, ShaderMaterial Tinta) NovaCortina(float lado)
+	{
+		var tinta = new ShaderMaterial { Shader = GD.Load<Shader>(CaminhoDoShader) };
+		tinta.SetShaderParameter("inclinacao", Inclinacao);
+		var cortina = new ColorRect
+		{
+			Color = Colors.Black,
+			Size = new Vector2(lado, lado),
+			Position = new Vector2(-lado / 2, -lado / 2),
+			Material = tinta,
+			MouseFilter = Control.MouseFilterEnum.Ignore,
+			LightMask = 0,
+		};
+		return (cortina, tinta);
+	}
+
+	/// <summary>
+	/// (2026-11-17, o pedido 237) O ENSAIO DO LOBBY (ver `Aquecimento.AtosDoFundo`): a mesma cortina, pequena e acesa, no palco do
+	/// aquecimento -- pra o processo compilar o shader e montar a pipeline dele ALI, e nao no quadro em que a primeira estreia do
+	/// SSJ2 abre o fundo.
+	///
+	/// ============================ O QUADRO QUE A PRIMEIRA ESTREIA DO SSJ2 PAGAVA ============================
+	/// O fundo abre no beat zero da estreia (`Transformacao.Disparar`), e o <see cref="_Ready"/> dele fazia pela primeira vez no
+	/// processo, na thread principal e com o jogador olhando: a leitura do `FundoDaEstreia.gdshader` do disco, o primeiro material
+	/// dele, e a pipeline montada no primeiro desenho. Medido na `--diagestouro --temas` em 51 rodadas de 2026-11-16/17: esse
+	/// quadro custava de 22,0 a 30,0 ms de trabalho (script 13,5 e desenho 9,6 de mediana, contra 7,7 e 0,7 do mesmo quadro na
+	/// estreia do SSJ1), com uma pipeline 2D nascendo nele em todas -- desde o dia em que o fundo entrou (2026-10-24).
+	///
+	/// ACESA E COM A FAIXA ABERTA: os tres uniforms no meio do fogo, pra o ensaio desenhar os ramos do shader que a cena desenha.
+	/// ====================================================================================================
+	/// </summary>
+	public static void Ensaiar(Node2D pai, Vector2 onde)
+	{
+		(ColorRect cortina, ShaderMaterial tinta) = NovaCortina(LadoDoEnsaio);
+		cortina.Name = "FundoDoEnsaio";
+		cortina.Position += onde;
+		tinta.SetShaderParameter("alfa", 1f);
+		tinta.SetShaderParameter("linha", 1f);
+		tinta.SetShaderParameter("largura", 0.2f);
+		pai.AddChild(cortina);
+	}
+
+	/// <summary>O lado da cortina do ensaio, em px: o do quad da esfera invertida, ao lado de quem ela e ensaiada.</summary>
+	private const float LadoDoEnsaio = 32f;
 
 	public override void _Process(double delta)
 	{

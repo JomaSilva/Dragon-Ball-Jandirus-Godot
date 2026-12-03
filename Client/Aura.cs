@@ -117,7 +117,8 @@ public partial class Aura : Node2D
         if (_corPessoal.IsEqualApprox(c)) return;
         _corPessoal = c;
         if (!_chamaEhPessoal) return;
-        _corAcesa = c;
+        // (2026-11-14, o pedido 233) A CHAMA PESSOAL E GUARDADA JA VIVA -- ver `CorDaChamaDe`. A `CorPessoal` continua a do sorteio.
+        _corAcesa = Viva(c);
         if (_acesa || _cargaAtiva) Aplicar();
     }
 
@@ -171,6 +172,14 @@ public partial class Aura : Node2D
     /// dentro compilaria em todo chamador antigo e devolveria a cor de outra pessoa -- calada. Sendo
     /// obrigatoria, foi o compilador quem listou os quatro pontos do jogo que precisavam saber disso.
     /// ==========================================================================================
+    ///
+    /// ============================ E A CHAMA PESSOAL SAI MAIS VIVA (o pedido 233, 2026-11-14) ============================
+    /// O dono: *"a cor [...] vem bem fraca"*; perguntado, *"Mais vivas, mesmo tom"* -- e depois, sobre as cenas que mostram a cor da
+    /// aura do personagem (os aneis da furia, a cinematica do Mistico, a aura base do Oozaru): *"Sim, levar"*. Entao a conta
+    /// (`CorDeAura.Viva`) mora AQUI, na unica funcao que responde "de que cor e a chama de quem usa a cor do jogador": a carga, a luz,
+    /// a chama e o banho da cinematica e os aneis da furia leem daqui (direto, ou pelo `_corAcesa` que o `Preparar` guarda) e saem
+    /// todos na MESMA cor viva. A cor de forma nenhuma passa pela conta, e a <see cref="CorPessoal"/> continua a do sorteio, crua.
+    /// =====================================================================================================================
     /// </summary>
     /// <param name="pessoal">
     /// A cor DESTE corpo (<see cref="CorPessoal"/>). Quem nao tem um corpo em maos passa o
@@ -178,7 +187,7 @@ public partial class Aura : Node2D
     /// legitimo.
     /// </param>
     public static Color CorDaChamaDe(Jandirus.Core.Forms.FormaDef? d, Color pessoal) =>
-        Jandirus.Core.Forms.Catalogo.ChamaDoJogador(d) ? pessoal : new Color(d!.Aura);
+        Jandirus.Core.Forms.Catalogo.ChamaDoJogador(d) ? Viva(pessoal) : new Color(d!.Aura);
 
     /// <inheritdoc cref="CorDaChamaDe"/>
     public static float ForcaDaChamaDe(Jandirus.Core.Forms.FormaDef? d) =>
@@ -381,9 +390,11 @@ public partial class Aura : Node2D
     /// laranja de sobrecarga) e as mandava pra ca -- ou seja havia tres respostas pra "de que cor e
     /// a chama deste corpo", e a que ganhava era a de quem escreveu por ultimo.
     ///
-    /// So a FORCA e da carga (ela pulsa, e a sobrecarga pulsa mais forte e mais rapido). A COR e
-    /// sempre <see cref="CorDaChama"/>, que a forma guardou -- e na base essa cor e o
-    /// <see cref="CorDoKiCru"/>, exatamente "a mesma de sempre" que o dono esperava ver.
+    /// So a FORCA e da carga (ela PULSAVA; desde o pedido 233, de 2026-11-14, sao dois numeros parados -- ver
+    /// `CargaVisual.ForcaDaCarga` --, e a sobrecarga continua mais forte que a carga comum). A COR e
+    /// sempre <see cref="CorDaChama"/>, que a forma guardou -- e na base essa cor era o
+    /// <see cref="CorDoKiCru"/>, exatamente "a mesma de sempre" que o dono esperava ver (hoje e a cor PESSOAL
+    /// do corpo, mais viva; o `CorDoKiCru` ficou sendo a reserva de quem ainda nao tem ficha).
     /// ==================================================================================
     /// </summary>
     public void ChamaDaCarga(bool ativa, float forca)
@@ -438,7 +449,8 @@ public partial class Aura : Node2D
 
     /// <summary>
     /// ACENDE COM ESTA COR, agora. E o emprestimo: em jogo so a cinematica do Oozaru o usa
-    /// (`Transformacao.AcenderAuraBase`), e ela pede a <see cref="CorPessoal"/> deste corpo.
+    /// (`Transformacao.AcenderAuraBase`), e ela pede a <see cref="CorPessoal"/> deste corpo -- desde o pedido 233 (2026-11-14), ja
+    /// mais viva (<see cref="Viva"/>): a aura base da cena e a mesma que a tecla C acende.
     ///
     /// A COR VEM DE FORA, ENTAO ELA NAO E "A DO JOGADOR" -- <see cref="_chamaEhPessoal"/> cai. E a
     /// leitura honesta: quem chamou aqui escolheu um valor, e uma ficha que chegasse no meio do
@@ -552,7 +564,7 @@ public partial class Aura : Node2D
     ///
     /// Recalcular todo quadro seria desperdicio: a escuridao muda devagar. Uma vez por segundo
     /// basta e o olho nao ve o degrau. (Enquanto o C esta segurado a `CargaVisual` ja repinta todo
-    /// quadro, porque a chama dela pulsa -- este relogio e pra quem esta aceso e parado.)
+    /// quadro, pra reler a cor daqui -- este relogio e pra quem esta aceso e parado.)
     /// </summary>
     public override void _Process(double delta)
     {
@@ -579,6 +591,9 @@ public partial class Aura : Node2D
     /// <summary>A cor que a luz esta lancando agora. Pra bancada.</summary>
     public Color CorDaLuzDeTeste => _luz.Color;
 
+    /// <summary>Que textura a luz usa (o id do objeto; 0 sem textura): toda aura tem de responder o MESMO -- ver <see cref="Radial"/>. Pra bancada.</summary>
+    public ulong TexturaDaLuzDeTeste => _luz.Texture?.GetInstanceId() ?? 0;
+
     /// <summary>
     /// ============================ DE QUE COR E A CHAMA DESTE CORPO ============================
     /// UMA resposta so, e ela mora aqui. A forma escreve por `Preparar`; quem DESENHA a chama le
@@ -596,8 +611,27 @@ public partial class Aura : Node2D
     /// apagada, e esta. O defeito e o que ela vai fazer DEPOIS. Quem desfaz e o ramo `def == null`
     /// do `World.PrepararAuraDaForma`, que reescreve cor E folha na volta.
     /// ========================================================================================
+    ///
+    /// (2026-11-14, o pedido 233) QUANDO A CHAMA E A PESSOAL, ESTA COR JA E A VIVA -- a conta mora na <see cref="CorDaChamaDe"/>. Quem
+    /// quer a cor do sorteio, crua, pergunta a <see cref="CorPessoal"/>.
     /// </summary>
     public Color CorDaChama => _kaioken ? CorDoKaioken : _corAcesa;
+
+    /// <summary>
+    /// (2026-11-14, o pedido 233) A COR DA CHAMA, AGORA, E A PESSOAL? -- a da base (e a da forma que usa a cor do jogador), e nao a de
+    /// uma forma, nem a emprestada de uma cena, nem o vermelho do Kaio-ken. A chama pessoal e a que sai MAIS VIVA (<see cref="Viva"/>,
+    /// aplicada na <see cref="CorDaChamaDe"/> e no <see cref="DefinirCorPessoal"/>); a bancada pergunta aqui de quem e a cor que mede.
+    /// </summary>
+    public bool ChamaEhPessoal => _chamaEhPessoal && !_kaioken;
+
+    /// <summary>(o pedido 233) A cor individual mais viva, no mesmo tom -- a conta e do Core (`CorDeAura.Viva`); aqui so a ponte de tipo.</summary>
+    public static Color Viva(Color cor)
+    {
+        Jandirus.Core.Appearance.Rgb v = Jandirus.Core.Appearance.CorDeAura.Viva(new Jandirus.Core.Appearance.Rgb(
+            (byte)Mathf.RoundToInt(Mathf.Clamp(cor.R, 0f, 1f) * 255f), (byte)Mathf.RoundToInt(Mathf.Clamp(cor.G, 0f, 1f) * 255f),
+            (byte)Mathf.RoundToInt(Mathf.Clamp(cor.B, 0f, 1f) * 255f)));
+        return new Color(v.R / 255f, v.G / 255f, v.B / 255f, cor.A);
+    }
 
     /// <summary>
     /// A COR QUE A FORMA (OU A BASE) GUARDOU, sem o vermelho do Kaio-ken por cima: a da chama divina, que fica por baixo
@@ -622,20 +656,16 @@ public partial class Aura : Node2D
     /// PUBLICA porque a <see cref="CargaVisual"/> quer a MESMA textura. Duas receitas de degrade
     /// dariam duas luzes com queda de borda diferente no mesmo corpo -- e a de carga e justamente
     /// a que acende ao lado da de forma.
+    ///
+    /// (2026-11-21, o pedido 240) UMA TEXTURA POR RAIO, E NAO UMA POR CHAMADA: quem a monta e guarda e o <see cref="Fogo.Radial"/>, que
+    /// ja tinha esta receita letra por letra, e o cache. Este metodo montava um `Gradient` e uma `GradientTexture2D` novos a cada
+    /// chamada -- e quem o chama e o `_Ready` de toda aura, ou seja TODO CORPO QUE ENTRA NA TELA, com a luz ainda apagada. Custava duas
+    /// vezes, e nenhuma delas no script: o motor gera os 320 x 320 pixels numa chamada ADIADA, depois do ultimo `_Process` do quadro
+    /// (3,5 ms por corpo), e cada textura de luz nova faz o renderizador remontar o atlas das luzes inteiro no preparo do desenho
+    /// (7,6 a 22 ms no quadro, com dois corpos ou com dezoito; a SAIDA de um corpo nao custa nada). Medido na `--diagestouro --avulsos` em
+    /// 2026-11-21, num monitor de 120 Hz (um quadro parado: 8,3 ms), o quadro inteiro em que o grupo entra na tela: dois corpos,
+    /// 20,1 a 22,5 ms; a tropa do Freeza (seis de uma vez), 40,6 a 42,5; oito, 50,9 a 58,4; dezoito, 103 a 120. Com uma textura so:
+    /// 8,1 a 8,4, 12,1 a 13,7, 15,0 a 17,4 e 31,2 a 33,2 -- o que sobra e o script de montar os nodes de cada corpo.
     /// </summary>
-    public static GradientTexture2D Radial(int raio)
-    {
-        var g = new Gradient();
-        g.SetColor(0, Colors.White);
-        g.SetColor(1, new Color(1, 1, 1, 0));
-        return new GradientTexture2D
-        {
-            Gradient = g,
-            Width = raio * 2,
-            Height = raio * 2,
-            Fill = GradientTexture2D.FillEnum.Radial,
-            FillFrom = new Vector2(0.5f, 0.5f),
-            FillTo = new Vector2(1.0f, 0.5f),
-        };
-    }
+    public static GradientTexture2D Radial(int raio) => Fogo.Radial(raio);
 }

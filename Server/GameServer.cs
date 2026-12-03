@@ -816,6 +816,38 @@ public sealed class ServerPlayer
 	public double CenaSegundos;
 
 	/// <summary>
+	/// (2026-11-28, os pedidos 263 e 264) QUANTO DA CENA QUE PRENDE ESTE CORPO E DE UMA TRANSFORMACAO DE FORMA -- a cheia (a da primeira
+	/// vez, com a cutscene), a encurtada e a do Oozaru. Enquanto ele conta, a tecla X nao faz nada (`GameServer.ReverterOuLiberar`).
+	/// O dono, perguntado se o X no meio da cutscene da primeira transformacao devia ser ignorado ou cancelar a transformacao:
+	/// *"Ignorar o X"* (o 263: o prazo so nascia na cena de estreia, e o campo se chamava `EstreiaSegundos`); e, perguntado se o X
+	/// tambem devia ser ignorado no meio da transformacao curta: *"Sim, em toda cena"* (o 264).
+	///
+	/// UM PRAZO PROPRIO, E NAO UM SIM/NAO AO LADO DO `CenaSegundos`: aquele campo tem outros donos -- a fusao, o bio, a saga do Majin
+	/// e a cena de chefe o escrevem sem passar pelo `MarcarCena`. Um sim/nao ficaria aceso da ultima transformacao e calaria o X na
+	/// cena seguinte, que nao e transformacao de forma nenhuma. Este so nasce no `MarcarCena` (o valor do `CenaSegundos` que ele acabou
+	/// de marcar: zero quando a forma entra sem cena) e so desce no tique da forma, junto do outro e sem nunca passar dele. (A cena
+	/// de outro dono que ESTIQUE uma transformacao em curso nao estica a tranca: ela vale ate o tempo da transformacao acabar. A que
+	/// a solte leva a tranca junto.)
+	///
+	/// VIVO, nao vai pro disco -- como o `CenaSegundos`.
+	/// </summary>
+	public double FormaSegundos;
+
+	/// <summary>
+	/// (2026-11-29, o pedido 268) ESTA CENA DE TRANSFORMACAO JA AVISOU QUE NAO TERMINOU? O gesto de forma ignorado no meio dela (o X, o C
+	/// duplo, a tecla de forma) avisa no chat de quem apertou UMA vez por cena -- o dono: *"Mostrar a frase"*. Volta a falso em toda cena
+	/// que o `MarcarCena` marca. VIVO, nao vai pro disco -- como o `FormaSegundos`. Ver `GameServer.IgnoradoPelaTransformacao`.
+	/// </summary>
+	public bool CenaAvisada;
+
+	/// <summary>
+	/// (2026-11-26, o pedido 257) O MODO DEUS DO ADMIN (`/god`, `GameServer.AdminFerramentas.cs`): nada fere este corpo, ele nao cai e nao
+	/// morre (so pelo `/kill` do admin, por desejo ou de velhice), e o Ki e o vigor voltam cheios a cada tique. VIVO, nao vai pro disco:
+	/// sai com o relog.
+	/// </summary>
+	public bool ModoDeus;
+
+	/// <summary>
 	/// (v0.3.0) DESDE QUANDO (ms) ESTE CORPO CONCENTRA A SUPERNOVA -- zero = nao concentra. Quem escreve e o ultimato da
 	/// saga (`GameServer.ComecarASupernova`); o corpo vira `Ocupacao.Supernova` e a tela desenha o sol. Vivo, como o
 	/// `CenaSegundos`: o chefe de saga renasce no reinicio sem carga nenhuma.
@@ -1586,11 +1618,32 @@ public sealed class ServerPlayer
 	public int PoderDaRacaVersao;
 
 	/// <summary>
-	/// (2026-10-17) OS MESES VIVIDOS RUMO AO PROXIMO ANO (0 a 9) e O MES DO CALENDARIO ATE O QUAL A IDADE JA FOI CONTADA -- os decimos do
-	/// `Age` e o `LastYear` do DM. Vao pro disco. Ver `GameServer.Calendario.cs` e `Envelhecimento.ContarMeses`.
+	/// (2026-10-17) OS MESES VIVIDOS RUMO AO PROXIMO ANO (0 a 9) -- os decimos do `Age` do DM. Vao pro disco. (2026-12-02, o pedido 281)
+	/// Cada um vale 36 min de relogio (`Envelhecimento.MsPorMes`), e nao mais um mes do calendario. Ver `GameServer.Calendario.cs`.
 	/// </summary>
 	public int MesesDaIdade;
-	public long MesDaIdade;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O INSTANTE (ms UTC do relogio da idade, `GameServer.RelogioDaIdadeMs`) ATE O QUAL A IDADE JA FOI CONTADA
+	/// -- o `LastYear` do DM, em relogio de verdade. Anda so meses inteiros (o resto fica guardado), anda tambem pro morto e pro Deus da
+	/// Destruicao (que nao envelhecem nem recuperam depois), e a juventude o poe em "agora". Zero = nunca contado: o personagem NOVO e
+	/// carimbado pelo `Entrar` que segue a criacao (*"apos a criacao"*), e o save de antes do pedido 281 comeca a contar no primeiro
+	/// login, com a idade que tem (nao e retroativo). Vai pro disco.
+	/// </summary>
+	public long IdadeContadaAteMs;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) O TEMPO NO JOGO (ms) que este corpo ja passou no fim da vida desde o ultimo sorteio da velhice -- o
+	/// relogio do *"a cada 1 hora no jogo, o server vai checar se ele vai morrer pela idade"*. Vai pro disco (relogar nao zera nem compra
+	/// sorteio); zera abaixo do lifespan e na morte. Ver `GameServer.SortearAVelhice`.
+	/// </summary>
+	public long MsDeVelhice;
+
+	/// <summary>
+	/// (2026-12-02, o pedido 281) Quando o sorteio da velhice viu este corpo pela ultima vez (ms do relogio da idade), ou 0. So da sessao:
+	/// a hora fora do jogo nao sorteia.
+	/// </summary>
+	public long VelhiceVistaEmMs;
 	public long CriadoEm;
 
 	/// <summary>
@@ -2160,30 +2213,11 @@ public partial class GameServer : Node
 	}
 
 	/// <summary>
-	/// O CORPO CHEGOU AO FIM? -- o `if(Body<0.1)` do `AgeCheck` (`Aging.dm:176-183`).
-	///
-	/// ============================ POR QUE ELE NAO MORA NUM TIQUE ============================
-	/// No DM o `AgeCheck` e chamado de DOIS lugares: o login (`Login.dm:345`) e o virar do ano
-	/// (`WorldClock.dm:92`, o `proc/Years()`, uma vez por ano do mundo) -- e ele ainda sai cedo se
-	/// `LastYear == Year` (`Aging.dm:113`). Ou seja: quem manda e o RELOGIO DE ANO, nao o tique.
-	///
-	/// (2026-10-17) O CALENDARIO CHEGOU (`GameServer.Calendario.cs`): a idade anda sozinha, um mes por mes
-	/// do mundo, e os pontos fieis sao os que mexem nela -- a virada do mes (`ContarOCalendario`), o login,
-	/// a Sala do Tempo (`EnvelhecerNaSala`) e os meses de fora do calendario (`EnvelhecerMeses`: o Growth
-	/// Spurt e o Toque do Tempo). Poe-lo no `TickFichas` seria perguntar 5x por segundo uma coisa que so
-	/// muda quando alguem envelhece.
-	/// =======================================================================================
-	///
-	/// MEDIDO ANTES DE LIGAR: nos 67 saves de hoje, 56 personagens tem idade e raca, e ZERO cruzam
-	/// a linha (todos em 18 anos, contra auge 50 do Humano e 80 do Saiyajin). Ninguem morre ao
-	/// ligar isto.
+	/// O CORPO CEDEU AO TEMPO -- o fim do `AgeCheck` do DM (`Aging.dm:176-183`). (2026-12-02, o pedido 281) Quem decide e o sorteio de hora
+	/// em hora (<see cref="SortearAVelhice"/>); aqui mora so a morte, com a marca de que ela nao tem volta.
 	/// </summary>
-	/// <returns>Verdadeiro se ele morreu agora.</returns>
-	private bool ConferirMorteDeVelhice(ServerPlayer pl)
+	private void MorrerDeVelhice(ServerPlayer pl)
 	{
-		if (pl.Ficha.dead || pl.Ficha.aged_out) return false;
-		if (!Jandirus.Core.Races.Envelhecimento.MorreuDeVelhice(pl.Ficha.Race, pl.Idade)) return false;
-
 		// A MARCA VEM ANTES DA MORTE, e a ordem importa: o `AoMorrer` dispara de dentro do
 		// `Morrer()` e e de la que saem o prazo e a viagem pro Outro Mundo. Marcar depois deixaria
 		// esse gancho rodar sem saber que esta e a morte que nao tem volta.
@@ -2201,7 +2235,6 @@ public partial class GameServer : Node
 			Avisar(o, o == pl ? "seu corpo enfim cede ao tempo." : $"{pl.Name} morre de velhice.");
 
 		GD.Print($"[server] {pl.Name} morreu de velhice aos {pl.Idade} anos ({pl.Ficha.Race}).");
-		return true;
 	}
 
 	/// <summary>Um degrau pode ter concedido verb novo: o menu do cliente precisa saber.</summary>
@@ -2389,6 +2422,9 @@ public partial class GameServer : Node
 			// de canal no fio -- esta medido em `Protocol.ChannelVoz`, e la tambem esta o que ela viraria
 			// (excecao no `Send`) no dia em que este canal levasse algo canalizado.
 			ChannelsCount = Protocol.TotalDeCanais,
+			// (2026-11-23, o pedido 243) OS BYTES DO FIO, contados: e deles que sai o "fio: N MB enviados" da linha `[perf ...] minuto`
+			// -- ver `GameServer.Perf.cs`. Custa uma soma por pacote.
+			EnableStatistics = true,
 		};
 	}
 
@@ -4108,25 +4144,39 @@ public partial class GameServer : Node
 	{
 		_listener.ConnectionRequestEvent += AoPedirConexao;   // a senha de entrada E a versao -- ver GameServer.Versao.cs
 		_listener.PeerConnectedEvent += peer => GD.Print($"[server] conexao de {peer.Address}");
-		_listener.PeerDisconnectedEvent += (peer, info) => Drop(peer);
+		// (2026-11-23, o pedido 243) cada evento da leitura da rede e cronometrado: o mais caro sai pelo nome quando a leitura e lenta
+		// -- ver `GameServer.Perf.cs`.
+		_listener.PeerDisconnectedEvent += (peer, info) =>
+		{
+			long comeco = System.Diagnostics.Stopwatch.GetTimestamp();
+			Drop(peer);
+			PerfEvento(comeco, PerfSaida);
+		};
 		_listener.NetworkReceiveEvent += (peer, reader, channel, method) =>
 		{
+			long comeco = System.Diagnostics.Stopwatch.GetTimestamp();
+			int tipo = reader.AvailableBytes > 0 ? reader.PeekByte() : 0;
 			try { Handle(peer, reader); }
 			catch (Exception ex) { GD.PushWarning($"[server] pacote invalido de {peer.Address}: {ex.Message}"); }
+			PerfEvento(comeco, tipo);
 		};
 	}
 
 	public override void _Process(double delta)
 	{
 		if (!Running) return;
-		_net.PollEvents();
+		LerARede();   // o `PollEvents`, cronometrado -- `GameServer.Perf.cs`
 
 		_accumulator += delta;
+		int tiques = 0;
 		while (_accumulator >= Protocol.TickSeconds)
 		{
 			_accumulator -= Protocol.TickSeconds;
 			Tick();
+			tiques++;
 		}
+		PerfFecharOQuadro(delta, tiques);
+		if (_cargaLigada) QuadroDaCarga();   // a bancada de carga (`--cargateste`) anda DEPOIS do quadro do servidor, fora do que a regua mede
 	}
 
 	public override void _ExitTree()
@@ -4197,6 +4247,8 @@ public partial class GameServer : Node
 		// (2026-10-19) E QUEM ESTA AO LEME TAMBEM NAO: pilotando nao se usa skill nem poder, e ele ouve por que. So o gesto de LIGAR e engolido;
 		// o de desligar (soltar a guarda ou a carga, parar a atividade) passa, sem efeito. Ver `GameServer.Leme.cs`.
 		if (ComandoDeCorpo(id) && _byPeer.TryGetValue(peer, out ServerPlayer? aoLeme) && RecusarComandoAoLeme(aoLeme, id, reader)) return;
+		// (2026-11-05, o pedido 230) E NO TEMPO PARADO DO GULDO NINGUEM AGE: so o gesto de desligar passa. Ver `GameServer.TempoParado.cs`.
+		if (_byPeer.TryGetValue(peer, out ServerPlayer? noTempoParado) && TempoParadoRecusa(noTempoParado, id, reader)) return;
 
 		// ...E QUEM ESTA MINERANDO E AGE, PARA DE MINERAR (ver `GameServer.Recursos.cs`).
 		AgirInterrompeAMineracao(peer, id);
@@ -4321,7 +4373,9 @@ public partial class GameServer : Node
 				{
 					// DESCER PELA TECLA E "REVERTER / LIBERAR" (item 8 do playtest de 2026-10-10): o Ki acima
 					// de 100% volta a 100%; senao, um estagio pra tras. Ver `ReverterOuLiberar`.
-					if (subir) Transformar(quemTransforma, subir: true);
+					// (2026-11-29, o pedido 267) E SUBIR PELA TECLA E O C DUPLO, que no meio da cena de transformacao nao faz nada.
+					// Ver `SubirPeloCDuplo`.
+					if (subir) SubirPeloCDuplo(quemTransforma);
 					else ReverterOuLiberar(quemTransforma);
 				}
 				break;
@@ -4410,10 +4464,13 @@ public partial class GameServer : Node
 				if (tamVoz == 0 || tamVoz > Jandirus.Core.Social.VozLocal.MaxBytesDeQuadro
 					|| reader.AvailableBytes < tamVoz) break;
 				reader.GetBytes(_quadroDeVoz, tamVoz);
+				// (pedido 235e) A COPIA DO QUADRO ANTERIOR, se veio: fica no mesmo buffer, logo depois do quadro, e o
+				// relay a repassa como veio. Ver `FioDoRadio.LerACopia`.
+				int caudaDaVoz = FioDoRadio.LerACopia(reader, _quadroDeVoz, tamVoz);
 				if (!_byPeer.TryGetValue(peer, out ServerPlayer? quemFala)) break;
 				// COM A REDE RUIM DA BANCADA (`--vozrede`) o quadro passa por ela antes: some, ou espera.
-				if (_vozRedeLigada) VozPelaRedeRuim(quemFala, seqDoFalante, _quadroDeVoz, tamVoz);
-				else RecebiVoz(quemFala, seqDoFalante, _quadroDeVoz, tamVoz, EstaCalado(quemFala));
+				if (_vozRedeLigada) VozPelaRedeRuim(quemFala, seqDoFalante, _quadroDeVoz, tamVoz, cauda: caudaDaVoz);
+				else RecebiVoz(quemFala, seqDoFalante, _quadroDeVoz, tamVoz, EstaCalado(quemFala), caudaDaVoz);
 				break;
 			}
 			// A VOZ PELO RADIO DO SCOUTER, colada na de perto: o mesmo quadro, por outra rota. Ver `GameServer.Radio.cs`.
@@ -4440,7 +4497,8 @@ public partial class GameServer : Node
 	/// </summary>
 	private void Login(NetPeer peer, string conta, string senha)
 	{
-		if (_byPeer.ContainsKey(peer) || _logados.ContainsKey(peer)) return;
+		// (2026-11-23, o pedido 243) ...nem quem ja esta no MEIO de um login, esperando a conta da senha.
+		if (_byPeer.ContainsKey(peer) || _logados.ContainsKey(peer) || _loginsEmCurso.ContainsKey(peer)) return;
 
 		// LIMPEZA EM CURSO: ninguem entra. A janela e de milissegundos, mas quem entrasse nela
 		// gravaria uma conta nova DEPOIS de o disco ser varrido -- e o servidor "novo" nasceria com
@@ -4469,23 +4527,71 @@ public partial class GameServer : Node
 		if (senha.Length < 3) { Recusar(peer, "escolha uma senha de pelo menos 3 caracteres"); return; }
 		if (_store == null) { Recusar(peer, "servidor sem armazenamento"); return; }
 
-		// a mesma conta em duas telas brigaria pelo arquivo
-		if (_logados.Values.Any(a => string.Equals(a.Conta, conta, StringComparison.OrdinalIgnoreCase))
-			|| _players.Values.Any(p => string.Equals(p.Conta, conta, StringComparison.OrdinalIgnoreCase)))
+		// a mesma conta em duas telas brigaria pelo arquivo -- e "a mesma" e o mesmo nome OU o mesmo arquivo (2026-11-23, o pedido 244:
+		// "joao!" e "joao_" abrem o `joao_.json`). Ver `GameServer.PortaDoLogin.cs`.
+		if (ContaJaConectada(conta))
 		{
 			Recusar(peer, "essa conta ja esta conectada");
 			return;
 		}
 
-		AccountSave? acc = _store.Carregar(conta);
+		// ============================ A CONTA DA SENHA SAI DA THREAD DO JOGO (2026-11-23, o pedido 243) ============================
+		// As 100 mil rodadas do PBKDF2 rodavam AQUI, dentro da leitura da rede, e seguravam o tique de todo mundo a cada login,
+		// senha errada ou conta nova. Agora o `Login` so PEDE a conta (ela roda fora, com a senha, o sal e o hash) e o resto dele e
+		// o `FecharOLogin`, logo abaixo, chamado quando ela fica pronta. Ver `GameServer.LoginForaDoTique.cs`.
+		// ==========================================================================================================================
+		// (2026-11-23, o pedido 244) A CONTA DE ARQUIVO ILEGIVEL NAO E CONTA NOVA: e recusada aqui, antes da conta da senha, e o arquivo
+		// fica como esta. Ver `GameServer.PortaDoLogin.cs`.
+		if (_store.Abrir(conta, out AccountSave? lida, out string porque) == AccountStore.Leitura.Ilegivel)
+		{
+			RecusarAContaIlegivel(peer, conta, porque);
+			return;
+		}
+		PedirAContaDaSenha(peer, conta, senha, lida);
+	}
+
+	/// <summary>
+	/// O RESTO DO LOGIN, com a conta da senha feita (<paramref name="feita"/>): a conta nova nasce, a senha errada e recusada, o
+	/// banimento e conferido e a tela de selecao sai. Roda na thread do jogo -- chamado pelo `ConcluirOsLoginsProntos` (ou na
+	/// hora, pela conta antiga sem senha). Ver `GameServer.LoginForaDoTique.cs`.
+	/// </summary>
+	private void FecharOLogin(NetPeer peer, string conta, ContaDaSenha feita)
+	{
+		// O SERVIDOR ANDOU ENQUANTO A CONTA RODAVA: a conta que outra conexao ocupou nesse meio tempo e conferida de novo, com a
+		// mesma frase. (As outras recusas de estado do `Login` nao tem como mudar ate aqui: o par so tem um login em curso e nao
+		// loga por outro caminho; a loja nasce com o servidor; e a limpeza total comeca e acaba dentro de uma chamada, na thread do
+		// jogo, e derruba quem esta no meio do login -- `DerrubarTodoMundoParaALimpeza`.)
+		AccountStore loja = _store!;
+		if (ContaJaConectada(conta))
+		{
+			Recusar(peer, "essa conta ja esta conectada");
+			return;
+		}
+
+		// A CONTA E LIDA DE NOVO, AGORA: e ESTE objeto que fica vivo em `_logados` e que regrava o arquivo inteiro, entao ele tem de
+		// ser o do disco deste instante -- a copia de antes da conta da senha levaria embora o que mudou no meio (o banimento, a
+		// ficha esquecida de uma vaga reciclada). E a conta feita so vale pro sal e o hash com que foi feita: a conta que nasceu
+		// por outra conexao, sumiu ou trocou de senha no meio e recusada, e quem tenta de novo passa pelo caminho normal.
+		// (2026-11-23, o pedido 244) ...e o arquivo que ficou ILEGIVEL no meio -- ou apareceu ilegivel no lugar de uma conta que nao
+		// existia -- e recusado como no `Login`: a conta feita pra uma conta nova gravaria por cima dele.
+		if (loja.Abrir(conta, out AccountSave? acc, out string porque) == AccountStore.Leitura.Ilegivel)
+		{
+			RecusarAContaIlegivel(peer, conta, porque);
+			return;
+		}
+		if (feita.Nova ? acc != null : acc == null || acc.Sal != feita.Sal || acc.Hash != feita.Hash)
+		{
+			Recusar(peer, "login interrompido -- tente de novo");
+			GD.Print($"[server] a conta '{conta}' mudou enquanto a senha de {peer.Address} era conferida: login recusado");
+			return;
+		}
 		if (acc == null)
 		{
-			(string sal, string hash) = AccountStore.Cadastrar(senha);
-			acc = new AccountSave { Conta = conta, Sal = sal, Hash = hash, CriadaEm = NowMs() };
-			_store.Gravar(acc);
+			acc = new AccountSave { Conta = conta, Sal = feita.Sal, Hash = feita.Hash, CriadaEm = NowMs() };
+			loja.Gravar(acc);
 			GD.Print($"[server] conta NOVA: {conta}");
 		}
-		else if (!AccountStore.Confere(acc, senha))
+		else if (!feita.Confere)
 		{
 			Recusar(peer, "senha incorreta");
 			GD.Print($"[server] senha errada na conta '{conta}' de {peer.Address}");
@@ -4750,9 +4856,6 @@ public partial class GameServer : Node
 			CorposVersao = NasceSemAVersaoDosCorposDeTeste ? 0 : CharacterSave.VersaoDosCorpos,
 			Nome = nome, Raca = ficha.Race, Planeta = ficha.Planet, Genero = ficha.Gender,
 			Linhagem = ficha.ChosenClass, Idade = ficha.Age, Visual = visual, Ficha = lutador,
-			// (2026-10-17) O CALENDARIO CONTA A IDADE DELE A PARTIR DE HOJE: sem isto o primeiro mes que virasse lhe somaria os meses de antes
-			// de ele nascer. Ver `GameServer.Calendario.cs`.
-			MesDaIdade = MesDoCalendario,
 			Historia = ficha.Backstory.Trim(), Porte = ficha.Porte,
 			CriadoEm = nasceuEm,
 			// (2026-10-18) O FILHO DE SANGUE HUMANO OU SAIYAJIN NASCE BEBE, por uma hora de jogo. Ver `GameServer.Bebe.cs`.
@@ -4942,27 +5045,22 @@ public partial class GameServer : Node
 		AplicarEfeitos(pl);
 
 		// ============================ O CORPO AINDA AGUENTA? ============================
-		// `AgeCheck()` no login (`Login.dm:345`) -- a SEGUNDA das duas portas do original, ao lado do
-		// virar do mes. (2026-10-17) Desde o calendario a idade anda sozinha, e e aqui que chegam os
-		// meses que o personagem passou FORA (`ContarOCalendarioNoLogin`, logo abaixo da divida). Ela
-		// tambem pega o save que ja estava do outro lado da linha -- idade posta por admin, personagem
-		// importado, ou a propria Sala do Tempo num servidor que caiu no meio.
+		// `AgeCheck()` no login (`Login.dm:345`) -- a SEGUNDA das duas portas do original. E aqui que
+		// chegam os meses que o personagem passou FORA (`ContarAIdade`, logo abaixo da divida).
 		// DEPOIS do `PrepararCombate` e do `AplicarPoderes`, e nao antes: `Morrer()` precisa do
 		// `pl.Combate`, e a primeira versao de checagens assim neste arquivo saiu calada por rodar
-		// cedo demais (ver o comentario do `--feridateste` logo abaixo).
+		// cedo demais (ver o comentario do `--feridateste` logo abaixo). (2026-12-02, o pedido 281) A
+		// MORTE de velhice nao sai mais daqui: e o sorteio de hora em hora no jogo (`SortearAVelhice`), e
+		// a hora fora do jogo nao sorteia.
 		// ============================ A DIVIDA DO DESEJO VEM ANTES DA VELHICE ============================
 		// `Aging.dm:114-122` roda **antes** de qualquer guarda de nao-envelhecer, e a ordem e do DM: o
 		// preco do "Mais Forte do Universo" passa por cima de imortal, vampiro e Deus da Destruicao.
-		// Aqui ele vem antes do `ConferirMorteDeVelhice` pelo mesmo motivo -- e porque as duas mortes
-		// marcam `aged_out`, e a que cobra a divida tem que ser a que anuncia o porque.
 		// ============================================================================================
 		ConferirDividaDoSupremo(pl);
 
-		// (2026-10-17) OS MESES QUE PASSARAM COM ELE FORA -- o `Age += Year - LastYear` do `AgeCheck` do login. O aviso sai depois, com o
-		// mundo ja na tela (`AvisarDoCalendarioNoLogin`). Ver `GameServer.Calendario.cs`.
-		int anosLaFora = ContarOCalendarioNoLogin(pl);
-
-		ConferirMorteDeVelhice(pl);
+		// (2026-12-02, o pedido 281) O TEMPO QUE PASSOU COM ELE FORA -- *"envelhece mesmo offline"*: 1 ano a cada 6 h de relogio. O aviso
+		// sai depois, com o mundo ja na tela (`AvisarDoCalendarioNoLogin`). Ver `GameServer.Calendario.cs`.
+		int anosLaFora = ContarAIdade(pl, avisar: false);
 
 		// A LINGUA DOS DEUSES no login -- a cadeia de `sdb_login_check()` do DM
 		// (`ProceduralSpace.dm:1464`, chamada de `Login.dm:327`). E uma das DUAS bocas obrigatorias:
@@ -5191,6 +5289,10 @@ public partial class GameServer : Node
 		// A DO BATISMO DEPOIS DA CONQUISTA: ela le o livro dos dominios (quem domina e quem da o nome) e
 		// mexe nele -- devolvendo tudo no fim. Ver `GameServer.BatismoTeste.cs`.
 		if (_batismoDeTeste) { _batismoDeTeste = false; RodarBancadaDoBatismo(pl); }
+
+		// A DO AVISO DE MEMBRO ARRANCADO (`--avisomembroteste`, o pedido 280): o host e o jogador que perde o braco a vista dos corpos de
+		// bancada, e o dono do `Peer` que um deles pega emprestado. A flag e lida la dentro. Ver `GameServer.AvisoDeMembroTeste.cs`.
+		RodarBancadaDoAvisoDeMembroSePedida(pl);
 
 		// A DO TRANSE: o host mergulha e acorda uma duzia de vezes, e volta como estava. Ver `GameServer.TranseTeste.cs`.
 		if (_transeDeTeste) { _transeDeTeste = false; RodarBancadaDoTranse(pl); }
@@ -5641,7 +5743,13 @@ public partial class GameServer : Node
 		// So no corpo proprio, como o bebe -- dentro do hospede o mundo ve o hospede, e fundido, a fusao.
 		w.Put((byte)((corpoProprio && EhBebe(p) && !BebeSemMarcaNoPacoteDeTeste ? 1 : 0)
 					 | (p.CorpoDaPosse != null && !TuffleSemCabeloBrancoDeTeste ? 2 : 0)
-					 | (corpoProprio && p.Ficha.NeoTuffle && !TuffleSemCorpoDoBabyDeTeste ? 4 : 0)));
+					 | (corpoProprio && p.Ficha.NeoTuffle && !TuffleSemCorpoDoBabyDeTeste ? 4 : 0)
+					 // (2026-11-05, o pedido 230i) O BIT 3 E O CORPO 20% MAIOR do molde (o Recoome) -- `MoldeDeNpc.Corpulento`
+					 | (p.Papel?.Molde is { Corpulento: true } ? 8 : 0)
+					 // (2026-12-02, o pedido 281) O BIT 4 E O CABELO BRANCO de quem passou do auge da raca, vivo ou morto
+					 // (`Appearance.CabeloDeVelho`). So no corpo proprio: fundido ou disfarcado, o mundo ve outro. O NPC sai pela idade do
+					 // molde (`GameServer.Npc.cs`), que nunca passa do auge; o clone e o reflexo, pela idade copiada do dono.
+					 | (corpoProprio && Jandirus.Core.Races.Envelhecimento.PassouDoAuge(p.Ficha.Race, p.Idade) ? 16 : 0)));
 		return w;
 	}
 
@@ -6222,6 +6330,7 @@ public partial class GameServer : Node
 
 	private void Drop(NetPeer peer)
 	{
+		_loginsEmCurso.Remove(peer);   // (2026-11-23, o pedido 243) caiu esperando a conta da senha: ela acaba e nao e de ninguem
 		_logados.Remove(peer);   // caiu na tela de selecao: nao ha nada a salvar
 		if (!_byPeer.Remove(peer, out ServerPlayer? pl)) { _contas.Remove(peer); return; }
 
@@ -6412,6 +6521,10 @@ public partial class GameServer : Node
 
 	private void Tick()
 	{
+		// (2026-11-23, o pedido 243) A REGUA DO TIQUE abre aqui e fecha na ultima linha; cada `PerfMarcar` daqui pra baixo fecha um
+		// bloco. Ela so le o relogio: nao muda a ordem nem o que roda. Ver `GameServer.Perf.cs`.
+		PerfAbrirOTique();
+
 		// ONDE ESTAO OS CORPOS -- **a PRIMEIRA linha do tique, e a ordem e a regra**.
 		//
 		// A grade de colisao corpo-a-corpo e lida por TODO mundo que anda neste tique: o NPC do
@@ -6420,11 +6533,14 @@ public partial class GameServer : Node
 		// quadro passado -- e o sintoma disso e o pior possivel numa colisao: "A parou em B, mas B
 		// atravessou A", no mesmo instante. Ver `GameServer.Corpos.cs`.
 		MontarAsGrades();
+		TickDoTempoParado();   // (2026-11-05, o pedido 230) o tempo parado do Guldo volta no prazo, antes de tudo que ele segura -- `GameServer.TempoParado.cs`
+		PerfMarcar(BlocoDoTique.Grades);
 
 		// O combate anda no tick CHEIO (30 Hz): recarga de golpe e atordoamento sao contados
 		// em fracao de segundo, e a ficha so roda a 5 Hz.
 		TickCombate(Protocol.TickSeconds);
 		TickDoPoderEmUso();   // O PODER EM USO (power up / power down): quem esconde o poder de proposito continua escondido (30 Hz, ANTES do tique de ficha, que e quem refaz a conta de poder), e a 5 Hz a raiva de quem relaxou e o retrato pra tela -- ver GameServer.PoderEmUso.cs
+		PerfMarcar(BlocoDoTique.Combate);
 
 		// OS DEZ RELOGIOS DO CORPO -- forma, carga, voo, nado, Oozaru, Frost, furia e as tres
 		// disciplinas divinas. Eram dez `foreach` soltos aqui; viraram um bloco com NOME em
@@ -6440,6 +6556,7 @@ public partial class GameServer : Node
 		TickDasGosmas();     // (2026-11-01, o pedido 219) a gosma do Majin: espreita, caca, gruda, engole e voa pro dono -- ver `GameServer.GosmaDoMajin.cs`
 		TickDosSonos();   // (2026-10-18) o SLEEP do Majin: 5 s deitado, e qualquer incomodo acorda -- ver `GameServer.SonoDoMajin.cs`
 		TickDeBills(Protocol.TickSeconds);   // BILLS E WHIS (dono, 2026-10-11): a visita a Terra, quem existe, e as lutas da casa -- DEPOIS dos relogios do corpo (a precisao do Whis volta ao cheio logo apos drenar). Ver `GameServer.Bills.cs`
+		PerfMarcar(BlocoDoTique.Relogios);
 
 		// O POVOAMENTO VEM ANTES DE OS CORPOS PENSAREM, e a ordem e a mesma razao do bloco acima: um
 		// habitante que nasce neste tique ja e dirigido neste tique. Depois, ele passaria um quadro
@@ -6449,10 +6566,12 @@ public partial class GameServer : Node
 		// O CUSTO E O DRENO, e ele e de 1 corpo por tique de proposito (ver `Povoamento.NascimentosPorTique`):
 		// a manutencao decide de 5 em 5 min, este laco so paga a conta espalhada.
 		TickDoPovoamento(Protocol.TickSeconds);
+		PerfMarcar(BlocoDoTique.Povoamento);
 
 		// os corpos SEM DONO -- clones da mente, NPCs do povoamento e Oozarus fora de controle --
 		// pensam e agem no tick cheio, pelas mesmas funcoes do jogador
 		TickDosCorposSemDono(Protocol.TickSeconds);
+		PerfMarcar(BlocoDoTique.Corpos);
 
 		// A PORTA ABRE NO TICK CHEIO. Ela e uma parede que some, e uma parede que some com atraso
 		// visivel e uma parede em que o jogador esbarra -- 5 Hz dariam ate 200 ms de porta fechada
@@ -6511,6 +6630,7 @@ public partial class GameServer : Node
 		// canal e conferido de segundo em segundo (`sleep(10)`), o que deixa uma janela pra dar um
 		// passo e voltar dentro do mesmo segundo sem cancelar nada. Ver `TickDoArranque`.
 		TickDoArranque(Protocol.TickSeconds);
+		PerfMarcar(BlocoDoTique.Mundo);
 
 		// OS ATAQUES DE KI. Dois tiques, e a ORDEM entre eles e a regra:
 		//   * o CANAL primeiro, porque e ele quem PARE o raio (a carga fechando) e quem o mata por
@@ -6537,6 +6657,7 @@ public partial class GameServer : Node
 		// ...E O SEGUNDO APERTO das tecnicas que se seguram (v0.2.1) -- o mesmo desenho, pra barragem, a esfera e o rugido.
 		TickDoSegundoApertoDaIa();
 		TickDaTechPortada(Protocol.TickSeconds);   // (v0.2.1) a pesca e as maquinas do lote da tech -- `GameServer.TechDeBolso.cs`
+		PerfMarcar(BlocoDoTique.Ki);
 
 		// A LIMPEZA DO CACHE DE PAREDE DA VOZ. Ela se guarda sozinha (`< 64` sai na hora): varrer um
 		// dicionario de tres entradas 30x por segundo seria pagar pela limpeza mais do que se limpa.
@@ -6593,6 +6714,7 @@ public partial class GameServer : Node
 		// (2026-10-18) AS POSSES DO NEO TUFFLE, com os corpos ja onde ficaram neste tique: o hospede anda com o Tuffle (e troca de zona com ele),
 		// e o corpo emprestado que caiu o expulsa. Ver `GameServer.NeoTuffle.cs`.
 		TickDasPosses();
+		PerfMarcar(BlocoDoTique.Lugares);
 
 		// O TIQUE DAS SKILLS anda junto do da ficha, e nao por acaso: `NiveisDeSkill` foi
 		// calibrado em 0,2 s por tique (5 Hz) e `TicksPorFicha` da exatamente isso a 30 Hz.
@@ -6609,6 +6731,7 @@ public partial class GameServer : Node
 		if (++_tickCount % TicksPorFicha == 0)
 			{ TickFichas(); TickDosNiveis(); TickDasFeridas(); TickDasAureolas(); TickDosCadaveres(); TickDasPecas(); TickDoEfetorG11(); }
 		if (_tickCount % TicksEntreFatos == 0) TickDosFatos();   // OS FATOS (o que decide que verbs existem pra cada um: convite na mesa, aluno, dominio...) se LEEM a 5 Hz e so saem quando mudam -- ver `GameServer.Fatos.cs`
+		PerfMarcar(BlocoDoTique.Fichas);
 		// O EMBATE ANDA NO TIQUE CHEIO: os corpos se cruzam a cada 260 ms e as letras tem prazo de
 		// 900 ms. A 5 Hz o prazo erraria por ate 200 ms, que num quick time event e a diferenca
 		// entre acertar e nao.
@@ -6639,6 +6762,7 @@ public partial class GameServer : Node
 		// efeito de fim caindo fora do fim. Custo fora de uma fusao: uma comparacao de inteiro (ver a
 		// primeira linha de la).
 		TickDaCenaDeFusao();
+		PerfMarcar(BlocoDoTique.Embates);
 
 		// O CONVIVIO ENTRA NESTE MESMO BLOCO DE 1 Hz e cobra 3 segundos POR PESSOA la dentro (ver
 		// `TickDoConvivio`): quem manda no passo e o prazo de cada jogador, e este laco so pergunta
@@ -6674,14 +6798,19 @@ public partial class GameServer : Node
 			if (_tickCount % TicksPorSegundo == 0) TickDaVidaLigada();   // (2026-11-01, o pedido 216) o aviso urgente ao Deus da Destruicao e a morte dele com o ultimo Kaioshin -- ver `GameServer.VidaLigada.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDoBoo();   // (2026-11-01, o pedido 218) o relogio da divisao do Fat Boo, a caca do Super Boo e a virada pro Kid -- ver `GameServer.SagaDoBuu.cs`
 			TickDaSnakeWay();   // (2026-10-27) A CORRIDA DA SNAKE WAY a cada tique: o voo cancela, a chegada ao Sr. Kaioh fecha -- ver GameServer.SnakeWay.cs
+		PerfMarcar(BlocoDoTique.Segundo);
 
 		// SALVAMENTO PERIODICO: sem isto, uma queda do servidor custa tudo desde o login.
 		// Dois minutos e o maximo de treino que alguem pode perder.
-		if (_tickCount % TicksPorSave == 0)
+		// (2026-11-23, o pedido 243) A JANELA SO ANOTA QUEM ESTA NO JOGO, e dali em diante sai UM jogador por tique: eram todos no
+		// mesmo tique, e com trinta jogadores o mundo parava pra gravar. Ver `GameServer.GravacaoPeriodica.cs`.
+		if (_tickCount % TicksPorSave == 0 || GravacaoPeriodicaJaDeTeste)
 		{
-			foreach (ServerPlayer pl in _players.Values) Persistir(pl);
+			AbrirAGravacaoPeriodica();
 			SalvarSagas();   // (2026-10-18) e as sagas, pela mesma razao: uma queda nao pode levar a forma do chefe nem o vilao do Inferno
 		}
+		GravarOProximoDaFila();
+		PerfMarcar(BlocoDoTique.Gravacao);
 
 		long agora = NowMs();
 		// O CARIMBO DO SNAPSHOT, lido UMA vez por tique e o mesmo pra todas as zonas: e o zero de
@@ -6717,6 +6846,7 @@ public partial class GameServer : Node
 		// ja tira esse jitter do DESENHO (a hora viaja no pacote); esta linha tira da LATENCIA.
 		// ====================================================================================================
 		_net.TriggerUpdate();
+		PerfMarcar(BlocoDoTique.Snapshot);
 
 		// ============================ A ULTIMA LINHA DO QUADRO -- E ELA E MENSURAVEL DE PROPOSITO ============================
 		// **UM INCREMENTO, E ELE E A UNICA FORMA DE UMA BANCADA AFIRMAR "O TIQUE CHEGOU AO FIM".**
@@ -6741,6 +6871,7 @@ public partial class GameServer : Node
 		// Custo: um `long++` a 30 Hz. Ver a bancada `--tiquedamorte`, que e quem o le.
 		// ==============================================================================================================
 		_quadrosInteiros++;
+		PerfFecharOTique();   // (2026-11-23, o pedido 243) DEPOIS do incremento: a regua nao entra na conta de "o tique chegou ao fim"
 	}
 
 	/// <summary>
@@ -6765,6 +6896,13 @@ public partial class GameServer : Node
 			CumprirPenaNoInferno(pl);   // o `afterlife_alignment_check()` do DM, no laco de fichas
 			CumprirOPasseDoEnma(pl);    // (v0.3.0) e o relogio do passe pros vivos, ao lado -- `GameServer.PasseEReencarnacao.cs`
 			CumprirAPassagem(pl);       // (v0.3.2) e a passagem de 5 s do morto que transmitiu -- `GameServer.PassagemDoMorto.cs`
+			// (2026-12-02, o pedido 281) A IDADE pelo relogio (1 ano a cada 6 h) e o SORTEIO DA VELHICE de hora em hora -- so jogador de
+			// verdade (NPC, bicho, companheiro e clone nao envelhecem). Ver `GameServer.Calendario.cs`.
+			if (EhJogador(pl))
+			{
+				ContarAIdade(pl, avisar: true);
+				SortearAVelhice(pl);
+			}
 
 			// A RAIVA ANDA AQUI, e este e o tique CERTO e nao um qualquer: `TicksPorFicha` da 5 Hz,
 			// que e exatamente o `sleep(sleep_tiem)` com `sleep_tiem = 2` do `mob/proc/Stats()`

@@ -45,6 +45,13 @@ public partial class Hud
 	public static Rect2? RetanguloDoStatus =>
 		Instancia is { } h && IsInstanceValid(h._painelDeStatus) ? h._painelDeStatus.GetGlobalRect() : null;
 
+	/// <summary>
+	/// (2026-12-01, o pedido 277) O retangulo da CHAPA DAS LETRAS do painel de status NA TELA (ja com a escala), ou nulo sem HUD: a caixa que
+	/// se ve do painel -- o painel de luta de cima e mais largo que ela. E no canto dela que o canto de escalar mora.
+	/// </summary>
+	public static Rect2? RetanguloDasLetras =>
+		Instancia is { } h && IsInstanceValid(h._chapaDasLetras) ? h._chapaDasLetras.GetGlobalRect() : null;
+
 	/// <summary>O retangulo do painel do corpo NA TELA (ja com a escala), ou nulo sem HUD.</summary>
 	public static Rect2? RetanguloDoCorpo =>
 		Instancia is { } h && IsInstanceValid(h._painelDoCorpo) ? h._painelDoCorpo.GetGlobalRect() : null;
@@ -77,7 +84,7 @@ public partial class Hud
 
 	/// <summary>
 	/// Os dois cantos que escalam, irmaos dos paineis (por cima deles). O de status fica no canto de baixo a
-	/// direita; o do corpo, no de baixo a esquerda -- os cantos que andam quando o painel cresce.
+	/// direita (desde 2026-12-01, o da chapa das letras dele); o do corpo, no de baixo a esquerda -- os cantos que andam quando o painel cresce.
 	/// </summary>
 	private void MontarAsEscalas(Control raiz)
 	{
@@ -184,7 +191,10 @@ public partial class Hud
 	private void AlcasSeguemOsPaineis()
 	{
 		if (!IsInstanceValid(_alcaDoStatus) || !IsInstanceValid(_alcaDoCorpo)) return;
-		Rect2 s = _painelDeStatus.GetGlobalRect(), c = _painelDoCorpo.GetGlobalRect();
+		// (2026-12-01, o pedido 277) O CANTO DO STATUS E O DA CHAPA DAS LETRAS, a caixa que se ve: o painel de luta de cima e mais largo
+		// (372 px) que ela (268), e o canto do retangulo inteiro caia no ar, 86 px a direita de tudo o que o painel desenha embaixo -- um
+		// quadrado de 18 px que ninguem via e que engolia o clique no mundo (achado da revisao do pedido).
+		Rect2 s = _chapaDasLetras.GetGlobalRect(), c = _painelDoCorpo.GetGlobalRect();
 		_alcaDoStatus.Position = s.End - new Vector2(LadoDaAlca, LadoDaAlca);
 		_alcaDoCorpo.Position = new Vector2(c.Position.X, c.End.Y - LadoDaAlca);
 	}

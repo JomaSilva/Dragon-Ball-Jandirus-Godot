@@ -133,7 +133,8 @@ public sealed partial class GameServer
 			Livro = new SkillBook(),
 		};
 		Fighter c = sim.Ficha;
-		c.Race = d.Race; c.Class = d.Class; c.Idade = d.Idade;
+		// (2026-12-02, o pedido 281) a idade de quem pediu -- e a do MORTO como ele a conta, sem a velhice (`Fighter.IdadeDaCopia`)
+		c.Race = d.Race; c.Class = d.Class; c.Idade = d.IdadeDaCopia;
 		// (2026-10-25) A COPIA DE UMA LARVA E UMA LARVA, selada como ela (`BioAndroids.EmLarva`: o poder expresso em 5, como o de quem pediu).
 		// Sem isto a copia nascia com o poder base inteiro (ate o teto da maquina) contra os 5 da carapaca, e o primeiro golpe dela nocauteava o
 		// bio e desfazia a simulacao -- o relato do dono: *"meu amigo q virou bio n tava conseguindo usar o simulator dps q virou bio androide"*.

@@ -108,7 +108,19 @@ public partial class GameServer
 
 		int chegam = 0;
 		foreach (EstadoDoChefe ec in est.Chefes)
-			if (ec.Fase == FaseDoChefe.ACaminho) { ec.DiasRestantes = 0; chegam++; }
+		{
+			if (ec.Fase != FaseDoChefe.ACaminho) continue;
+			// (2026-11-05, o pedido 230) QUEM CHEGA PELA QUEDA DE OUTRO (as Forcas Ginyu, o Freeza de Namek) nao tem dias a pular: so a chegada que
+			// ja esta ARMADA (o outro caiu) vence agora -- quem ainda espera a queda continua esperando, e a ordem da saga fica. Ver
+			// `GameServer.SagaGinyu.cs`.
+			if (ChegaPelaQueda(elo, ec))
+			{
+				if (ec.ChegadaArmada) { ec.ChegaEm = _relogioDoMundo; chegam++; }
+				continue;
+			}
+			ec.DiasRestantes = 0;
+			chegam++;
+		}
 
 		// AS CHEGADAS DE HOJE, pela virada de producao: e ela que poe no mundo quem tem zero dias (`NascerChefeDaSaga`). Os chefes das OUTRAS
 		// sagas nao andam um dia por causa deste botao -- e o mesmo `soAsChegadasDeHoje` do disparo, que nao desconta nada.

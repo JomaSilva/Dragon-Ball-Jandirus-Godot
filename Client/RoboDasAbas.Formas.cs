@@ -237,6 +237,9 @@ public partial class RoboDasAbas
 		Checa($"admin_forma leva a bancada ao {nomeSsj} (FormaAtual e MultTotal chegam ao cliente)", virou,
 			  $"FormaAtual={cli.Atributos.FormaAtual} (esperava {redeSsj}), MultTotal={cli.Sheet.MultTotal:0.###}");
 
+		// FORA DO `if`: a cutscene nasce com a forma, vire ou nao o multiplicador que o `virou` tambem espera -- ver o metodo.
+		await TrazerOMenuDeVoltaPraTela(menu);
+
 		if (virou)
 		{
 			menu.ForcarRedesenho();
@@ -396,6 +399,47 @@ public partial class RoboDasAbas
 		Injeta("a regra do poder efetivo reprova '98%   (x)' (o formato da aba Stats, com legenda)", !PoderEfetivoBemEscrito("98%   (x)", 0.98));
 		Injeta("...e reprova '97%' contra uma inteireza de 0,98", !PoderEfetivoBemEscrito("97%", 0.98));
 		Injeta("a regra da faixa reprova 'normal' quando a ficha esta em Super Saiyajin", !FaixaConcordaComAFicha("normal   maestria 0%", nomeSsj));
+	}
+
+	/// <summary>
+	/// (2026-11-28, o pedido 262) A ESTREIA TIRA O MENU DA TELA, E O DEDO O TRAZ DE VOLTA COM DOIS P.
+	///
+	/// O `admin_forma` desta bancada e sempre a PRIMEIRA vez da forma (o personagem nasce novo a cada corrida), e desde o pedido 236
+	/// (publicado em 2026-11-17) a estreia e uma cutscene: faixas pretas, camera em cortes e a interface fora da tela enquanto a cena
+	/// dura. O dono pediu *"Esconda toda a UI do jogo"*; que a tela ja ABERTA saia junto e a regra que o 236 escreveu
+	/// (`Transformacao.TirarAInterfaceDaTela`: as telas que estao mostrando alguma coisa saem, e voltam a ser do dono quando ele mexe
+	/// nelas). O menu volta sozinho quando a cena acaba (27,4 s no Super Saiyajin, mais do que o resto desta bancada leva) ou na
+	/// hora em que quem joga mexe nele: P fecha, P abre de novo, e ele fica na tela por cima da cutscene. Quem cobra essa regra e a
+	/// `--diagcutscene` (C10f e C10g); aqui ela e so o gesto que devolve o menu a foto, e por isso o gesto e CONDICIONAL: no dia em
+	/// que a estreia deixar o menu onde esta, nao ha o que apertar.
+	///
+	/// SEM ESPERAR PELA CENA: o pacote da forma sai antes da ficha lenta que o `Ate` do chamador esperou, pelo mesmo canal ordenado
+	/// (`GameServer.AnunciarForma`, na mesma pilha do `admin_forma`). Quando a forma chegou, a cena ja nasceu e ja levou o menu.
+	///
+	/// OS DOIS P EM QUADROS DIFERENTES, e a espera entre eles e a regra: a cena confere a tela uma vez por quadro
+	/// (`Transformacao.VigiarAInterface`) e so a devolve ao dono se a acha DIFERENTE de como saiu (ou com o teclado num campo de
+	/// texto dela). Fechado e reaberto no mesmo quadro, o menu esta igual -- e continua fora da tela.
+	///
+	/// DAQUI ATE O FIM DA BANCADA AS FOTOS TEM A CUTSCENE ATRAS DO MENU (as faixas pretas, a camera perto, o painel e o chat fora da
+	/// tela): e o que a tela de quem joga mostra nessa hora. As chapas dos cartoes sao opacas, e as reguas de pixel medem so elas.
+	///
+	/// MEDIDO ANTES (os registros guardados, `ag/*/rodadas/*abas*.log`): as 16 corridas de 2026-11-21 a 2026-11-27 sairam vermelhas,
+	/// com 2 a 13 reguas de pixel, todas depois da estreia; ate 2026-11-01, nenhuma das 57 (70 com as de mutante) tinha reprovado uma
+	/// regua de pixel. E em 2026-11-28, no jogo intocado (a medida `pg`): 2 de 2 vermelhas, com 9 e 13 reguas de pixel. Com o gesto
+	/// (as rodadas `pc1` e `pd1`): nenhuma falha em 6 de 6, com 456 a 458 OK (a conta muda com o planeta em que a bancada nasce).
+	/// </summary>
+	private async System.Threading.Tasks.Task TrazerOMenuDeVoltaPraTela(MenuJogo menu)
+	{
+		bool saiu = !NaTela(menu);
+		Nota(saiu ? "    a estreia tirou o menu da tela: P fecha, P abre de novo" : "    a estreia deixou o menu na tela: nada a apertar");
+		if (saiu)
+		{
+			ApertarP();   // fecha: a cena ve a tela mudada e a devolve ao dono, no lugar
+			await Quadros(3);
+			ApertarP();   // abre: agora por cima da cutscene
+		}
+		Checa("(o pedido 262) COM A ESTREIA NO AR, O MENU ESTA NA TELA pra ser lido e fotografado: aberto, aceso e no lugar", NaTela(menu),
+			  $"aberto {MenuJogo.Aberto}, aceso {menu.Visible}, deslocado {menu.Offset}; a estreia o tinha tirado da tela: {saiu}");
 	}
 
 	/// <summary>As duas linhas de contrato do cartao Agora, lidas pelo `ValorDesenhado` e desmontadas como a `--diagbancada` faz.</summary>

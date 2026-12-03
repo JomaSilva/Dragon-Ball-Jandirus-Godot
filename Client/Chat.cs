@@ -106,6 +106,7 @@ public partial class Chat : CanvasLayer
 		Digitando = false;
 		if (GameClient.Instance is { } cli) cli.Falou -= Receber;
 		SoltarORedimensionar();   // as assinaturas de vida longa do arranjo (Chat.Tamanho.cs)
+		SoltarAsSugestoes();      // ...e as das sugestoes de comando (Chat.Comandos.cs)
 	}
 
 	// =====================================================================
@@ -225,6 +226,8 @@ public partial class Chat : CanvasLayer
 
 		// O CHAT REDIMENSIONAVEL: a borda de cima e a da direita se puxam, e o tamanho fica gravado. Ver `Chat.Tamanho.cs`.
 		MontarORedimensionar(raiz);
+		// (2026-11-26, o pedido 257) AS SUGESTOES DE COMANDO, em cima da linha de digitar: so pra admin. Ver `Chat.Comandos.cs`.
+		MontarAsSugestoes(raiz);
 	}
 
 	/// <summary>
@@ -259,7 +262,14 @@ public partial class Chat : CanvasLayer
 	// =====================================================================
 	public override void _Input(InputEvent e)
 	{
-		if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+		if (e is not InputEventKey { Pressed: true } k) return;
+		// (2026-11-26, o pedido 257) A TECLA SEGURADA (a repeticao) so vale pras sugestoes de comando -- a seta que anda de novo, o Tab
+		// que e engolido (`Chat.Comandos.cs`). O resto do chat continua ouvindo so a primeira batida.
+		if (k.Echo)
+		{
+			if (Digitando && TeclaDasSugestoes(k)) GetViewport().SetInputAsHandled();
+			return;
+		}
 
 		if (Digitando)
 		{
@@ -270,6 +280,9 @@ public partial class Chat : CanvasLayer
 				Fechar();
 				GetViewport().SetInputAsHandled();
 			}
+			// (2026-11-26, o pedido 257) TAB E AS SETAS SAO DAS SUGESTOES DE COMANDO, quando ha alguma na tela (`Chat.Comandos.cs`):
+			// consumidas aqui, antes do campo e do foco da interface.
+			else if (TeclaDasSugestoes(k)) GetViewport().SetInputAsHandled();
 			return;   // o resto e do campo de texto
 		}
 
@@ -308,6 +321,7 @@ public partial class Chat : CanvasLayer
 		if (comeco.Length > 0 || _entrada.Text.Length == 0) _entrada.Text = comeco;
 		_entrada.GrabFocus();
 		_entrada.CaretColumn = _entrada.Text.Length;
+		AtualizarAsSugestoes();   // (pedido 257) a linha que ja abre com a barra, ou com um comando guardado
 	}
 
 	/// <param name="guardarORascunho">A frase pela metade fica no campo escondido, pro proximo ENTER. So quem fecha por PERDER o foco pede isso.</param>
@@ -318,6 +332,7 @@ public partial class Chat : CanvasLayer
 		if (!guardarORascunho) _entrada.Text = "";
 		_entrada.ReleaseFocus();
 		Opacidade(false);
+		EsconderAsSugestoes();
 	}
 
 	/// <summary>
@@ -349,7 +364,7 @@ public partial class Chat : CanvasLayer
 	public string RascunhoDeTeste => _entrada.Text;
 
 	/// <summary>Escreve no campo aberto, como um teclado faria. So pra bancada (`--diagv020`).</summary>
-	public void EscreverDeTeste(string texto) { if (Digitando) { _entrada.Text = texto; _entrada.CaretColumn = texto.Length; } }
+	public void EscreverDeTeste(string texto) { if (Digitando) { _entrada.Text = texto; _entrada.CaretColumn = texto.Length; _entrada.EmitSignal(LineEdit.SignalName.TextChanged, texto); } }
 
 	private void Enviar(string texto)
 	{
@@ -382,6 +397,10 @@ public partial class Chat : CanvasLayer
 				GameClient.Instance?.SendVerbo("cargo_falar", msg);
 				return;
 			}
+			// (2026-11-26, o pedido 257) OS COMANDOS DE ADMIN (`/tp`, `/bring`, e um por verb da aba Admin). SO PRA QUEM E ADMIN: pra
+			// quem nao e, isto devolve falso sem fazer nada, e a linha segue pro "comando desconhecido" de sempre -- o jogador comum nao
+			// tem como saber que eles existem. Ver `ComandosDoChat`.
+			if (ComandosDoChat.Executar(texto)) return;
 			foreach ((string c, Protocol.Fala f) in Comandos)
 			{
 				if (c != cmd) continue;
@@ -424,6 +443,7 @@ public partial class Chat : CanvasLayer
 	private void Somar(Linha l)
 	{
 		_linhas.Add(l);
+		_totalDeLinhas++;
 		if (_linhas.Count > MaxLinhas) _linhas.RemoveRange(0, _linhas.Count - MaxLinhas);
 		if (Passa(l.Canal)) _texto.AppendText(Formatar(l) + "\n");
 	}
@@ -523,6 +543,13 @@ public partial class Chat : CanvasLayer
 	/// <summary>As linhas que o chat guardou (canal e texto), da mais velha a mais nova. SO PRA BANCADA (`--diagv030`).</summary>
 	public static List<(Protocol.Fala Canal, string Texto)> LinhasDeTeste() =>
 		Instancia == null ? [] : [.. Instancia._linhas.Select(l => (l.Canal, l.Texto))];
+
+	/// <summary>
+	/// Quantas linhas o chat ja recebeu desde que o jogo abriu -- SEM o teto do historico (que guarda so as ultimas). SO PRA BANCADA
+	/// (`--diagadmin`): com ele o robo colhe todas as linhas e conta por diferenca sem errar quando a mais velha sai pelo teto.
+	/// </summary>
+	public static long TotalDeLinhasDeTeste => _totalDeLinhas;
+	private static long _totalDeLinhas;
 
 	/// <summary>A aba de nome dado mostra este canal? SO PRA BANCADA (`--diagv030`).</summary>
 	public static bool AbaMostraDeTeste(string aba, Protocol.Fala canal) =>

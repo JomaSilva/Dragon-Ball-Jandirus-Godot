@@ -45,6 +45,18 @@ public partial class GameServer
 
 	private string CaminhoDosAprendizes => System.IO.Path.Combine(_store?.Pasta ?? ".", ArquivoDosAprendizes);
 
+	/// <summary>
+	/// (2026-11-26, o pedido 258) O MOTIVO DITO A QUEM PERDE O APRENDIZADO PELAS MAOS DE UM ADMIN, sem dizer que foi um admin -- o dono,
+	/// perguntado se as frases antigas que contam ao jogador que um admin agiu perdem essa mencao: *"Sim, tirar"*.
+	/// </summary>
+	private const string MotivoDoAprendizadoDesfeito = "o vínculo foi desfeito";
+
+	/// <summary>
+	/// O motivo de ANTES do pedido 258, que um `aprendizes.json` antigo pode trazer: o aprendizado tirado de um corpo sem o dono dentro
+	/// fica caido NO DISCO, com o motivo, ate o dono voltar -- e a frase de antes seria dita a ele na volta. Ver `CarregarAprendizes`.
+	/// </summary>
+	private const string MotivoAntigoDoAdmin = "decisão administrativa";
+
 	/// <summary>Le os vinculos do disco. Chamado junto com os cargos (`CarregarCargos`), no boot.</summary>
 	private void CarregarAprendizes()
 	{
@@ -54,7 +66,11 @@ public partial class GameServer
 			if (System.IO.File.Exists(CaminhoDosAprendizes)
 				&& JsonSerializer.Deserialize<Dictionary<string, VinculoDeAprendiz>>(System.IO.File.ReadAllText(CaminhoDosAprendizes),
 					new JsonSerializerOptions { IncludeFields = true }) is { } lidos)
-				foreach ((string sig, VinculoDeAprendiz v) in lidos) _aprendizes[sig] = v;
+				foreach ((string sig, VinculoDeAprendiz v) in lidos)
+				{
+					if (v.Caiu == MotivoAntigoDoAdmin) v.Caiu = MotivoDoAprendizadoDesfeito;   // (o pedido 258) o save antigo nao traz a mencao de volta
+					_aprendizes[sig] = v;
+				}
 		}
 		catch (Exception e) { GD.PushWarning($"[server] {ArquivoDosAprendizes} ilegivel: {e.Message}"); }
 	}
@@ -349,14 +365,17 @@ public partial class GameServer
 		VincularAoKaioshin(p, mestre);
 		Registrar(adm, $"fez {p.Name} ({p.Conta}) Aprendiz de Kaioshin de {mestre.Name}");
 		Avisar(adm, $"{p.Name} agora é Aprendiz de Kaioshin de {mestre.Name}.");
-		Avisar(p, $"por decisão de um administrador, você é Aprendiz de Kaioshin de {mestre.Name}.");
+		// (2026-11-26, o pedido 258) o novo aprendiz nao le que foi um admin: era "por decisao de um administrador, voce e Aprendiz...".
+		Avisar(p, $"você é Aprendiz de Kaioshin de {mestre.Name}.");
 	}
 
 	/// <summary>Tira o aprendizado de quem esta marcado.</summary>
 	private void AdminTirarAprendiz(ServerPlayer adm, ServerPlayer? p)
 	{
 		if (p == null || !_aprendizes.TryGetValue(p.Assinatura, out VinculoDeAprendiz? v)) { Avisar(adm, "marque um Aprendiz de Kaioshin."); return; }
-		DerrubarOVinculo(p.Assinatura, v, "decisão administrativa");
+		// (2026-11-26, o pedido 258) ...nem quem perde o aprendizado: o motivo dito a ele era "decisao administrativa". (Vazio o motivo
+		// nao pode ficar: e ele que marca o vinculo como caido -- `VinculoDeAprendiz.Caiu`.)
+		DerrubarOVinculo(p.Assinatura, v, MotivoDoAprendizadoDesfeito);
 		Registrar(adm, $"tirou o aprendizado de {p.Name} ({p.Conta})");
 		Avisar(adm, $"{p.Name} não é mais Aprendiz de Kaioshin.");
 	}

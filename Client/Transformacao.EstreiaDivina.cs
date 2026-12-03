@@ -17,6 +17,22 @@ public partial class Transformacao
 	private const int ZDasEstreiasDivinas = -1;
 
 	/// <summary>
+	/// (2026-11-19, o pedido 238) OS QUATRO SHADERS DAS ESTREIAS DIVINAS, pelo nome do arquivo: o da coluna de luz (e do cone do Ultra
+	/// Ego), o do branco com a sombra, o da galaxia e o do fogo em volta. Um nome so pro quadro da cena, pro do ensaio e pra fila do
+	/// aquecimento (<see cref="ShadersDaEstreiaDivina"/>).
+	/// </summary>
+	internal const string ShaderDaColuna = "ColunaDeLuz", ShaderDoBranco = "BrancoDaSombra", ShaderDaGalaxia = "GalaxiaDoInstinto",
+						  ShaderDoFogo = "FogoEmVolta";
+
+	/// <summary>O arquivo de um shader da estreia divina.</summary>
+	internal static string CaminhoDoShaderDaEstreia(string shader) => $"res://Assets/Shaders/{shader}.gdshader";
+
+	/// <summary>Os arquivos dos quatro, pra fila do aquecimento (`Aquecimento._Ready`).</summary>
+	internal static string[] ShadersDaEstreiaDivina =>
+		[CaminhoDoShaderDaEstreia(ShaderDaColuna), CaminhoDoShaderDaEstreia(ShaderDoBranco), CaminhoDoShaderDaEstreia(ShaderDaGalaxia),
+		 CaminhoDoShaderDaEstreia(ShaderDoFogo)];
+
+	/// <summary>
 	/// (2026-10-25) O PLANO DA COLUNA E DO CONE: POR CIMA do corpo -- o dono: *"esse cone branco e roxo das transformacoes deveriam ser mais
 	/// grossos e ficarem por cima do personagem e nao atras"*. Acima do corpo e da poeira da cena (100), e abaixo do branco do -Sign- (a
 	/// cortina, `FundoDaEstreia.CamadaDaCortina`): no branco a coluna some debaixo dele, e a sombra do corpo (que sobe acima da cortina)
@@ -120,7 +136,7 @@ public partial class Transformacao
 		if (b.Faz.HasFlag(Efeito.ColunaDeLuz) && _coluna == null)
 		{
 			_colunaDesde = _t;
-			_coluna = QuadroDaEstreia("ColunaDeLuz", "ColunaDeLuz", QuadroDaColuna,
+			_coluna = QuadroDaEstreia("ColunaDeLuz", ShaderDaColuna, QuadroDaColuna,
 									  new Vector2(-QuadroDaColuna.X / 2, SpriteDeAura.LinhaDosPes + ChaoDaColuna - QuadroDaColuna.Y), out ShaderMaterial mc,
 									  ZDaColuna);
 			mc.SetShaderParameter("lado", QuadroDaColuna);
@@ -142,7 +158,7 @@ public partial class Transformacao
 		{
 			_galaxiaDesde = _t;
 			float lado = RaioDaGalaxia * 2 + 8;
-			_galaxia = QuadroDaEstreia("Galaxia", "GalaxiaDoInstinto", new Vector2(lado, lado), new Vector2(-lado / 2, -lado / 2), out ShaderMaterial mg);
+			_galaxia = QuadroDaEstreia("Galaxia", ShaderDaGalaxia, new Vector2(lado, lado), new Vector2(-lado / 2, -lado / 2), out ShaderMaterial mg);
 			mg.SetShaderParameter("lado", lado);
 			_matGalaxia = mg;
 		}
@@ -153,7 +169,7 @@ public partial class Transformacao
 			// o quadro cobre o anel com folga dos lados, a chama do estouro (ela passa da cheia na virada) e o pedaco da frente do anel
 			var quadro = new Vector2(RaioDoFogo * 2 + 40, AlturaDoFogo * 1.8f + 30);
 			var pe = new Vector2(quadro.X / 2, quadro.Y - 30);
-			_fogo = QuadroDaEstreia("FogoEmVolta", "FogoEmVolta", quadro, new Vector2(-pe.X, SpriteDeAura.LinhaDosPes - pe.Y), out ShaderMaterial mf);
+			_fogo = QuadroDaEstreia("FogoEmVolta", ShaderDoFogo, quadro, new Vector2(-pe.X, SpriteDeAura.LinhaDosPes - pe.Y), out ShaderMaterial mf);
 			mf.SetShaderParameter("lado", quadro);
 			mf.SetShaderParameter("pe", pe);
 			mf.SetShaderParameter("anel", new Vector2(RaioDoFogo, RaioDoFogo * 0.36f));
@@ -162,7 +178,7 @@ public partial class Transformacao
 			_matFogo = mf;
 
 			// O CONE DENTRO DO FOGO: o quadro da coluna, na cor da forma, da largura do anel e por cima do corpo -- ver `MeiaLarguraDoCone`
-			_cone = QuadroDaEstreia("ConeDoFogo", "ColunaDeLuz", QuadroDaColuna,
+			_cone = QuadroDaEstreia("ConeDoFogo", ShaderDaColuna, QuadroDaColuna,
 									new Vector2(-QuadroDaColuna.X / 2, SpriteDeAura.LinhaDosPes + ChaoDaColuna - QuadroDaColuna.Y), out ShaderMaterial mk,
 									ZDaColuna);
 			mk.SetShaderParameter("lado", QuadroDaColuna);
@@ -179,8 +195,20 @@ public partial class Transformacao
 	private ColorRect QuadroDaEstreia(string nome, string shader, Vector2 tamanho, Vector2 canto, out ShaderMaterial mat,
 									  int z = ZDasEstreiasDivinas)
 	{
-		mat = new ShaderMaterial { Shader = GD.Load<Shader>($"res://Assets/Shaders/{shader}.gdshader") };
-		var q = new ColorRect
+		ColorRect q = NovoQuadroDaEstreia(nome, shader, tamanho, canto, out mat, z);
+		AddChild(q);
+		return q;
+	}
+
+	/// <summary>
+	/// (2026-11-19, o pedido 238) A RECEITA DO QUADRO, UMA SO PRO JOGO E PRO ENSAIO: o retangulo branco com o material do shader e SEM
+	/// LUZ (a `LightMask` zero: a luz das tochas e dos tiros nao clareia luz nenhuma -- e e o que dispensa a pipeline gemea com luz, que
+	/// o motor montaria pra qualquer outro item).
+	/// </summary>
+	private static ColorRect NovoQuadroDaEstreia(string nome, string shader, Vector2 tamanho, Vector2 canto, out ShaderMaterial mat, int z)
+	{
+		mat = new ShaderMaterial { Shader = GD.Load<Shader>(CaminhoDoShaderDaEstreia(shader)) };
+		return new ColorRect
 		{
 			Name = nome,
 			Size = tamanho,
@@ -188,13 +216,68 @@ public partial class Transformacao
 			Color = Colors.White,
 			Material = mat,
 			MouseFilter = Control.MouseFilterEnum.Ignore,
-			LightMask = 0,   // a luz das tochas e dos tiros nao clareia luz nenhuma
+			LightMask = 0,
 			ZIndex = z,
 			ZAsRelative = false,
 		};
-		AddChild(q);
-		return q;
 	}
+
+	/// <summary>
+	/// (2026-11-19, o pedido 238) O ENSAIO DO LOBBY (ver `Aquecimento.AtosDaEstreiaDivina`): os quatro quadros, pequenos e acesos, no
+	/// palco do aquecimento -- pra o processo compilar os quatro shaders e montar a pipeline de cada um ALI, e nao no quadro do beat
+	/// que acende o primeiro de cada um.
+	///
+	/// ============================ O QUADRO QUE O PRIMEIRO BEAT DE CADA UM PAGAVA ============================
+	/// O quadro de cada efeito nasce no beat dele (`AcenderAEstreiaDivina`): a coluna aos 2,0 s e o branco aos 12,0 s da estreia do
+	/// -Sign-, a galaxia aos 2,0 s da do Perfected, o fogo aos 4,0 s da do Ultra Ego. Sem ensaio, esse quadro fazia pela primeira vez no
+	/// processo, na thread principal e no meio da cena: a leitura do arquivo do shader, o primeiro material dele, e a pipeline montada
+	/// no primeiro desenho. Medido na `--diagestouro --avulsos` em 2026-11-19, duas corridas com o driver de video quente e duas com ele
+	/// frio (`--driverfrio`), contra 8,3 ms de um quadro parado e um teto de 26,6: o quadro do beat custava 21,6 e 23,8 ms na coluna,
+	/// 19,9 e 21,8 no branco, 28,5 e 24,8 na galaxia e 24,3 e 23,1 no fogo (6,9 a 14,2 ms deles no preparo do desenho, onde a thread
+	/// principal espera o shader compilar) -- e, com o driver frio, 91,6 e 43,4, 32,8 e 33,0, 58,5 e 58,3, 41,3 e 42,2 --, com uma
+	/// pipeline 2D nascendo em cada um.
+	///
+	/// ACESOS NO MEIO DO EFEITO: os uniforms de cada um como a cena os deixa a meio caminho, pra o ensaio desenhar os ramos do shader
+	/// que a cena desenha.
+	/// ====================================================================================================
+	/// </summary>
+	public static void EnsaiarAEstreiaDivina(Node2D pai, Vector2 onde)
+	{
+		var lado = new Vector2(LadoDoEnsaioDaEstreia, LadoDoEnsaioDaEstreia);
+		// (lado a lado, dois de cada banda do centro: nenhum cobre o outro)
+		Vector2 Canto(int i) => onde + new Vector2((i - 2) * LadoDoEnsaioDaEstreia, -LadoDoEnsaioDaEstreia / 2);
+
+		ColorRect coluna = NovoQuadroDaEstreia("ColunaDoEnsaio", ShaderDaColuna, lado, Canto(0), out ShaderMaterial mc, 0);
+		mc.SetShaderParameter("lado", lado);
+		mc.SetShaderParameter("pe", LadoDoEnsaioDaEstreia - 2f);
+		mc.SetShaderParameter("altura", LadoDoEnsaioDaEstreia - 2f);
+		mc.SetShaderParameter("largura", LadoDoEnsaioDaEstreia / 4);
+		mc.SetShaderParameter("alfa", 1f);
+		mc.SetShaderParameter("cor", BrancoDaColuna);
+		pai.AddChild(coluna);
+
+		ColorRect branco = NovoQuadroDaEstreia("BrancoDoEnsaio", ShaderDoBranco, lado, Canto(1), out ShaderMaterial mb, 0);
+		mb.SetShaderParameter("lado", LadoDoEnsaioDaEstreia);
+		mb.SetShaderParameter("alfa", 0.5f);
+		pai.AddChild(branco);
+
+		ColorRect galaxia = NovoQuadroDaEstreia("GalaxiaDoEnsaio", ShaderDaGalaxia, lado, Canto(2), out ShaderMaterial mg, 0);
+		mg.SetShaderParameter("lado", LadoDoEnsaioDaEstreia);
+		mg.SetShaderParameter("raio", LadoDoEnsaioDaEstreia / 2 - 2f);
+		mg.SetShaderParameter("miolo", 0.5f);
+		pai.AddChild(galaxia);
+
+		ColorRect fogo = NovoQuadroDaEstreia("FogoDoEnsaio", ShaderDoFogo, lado, Canto(3), out ShaderMaterial mf, 0);
+		mf.SetShaderParameter("lado", lado);
+		mf.SetShaderParameter("pe", new Vector2(LadoDoEnsaioDaEstreia / 2, LadoDoEnsaioDaEstreia - 4f));
+		mf.SetShaderParameter("anel", new Vector2(LadoDoEnsaioDaEstreia / 3, LadoDoEnsaioDaEstreia / 8));
+		mf.SetShaderParameter("altura", LadoDoEnsaioDaEstreia / 2);
+		mf.SetShaderParameter("forca", 1f);
+		pai.AddChild(fogo);
+	}
+
+	/// <summary>O lado de cada quadro do ensaio, em px: o do quad da esfera invertida e o da cortina do fundo da estreia.</summary>
+	private const float LadoDoEnsaioDaEstreia = 32f;
 
 	/// <summary>
 	/// O BRANCO NA TELA (de quem vira, e de quem esta perto -- `VeOBranco`): o quadro branco do tamanho de qualquer tela no plano da cortina do
@@ -206,7 +289,7 @@ public partial class Transformacao
 	{
 		if (_branco != null || !IsInstanceValid(_alvo)) return;
 		const float lado = 8000f;   // a tela inteira em qualquer zoom: o quadro anda com o corpo
-		_branco = QuadroDaEstreia("BrancoDaEstreia", "BrancoDaSombra", new Vector2(lado, lado), new Vector2(-lado / 2, -lado / 2), out ShaderMaterial mb,
+		_branco = QuadroDaEstreia("BrancoDaEstreia", ShaderDoBranco, new Vector2(lado, lado), new Vector2(-lado / 2, -lado / 2), out ShaderMaterial mb,
 								  FundoDaEstreia.CamadaDaCortina);
 		mb.SetShaderParameter("lado", lado);
 		mb.SetShaderParameter("alfa", 0f);

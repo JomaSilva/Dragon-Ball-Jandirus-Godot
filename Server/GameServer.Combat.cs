@@ -306,7 +306,8 @@ public partial class GameServer
 		// (v0.4.0) E AS RACIAIS POR ULTIMO: o Sheer Willpower e a Legendary Resurrection (`GameServer.Passivas.NegarMorteRacial`).
 		// (2026-10-17) E O NUCLEO DO BIO-ANDROIDE, o ultimo de todos (o adendo do dono: a volta do Majin vem antes -- e ela ja e antes do `Morrer`).
 		// (2026-10-18) E O CHEFE COM FORMA POR VIR, ANTES DE TODOS: o golpe que o mataria vira a transformacao -- ver `NegarMorteDoChefe`.
-		pl.Combate.NegarMorte = _ => NegarMorteDoChefe(pl) || DespertarSsj2DoBio(pl) || TentarNegarMorte(pl) || NegarMorteRacial(pl)
+		// (2026-11-26, o pedido 257) E O MODO DEUS DO ADMIN, na frente de todos: a morte que passa pelo seguro e negada sem gastar nada de ninguem.
+		pl.Combate.NegarMorte = _ => pl.ModoDeus || NegarMorteDoChefe(pl) || DespertarSsj2DoBio(pl) || TentarNegarMorte(pl) || NegarMorteRacial(pl)
 													   || NegarMortePeloNucleo(pl);
 
 		// E QUEM OUVE A MORTE QUE ACONTECEU -- o outro lado da mesma porta. E ele que marca o prazo
@@ -353,6 +354,9 @@ public partial class GameServer
 		// (2026-10-19) E QUEM RESPONDE "ESTE CORPO ESTA AO LEME DE UMA NAVE?" -- o casco blinda quem pilota. A resposta e o `PilotoId` das
 		// naves (`CascoIsola`), derivada como a de cima: largar o leme derruba o escudo sem linha pra lembrar. Ver `GameServer.Leme.cs`.
 		pl.Combate.AoLeme = () => !LemeApanhaDeTeste && CascoIsola(pl);
+
+		// (2026-11-26, o pedido 257) E QUEM RESPONDE "ESTE CORPO ESTA NO MODO DEUS?" -- o `/god` do admin. Ver `CombatState.ModoDeus`.
+		pl.Combate.ModoDeus = () => pl.ModoDeus;
 
 		// (2026-10-26) E QUEM RESPONDE "ESTE CORPO ESTA NA ZONA SEGURA DO BERCO?" -- derivada como as de cima. Ver `NaZonaSegura`.
 		pl.Combate.NaZonaSegura = () => NaZonaSegura(pl);
@@ -1832,7 +1836,7 @@ public partial class GameServer
 			Speed = (float)f.Rspeed, Esoteric = (float)f.Rmagiskill,
 			Willpower = (float)f.Ewillpower, Stamina = (float)f.staminapercent,
 			Idade = pl.Idade,
-			MesesDaIdade = (byte)Math.Clamp(pl.MesesDaIdade, 0, 9),   // (2026-10-17) o calendario -- ver `GameServer.Calendario.cs`
+			MesesDaIdade = (byte)Math.Clamp(pl.MesesDaIdade, 0, 9),   // (2026-12-02, o pedido 281) o relogio da idade -- ver `GameServer.Calendario.cs`
 			Raca = pl.Race,
 			Classe = pl.Class,
 			// (v0.3.0) o sangue do bio: a aba de aprendizado abre as arvores raciais das doadoras -- ver `SangueDoBio`
@@ -1885,6 +1889,7 @@ public partial class GameServer
 			// ================================================================================================
 			GanhoDeTreino = (float)f.MultiplicadorDeGanho(),
 			VigorMult = (float)f.StamBPGainMod,
+			IdadeMult = (float)f.GanhoDaIdade,   // (2026-12-02, o pedido 281) a pilula "Nx idade" do painel de ganho
 			Gravidade = (float)Jandirus.Core.Stats.Esmagamento.Gravidade(f),
 			// (2026-10-16) A ACLIMATACAO E PODER, e nao treino: o bonus do `gravFelt` (>= 1) -- a linha "Aclimatado" da aba de Formas.
 			Aclimatacao = (float)Math.Max(f.gravBuff, 1),
@@ -1928,7 +1933,7 @@ public partial class GameServer
 		string sig = $"{a.PhysOff:0.##}|{a.PhysDef:0.##}|{a.KiOff:0.##}|{a.KiDef:0.##}|"
 				   + $"{a.Technique:0.##}|{a.KiSkill:0.##}|{a.Speed:0.##}|{a.Esoteric:0.##}|"
 				   + $"{a.Willpower:0.##}|{a.Stamina:0.#}|{a.Poderes}|{a.Idade}|{a.MesesDaIdade}|{a.FormaAtual}|"
-				   + $"{a.GanhoDeTreino:0.#}|{a.VigorMult:0.##}|{a.Gravidade:0.#}|{a.Aclimatacao:0.##}|{a.Ascensao:0.##}|{a.PesoMult:0.##}|"
+				   + $"{a.GanhoDeTreino:0.#}|{a.VigorMult:0.##}|{a.IdadeMult:0.##}|{a.Gravidade:0.#}|{a.Aclimatacao:0.##}|{a.Ascensao:0.##}|{a.PesoMult:0.##}|"
 				   + $"{a.ZonaMult:0.#}|{a.Esmagamento:0.##}|{a.SalaFase}|{a.SalaMinutos:0}|{a.PesoKg:0}|{a.PesoVestido}|{a.PesoDegrausDoCorpo}|{a.Sangue}|{a.PesoPct}|{a.KaiokenMaestria:0.#}|{a.KaiokenVezes}|{a.KaiokenAceso}|{a.SkillsRaciais}|{a.SkillsDoSangue}|"
 				   + string.Join(',', a.Maestrias.Select(m => $"{m.Forma}:{m.Pct:0.#}"))
 				   // AS PERICIAS ENTRAM COM UMA CASA (`0.#`), pelo mesmo motivo do ganho de treino: sao os

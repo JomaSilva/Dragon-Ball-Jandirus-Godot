@@ -139,6 +139,21 @@ public partial class GameServer
 	internal Jandirus.Core.Appearance.Rgb? CorDeAuraDeTeste(int id) =>
 		_players.TryGetValue(id, out ServerPlayer? pl) ? pl.Visual.CorAura : null;
 
+	/// <summary>
+	/// (2026-11-14, o pedido 233) O PALCO DA `--diagchama`: crava a cor PESSOAL da chama deste corpo e poe o Ki numa fracao do tanque.
+	/// A cor sorteada sai BRANCA em metade das rodadas, e branco contra branco nao prova a cor individual mais viva; e a medida da carga
+	/// ABAIXO de 100% precisa de folga antes de a tecla C passar do teto (com controle de Ki o tanque enche em uns 9 s). A ficha visual
+	/// sai de novo pelo fio (`ReapresentarAparencia`), como em qualquer troca de aparencia. So a bancada chama.
+	/// </summary>
+	internal bool PalcoChama_Preparar(int id, byte r, byte g, byte b, double fracaoDeKi)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return false;
+		pl.Visual.CorAura = new Jandirus.Core.Appearance.Rgb(r, g, b);
+		ReapresentarAparencia(pl);
+		pl.Ficha.Ki = pl.Ficha.MaxKi * Math.Clamp(fracaoDeKi, 0, 1);
+		return true;
+	}
+
 	/// <summary>O que um pacote de estado DIZ, lido dos bytes. Ver <see cref="LerPacote"/>.</summary>
 	private readonly record struct PacoteLido(Protocol.S2C Tipo, int Quem, string De, string Para,
 											  DegrauDeCena Degrau, FormaOozaru Fera, bool Primeira);
@@ -3130,6 +3145,7 @@ public partial class GameServer
 		double kiEntra = pl.Ficha.Ki, mEntra = pl.Forma.Maestria.De(d.Id);
 		double kiFim = kiEntra, mFim = mEntra, ateODreno = -1, andado = 0;
 		int tiques = 0;
+		bool naCenaMedida = true;
 
 		// ATE PASSAR DO PRAZO, e nao ate o prazo: o instante em que o dreno VOLTA e metade da regra
 		// (congelamento que nao acaba e forma eterna), e ele so se ve tiquando alem do fim.
@@ -3142,7 +3158,14 @@ public partial class GameServer
 			// A FOTO DO FIM E O ULTIMO TIQUE QUE AINDA ESTAVA EM CENA. O `CenaSegundos` e abatido no
 			// TOPO do `TickDaForma`, entao o tique que consome o resto do prazo ja e o primeiro tique
 			// LIVRE -- ler o Ki depois dele daria "o congelamento vazou" com o codigo certo.
-			if (pl.CenaSegundos > 0) { kiFim = pl.Ficha.Ki; mFim = pl.Forma.Maestria.De(d.Id); }
+			//
+			// (2026-11-17, o pedido 237) ...DA CENA MEDIDA, e a foto FECHA quando ela acaba. Desde o dreno em pontos (o pedido
+			// 93, 2026-10-26) este corpo de 350 de Ki perde a forma 7 tiques depois da cena, cai na base e a RAIVA do luto em que
+			// ele foi forjado estreia o ssj1 -- uma SEGUNDA cena, de 25 s, que reabria a foto com o Ki dela (200) e com a maestria
+			// dos 7 tiques livres (0,00216). A bancada reprovava "o Ki nao se mexe em NENHUM tique da cena inteira" e "a maestria
+			// atravessa parada" com o Ki parado os 140 s (a linha irma dizia: "mexeu aos 140,033s, prazo 140s").
+			naCenaMedida = naCenaMedida && pl.CenaSegundos > 0;
+			if (naCenaMedida) { kiFim = pl.Ficha.Ki; mFim = pl.Forma.Maestria.De(d.Id); }
 
 			if (ateODreno < 0 && Math.Abs(pl.Ficha.Ki - kiEntra) > 1e-9) ateODreno = andado;
 		}

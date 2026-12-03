@@ -216,6 +216,39 @@ public partial class RoboDoBrilhoDaForma : Node
 		await Segundos(3.5);
 		Fotografar("brilho-6-a-aura-do-ki-volta-depois-da-cena");
 
+		// ---- C5/C6. (2026-11-14, o pedido 233) A CHAMA DE CARGA DO SUPER SAIYAJIN NAO PULSA, E CONTINUA DOURADA ----
+		// O dono: *"transformaçoes q mudam a cor da aura de carga devem parar de pulsar tb, mas a cor da transformacao como ssj ficar dourado
+		// etc se mantem igual"*. O corpo esta em SSJ1 com o Ki acima de 100% (a chama voltou sozinha, C4): a FORCA do material -- o que o
+		// shader le -- fica parada por mais que um periodo inteiro da onda de antes (0,70 s acima de 100%), em 1,0 (escrito aqui, e nao lido
+		// da constante de producao), e a chama continua sendo a folha dourada do SSJ, sem tinta, com a cor da forma guardada parada.
+		{
+			float fMin233 = float.MaxValue, fMax233 = float.MinValue;
+			int quadros233 = 0, fora233 = 0;
+			bool corParada233 = true;
+			Color? cor233 = carga.DesenhoDeTeste.CorNoMaterialDeTeste;
+			double fim233 = Time.GetTicksMsec() / 1000.0 + 1.8;
+			while ((Time.GetTicksMsec() / 1000.0 < fim233 || quadros233 < 60) && fora233 < 600)
+			{
+				await Quadros(1);
+				if (!Acesa(carga) || !carga.ExcessoDeTeste || carga.DesenhoDeTeste.ForcaNoMaterialDeTeste is not { } f233) { fora233++; continue; }
+				quadros233++;
+				fMin233 = Mathf.Min(fMin233, f233);
+				fMax233 = Mathf.Max(fMax233, f233);
+				if (carga.DesenhoDeTeste.CorNoMaterialDeTeste is not { } c233 || cor233 is not { } zero233 || !c233.IsEqualApprox(zero233)) corParada233 = false;
+			}
+			Conferir(quadros233 >= 60 && fora233 == 0 && fMax233 - fMin233 <= 0.002f && Mathf.Abs(fMin233 - 1f) <= 0.002f && fMax233 <= 1.002f,
+					 $"C5. (o pedido 233) NO SUPER SAIYAJIN A CHAMA DE CARGA NAO PULSA: a forca do material ficou parada em 1,0 por 1,8 s "
+					 + $"({fMin233:0.###}..{fMax233:0.###} em {quadros233} quadros, {fora233} fora do estado; a onda de antes ia de 0,95 a 1,50)");
+			Aura? aura233 = corpo.GetNodeOrNull<Aura>("Aura");
+			var dourado233 = new Color("ffd24a");
+			Conferir(carga.DesenhoDeTeste.FolhaDeTeste == SpriteDeAura.FolhaSsj && carga.DesenhoDeTeste.SemTinta && corParada233
+					 && cor233 is { } cd233 && cd233.IsEqualApprox(dourado233) && aura233 is { ChamaEhPessoal: false },
+					 $"C6. (o pedido 233) ...E CONTINUA DOURADA: a folha do SSJ ({carga.DesenhoDeTeste.FolhaDeTeste.GetFile()}), que nao se tinge, "
+					 + $"com a cor da forma guardada parada (#{cor233?.ToHtml(false) ?? "sem material"}, esperado #ffd24a) -- a conta da cor viva e "
+					 + "so da cor individual");
+			Fotografar("brilho-6b-ssj-a-chama-de-carga-parada");
+		}
+
 		// ---- D. a estreia tambem, e o Ki que cai no meio nao volta ----
 		Mudar(mundo, eu, corpo, s1, b, DegrauDeCena.Nenhuma);
 		await Segundos(BrilhoDaInstantanea.Segundos + 0.2);

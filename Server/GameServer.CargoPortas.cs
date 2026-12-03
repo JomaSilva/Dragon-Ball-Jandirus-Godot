@@ -87,7 +87,10 @@ public partial class GameServer
 	/// </summary>
 	/// <param name="quem">(2026-10-16) A CONTA a destituir num cargo de varias vagas (o Kaioshin): a vaga DELA vaga, e so ela. Vazio
 	/// (ou uma conta que nao carrega o cargo) = a primeira vaga ocupada -- o "dono do cargo" de sempre.</param>
-	private bool Destronar(string chave, string motivo, string quem = "")
+	/// <param name="motivoSoNoConsole">(2026-11-26, o pedido 258) O MOTIVO NAO E DITO A NINGUEM DO JOGO, so ao console do servidor: e o da
+	/// destituicao feita por um admin (`AdminDestituirCargo`) -- o dono: *"os jogadores n sabem e n devem saber"*. As duas frases saem
+	/// sem o parentese. Os motivos de REGRA (a negligencia, a covardia, o dono que sumiu, a morte sem herdeiro) continuam sendo ditos.</param>
+	private bool Destronar(string chave, string motivo, string quem = "", bool motivoSoNoConsole = false)
 	{
 		RankDef? r = Cargos.Get(chave);
 		if (r == null) return false;
@@ -111,7 +114,9 @@ public partial class GameServer
 
 		if (ex != null)
 		{
-			Avisar(ex, $"voce foi DESTITUIDO de {r.Nome}. ({motivo}) Todo o poder do cargo se esvai.");
+			Avisar(ex, motivoSoNoConsole
+				? $"voce foi DESTITUIDO de {r.Nome}. Todo o poder do cargo se esvai."
+				: $"voce foi DESTITUIDO de {r.Nome}. ({motivo}) Todo o poder do cargo se esvai.");
 			ReconciliarDadiva(ex);
 		}
 
@@ -119,7 +124,9 @@ public partial class GameServer
 		foreach (ServerPlayer o in _players.Values)
 		{
 			Mandar(o, Protocol.Fala.Sistema, "",
-				$"{nomeDoEx} perdeu o cargo de {r.Nome}. ({motivo}) O trono esta VAGO.", falante: null);
+				motivoSoNoConsole
+					? $"{nomeDoEx} perdeu o cargo de {r.Nome}. O trono esta VAGO."
+					: $"{nomeDoEx} perdeu o cargo de {r.Nome}. ({motivo}) O trono esta VAGO.", falante: null);
 			MandarCargos(o);
 		}
 		return true;

@@ -291,6 +291,7 @@ public sealed partial class GameServer
 		// ========================================================================================================
 		foreach (ServerPlayer pl in TodosOsCorpos())
 		{
+			if (TempoParadoPara(pl)) continue;   // (2026-11-05, o pedido 230) o arremessado para no ar com o tempo parado -- `GameServer.TempoParado.cs`
 			// ============================ O OUTRO JEITO DE O SERVIDOR DIRIGIR UM CORPO ============================
 			// O feixe que CARREGA a vitima (ver `GameServer.Projeteis.ArrastarComOFeixe`) escreve a
 			// posicao dela no tique dos projeteis, que roda DEPOIS deste. O que falta e o resto do
@@ -741,6 +742,11 @@ public sealed partial class GameServer
 	/// </summary>
 	private static void Espalhar(ServerPlayer pl, double dano, bool letal)
 	{
+		// (2026-11-13, o pedido 232) O CORPO QUE NAO SE FERE NAO PERDE VIDA AQUI (`CombatState.NaoSeFere`: o Whis, o chefe que espera a vez, o
+		// Babidi). Este metodo escreve a vida do membro direto, sem passar pelo `Ferir`, onde a regra mora: o corpo arremessado que batia
+		// neles tirava vida de quem "nao se fere", topada a topada, ate o piso do nao-letal.
+		// (2026-11-26, o pedido 257) ...nem quem esta no modo deus do admin: a fome e a topada do arremesso escrevem por aqui.
+		if (pl.Combate.NaoSeFere || pl.Combate.ModoDeus?.Invoke() == true) return;
 		foreach (Jandirus.Core.Combat.BodyPart parte in pl.Combate.Corpo.Partes)
 		{
 			double nova = parte.Vida - dano / pl.Combate.Corpo.Partes.Count;

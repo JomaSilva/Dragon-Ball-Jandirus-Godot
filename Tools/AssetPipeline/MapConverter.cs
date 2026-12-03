@@ -526,9 +526,7 @@ public static class MapConverter
 			// estado)` -- nomes -- e sem esta tabela nada no jogo sabe transformar isso em celula.
 			TileIndex.Resultado idx = TileIndex.Escrever(
 				Path.Combine(raiz, "Assets", "Data", "tiles.json"),
-				fontes.Values.Select(f => new FonteDeAtlas(
-					f.Id, f.Chave, f.ResPath, f.IconW, f.IconH, f.Cols,
-					f.SemCaixa.ToDictionary(kv => kv.Key, kv => kv.Value.Indice, StringComparer.OrdinalIgnoreCase))));
+				fontes.Values.Select(f => NoIndice(f, fontes.Values)));
 			Console.WriteLine($"indice de tiles  : {idx.Atlas} atlas, {idx.Estados} estados"
 							  + (idx.Colisoes.Count > 0 ? $" | {idx.Colisoes.Count} nome(s) em disputa" : ""));
 			foreach (string c in idx.Colisoes) Console.WriteLine("   " + c);
@@ -955,10 +953,19 @@ public static class MapConverter
 	/// 20 segundos depois de nascer (`dusts.dm:178-183`: `spawn(rand(100,200))`), entao o que o
 	/// mapeador deixou no `.dmm` de Vegeta some antes de alguem chegar la. Assado como tile, ele ficava
 	/// girando no mesmo lugar pra sempre.
+	///
+	/// E O MARCADOR DE NASCIMENTO TAMBEM (o pedido 272, 2026-11-30 -- o dono: "Tirar da tela"). O
+	/// `/obj/SpawnPoint` e visivel no DM (`SpawnPoints.dm:40-45`: `icon = 'Spirit Energy.dmi'`) e saia
+	/// assado como tile animado, quatro quadros de 0,1 s, na celula do berco dos 14 andares que tem um.
+	/// So o DESENHO sai: o lugar de nascer vem do `ExtrairBercos`, que le o mesmo objeto direto das
+	/// chaves do `.dmm` e nao passa por aqui. Medido com o `repintar` dos 14 andares: o `.pedacos` perde
+	/// essa celula e mais nada, e nenhum outro arquivo do andar muda. Regua: a secao 9 da bancada `mapa`.
+	/// (Numa conversao CHEIA a folha 'Spirit Energy' nem entra mais no tileset e no `tiles.json`: so
+	/// este tipo a usa nos mapas. A secao 9 conta com isso.)
 	/// </summary>
-	private static bool Desenhavel(string bp) =>
+	internal static bool Desenhavel(string bp) =>
 		(bp.StartsWith("/turf", StringComparison.Ordinal) || bp.StartsWith("/obj", StringComparison.Ordinal))
-		&& bp != "/obj/Tornado";
+		&& bp != "/obj/Tornado" && bp != "/obj/SpawnPoint";
 
 	/// <summary>
 	/// A aresta de penhasco (`/obj/barrier/Edges/*`, `barrier.dm:81-211`): um risco rente ao chao, sem
@@ -1536,9 +1543,7 @@ public static class MapConverter
 		int ultima = indice.LastIndexOf('}');
 		var entradas = new StringBuilder();
 		foreach (Fonte f in novas)
-			entradas.Append(",\n").Append(TileIndex.Entrada(f.Nome, new FonteDeAtlas(
-				f.Id, f.Chave, f.ResPath, f.IconW, f.IconH, f.Cols,
-				f.SemCaixa.ToDictionary(kv => kv.Key, kv => kv.Value.Indice, StringComparer.OrdinalIgnoreCase))));
+			entradas.Append(",\n").Append(TileIndex.Entrada(f.Nome, NoIndice(f, novas)));
 		string nlDoIndice = indice.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 		File.WriteAllText(Path.Combine(pastaData, "tiles.json"),
 						  indice[..(ultima + 1)] + entradas.ToString().Replace("\n", nlDoIndice) + indice[(ultima + 1)..],
@@ -1850,6 +1855,62 @@ public static class MapConverter
 			TotalQuadros = largura * tiras.Count,
 			Duracoes = f.Duracoes,
 		};
+	}
+
+	/// <summary>
+	/// A FONTE COMO O `tiles.json` A ESCREVE -- a mesma conta pras duas escritas do indice (a conversao cheia
+	/// e o `acrescentar`): a folha comum leva os estados dela; a TIRA leva os estados da dona que moram nela.
+	///
+	/// ============================ A TIRA SAIA COM `"estados": []` ============================
+	/// (2026-11-30, o pedido 273.) Quem sabia em que linha da tira mora cada estado era so este conversor, ao
+	/// pintar os `.pedacos` (o `Refeitos`). O indice nao dizia, entao quem desenha pelo NOME -- o planeta
+	/// gerado -- so achava o quadro PARADO do atlas dono: a lava dos Vulcanicos (`Waters` "7", 5 quadros
+	/// que comecam na coluna 11 de 14) nunca animou, com a tira animada dela pronta no `tileset.tres`
+	/// (`Waters__anim`, linha 4). Medido no disco: as 40 tiras do indice batem com o plano, linha a linha.
+	///
+	/// O ESTADO VAI PELO NOME QUE A ENTRADA DA DONA LISTA (o primeiro sem caixa, o <see cref="Fonte.SemCaixa"/>),
+	/// e a linha e a que a celula pintada usa (`Refeitos` pelo nome EXATO dele). O `TileIndex` faz a conta
+	/// `(idx % colunas, idx / colunas)`, entao a linha entra como o indice do primeiro quadro dela na tira
+	/// (`linha * colunas`) e sai `"estado=0,linha"`. Linha que nenhum nome alcanca (o segundo de dois estados
+	/// com o mesmo nome, como na `Boat`) fica de fora: a celula pintada tambem nunca a usa.
+	///
+	/// NAO MUDA O TILESET: a tira e declarada pelo <see cref="DeclararTiles"/> a partir das `Duracoes`, que nao
+	/// leem isto. Muda o desempate de nome repetido no <see cref="TileIndex.Escrever"/> entre DUAS tiras
+	/// homonimas (antes 0 a 0, decidia o caminho; agora ganha a com mais estados) -- hoje nao ha nenhuma no
+	/// tileset: as `Lab2__anim` e `tech__anim` existem em `DU/Items` e em `Misc/Objects/Technology`, so as de
+	/// `DU/Items` estao nele, e as duas copias empatam (2 estados cada `Lab2__anim`, 1 cada `tech__anim`).
+	/// ===========================================================================================
+	/// </summary>
+	private static FonteDeAtlas NoIndice(Fonte f, IEnumerable<Fonte> todas)
+	{
+		Fonte? dona = todas.FirstOrDefault(d => d.Companheira == f);
+		Dictionary<string, int> estados = dona == null
+			? f.SemCaixa.ToDictionary(kv => kv.Key, kv => kv.Value.Indice, StringComparer.OrdinalIgnoreCase)
+			: EstadosNaTira(dona).ToDictionary(kv => kv.Key, kv => kv.Value * f.Cols, StringComparer.OrdinalIgnoreCase);
+		return new FonteDeAtlas(f.Id, f.Chave, f.ResPath, f.IconW, f.IconH, f.Cols, estados);
+	}
+
+	/// <summary>Estado da dona (pelo nome que o indice dela lista) -> a linha dele na tira. Vazio = nada foi reempacotado.</summary>
+	private static Dictionary<string, int> EstadosNaTira(Fonte dona)
+	{
+		var linhas = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+		foreach ((string nome, EstadoDaFolha e) in dona.SemCaixa)
+			if (dona.Refeitos.TryGetValue(e.Nome, out int linha)) linhas[nome] = linha;
+		return linhas;
+	}
+
+	/// <summary>
+	/// A ENTRADA DA TIRA DE UMA FOLHA NO INDICE, pela MESMA conta das duas escritas (<see cref="PlanejarTiras"/>,
+	/// <see cref="Companheira"/> e <see cref="NoIndice"/>), pra bancada perguntar sem converter nada: a folha
+	/// dona, a raiz do `res://` e o `id` que a tira tem no disco. Nulo quando a folha nao abre ou nao tem tira.
+	/// </summary>
+	internal static FonteDeAtlas? TiraNoIndiceParaBancada(string pngDaDona, string raiz, int id)
+	{
+		if (Abrir(pngDaDona, raiz, 0) is not { } dona) return null;
+		List<AtlasAnimado.Tira> plano = PlanejarTiras(dona);
+		if (plano.Count == 0) return null;
+		dona.Companheira = Companheira(dona, plano, id, raiz);
+		return NoIndice(dona.Companheira, new[] { dona });
 	}
 
 	/// <summary>

@@ -24,6 +24,11 @@ uniform vec3 tinta = vec3(0.0);
 uniform int  tinta_modo = 0;                   // 0 = soma (o ICON_ADD do BYOND), 1 = matiz
 uniform vec3 brilho = vec3(1.0);               // o modulate x self_modulate da camada
 
+// (2026-12-01, o pedido 279) O RUBRO DO KAIO-KEN da camada (a cor e, no alfa, a forca; zero = apagado): o rastro de quem
+// corre com o Kaio-ken aceso sai avermelhado como o corpo. A conta e a do `Personagem.gdshader` (la esta o porque), no
+// mesmo lugar: depois da tinta e antes do modulate.
+uniform vec4 kaioken : source_color = vec4(0.0);
+
 vec3 tingir(vec4 px) {
 	if (tinta_modo == 1) {
 		float luz = dot(px.rgb, vec3(0.299, 0.587, 0.114));
@@ -33,6 +38,11 @@ vec3 tingir(vec4 px) {
 	// ele entra na MEDIA do borrao: somada nele, a tinta vazaria pra fora da silhueta como um
 	// halo da cor do corpo, que o rastro de quem nao tem tinta nenhuma nao tem.
 	return clamp(px.rgb + tinta * step(0.004, px.a), 0.0, 1.0);
+}
+
+vec3 avermelhar(vec3 cor) {
+	float luz = dot(cor, vec3(0.299, 0.587, 0.114));
+	return mix(cor, clamp(kaioken.rgb * (luz * 1.7 + 0.10), 0.0, 1.0), kaioken.a);
 }
 
 void fragment() {
@@ -46,7 +56,7 @@ void fragment() {
 		float w = 1.0 - abs(float(i)) * 0.22;
 		vec2 uv = clamp(UV + passo * float(i), quadro_min, quadro_max);
 		vec4 px = texture(TEXTURE, uv);
-		px.rgb = tingir(px) * brilho;
+		px.rgb = avermelhar(tingir(px)) * brilho;
 		soma += px * w;
 		peso += w;
 	}
