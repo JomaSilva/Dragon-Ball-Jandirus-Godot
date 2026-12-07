@@ -558,6 +558,16 @@ public partial class GameServer
 			// 15. (2026-10-31, o pedido 195) AS ESFERAS POR JOGADOR -- com defeito injetado
 			// =====================================================================
 			SecaoDasEsferasPorJogador(Checa, pl);
+
+			// =====================================================================
+			// 16. (2026-12-06, o pedido 302) O PORUNGA POR JOGADOR -- o set eterno de Namek, com tres cacadores
+			// =====================================================================
+			SecaoDoPorungaPorJogador(Checa, pl);
+
+			// =====================================================================
+			// 17. (2026-12-06, o pedido 302) A ESTATUA DE JOGADOR COM AS COPIAS -- derrubar, a previa da limpeza, o criador novo
+			// =====================================================================
+			SecaoDaEstatuaComAsCopias(Checa, pl);
 		}
 		finally
 		{

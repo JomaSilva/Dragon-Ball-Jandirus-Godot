@@ -207,6 +207,12 @@ public readonly struct Capacidades
 	public double DesabafoHa { get; init; }
 
 	/// <summary>
+	/// (2026-12-05, o pedido 291) ESTE CORPO E UM NPC DO MUNDO (`GameServer.EhNpcDoMundo`): o raio comum espera as esferas
+	/// (<see cref="Cerebro.EsferasPorRaio"/>). Falso pro jogador possuido, pro reflexo, pro companheiro -- o pedido e dos NPCs.
+	/// </summary>
+	public bool PrefereAEsfera { get; init; }
+
+	/// <summary>
 	/// DA PRA SUBIR UM DEGRAU AGORA, sem nenhuma pendencia? Derivado -- um campo ao lado seria a
 	/// mesma verdade duas vezes.
 	/// </summary>

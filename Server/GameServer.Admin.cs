@@ -549,8 +549,10 @@ public sealed partial class GameServer
 		// do painel viraria uma linha no `admin.log`.
 		// (v0.3.0) ...e PERGUNTAR o modo das racas tambem nao: so muda-lo (com argumento) vai pro registro.
 		// (2026-11-01, o pedido 213) ...nem perguntar os custos do Outro Mundo.
+		// (2026-12-06, o pedido 300) ...nem perguntar os ganhos ate a derrota do Vegeta (o cartao da aba pergunta sozinho).
 		bool listar = cmd == "admin_contas" || cmd == "admin_online" || (cmd == "admin_modo_racas" && arg.Trim().Length == 0)
-			|| (cmd == VerboDosCustosDoAlem && arg.Trim().Length == 0);
+			|| (cmd == VerboDosCustosDoAlem && arg.Trim().Length == 0)
+			|| (cmd == VerboDoGanhoDaSaga && arg.Trim().Length == 0);
 		if (!listar) Registrar(pl, arg.Length > 0 ? $"{cmd} [{arg}]" : cmd);
 
 		switch (cmd)
@@ -604,6 +606,8 @@ public sealed partial class GameServer
 			case VerboDasEsferasPorJogador: AdminEsferasPorJogador(pl, arg); break;
 			// (2026-11-01, o pedido 213) os custos do Outro Mundo -- ver `GameServer.CustosDoAlem.cs`.
 			case VerboDosCustosDoAlem: AdminCustosDoAlem(pl, arg); break;
+			// (2026-12-06, o pedido 300) a porcentagem dos ganhos ate a derrota do Vegeta -- ver `GameServer.GanhoDaSaga.cs`.
+			case VerboDoGanhoDaSaga: AdminGanhoDaSaga(pl, arg); break;
 
 			// ---------------------------------------------------------- ceu (ver GameServer.Clima.cs)
 			case "admin_clima": AdminClima(pl, arg); break;
@@ -690,7 +694,9 @@ public sealed partial class GameServer
 		// (2026-11-26, o pedido 257) ...E O AVISO DOS OUTROS ADMINS, depois de o comando rodar. Fora dele o que so LISTA (acima), a
 		// lista das sagas, que o cartao da aba pede sozinho depois de cada gesto, e os tres comandos que JA avisam os outros admins do
 		// jeito deles (a copia da mensagem particular, a mudanca do modo de racas e a dos custos): com o aviso, cada um chegava em dobro.
-		if (!listar && cmd is not ("admin_sagas" or "admin_pm" or "admin_modo_racas" or VerboDosCustosDoAlem)) AvisarOsOutrosAdmins(pl, cmd, arg);
+		// (2026-12-06, o pedido 300) ...e a dos ganhos ate a derrota do Vegeta, que avisa os admins do jeito dela.
+		if (!listar && cmd is not ("admin_sagas" or "admin_pm" or "admin_modo_racas" or VerboDosCustosDoAlem or VerboDoGanhoDaSaga))
+			AvisarOsOutrosAdmins(pl, cmd, arg);
 		return true;
 	}
 
@@ -1723,9 +1729,16 @@ public sealed partial class GameServer
 	{
 		Avisar(adm, $"-- {Jogadores.Count()} no mundo, por poder --");
 		foreach (ServerPlayer p in Jogadores.OrderByDescending(p => p.Ficha.expressedBP))
-			Avisar(adm, $"  {p.Ficha.expressedBP,16:N0}  {p.Name} ({p.Race}) em {p.Zone.Name}"
-					  + (p.Ficha.dead ? " [morto]" : p.Ficha.KO ? " [KO]" : ""));
+			Avisar(adm, LinhaDaListaDoAdmin(p.Ficha.expressedBP, p.Name, p.Race, p.Zone.Name, p.Ficha.dead, p.Ficha.KO));
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) UMA LINHA DA LISTA DO ADMIN, do mais forte pro mais fraco -- a irma da linha do Who (`LinhaDoQuem`). O
+	/// "em" de antes nao tinha palavra de 3 letras pro tradutor achar o molde (`Tradutor.PesoMinimo`), e a linha saia em portugues pra
+	/// quem joga em ingles; o "esta em" e a ancora, a mesma do Who. A bancada `--traducaoteste` le.
+	/// </summary>
+	internal static string LinhaDaListaDoAdmin(double bp, string nome, string raca, string zona, bool morto, bool nocaute) =>
+		$"  {bp,16:N0}  {nome} ({raca}) está em {zona}" + (morto ? " [morto]" : nocaute ? " [KO]" : "");
 
 	/// <summary>O `Races()`: quantos de cada raca estao jogando agora.</summary>
 	private void AdminRacas(ServerPlayer adm)

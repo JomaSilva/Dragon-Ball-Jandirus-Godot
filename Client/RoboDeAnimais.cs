@@ -20,6 +20,9 @@ namespace Jandirus.Client;
 ///   --host --rede 8165 --campoteste 9 --horateste 0.5 --bpteste 3000000 --diaganimais
 ///   --raca Human --conta bancada_animais_d --nome Fotografo
 /// As fotos saem em `user://animais-0N-*.png`.
+///
+/// (2026-12-05, o pedido 293) A TELA DE REVISTAR FECHA COM A ULTIMA CARNE: a F0 no fim do item 4, e as familias F1 (o fechamento do
+/// servidor sozinho) e F2 (o `PeerLeft` da carcaca sozinho) no item 6, cada uma com o seu contra-exemplo.
 /// </summary>
 public partial class RoboDeAnimais : Node
 {
@@ -170,6 +173,7 @@ public partial class RoboDeAnimais : Node
 		Fotografar("animais-03-a-carcaca-no-chao");
 
 		// o gesto do menu: o mesmo verbo que a tecla E manda
+		cli.Falou += AoOuvir;   // (o pedido 293) o aviso de ninguem nocauteado, se vier
 		cli.SendVerbo(Saque.Verbo);
 		yield return 1.2;
 		// (2026-10-13) quem desenha o saque e a tela da mochila, aberta na "mochila" da carcaca -- ver `TelaDeInventario.AbrirSaque`
@@ -189,6 +193,25 @@ public partial class RoboDeAnimais : Node
 		Afirmar("**A CARNE VAI PRA MOCHILA DO JOGADOR**, pedaco por pedaco, e a carcaca vazia some da tela",
 				cli.Mochila.Quantos(CatalogoDeItens.Carne) == carneAntes + c.Carne && mundo.CorpoDeTeste(c.Id) == null,
 				$"{cli.Mochila.Quantos(CatalogoDeItens.Carne) - carneAntes} de {c.Carne} na mochila");
+
+		// (2026-12-05, o pedido 293) A TELA FECHA COM A ULTIMA CARNE. O dono: *"quando vc pega a ultima carne o jogo ainda diz q tem carne e ao
+		// clicar ... fala q n tem corpo perto e o menu fecha"*. Fechada agora, e fechada nos 10 quadros seguintes; se ainda estiver aberta (o
+		// jogo de antes), o robo faz o gesto do dono -- clica na carne que sobrou na foto -- e o aviso de ninguem nocauteado chega.
+		bool abertaDepois = TelaDeInventario.Instancia?.SaqueDeTeste.Aberto ?? false;
+		for (int q = 0; q < 10 && !abertaDepois; q++)
+		{
+			yield return 0;
+			abertaDepois = TelaDeInventario.Instancia?.SaqueDeTeste.Aberto ?? false;
+		}
+		Afirmar("F0. **A TELA FECHA COM A ULTIMA CARNE**: logo depois de a carcaca esvaziar, e fica fechada por 10 quadros", !abertaDepois,
+				$"aberta {abertaDepois}; o que a tela ainda mostrava: '{string.Join(", ", TelaDeInventario.Instancia?.RotulosDoSaqueDeTeste() ?? [])}'");
+		if (abertaDepois && TelaDeInventario.Instancia?.RotulosDoSaqueDeTeste() is [string sobra, ..])
+		{
+			TelaDeInventario.Instancia.LevarDoSaqueDeTeste(sobra);
+			yield return 1.6;
+		}
+		Afirmar("F0b. ...e o jogador nao ouve que nao ha ninguem nocauteado (nenhum clique numa carne que ja saiu)",
+				!_ouvido.Exists(t => t.Contains("nocauteado ao seu alcance", StringComparison.Ordinal)), string.Join(" | ", _ouvido.TakeLast(3)));
 		ItemDef? def = CatalogoDeItens.Get(CatalogoDeItens.Carne);
 		Afirmar("a carne tem ficha e ARTE no cliente (o icone da mochila)", def != null && ResourceLoader.Exists(def.Arte), def?.Arte ?? "sem ficha");
 
@@ -201,5 +224,138 @@ public partial class RoboDeAnimais : Node
 				$"nutricao {srv.NutricaoDeTeste(cli.LocalId):0.#}");
 		Fotografar("animais-05-depois-da-caca");
 		srv.LimparZooDeTeste(0);
+
+		// ------------------------------------------------------------ 6. (2026-12-05, o pedido 293) quem fecha a tela, cada um sozinho
+		// No jogo as duas portas fecham a tela de quem tira a ultima carne: o `S2C.Saque` de id zero do servidor e o `S2C.PeerLeft` da
+		// carcaca desfeita (o complemento do cliente, `TelaDeInventario.AoSairDoMundo`). A F0 passa com qualquer uma; aqui cada uma e
+		// provada com a outra desligada pelo botao dela, e cada contra-exemplo desliga as duas.
+		TelaDeInventario.Instancia?.Fechar();
+		TelaDeInventario.CorpoSomeSemFecharDeTeste = true;   // palco: so a linha do servidor pode fechar
+		try { foreach (object passo in TirarTudo(srv, cli, "Ovelha")) yield return passo; }
+		finally { TelaDeInventario.CorpoSomeSemFecharDeTeste = false; }
+		Afirmar("F1. **O SERVIDOR FECHA A TELA DE QUEM TIROU A ULTIMA CARNE** (sem a ajuda do cliente)", _abriu && !_aindaAberta, _medida);
+
+		TelaDeInventario.Instancia?.Fechar();
+		TelaDeInventario.CorpoSomeSemFecharDeTeste = true;
+		srv.SaqueVazioNaoFechaDeTeste = true;
+		try { foreach (object passo in TirarTudo(srv, cli, "Galinha")) yield return passo; }
+		finally { TelaDeInventario.CorpoSomeSemFecharDeTeste = false; srv.SaqueVazioNaoFechaDeTeste = false; }
+		Afirmar("(defeito injetado: a carcaca esvaziada some sem mandar fechar) a mesma regua F1 REPROVA -- a tela fica aberta",
+				_abriu && _aindaAberta, _medida);
+
+		TelaDeInventario.Instancia?.Fechar();
+		foreach (object passo in SumirComATelaAberta(srv, cli, "Sapo")) yield return passo;
+		Afirmar("F2. **O CORPO QUE SAI DO MUNDO FECHA A TELA DELE** (a carcaca desfeita por fora, sem o fechamento do servidor)",
+				_abriu && !_aindaAberta, _medida);
+
+		TelaDeInventario.Instancia?.Fechar();
+		TelaDeInventario.CorpoSomeSemFecharDeTeste = true;
+		try { foreach (object passo in SumirComATelaAberta(srv, cli, "Tartaruga")) yield return passo; }
+		finally { TelaDeInventario.CorpoSomeSemFecharDeTeste = false; }
+		Afirmar("(defeito injetado: a tela ignora o corpo que saiu do mundo) a mesma regua F2 REPROVA -- a tela fica aberta",
+				_abriu && _aindaAberta, _medida);
+
+		TelaDeInventario.Instancia?.Fechar();
+		cli.Falou -= AoOuvir;
+		srv.LimparZooDeTeste(0);
+	}
+
+	// =====================================================================
+	// (2026-12-05, o pedido 293) AS FAMILIAS DA TELA QUE FECHA
+	// =====================================================================
+	/// <summary>Os avisos do sistema ouvidos desde o revistar da carcaca (o "nao ha ninguem nocauteado ao seu alcance").</summary>
+	private readonly List<string> _ouvido = [];
+
+	private void AoOuvir(Jandirus.Net.Protocol.Fala canal, string autor, string texto)
+	{
+		if (canal == Jandirus.Net.Protocol.Fala.Sistema) _ouvido.Add(texto);
+	}
+
+	/// <summary>O que a ultima familia mediu: a tela abriu na carcaca, ainda estava aberta no fim do prazo, e a linha do relatorio.</summary>
+	private bool _abriu, _aindaAberta;
+	private string _medida = "";
+	private (int Id, int Carne, string Nome)? _nova;
+
+	/// <summary>Quanto se espera a tela abrir (o verbo vai e a lista volta) e fechar (o ultimo pacote chega).</summary>
+	private const double PrazoDaTela = 3.0;
+
+	private static bool TelaAberta => TelaDeInventario.Instancia?.SaqueDeTeste.Aberto ?? false;
+
+	/// <summary>UMA CARCACA NOVA ao lado do host: um bicho do palco (a especie pedida, ou outro manso), abatido em nome dele.</summary>
+	private IEnumerable CarcacaNova(GameServer srv, GameClient cli, string especie)
+	{
+		_nova = null;
+		List<(int Id, string Nome, string Folha, bool Bravo)> zoo = srv.ZooDeTeste(cli.LocalId);
+		(int Id, string Nome, string Folha, bool Bravo) bicho = zoo.Find(z => !z.Bravo && z.Nome == especie);
+		if (bicho.Id == 0) bicho = zoo.Find(z => !z.Bravo);
+		srv.LimparZooDeTeste(bicho.Id);
+		if (bicho.Id == 0) yield break;
+		yield return 0.6;
+		if (!srv.AbaterDeTeste(bicho.Id, cli.LocalId)) yield break;
+		for (double prazo = PrazoDaTela; prazo > 0 && srv.CarcacaDeTeste(bicho.Nome) == null; prazo -= 0.1) yield return 0.1;
+		if (srv.CarcacaDeTeste(bicho.Nome) is not { } c) yield break;
+		// a carcaca chega a tela do cliente antes do revistar (o mesmo caminho da tecla E)
+		for (double prazo = PrazoDaTela; prazo > 0 && World.Instancia?.CorpoDeTeste(c.Id) == null; prazo -= 0.1) yield return 0.1;
+		_nova = (c.Id, c.Carne, bicho.Nome);
+	}
+
+	/// <summary>Abre a tela na carcaca nova pelo verbo da tecla E e espera ela abrir NELA (e nao num caido que esteja mais perto).
+	/// `_abriu` diz se abriu.</summary>
+	private IEnumerable AbrirNaCarcaca(GameClient cli, int idDaCarcaca)
+	{
+		cli.SendVerbo(Saque.Verbo);
+		for (double prazo = PrazoDaTela; prazo > 0 && !NaCarcaca(idDaCarcaca); prazo -= 0.1) yield return 0.1;
+		_abriu = NaCarcaca(idDaCarcaca);
+	}
+
+	private static bool NaCarcaca(int id) => TelaAberta && TelaDeInventario.Instancia?.CaidoDoSaqueDeTeste == id;
+
+	/// <summary>Espera a tela fechar, com prazo. `_aindaAberta` diz se ela continuou aberta.</summary>
+	private IEnumerable EsperarFechar()
+	{
+		for (double prazo = PrazoDaTela; prazo > 0 && TelaAberta; prazo -= 0.1) yield return 0.1;
+		_aindaAberta = TelaAberta;
+	}
+
+	/// <summary>A FAMILIA F1: uma carcaca nova, a tela aberta nela, e toda a carne tirada, um pedaco por vez (o respiro do servidor).</summary>
+	private IEnumerable TirarTudo(GameServer srv, GameClient cli, string especie)
+	{
+		_abriu = _aindaAberta = false;
+		_medida = "sem carcaca";
+		foreach (object passo in CarcacaNova(srv, cli, especie)) yield return passo;
+		if (_nova is not { } n) yield break;
+		foreach (object passo in AbrirNaCarcaca(cli, n.Id)) yield return passo;
+		if (!_abriu) { _medida = $"carcaca #{n.Id}: a tela nao abriu"; yield break; }
+		for (int i = 0; i < n.Carne; i++)
+		{
+			cli.SendVerbo(Saque.Verbo, CatalogoDeItens.Carne);
+			yield return Saque.SegundosEntreSaques + 0.5;
+		}
+		foreach (object passo in EsperarFechar()) yield return passo;
+		_medida = $"carcaca #{n.Id} ({n.Nome}) com {n.Carne} carne(s); ainda no servidor {srv.CarcacaDeTeste(n.Nome) != null}; tela aberta no fim {_aindaAberta}";
+	}
+
+	/// <summary>A FAMILIA F2: uma carcaca nova, a tela aberta nela, e a carcaca desfeita POR FORA (`DesfazerCarcacaDeTeste`, a porta unica
+	/// `DesfazerOCadaver`, que manda o `PeerLeft` e nao fecha tela nenhuma) -- o que o teto, o dano, o prazo ou outro jogador fariam.</summary>
+	private IEnumerable SumirComATelaAberta(GameServer srv, GameClient cli, string especie)
+	{
+		_abriu = _aindaAberta = false;
+		_medida = "sem carcaca";
+		foreach (object passo in CarcacaNova(srv, cli, especie)) yield return passo;
+		if (_nova is not { } n) yield break;
+		foreach (object passo in AbrirNaCarcaca(cli, n.Id)) yield return passo;
+		if (!_abriu) { _medida = $"carcaca #{n.Id}: a tela nao abriu"; yield break; }
+		bool desfez = srv.DesfazerCarcacaDeTeste(n.Id);
+		foreach (object passo in EsperarFechar()) yield return passo;
+		_medida = $"carcaca #{n.Id} ({n.Nome}) desfeita {desfez}; saiu da tela {World.Instancia?.CorpoDeTeste(n.Id) == null}; tela aberta no fim {_aindaAberta}";
+		if (!desfez) _abriu = false;   // sem a carcaca desfeita a medida nao vale
+	}
+
+	/// <summary>Nenhum botao de defeito nem ouvido sobrevive ao robo (o roteiro pode ser cortado no meio de uma familia).</summary>
+	public override void _ExitTree()
+	{
+		TelaDeInventario.CorpoSomeSemFecharDeTeste = false;
+		if (GameServer.Instance is { } srv) srv.SaqueVazioNaoFechaDeTeste = false;
+		if (GameClient.Instance is { } cli) cli.Falou -= AoOuvir;
 	}
 }

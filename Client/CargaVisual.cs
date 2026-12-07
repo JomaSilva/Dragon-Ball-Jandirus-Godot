@@ -267,6 +267,11 @@ public partial class CargaVisual : Node2D
 		_segurando = carregando;
 		_excesso = excesso;
 
+		// (2026-12-05, o pedido 289) A CAPA DO MESMO CORPO VENTA COM O C DA AURA (`CharacterVisual.CapaAoVento`) -- o bit cru do C, que e
+		// "usar power up com a aura liberada" nas palavras do dono, e nao o excesso. Daqui, e nao do `World`, porque este e o funil por onde
+		// os dois corpos passam (o meu pelo efeito `aura_carga`, os outros pelo snapshot): uma linha so, e a condicao e a da chama.
+		if (GetParent()?.GetNodeOrNull<CharacterVisual>(CaminhoDoBoneco) is { } boneco) boneco.CapaAoVento = carregando;
+
 		// ============================ A CHAMA ACENDE COM O C **OU** COM O EXCESSO, E A REGRA MORA AQUI ============================
 		// Os dois chamadores passam os BITS CRUS (o C e o Ki acima dos 100%) e a decisao e uma. Antes a
 		// regra vivia no chamador: `World.AplicarChamaDaCargaLocal` fazia o `||` antes de chamar, e
@@ -287,6 +292,9 @@ public partial class CargaVisual : Node2D
 
 	/// <summary>O bit CRU do C, como chegou. Pra bancada separar "segurando" de "acesa pelo excesso".</summary>
 	public bool SegurandoDeTeste => _segurando;
+
+	/// <summary>(2026-12-05, o pedido 289) O boneco irmao deste node (`World.NovoVisual`), cuja capa venta com o C. Caminho guardado: ver `CaminhoDaAura`.</summary>
+	private static readonly NodePath CaminhoDoBoneco = "Visual";
 
 	private bool _segurando;
 

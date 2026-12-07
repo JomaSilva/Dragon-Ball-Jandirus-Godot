@@ -86,6 +86,8 @@ public partial class GameServer
 		MarcoBio: pl.Ficha.bio_marco,
 		// (2026-10-17) A LARVA ESTA SELADA: nenhuma forma por cima da carapaca (`EstadoDeForma.Avaliar`).
 		EmLarva: Jandirus.Core.Races.BioAndroids.EmLarva(pl.Ficha),
+		// (2026-12-06, o pedido 301) E O MACACO GIGANTE TAMBEM: de fera nao se sobe a escada (`EstadoDeForma.Avaliar`).
+		EmFera: pl.Oozaru != FormaOozaru.Nao,
 
 		// E O BYPASS DE SUPER SAIYAJIN. Ele nao e "tem sangue Saiyajin": e o `canSSJ` do DM, que hoje
 		// so o bio nascido de DNA Saiyajin recebe. Um Saiyajin de verdade continua entrando pela
@@ -905,6 +907,7 @@ public partial class GameServer
 
 		if (CaidoPraForma(pl)) { Avisar(pl, "nao da, caido."); return; }
 		if (LarvaRecusaAForma(pl)) return;   // (2026-10-17) a carapaca sela -- ver `GameServer.Larva.cs`
+		if (FeraRecusaAForma(pl)) return;    // (2026-12-06, o pedido 301) de macaco gigante nao se sobe -- ver `GameServer.Oozaru.cs`
 
 		// ============================ O CHEFE TEM A FORMA E NAO A USA ============================
 		// Vale so pra corpo com ficha ROTEIRIZADA (`ServerPlayer.Papel`): jogador nao tem papel e
@@ -1107,6 +1110,7 @@ public partial class GameServer
 		if (Catalogo.Def(id) is not { } d) { Avisar(pl, "essa forma nao existe."); return; }
 		if (CaidoPraForma(pl)) { Avisar(pl, "nao da, caido."); return; }
 		if (LarvaRecusaAForma(pl)) return;   // (2026-10-17) a carapaca sela
+		if (FeraRecusaAForma(pl)) return;    // (2026-12-06, o pedido 301) nem pela tecla de forma
 		if (!AscendePorDecisao(pl)) return;
 
 		EstadoDeForma est = pl.Forma;
@@ -1560,7 +1564,10 @@ public partial class GameServer
 		// `Loop()` do buff (`:558`) -- e este metodo E o loop deste port, chamado de todo ponto que
 		// muda o estado. Um Deus da Destruicao que perde o trono transformado volta a 60x no tique
 		// seguinte, como la.
-		pl.Ficha.ssjBuff = MultiplicadorDaForma(pl);
+		// (2026-12-06, o pedido 301) O OOZARU DOURADO MORA NESTE MESMO CAMPO (18x; 20x no Lendario Primal), e este metodo e chamado de muitos
+		// lugares que nao sao a escada (o cargo, a tecnologia, o admin): com o Dourado aceso e a escada na base ele reescrevia o campo com o 1x da
+		// base, e o macaco ficava dourado so no desenho (medido em 2026-12-06: 18 -> 1). Enquanto o Dourado dura, o numero do campo e o dele.
+		pl.Ficha.ssjBuff = pl.Oozaru == FormaOozaru.Dourado ? Oozaru.Multiplicador(pl.Oozaru, pl.Class) : MultiplicadorDaForma(pl);
 		// (2026-10-23) E A ASCENSAO, NA MESMA DECISAO: a forma absoluta toma o lugar dela, e o poder que o `RepercutirPoder` la embaixo
 		// calcula ja tem de sair sem ela -- ver `GameServer.Ascensao.cs`.
 		AfirmarAAscensao(pl);

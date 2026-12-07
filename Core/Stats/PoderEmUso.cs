@@ -50,7 +50,9 @@ public enum EstadoDoPoder
 /// O QUE NENHUM DOS DOIS MUDA: a regeneracao e o dreno de Ki, o ganho de treino por tique (`Egains`,
 /// `base.dm:160`) e as portas de transformacao (que leem o BP BASE). O que os dois mudam alem do poder e o VIGOR:
 /// <see cref="FatorDeDescanso"/>. (2026-10-28) E o ganho da LUTA ENTRE JOGADORES: <see cref="FatorDaTroca"/> e
-/// <see cref="ReservaPorSegundo"/> (o pedido 148).
+/// <see cref="ReservaPorSegundo"/> (o pedido 148). (2026-12-07, o pedido 308) E, pelo poder expresso, o ganho de quem luta CONTRA o corpo: o
+/// <see cref="FatorDoInimigoFraco(Fighter, Fighter)"/>. (2026-12-07, o pedido 309) E o bonus de quem encara alguem mais forte (o gap do
+/// `Fighter.FightGainMult`), que so vale de pe, sem sumir e com a barra em 90% ou mais: <see cref="ComOPoderInteiro"/>.
 ///
 /// ============================ DUAS FRASES DO ORIGINAL QUE O CODIGO DELE NAO CUMPRE ============================
 /// A caixa do `Power_Control` (`:178`) promete duas coisas: *"You can only use this to set your power lower
@@ -243,6 +245,36 @@ public static class PoderEmUso
 		return GainKnobs.ReservaPorSegundo * Math.Clamp(f.powerMod, Piso, Cheio);
 	}
 
+	// =====================================================================
+	// O INIMIGO MUITO MAIS FRACO -- regra do dono (2026-12-07, o pedido 308)
+	// =====================================================================
+
+	/// <summary>
+	/// QUANTO UM GOLPE RENDE PELA FORCA DO INIMIGO, em vezes do de sempre -- <paramref name="razao"/> e o poder expresso do inimigo sobre o de
+	/// quem ganha. O dono: *"um cara mt mais fraco nem faria o player mais forte cansar ou forcar superar suas forcas, entao os ganhos deveriam
+	/// ser menores quando o jogador/npc inimigo e mt mais fraco, entre 90% e 100% da sua forcar os ganhos podem se manter em 1x, abaixo disso os
+	/// ganhos comecam a cair ate chegar em 10% de ganhos sendo o piso"*. 1x com a razao em <see cref="GainKnobs.InimigoQueRendeInteiro"/> ou
+	/// acima (acima de 1 quem sobe e o gap, `Fighter.FightGainMult`, que desde o pedido 309 pede o poder inteiro: <see cref="ComOPoderInteiro"/>);
+	/// <see cref="GainKnobs.PisoContraInimigoFraco"/> com ela em
+	/// <see cref="GainKnobs.InimigoNoPiso"/> ou abaixo; entre os dois, a reta que liga os dois pontos (a 50%, 0,55; a 20%, 0,2125). Razao que
+	/// nao e numero conta como 1. Quem multiplica e o servidor (`GameServer.FatorDaLuta`), e so pra quem ganha sendo jogador.
+	/// </summary>
+	public static double FatorDoInimigoFraco(double razao)
+	{
+		if (double.IsNaN(razao) || razao >= GainKnobs.InimigoQueRendeInteiro) return 1;
+		if (razao <= GainKnobs.InimigoNoPiso) return GainKnobs.PisoContraInimigoFraco;
+		double subida = (razao - GainKnobs.InimigoNoPiso) / (GainKnobs.InimigoQueRendeInteiro - GainKnobs.InimigoNoPiso);   // 0 no piso, 1 no limiar
+		return GainKnobs.PisoContraInimigoFraco + (1 - GainKnobs.PisoContraInimigoFraco) * subida;
+	}
+
+	/// <summary>
+	/// (2026-12-07, o pedido 308) A RAZAO DO <see cref="FatorDoInimigoFraco(double)"/> ENTRE DOIS CORPOS: o poder EXPRESSO do inimigo sobre o
+	/// de quem ganha (piso de 1 nos dois), com a barra dos dois dentro: quem baixa a barra ate o poder do fraco expressa o mesmo que ele e fica
+	/// so com a perda da barra (<see cref="FatorDaTroca"/>). O dono confirmou em 2026-12-07: *"Poder em uso"*.
+	/// </summary>
+	public static double FatorDoInimigoFraco(Fighter eu, Fighter inimigo) =>
+		FatorDoInimigoFraco(Math.Max(inimigo.expressedBP, 1) / Math.Max(eu.expressedBP, 1));
+
 	/// <summary>A raiva a partir da qual nao se relaxa: `((MaxAnger-100)/1.66)+100` (`:91`).</summary>
 	public static double RaivaQueAcorda(Fighter f) => (f.MaxAnger - 100) / DivisorDaRaivaQueAcorda + 100;
 
@@ -259,6 +291,17 @@ public static class PoderEmUso
 		: f.isconcealed ? EstadoDoPoder.Escondendo
 		: f.powerMod < Cheio ? EstadoDoPoder.Contendo
 		: EstadoDoPoder.PoderTotal;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 309) COM O PODER INTEIRO, PRO BONUS DE QUEM ENCARA ALGUEM MAIS FORTE (o gap do `Fighter.FightGainMult`): de pe (sem
+	/// relaxar), sem tecnica de sumir (`isconcealed`) e com a barra em <see cref="GainKnobs.BarraQueContaComoInteira"/> (90%) ou mais. O dono:
+	/// *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* -- e *"Deixa ate 90% contar so por precaucao"*.
+	/// Pelo ESTADO, e nao so pela barra: relaxar nao mexe nela (<see cref="AlternarProntidao"/>), e relaxado ou escondido nunca contam.
+	/// (2026-12-07, o pedido 310) O surto da Heran Power (`GameServer.ZenkaiEmCombateG11`) pede o mesmo, contra quem e mais forte que o
+	/// <see cref="SemABarra"/> de quem tem a skill -- o dono: *"Sim, igual ao bonus"*.
+	/// </summary>
+	public static bool ComOPoderInteiro(Fighter f) =>
+		!Relaxado(f) && !f.isconcealed && f.powerMod >= GainKnobs.BarraQueContaComoInteira;
 
 	/// <summary>
 	/// QUANTO DO PROPRIO PODER A BARRA DEIXA PASSAR, em porcentagem inteira de 1 a 100. So e 100 com o poder

@@ -87,6 +87,37 @@ public sealed partial class Cerebro
 	public static bool SemRodizioDeTeste;
 
 	/// <summary>
+	/// A ESFERA E O TIRO DE TODO DIA (dono, 2026-12-05, o pedido 291: *"npcs deveriam usar mais ki blast (bolas de ki/esferas
+	/// de ki) do q o beam"*).
+	///
+	/// ============================ POR QUE O RODIZIO SOZINHO NAO DAVA ISSO ============================
+	/// O rodizio alterna o raio e a esfera mais ou menos um a um EM CONTAGEM -- e o raio de NPC e um canal de ate doze
+	/// segundos (`EmbateDeKi.SegundosDeFeixeDeNpc`), entao no TEMPO de luta ele era quase tudo o que se via. Agora o NPC
+	/// do mundo (<see cref="Capacidades.PrefereAEsfera"/>) solta <see cref="EsferasPorRaio"/> esferas antes de cada raio:
+	/// quando o raio ganha a escolha e a esfera cabe na mesma hora, sai a esfera no lugar dele (ver o fim do
+	/// `EscolherTiro`). A esfera que nao cabe (longe demais, parede, sem Ki) nao segura o raio -- ele sai como antes.
+	///
+	/// SO O RAIO COMUM (`Ki_Wave`) ESPERA. Os raios nomeados (Kamehameha, Death Beam...) e o contra-feixe do embate
+	/// (`GameServer.EmbateDeKi`, que aperta o `Ki_Wave` sem passar por aqui) ficam como estavam.
+	/// ==================================================================================================
+	/// </summary>
+	public const int EsferasPorRaio = 3;
+
+	/// <summary>Os dois verbs do pedido 291: o raio comum e a esfera (o `Basic_Blast`, "Esfera de Ki").</summary>
+	public const string VerboDoRaio = "Ki_Wave", VerboDaEsfera = "Basic_Blast";
+
+	/// <summary>DEFEITO INJETADO (bancada `--tiroiateste`, familia 8): o raio nao espera as esferas -- o rodizio de antes do pedido 291.</summary>
+	public static bool SemPreferenciaPelaEsferaDeTeste;
+
+	// Quantas esferas SAIRAM desde o ultimo raio (contadas no `Apertou`, como o rodizio). Comeca em zero: a luta abre com esferas.
+	private int _esferasDesdeORaio;
+
+	/// <summary>Este raio ainda espera esferas? So o raio comum, so no NPC do mundo, e so ate a conta do <see cref="EsferasPorRaio"/>.</summary>
+	private bool RaioEsperaAsEsferas(string id) =>
+		Poderes.PrefereAEsfera && !SemPreferenciaPelaEsferaDeTeste && _esferasDesdeORaio < EsferasPorRaio
+		&& string.Equals(id, VerboDoRaio, StringComparison.Ordinal);
+
+	/// <summary>
 	/// ESTA LUTA E UM TREINO AMISTOSO -- o spar da vida diaria dos habitantes (`Rotina`, o `Ordem.Lutar`). Quem
 	/// escreve e o servidor, a cada tique de rotina (`GameServer.TicarARotina`), e a presa de verdade o apaga
 	/// (`GameServer.TicarUmCorpo`).
@@ -163,6 +194,9 @@ public sealed partial class Cerebro
 	{
 		if (_linhaDoPulso == null || !string.Equals(verb, _verbDoPulso, StringComparison.Ordinal)) return;
 		Usei(_linhaDoPulso);
+		// (pedido 291) a conta das esferas: a que saiu soma, o raio que saiu zera -- ver `EsferasPorRaio`
+		if (string.Equals(_linhaDoPulso, VerboDaEsfera, StringComparison.Ordinal)) _esferasDesdeORaio++;
+		else if (string.Equals(_linhaDoPulso, VerboDoRaio, StringComparison.Ordinal)) _esferasDesdeORaio = 0;
 		_linhaDoPulso = _verbDoPulso = null;
 	}
 

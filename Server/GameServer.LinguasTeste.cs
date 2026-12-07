@@ -21,6 +21,8 @@ namespace Jandirus.Server;
 ///   L9  (170) os cargos divinos falam todas as linguas.
 ///   L10 (221) o HABITANTE fala a nativa dele: a fala automatica de um habitante saiyajin chega embaralhada ao Humano (que aprende) e inteira
 ///       ao Saiyajin; o mesmo corpo como chefe de saga, ou como alma do Outro Mundo, fala a Galactica.
+///   L11 (306) quem COMPLETA a lingua dos Deuses ouvindo passa a fala-la naquela fala: a marca do Super Shenron liga e a frase sai uma vez;
+///       antes, as duas guardas do `Mandar`: a fala que completa OUTRA lingua (L11a) e a dos Deuses que nao a completa (L11b) nao conferem.
 ///
 ///     Godot --headless --path . --server --port 11731 --linguasteste
 /// </summary>
@@ -176,6 +178,48 @@ public sealed partial class GameServer
 						  doChefe == Frase && daAlma == Frase, $"chefe ({moldeChefe.Id}): {doChefe} | alma ({moldeAlma.Id}): {daAlma}");
 				hum.Ficha.Linguas.Remove("Saiyan");
 			}
+
+			// ---- L11) (2026-12-07, o pedido 306) a lingua dos Deuses que se COMPLETA ouvindo liga a marca do Super Shenron naquela fala
+			// O dono: *"mesmo aprendendo a lingua dos deuses nao da pra usar as super esferas, somente quem nasce ta conseguindo"*. O aprendiz
+			// (Humano, sem cargo nem sangue) nasce a meia fala de completar a saiyajin e na metade da dos Deuses. As duas guardas de caminho
+			// quente do `Mandar` so se medem pelo `_conferidasPeloOuvido` (o conferidor e idempotente): L11a e L11b.
+			ServerPlayer aprendiz = Forjar(5, "bancada: o aprendiz", "Human", 1);
+			aprendiz.Ficha.Linguas["Saiyan"] = 1 - Linguas.GanhoPorFala / 2;
+			aprendiz.Ficha.Linguas[Linguas.DosDeuses] = 0.5;
+			int conferidasNaSaiyajin = _conferidasPeloOuvido;
+			UsarVerboDeLingua(sai, VerboDaLinguaFalar + "Saiyan");
+			Dizer(sai, Frase);
+			AfirmarLg("L11a. (306) **A FALA QUE COMPLETA OUTRA LINGUA NAO CONFERE A DOS DEUSES** (a guarda `lingua == DosDeuses` do `Mandar`)",
+					  LinguaDaFala(sai) == "Saiyan" && Linguas.PodeFalar(aprendiz.Ficha, "Saiyan") && _conferidasPeloOuvido == conferidasNaSaiyajin,
+					  $"lingua {LinguaDaFala(sai)}, saiyajin {Linguas.Maestria(aprendiz.Ficha, "Saiyan"):0.#####}, "
+					  + $"conferidas {conferidasNaSaiyajin} -> {_conferidasPeloOuvido}");
+
+			sai.Ficha.godtongue = true;
+			UsarVerboDeLingua(sai, VerboDaLinguaFalar + Linguas.DosDeuses);
+			int conferidasNaMetade = _conferidasPeloOuvido;
+			Dizer(sai, Frase);
+			double metadeDepois = Linguas.Maestria(aprendiz.Ficha, Linguas.DosDeuses);
+			AfirmarLg("L11b. (306) **A FALA DOS DEUSES QUE NAO COMPLETA A LINGUA NAO CONFERE A MARCA** (a guarda `depois >= 1` do `Mandar`)",
+					  LinguaDaFala(sai) == Linguas.DosDeuses && metadeDepois > 0.5 && metadeDepois < 1 && !aprendiz.Ficha.godtongue
+					  && _conferidasPeloOuvido == conferidasNaMetade,
+					  $"lingua {LinguaDaFala(sai)}, deuses 0,5 -> {metadeDepois:0.#####}, marca {aprendiz.Ficha.godtongue}, "
+					  + $"conferidas {conferidasNaMetade} -> {_conferidasPeloOuvido}");
+
+			aprendiz.Ficha.Linguas[Linguas.DosDeuses] = 1 - Linguas.GanhoPorFala * Linguas.RitmoDosDeuses / 2;
+			bool faltavaPouco = !aprendiz.Ficha.godtongue && Linguas.Maestria(aprendiz.Ficha, Linguas.DosDeuses) < 1;
+			int conferidasNaQueCompleta = _conferidasPeloOuvido;
+			List<string> naQueCompleta = Ouvir(() => Dizer(sai, Frase));
+			bool marcou = aprendiz.Ficha.godtongue;
+			int conferidasDepois = _conferidasPeloOuvido;
+			List<string> naSeguinte = Ouvir(() => Dizer(sai, Frase));
+			string fraseDeQuemAprende = Jandirus.Core.Magic.LinguaDosDeuses.FraseAoAprender;
+			AfirmarLg("L11. (306) **QUEM COMPLETA A LINGUA DOS DEUSES OUVINDO PASSA A FALA-LA NAQUELA FALA**: a marca do Super Shenron liga, o "
+					  + "conferidor roda uma vez, a frase de quem aprende chega uma vez, e a fala seguinte nao a repete (a marca ja vale 1)",
+					  LinguaDaFala(sai) == Linguas.DosDeuses && faltavaPouco && marcou && Linguas.PodeFalar(aprendiz.Ficha, Linguas.DosDeuses)
+					  && conferidasDepois == conferidasNaQueCompleta + 1
+					  && naQueCompleta.Count(t => t == fraseDeQuemAprende) == 1 && !naSeguinte.Contains(fraseDeQuemAprende),
+					  $"lingua {LinguaDaFala(sai)}, faltava pouco {faltavaPouco}, marca {marcou}, conferidas {conferidasNaQueCompleta} -> "
+					  + $"{conferidasDepois} | na que completa: {Ultimos(naQueCompleta)} | na seguinte: {Ultimos(naSeguinte)}");
 		}
 		catch (Exception e) { AfirmarLg($"a bancada rodou inteira (estourou: {e.Message})", false, e.StackTrace ?? ""); }
 		finally

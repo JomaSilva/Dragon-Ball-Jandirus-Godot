@@ -1210,14 +1210,21 @@ public sealed partial class GameServer
 	// 16a. HERAN POWER -- `heran.dm:66-80`
 	// ---------------------------------------------------------------
 	/// <summary>
-	/// O ZENKAI EM COMBATE DO HERAN. Em luta e com alguem mais forte a vista, um contador sobe por tique;
+	/// O ZENKAI EM COMBATE DO HERAN. Em luta, com o poder inteiro e alguem mais forte que o seu 100% a vista, um contador sobe por tique;
 	/// quando passa de `10*level`, `Attack_Gain(level + 0,05)` (`heran.dm:79`) e `Ki += 10*BaseDrain`
-	/// (`:80`). Ele compara o BP EXPRESSO com o maior expresso em luta a vista (`highestebp`).
+	/// (`:80`). No DM ele compara o BP EXPRESSO com o maior expresso em luta a vista (`savant.expressedBP < savant.highestebp`), e quem
+	/// baixava a barra ligava o contador contra um igual. (2026-12-07, o pedido 310) DIVERGENCIA DECLARADA, por decisao do dono, igual ao
+	/// bonus do `Fighter.FightGainMult` (o pedido 309): o contador so sobe com o PODER INTEIRO (`PoderEmUso.ComOPoderInteiro`: de pe, sem
+	/// sumir e com a barra em 90% ou mais), e o inimigo e comparado com o 100% de quem tem a skill (`PoderEmUso.SemABarra`). O dono: *"Sim,
+	/// igual ao bonus"* -- o bonus de *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* e *"Deixa ate
+	/// 90% contar so por precaucao"*. O `highestebp` continua o poder EM USO dos outros.
 	///
 	/// `highestebp` e lido no DM no instante do ataque, entre os `IsInFight` em `view()`
 	/// (`UpdateFightingList.dm:35-41`); aqui e lido por tique entre os corpos em combate a vista -- a mesma
 	/// pergunta, feita mais vezes. A exp da skill (`exp++` por tique na condicao e `exp += SparMod ** level`
-	/// por surto) e creditada no motor de niveis, que e quem sobe o nivel.
+	/// por surto) vai pro motor de niveis (`NiveisDeSkill.Creditar`). (2026-12-07, o pedido 310) Hoje ele a recusa: a Heran Power nao
+	/// tem degrau no `niveis.json`, o `RegrasDoDisco` nao registra regra de nivel dela, e o nivel fica 0 -- o surto e sempre o de nivel 1,
+	/// ate o dono decidir se ela sobe.
 	///
 	/// (ESTA FUNCAO TINHA UMA SEGUNDA METADE: a `Saiyan Power`, o mesmo contador com `Attack_Gain(level+2)`
 	/// contra o BP base. O dono a tirou do jogo em 2026-10-10 -- ver `SkillsAposentadas`.)
@@ -1228,7 +1235,9 @@ public sealed partial class GameServer
 
 		int level = Math.Max(1, pl.Niveis.Nivel(SkillHeranPowerG11));
 		double buf = _bufferHeranG11.GetValueOrDefault(pl.Id);
-		if (f.expressedBP < MaiorPoderEmLutaAVistaG11(pl))
+		// (2026-12-07, o pedido 310) so com o poder inteiro, e contra quem e mais forte que o 100% de quem tem a skill (o dono: *"Sim, igual
+		// ao bonus"*); o contador e a exp da skill por tique andam juntos, e o surto abaixo nao muda
+		if (PoderEmUso.ComOPoderInteiro(f) && PoderEmUso.SemABarra(f) < MaiorPoderEmLutaAVistaG11(pl))
 		{
 			buf++;
 			pl.Niveis.Creditar(SkillHeranPowerG11, 1);

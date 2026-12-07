@@ -120,10 +120,11 @@ public partial class World : Node2D
 	/// <summary>Planta um decalque que veio do servidor, com o chao dele ja na tela.</summary>
 	private void PlantarDoServidor(Protocol.Decal tipo, Vector2 ponto, Facing dir, PecaDeCorpo peca)
 	{
-		// O SULCO PASSA PELA FILA: se foi um raio que o riscou, ele espera a cabeca DESENHADA chegar nele. O
-		// `TickDosSulcosEsperando` roda neste mesmo quadro, e planta na hora o que nao espera ninguem.
-		if (tipo == Protocol.Decal.Sulco && !ProjetilDesenhado.AnuncioSemEsperaDeTeste)
-			_sulcosEsperando.Add((ponto, dir, _relogioDecal));
+		// O RASTRO PASSA PELA FILA: o sulco de um raio espera a cabeca DESENHADA chegar nele, e (2026-12-05, o pedido 287) o sulco, as
+		// pontas, a cratera e a fumaca de um corpo arremessado esperam o corpo desenhado. O `TickDosSulcosEsperando` roda neste mesmo
+		// quadro -- depois do snapshot que chegou junto -- e planta na hora o que nao espera ninguem.
+		if (DescidaDoRastro(tipo) != null)
+			_sulcosEsperando.Add((tipo, ponto, dir, _relogioDecal));
 		else if (_decalques?.Plantar(tipo, ponto, dir, peca) is { } no && tipo == Protocol.Decal.CrateraDoPod)
 			EstrondoDoPod(no);
 	}
@@ -199,8 +200,11 @@ public partial class World : Node2D
 	/// <summary>O ultimo estrondo soou com o chao novo fora da tela? -- a regua da fila do chao novo (`--diagcapital`).</summary>
 	public bool UltimoEstrondoAtrasDaTelaDeTeste { get; private set; }
 
-	/// <summary>Os sulcos que ja chegaram do servidor e ainda nao nasceram. Ver <see cref="TickDosSulcosEsperando"/>.</summary>
-	private readonly List<(Vector2 Onde, Facing Dir, double Chegou)> _sulcosEsperando = [];
+	/// <summary>
+	/// As marcas que ja chegaram do servidor e ainda nao nasceram -- o sulco do raio e, desde 2026-12-05 (o pedido 287), o rastro do
+	/// corpo arremessado (sulco, pontas, cratera e fumaca). Ver <see cref="TickDosSulcosEsperando"/>.
+	/// </summary>
+	private readonly List<(Protocol.Decal Tipo, Vector2 Onde, Facing Dir, double Chegou)> _sulcosEsperando = [];
 
 	/// <summary>
 	/// O MAXIMO QUE UMA MARCA ESPERA, em segundos -- a rede de seguranca, e nao a regra. E o dobro do teto
@@ -218,11 +222,17 @@ public partial class World : Node2D
 	///
 	/// Entao a marca espera enquanto estiver no VAO de algum raio: a cabeca do servidor ja passou por ela e
 	/// a desenhada ainda nao (`ProjetilDesenhado.AindaNaoChegouEm`). A PERGUNTA E DE GEOMETRIA, E NAO DE
-	/// DONO: o pacote nao diz quem riscou, e o sulco de um corpo arremessado usa o mesmo tipo. O dele nao
-	/// esta no vao de raio nenhum, e nasce neste mesmo quadro como sempre nasceu.
+	/// DONO: o pacote nao diz quem riscou, e o sulco de um corpo arremessado usa o mesmo tipo.
 	///
-	/// NENHUMA MARCA SE PERDE: raio recolhido nao segura ninguem, e o prazo (<see cref="EsperaMaximaDoSulco"/>)
-	/// solta a que um raio parado nunca alcancaria.
+	/// ============================ E O RASTRO DO CORPO ARREMESSADO ESPERA O CORPO (2026-12-05, o pedido 287) ============================
+	/// "ao dar knock back em animais, a trilha de destruicao e gerada na frente do animal voando" (o dono). Era o mesmo defeito com
+	/// outro dono: o servidor carimba debaixo dos pes de VERDADE e o corpo remoto e desenhado ~100 ms atras. Agora o sulco, as duas
+	/// pontas, a cratera e a fumaca do pouso esperam enquanto estiverem no vao de um corpo remoto arremessado
+	/// (`RemotePlayer.AindaNaoChegouEm`) -- de novo geometria: a marca que nao esta no caminho desenhado de ninguem nasce na hora. O
+	/// corpo LOCAL e desenhado no presente e nao entra na pergunta: as marcas dele continuam nascendo na chegada.
+	///
+	/// NENHUMA MARCA SE PERDE: raio recolhido e corpo que saiu de vista nao seguram ninguem, e o prazo
+	/// (<see cref="EsperaMaximaDoSulco"/>) solta a que o desenho parado nunca alcancaria.
 	/// ================================================================================================================
 	/// </summary>
 	private void TickDosSulcosEsperando()
@@ -233,19 +243,53 @@ public partial class World : Node2D
 		int ficam = 0;
 		for (int i = 0; i < _sulcosEsperando.Count; i++)
 		{
-			(Vector2 onde, Facing dir, double chegou) = _sulcosEsperando[i];
-			if (_relogioDecal - chegou < EsperaMaximaDoSulco && AlgumRaioAindaNaoChegouEm(onde))
+			(Protocol.Decal tipo, Vector2 onde, Facing dir, double chegou) = _sulcosEsperando[i];
+			if (_relogioDecal - chegou < EsperaMaximaDoSulco && MarcaEspera(tipo, onde))
 				_sulcosEsperando[ficam++] = _sulcosEsperando[i];
 			else
-				_decalques.Plantar(Protocol.Decal.Sulco, onde, dir);
+				_decalques.Plantar(tipo, onde, dir);
 		}
 		_sulcosEsperando.RemoveRange(ficam, _sulcosEsperando.Count - ficam);
 	}
+
+	/// <summary>
+	/// Esta marca ainda esta no vao de quem a riscou -- a cabeca de um raio ou um corpo remoto arremessado? O defeito do anuncio
+	/// (`ProjetilDesenhado.AnuncioSemEsperaDeTeste`, a `--diagraio`) solta o sulco do raio como antes: no quadro da chegada.
+	/// </summary>
+	private bool MarcaEspera(Protocol.Decal tipo, Vector2 onde) =>
+		(tipo == Protocol.Decal.Sulco && !ProjetilDesenhado.AnuncioSemEsperaDeTeste && AlgumRaioAindaNaoChegouEm(onde))
+		|| (DescidaDoRastro(tipo) is { } descida && AlgumCorpoAindaNaoChegouEm(onde, descida));
 
 	private bool AlgumRaioAindaNaoChegouEm(Vector2 ponto)
 	{
 		foreach (ProjetilDesenhado tiro in _tiros.Values)
 			if (IsInstanceValid(tiro) && tiro.AindaNaoChegouEm(ponto)) return true;
+		return false;
+	}
+
+	/// <summary>
+	/// (2026-12-05, o pedido 287) AS MARCAS DO RASTRO DE UM ARREMESSO, e de que ponto do corpo cada uma sai: o sulco e as pontas
+	/// dos pes (`GameServer.MarcarSulco`), a cratera e a fumaca do centro, onde o corpo parou. Nulo = marca que nao e de arremesso: ela
+	/// nao passa pela fila (o sulco do raio e um sulco, e entra junto).
+	/// </summary>
+	private static float? DescidaDoRastro(Protocol.Decal tipo) => tipo switch
+	{
+		Protocol.Decal.Sulco or Protocol.Decal.SulcoPonta => MoveRules.FeetOffsetY,
+		Protocol.Decal.Cratera or Protocol.Decal.Fumaca => 0f,
+		_ => null,
+	};
+
+	/// <summary>
+	/// DEFEITO INJETADO (`--diagtrilhabicho`, 2026-12-05, o pedido 287): o rastro do corpo arremessado nasce na chegada do pacote, a
+	/// frente do corpo desenhado -- o jogo de antes. Falso em jogo, sempre.
+	/// </summary>
+	public static bool CorpoSemEsperaDaMarcaDeTeste;
+
+	private bool AlgumCorpoAindaNaoChegouEm(Vector2 ponto, float descida)
+	{
+		if (CorpoSemEsperaDaMarcaDeTeste) return false;
+		foreach (RemotePlayer corpo in _remotos.Values)
+			if (IsInstanceValid(corpo) && corpo.AindaNaoChegouEm(ponto, descida)) return true;
 		return false;
 	}
 
@@ -294,7 +338,7 @@ public partial class World : Node2D
 	{
 		_decalques?.Limpar();
 		_terraRevirada.Clear();
-		// E O SULCO QUE AINDA ESPERAVA A CABECA DE UM RAIO: ele e do chao que acabou de sumir.
+		// E A MARCA QUE AINDA ESPERAVA A CABECA DE UM RAIO OU UM CORPO ARREMESSADO: ela e do chao que acabou de sumir.
 		_sulcosEsperando.Clear();
 	}
 

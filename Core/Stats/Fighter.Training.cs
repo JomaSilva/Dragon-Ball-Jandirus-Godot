@@ -149,6 +149,7 @@ public sealed partial class Fighter
     ///
     /// (2026-10-28, o pedido 148) <paramref name="soOBp"/>: so o BP. A reserva da luta entre jogadores paga assim (`GameServer.Ganhos.cs`) --
     /// ela nao e um golpe, e com a maestria de gravidade e o folego de cada golpe a luta em gravidade acostumaria o corpo duas vezes mais depressa.
+    /// (2026-12-06, o pedido 296) A reserva da luta contra NPC paga do mesmo jeito.
     /// </summary>
     public void AttackGain(Random rng, double mult = 1, bool soOBp = false)
     {
@@ -503,14 +504,21 @@ public sealed partial class Fighter
     // LUTAR COM ALGUEM MAIS FORTE
     // =====================================================================
     /// <summary>
-    /// Encarar quem e mais forte multiplica o ganho pelo GAP de poder, com teto de 2x. Contra
-    /// o proprio mestre o teto sobe pra 3x e a escala usa o BP BASE -- o poder expresso e
+    /// Encarar quem e mais forte multiplica o ganho pelo GAP de poder, com teto de 2x -- (2026-12-07, o pedido 309) so com o PODER INTEIRO
+    /// (`PoderEmUso.ComOPoderInteiro`: de pe, sem sumir e com a barra em 90% ou mais), e o gap e o do inimigo sobre o 100% de quem ganha
+    /// (`PoderEmUso.SemABarra`), e nao sobre o que a barra deixa passar. O dono: *"2x bonus seria somente quando o inimigo e mais forte q o seu
+    /// 100% e vc esta em 100%"* -- e *"Deixa ate 90% contar so por precaucao"*. Fora disso o gap e 1, mesmo contra quem e mais forte que o seu
+    /// 100%: quem segura o poder fica so com a perda da barra (`PoderEmUso.FatorDaTroca`, no servidor). O bonus do MESTRE e o piso do COLEGA
+    /// (abaixo) nao pedem nada disso. Contra o proprio mestre o teto sobe pra 3x e a escala usa o BP BASE -- o poder expresso e
     /// distorcido por forma, raiva, supressao e Ki, e "mestre 3x mais forte = 3x de ganho" so
     /// e estavel comparando o poder de verdade.
     ///
     /// Nunca reduz: oponente igual ou mais fraco da 1x -- menos o MESTRE, que rende no minimo
     /// <see cref="GainKnobs.MasterGainMin"/> enquanto o aluno nao o SUPERAR em BP base (regras do dono, 2026-10-13 e
     /// 2026-10-16; no DM, abaixo de 1,2x de gap o bonus do mestre valia 1). Quem superou fica so com o gap geral.
+    ///
+    /// (2026-12-07, o pedido 308) O "NUNCA REDUZ" E DESTA FUNCAO: a QUEDA contra o inimigo muito mais fraco (abaixo de 90% do poder expresso de
+    /// quem ganha, ate o piso de 10%) mora no `PoderEmUso.FatorDoInimigoFraco`, que o servidor multiplica no `GameServer.FatorDaLuta`.
     ///
     /// (2026-10-13) E CONTRA UM COLEGA -- outro aluno do mesmo mestre -- o ganho nunca e menor que
     /// <see cref="GainKnobs.ColegaDeMestreGain"/>: *"alunos treinando com alunos tb deveriam ganhar um bonus de ganho
@@ -524,9 +532,12 @@ public sealed partial class Fighter
         // Ver `Npc.Animais.SemBonusDeLuta`.
         if (Npc.Animais.SemBonusDeLuta(Race, outro.Race)) return 1;
 
-        double meu = Math.Max(expressedBP, 1);
+        // (2026-12-07, o pedido 309) O GAP SO COM O PODER INTEIRO (`PoderEmUso.ComOPoderInteiro`: de pe, sem sumir, a barra em 90% ou mais), e
+        // sobre o 100% de quem ganha (`PoderEmUso.SemABarra`): a barra em 90% contra um igual nao vira 1,11x. Fora dele, 1 -- e o mestre e o
+        // colega abaixo continuam com o piso deles.
+        double meu = Math.Max(PoderEmUso.SemABarra(this), 1);
         double dele = Math.Max(outro.expressedBP, 1);
-        double geral = Math.Min(Math.Max(dele / meu, 1), GainKnobs.FightGainCap);
+        double geral = PoderEmUso.ComOPoderInteiro(this) ? Math.Min(Math.Max(dele / meu, 1), GainKnobs.FightGainCap) : 1;
 
         if (ehColegaDeMestre && !ehMeuMestre && !GainKnobs.ColegaSemBonusDeTeste)
             return Math.Max(geral, GainKnobs.ColegaDeMestreGain);

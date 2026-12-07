@@ -144,8 +144,10 @@ public sealed class SetDeEsferas
 	public List<string> Desligados = [];
 
 	/// <summary>
-	/// (2026-10-31, o pedido 195) AS ESFERAS POR JOGADOR: o id do set do servidor de que este e a COPIA de um jogador (0 = o set e do servidor)
-	/// e a assinatura de quem a tem. Ver `GameServer.EsferasPorJogador.cs`. Vao pro disco: o que ele juntou continua juntado.
+	/// (2026-10-31, o pedido 195) AS ESFERAS POR JOGADOR: o id do set do servidor de que este e a COPIA de um jogador e a assinatura de quem
+	/// a tem. Ver `GameServer.EsferasPorJogador.cs`. Vao pro disco: o que ele juntou continua juntado.
+	/// (2026-12-06, o pedido 302) QUEM DIZ QUE O SET E COPIA E O `SoDe` (vazio = o set e do servidor), e nao o `Base`: a copia do Porunga, o
+	/// set eterno de id 0, tem `Base == 0`.
 	/// </summary>
 	public int Base;
 	public string SoDe = "";
@@ -323,6 +325,21 @@ public sealed partial class GameServer
 		public bool PorJogador;
 	}
 
+	/// <summary>
+	/// O ESFERAS.JSON COMO ESTA NO DISCO (quem chama confere que ele existe), ja CURADO: (2026-12-07, o pedido 307) os ids aposentados
+	/// (`ConfigDaEstatua.Aposentados`, o "corpo_saiyajin") saem do `Desligados` de cada set -- e das copias por jogador, que o herdam e nao
+	/// se refazem. Sem isso o set gravado antes continuaria citando o desejo na linha "desligados por quem ergueu" (`VerAsEsferas`). O
+	/// proximo `SalvarEsferas` ja regrava sem ele. A `--desejoteste` le o disco por aqui.
+	/// </summary>
+	private LivroDasEsferas? LerOLivroDasEsferas()
+	{
+		LivroDasEsferas? l = JsonSerializer.Deserialize<LivroDasEsferas>(
+			System.IO.File.ReadAllText(CaminhoDasEsferas),
+			new JsonSerializerOptions { IncludeFields = true });
+		foreach (SetDeEsferas s in l?.Sets ?? []) s.Desligados.RemoveAll(ConfigDaEstatua.Aposentados.Contains);
+		return l;
+	}
+
 	private void CarregarEsferas()
 	{
 		// ============================ ESVAZIA ANTES DE LER, E ISSO NAO E ZELO -- E OBRIGACAO ============================
@@ -344,9 +361,7 @@ public sealed partial class GameServer
 		{
 			if (System.IO.File.Exists(CaminhoDasEsferas))
 			{
-				LivroDasEsferas? l = JsonSerializer.Deserialize<LivroDasEsferas>(
-					System.IO.File.ReadAllText(CaminhoDasEsferas),
-					new JsonSerializerOptions { IncludeFields = true });
+				LivroDasEsferas? l = LerOLivroDasEsferas();
 
 				if (l != null) { _sets.AddRange(l.Sets); _esferas.AddRange(l.Esferas); _esferasPorJogador = l.PorJogador; }
 			}
@@ -366,8 +381,15 @@ public sealed partial class GameServer
 		// (2026-10-31, o pedido 195) ...e a COPIA de um jogador (ids de `PrimeiroIdDeCopia` pra cima) vale enquanto o set de que ela e copia
 		// existir -- a copia orfa cai aqui junto.
 		int setsOrfaos = _sets.RemoveAll(
-			s => s.ZonaNome.Length == 0 || (s.Base == 0 ? !s.Eterno && !Esferas.SetDeJogador(s.Id) : s.Id < PrimeiroIdDeCopia));
-		setsOrfaos += _sets.RemoveAll(s => s.Base != 0 && !_sets.Any(b => b.Id == s.Base && b.Base == 0));
+			s => s.ZonaNome.Length == 0 || (EhCopia(s) ? s.Id < PrimeiroIdDeCopia : !s.Eterno && !Esferas.SetDeJogador(s.Id)));
+		// (2026-12-06, o pedido 302) A CURA DO ARQUIVO GRAVADO ANTES DO CONSERTO: a copia do Porunga nascia com cara de set do servidor e
+		// ganhava copias dela mesma, que eram as que cada jogador via. A espera e os pedidos gastos numa copia de copia passam pra copia
+		// que fica (a do mesmo dono, no mesmo planeta) -- quem ja pediu nao ganha os pedidos de volta --, e ela cai com as orfas. Com o
+		// modo desligado nenhuma copia volta do disco.
+		foreach (SetDeEsferas deCopia in _sets.Where(t => EhCopia(t) && _sets.Exists(b => b.Id == t.Base && EhCopia(b))))
+			if (_sets.Find(f => BaseDe(f) != null && f.Zona.Hash == deCopia.Zona.Hash && f.SoDe == deCopia.SoDe) is { } fica)
+				(fica.AtivoEm, fica.Pedidos) = (Math.Max(fica.AtivoEm, deCopia.AtivoEm), Math.Max(fica.Pedidos, deCopia.Pedidos));
+		setsOrfaos += _sets.RemoveAll(CopiaSemLugar);
 		int esferasOrfas = _esferas.RemoveAll(e => !_sets.Any(s => s.Id == e.Set));
 		if (setsOrfaos > 0 || esferasOrfas > 0)
 			GD.PushWarning($"[server] esferas: {setsOrfaos} set(s) e {esferasOrfas} esfera(s) sem dona -- descartados");
@@ -738,7 +760,8 @@ public sealed partial class GameServer
 			// tique, onde a zona nao tem essa garantia, e o `DerrubarAEstatua` avisa pelo mesmo motivo.
 			MandarEsferas(zona);
 
-			AnunciarEsferas(s.Eterno
+			// (2026-12-06, o pedido 302) o mundo ouve o fim do set do SERVIDOR, uma vez: a copia de cada jogador cai junto, calada
+			if (!EhCopia(s)) AnunciarEsferas(s.Eterno
 				? $"As Esferas do Dragão de {NomeDoPlaneta(zona.Name)} se apagam junto com o mundo que as "
 				  + $"guardava. {s.NomeDoDragao} não atende mais a ninguém."
 				: $"A Estátua do Dragão de {NomeDoPlaneta(zona.Name)} vira pó com o planeta, e as sete "
@@ -1685,8 +1708,8 @@ public sealed partial class GameServer
 	/// </summary>
 	private void RefazerOSet(ServerPlayer pl, string arg)
 	{
-		// (2026-10-31, o pedido 195) a estatua e o set do SERVIDOR (`Base == 0`); com as esferas por jogador, refazer fica desligado
-		SetDeEsferas? s = _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && x.Base == 0);
+		// (2026-10-31, o pedido 195) a estatua e o set do SERVIDOR (o que nao e copia); com as esferas por jogador, refazer fica desligado
+		SetDeEsferas? s = _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && !EhCopia(x));
 		if (s == null) { Avisar(pl, "não há Estátua do Dragão neste mundo."); return; }
 		if (_esferasPorJogador && !RefazerComAsCopiasDeTeste) { Avisar(pl, FraseDoRefazerDesligado); return; }
 		if (s.Eterno) { Avisar(pl, "a estátua ancestral não responde a você."); return; }
@@ -1762,8 +1785,8 @@ public sealed partial class GameServer
 	/// </summary>
 	private void ReviverOSet(ServerPlayer pl)
 	{
-		// (2026-10-31, o pedido 195) a estatua do SERVIDOR -- as copias de cada jogador seguem a inercia dela
-		SetDeEsferas? s = _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && x.Base == 0);
+		// (2026-10-31, o pedido 195) a estatua do SERVIDOR -- as copias de cada jogador seguem a inercia e o criador dela
+		SetDeEsferas? s = _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && !EhCopia(x));
 		if (s == null) { Avisar(pl, "não há Estátua do Dragão neste mundo."); return; }
 		bool semCriador = EstatuaSemCriador(s);
 		if (semCriador && !DoClaDoDragao(pl))
@@ -1784,7 +1807,7 @@ public sealed partial class GameServer
 	/// A ESTATUA DO DRAGAO AO ALCANCE DA MAO deste jogador, ou nula. Um lugar so pra quem derruba e pro menu
 	/// do dragao, que so oferece "Derrubar a estatua" a quem o verbo atenderia.
 	/// </summary>
-	private SetDeEsferas? EstatuaAoAlcance(ServerPlayer pl) => _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && x.Base == 0   // (o pedido 195) a do servidor
+	private SetDeEsferas? EstatuaAoAlcance(ServerPlayer pl) => _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && !EhCopia(x)   // (o pedido 195) a do servidor
 		&& Math.Abs(x.Ex - pl.Pos.X) <= AlcanceDeUso && Math.Abs(x.Ey - pl.Pos.Y) <= AlcanceDeUso);
 
 	/// <summary>
@@ -1809,6 +1832,9 @@ public sealed partial class GameServer
 		}
 
 		ZoneKey zona = s.Zona;
+		// (2026-12-06, o pedido 302) AS COPIAS DE CADA JOGADOR CAEM NA HORA, junto com a estatua: a espera do tique das esferas deixava as
+		// sete de cada um na tela (o pacote daqui ainda as levava) ate outro pacote chegar.
+		foreach (SetDeEsferas copia in _sets.Where(x => EhCopia(x) && x.Base == s.Id).ToList()) ApagarACopia(copia);
 		_esferas.RemoveAll(e => e.Set == s.Id);
 		_sets.Remove(s);
 		FecharAInvocacao(s.Id, "");
@@ -1871,8 +1897,8 @@ public sealed partial class GameServer
 	/// </summary>
 	internal (List<SetDeEsferas> Estatuas, List<Esfera> NoChao, List<Invocacao> Dragoes) OQueAZonaMostra(ZoneKey zona, ServerPlayer? quem)
 	{
-		bool Mostra(SetDeEsferas s) => quem == null ? s.Base == 0 : VeOSet(quem, s);
-		List<SetDeEsferas> estatuas = [.. _sets.Where(s => s.Zona.Hash == zona.Hash && s.Base == 0)];
+		bool Mostra(SetDeEsferas s) => quem == null ? !EhCopia(s) : VeOSet(quem, s);
+		List<SetDeEsferas> estatuas = [.. _sets.Where(s => s.Zona.Hash == zona.Hash && !EhCopia(s))];
 		List<Esfera> noChao = [.. EsferasNoChaoDe(zona).Where(e => SetPorId(e.Set) is not { } s || Mostra(s))];
 		List<Invocacao> dragoes = [.. _invocacoes.Values.Where(
 			i => SetPorId(i.Set) is { } s && s.Zona.Hash == zona.Hash && s.Id != EsferasNegras.IdDoSet && Mostra(s))];
@@ -1990,7 +2016,7 @@ public sealed partial class GameServer
 	private void VerAsEsferas(ServerPlayer pl)
 	{
 		// (2026-10-31, o pedido 195) a COPIA dele, com as esferas por jogador (ou o set do servidor, se ela ainda nao nasceu)
-		SetDeEsferas? s = _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && VeOSet(pl, x)) ?? _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && x.Base == 0);
+		SetDeEsferas? s = _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && VeOSet(pl, x)) ?? _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && !EhCopia(x));
 		if (s == null)
 		{
 			Avisar(pl, "não há Estátua do Dragão neste mundo -- e sem estátua não há esferas.");
@@ -2027,7 +2053,7 @@ public sealed partial class GameServer
 		Avisar(pl, $"  com você: {comigo}/{Esferas.Total}"
 				 + (_invocacoes.ContainsKey(s.Id) ? $" | {s.NomeDoDragao} ESTÁ DE PÉ agora." : ""));
 		// (2026-10-31, o pedido 195) a copia diz que e copia: o jogador sabe que ninguem mais caca estas sete
-		if (s.Base != 0)
+		if (EhCopia(s))
 			Avisar(pl, "  ESFERAS POR JOGADOR: estas sete são só suas -- ninguém mais as vê nem as junta, e o dragão delas só você vê.");
 	}
 }

@@ -32,6 +32,26 @@ namespace Jandirus.Server;
 ///      potencial oculto do sistema velho e sai com o banco zerado; um ja migrado guarda o banco. Contra-exemplo: o mutante do zerar.
 ///   8. (2026-10-20) O "VIEW SESSION" DIZ A MEDIA DE GANHO POR SEGUNDO, com o scouter em BP e sem ele em porcentagem. Contra-exemplo:
 ///      `SessaoSemMediaDeTeste`.
+///   10. (2026-12-06, o pedido 296) A RESERVA DA LUTA TAMBEM CONTRA NPC, MAIS DEVAGAR: o soco de producao num NPC que revidou marca a troca (no
+///      que nao revida nao, no bicho nao, e o golpe levado nao); a reserva enche a `GainKnobs.ReservaNoPve` da do PvP, com as mesmas travas (a
+///      barra, o knockback, a luta quente), e nao enche no tique em que a do PvP enche; o soco seguinte a paga em BP, uma vez so, e fora da
+///      janela ela se perde. Contra-exemplos: `GainKnobs.PveSemReservaDeTeste` (o jogo de antes) e `GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste`.
+///   11. (2026-12-06, o pedido 300) O CORTE DA SAGA: ate a derrota do Vegeta na Terra todo corpo ganha a porcentagem do admin (padrao 1%) -- no
+///      treino, no soco e na succao --, e a queda dele, pelo funil de producao, devolve o ganho inteiro no mesmo tique; o que conta como "passou
+///      do Vegeta", quem acerta o corte (a carga, a gravacao, o tique, a limpeza) e a porcentagem. Num processo de bancada o corte nasce
+///      desligado (as familias de cima medem o ganho inteiro): esta familia liga `CorteDaSagaNaBancadaDeTeste`.
+///   12. (2026-12-07, o pedido 308) O INIMIGO MUITO MAIS FRACO RENDE MENOS: a curva pura (1x com o inimigo a 90% do poder expresso de quem
+///      ganha ou mais, uma reta ate o piso de 10% com ele a 10% ou menos) e, pelos caminhos de producao, o soco num NPC fraco, o golpe levado
+///      dele, a troca entre jogadores (o forte perde, o fraco fica com o gap), o pacote de ki, o bicho, o NPC que ganha (1), a barra baixada ate
+///      o fraco (so a perda da barra), as reservas pelo fator da ultima troca e o mesmo IP intocado. Contra-exemplo: `GainKnobs.InimigoNaoContaDeTeste`.
+///   13. (2026-12-07, o pedido 308) O INIMIGO NO LETAL RENDE O DOBRO: o golpe dado e o levado de um NPC no letal, a troca (so dobra pra quem
+///      tem o INIMIGO no letal), o fraco e o letal juntos (0,1 x 2) e as reservas; o NPC que ganha continua com 1.
+///   14. (2026-12-07, o pedido 309, com a emenda dos 90%) O BONUS DE INIMIGO MAIS FORTE SO COM O PODER INTEIRO: com a barra em 100% o soco num
+///      NPC com o dobro do poder rende 2x; com a barra em 90% ainda conta (sobre o 100%: contra um igual ao 100% nao ha bonus); a 89% e a 50%
+///      (contra o dobro do poder em uso e contra o dobro do 100%), relaxado ou escondido, so a perda da barra -- no golpe dado, no levado e na
+///      troca; o mestre e o colega continuam com o piso deles; e a varredura da barra de 1% a 100% contra inimigos de 10% a 300% do 100%. Roda
+///      antes da 13 (a 13b e a ultima medida). O acerto de ki fica de fora: o `Blast_Gain` tem janela e sorteio proprios, e o multiplicador que
+///      ele recebe e a mesma chamada do soco.
 ///
 /// AS RAZOES SAO DO SOCO, E NAO DO TIRO: o `Attack_Gain` e linear no multiplicador com o estado zerado (o mesmo
 /// preparo da `GanhoDeUmSoco`), e por isso 0,1 e 2 se medem como razao. O `Blast_Gain` tem janela de tiro e sorteio
@@ -79,6 +99,8 @@ public partial class GameServer
 			Vec2 pista = TerraFirmeG12(40);                  // o corredor livre do soco e do tiro
 			Vec2 longe = pista + new Vec2(0, 45 * T);        // onde fica quem nao esta na medida
 			ServerPlayer n = ForjarV2("SacoDePancada", longe, bp);
+			// (2026-12-06, o pedido 300) AS FAMILIAS 1 A 10 MEDEM O GANHO INTEIRO, como sempre mediram: num processo de bancada o corte da saga
+			// nasce desligado (`CorteDaSagaValeNesteProcesso`), e so a familia 11 o liga
 			AfirmarGn("(montagem) o NPC e um corpo sem dono na tela: NAO e jogador, e contra ele a luta rende 1",
 					  !EhJogador(n) && FatorDaLuta(a, n) == 1 && FatorDaLuta(n, a) == 1 && a.Zone.Hash == terra.Hash && b.Zone.Hash == terra.Hash);
 
@@ -94,17 +116,19 @@ public partial class GameServer
 			}
 			// UM SOCO DE PRODUCAO EM ALGUEM, com o preparo de todas as medidas desta bancada (o da `GanhoDeUmSoco`, mais
 			// o vigor cheio: o `CapCheck` le o folego, e duas medidas com folegos diferentes nao dariam razao). O potencial
-			// oculto e zero, menos na familia 7, que o mede.
-			SocoMedido SocoEm(ServerPlayer quem, ServerPlayer alvo, double potencial = 0)
+			// oculto e zero, menos na familia 7, que o mede. (2026-12-07, o pedido 308) O poder expresso do alvo e `expressoDoAlvo`, e o de quem
+			// bate, `expressoDeQuemBate` (1.000 os dois, se nao vierem): a razao do inimigo das familias 12 e 13.
+			SocoMedido SocoEm(ServerPlayer quem, ServerPlayer alvo, double potencial = 0, double expressoDoAlvo = 1_000, double expressoDeQuemBate = 1_000)
 			{
 				SemMarca();
 				// O TERCEIRO SAI DA PISTA: quem socou antes ficou parado no comeco dela, e o soco acha o mais perto.
 				foreach (ServerPlayer outro in new[] { a, b, n })
 					if (outro != quem && outro != alvo) Estacionar(outro);
 				PrepararParaMedir(quem, bp);
+				quem.Ficha.expressedBP = expressoDeQuemBate;
 				quem.Ficha.hiddenpotential = potencial;
 				alvo.Altitude = 0;
-				alvo.Ficha.expressedBP = 1_000;
+				alvo.Ficha.expressedBP = expressoDoAlvo;
 				double mult = quem.Ficha.FightGainMult(alvo.Ficha, EhMeuMestre(quem, alvo), EhColegaDeMestre(quem, alvo));
 				quem.Pos = pista;
 				Encostar(quem, alvo, tiles: 1.0);
@@ -743,6 +767,1061 @@ public partial class GameServer
 					p.TrocouEm = p.ReservaPagaEm = p.GolpeNaTrocaEm = 0;
 				}
 			}
+
+			// ---------------------------------------------------------------- 10. a reserva da luta contra NPC
+			// O dono (2026-12-06, o pedido 296): *"e faça o pve tb ter aquilo do pvp q um bp invisivel vai acumulando e libera no soco, so q ele
+			// sobe mais devagar etc ja q pve é pra dar menos poder q o pvp"*. O soco e o `Atacar` de producao e a reserva e o tique de producao
+			// (`CuidarDaReservaDaLuta`, que chama a do PvE), com os relogios escritos a mao como na familia 9 (a bancada roda num quadro so).
+			GD.Print("[ganho] -- 10) A RESERVA DA LUTA TAMBEM CONTRA NPC, MAIS DEVAGAR (dono, 2026-12-06) --");
+			ServerPlayer? leaoDaBancada = null;
+			void DescartarOLeao()
+			{
+				if (leaoDaBancada == null) return;
+				_animais.Remove(leaoDaBancada.Id);
+				if (_players.ContainsKey(leaoDaBancada.Id)) RemoverNpc(leaoDaBancada);
+				leaoDaBancada = null;
+			}
+			try
+			{
+				double unidade = noNpcA.Ganho;   // o soco num NPC: a regua de todas as razoes desta familia
+				bool Perto(double medido, double esperado) => esperado > 0 && Math.Abs(medido / esperado - 1) < 0.03;
+				int cincoSegundos = (int)Math.Round(5 / SegundosPorFicha);
+				double porSegundo = GainKnobs.ReservaPorSegundo * GainKnobs.ReservaNoPve;
+				void ZerarAsReservas(ServerPlayer p)
+				{
+					p.ReservaDoPve = p.ReservaDaLuta = 0;
+					p.TrocouComNpcEm = p.ReservaDoPvePagaEm = 0;
+					p.TrocouEm = p.ReservaPagaEm = p.GolpeNaTrocaEm = 0;
+				}
+				void EsquecerONpc()
+				{
+					_ultimoAtaque.Remove((a.Id, n.Id));
+					_ultimoAtaque.Remove((n.Id, a.Id));
+				}
+				a.Ficha.powerMod = 1;
+				a.Ficha.relaxado = false;
+				a.Knockback = true;
+
+				// ---- o que marca a troca com o NPC, pelo golpe de producao
+				ZerarAsReservas(a);
+				EsquecerONpc();
+				SocoMedido semRevide = SocoEm(a, n);
+				AfirmarGn("10a. **BATER NUM NPC QUE NAO TE ATACOU NAO ABRE A TROCA DO PvE** (o corpo parado, o caido, o proprio companheiro): o soco acerta "
+						  + "e rende o de sempre, e a troca NAO fica marcada -- sem ela a reserva nao enche nem se paga",
+						  semRevide.Acertou && Perto(semRevide.Ganho, unidade) && a.TrocouComNpcEm == 0, $"{semRevide}; troca {a.TrocouComNpcEm}");
+
+				ZerarAsReservas(a);
+				_ultimoAtaque[(n.Id, a.Id)] = NowMs();   // o NPC o atacou ha um instante
+				SocoMedido comRevide = SocoEm(a, n);
+				AfirmarGn("10b. **O SOCO NUM NPC QUE TE ATACOU ABRE A TROCA DO PvE**: o soco de producao a marca em quem bateu",
+						  comRevide.Acertou && a.TrocouComNpcEm > 0, $"{comRevide}; troca {a.TrocouComNpcEm}");
+
+				ZerarAsReservas(a);
+				EsquecerONpc();
+				_ultimoAtaque[(a.Id, n.Id)] = NowMs();   // ele atacou o NPC ha um instante: se o golpe LEVADO marcasse a troca, marcaria agora
+				(bool apanhou, double ganhoDeQuemApanhou) = GanhoDeQuemApanha(n, a, pista, bp);
+				AfirmarGn("10c. **O GOLPE QUE O JOGADOR LEVA DO NPC NAO MARCA A TROCA** (apanhar parado nao enche a reserva: so o golpe dele): o golpe "
+						  + "encosta, rende a quem apanhou como sempre, e a troca nao fica marcada",
+						  apanhou && ganhoDeQuemApanhou > 0 && a.TrocouComNpcEm == 0,
+						  $"encostou {apanhou}, ganho {ganhoDeQuemApanhou:0.##########}; troca {a.TrocouComNpcEm}");
+
+				leaoDaBancada = NascerNpc("animal_leao", terra, longe + new Vec2(0, 9 * T), 296);
+				if (leaoDaBancada is { } leao)
+				{
+					ZerarAsReservas(a);
+					_ultimoAtaque[(leao.Id, a.Id)] = NowMs();   // o leao o atacou ha um instante
+					SocoMedido noBicho = SocoEm(a, leao);
+					AfirmarGn("10d. **BICHO NAO ABRE A TROCA DO PvE** (contra bicho nao ha bonus de luta, e a reserva e um): o soco de producao num leao que "
+							  + "o atacou acerta e rende o do soco, e a troca nao fica marcada",
+							  EhAnimal(leao) && noBicho.Acertou && noBicho.Ganho > 0 && a.TrocouComNpcEm == 0, $"{noBicho}; troca {a.TrocouComNpcEm}");
+					_ultimoAtaque.Remove((leao.Id, a.Id));
+					_ultimoAtaque.Remove((a.Id, leao.Id));
+				}
+				else AfirmarGn("10d. (montagem) o leao da bancada nasceu", false);
+				DescartarOLeao();   // fora da pista: o soco acha o corpo mais perto
+
+				// ---- a reserva enche: os tiques de producao, com os relogios a mao. `quente`: o golpe dele no NPC que revidou foi agora (ou ha
+				// 3,5 s). `pvp`: 0 = sem outro jogador; 1 = numa troca QUENTE com outro jogador (a reserva do PvP enche); 2 = a troca com ele
+				// viva, mas FRIA; 3 = um golpe de jogador quente, sem troca nenhuma com ele (nos dois ultimos a do PvP nao enche).
+				double EncherOPve(double barra, bool relax, bool knockback, bool quente, int pvp = 0)
+				{
+					a.Ficha.powerMod = barra;
+					a.Ficha.relaxado = relax;
+					a.Knockback = knockback;
+					ZerarAsReservas(a);
+					long agora = NowMs(), frio = agora - (long)(GainKnobs.SegundosDeLutaQuente * 1000) - 500;
+					a.TrocouComNpcEm = a.ReservaDoPvePagaEm = quente ? agora : frio;   // o golpe dele no NPC, com a reserva acabada de pagar
+					if (pvp is 1 or 2) a.TrocouEm = a.ReservaPagaEm = agora;
+					if (pvp != 0) a.GolpeNaTrocaEm = pvp == 2 ? frio : agora;
+					for (int i = 0; i < cincoSegundos; i++) CuidarDaReservaDaLuta(a);
+					return a.ReservaDoPve;
+				}
+				double cheia = EncherOPve(1, false, true, true), aMetade = EncherOPve(0.5, false, true, true);
+				AfirmarGn($"10e. **A RESERVA DO PvE ENCHE MAIS DEVAGAR QUE A DO PvP** (*\"so q ele sobe mais devagar\"*): {cincoSegundos} tiques (5 s) de "
+						  + $"luta quente com o poder inteiro e o knockback ligado guardam {5 * porSegundo:0.###} golpes de NPC ({GainKnobs.ReservaNoPve:0.##} "
+						  + $"dos {5 * GainKnobs.ReservaPorSegundo:0.#} do PvP) -- e a 50% da barra, a metade disso",
+						  Perto(cheia, 5 * porSegundo) && Perto(aMetade, 2.5 * porSegundo), $"cheia {cheia:0.###}, a 50% {aMetade:0.###}");
+				GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste = true;
+				try
+				{
+					double noRitmoDoPvp = EncherOPve(1, false, true, true);
+					AfirmarGn("10f. (defeito injetado: a reserva do PvE no ritmo da do PvP) a mesma regua de 10e REPROVA: os tiques guardam o do PvP",
+							  !Perto(noRitmoDoPvp, 5 * porSegundo) && Perto(noRitmoDoPvp, 5 * GainKnobs.ReservaPorSegundo), $"guardou {noRitmoDoPvp:0.###}");
+				}
+				finally { GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste = false; }
+
+				double relaxada = EncherOPve(1, true, true, true), semKnockback = EncherOPve(1, false, false, true), fria = EncherOPve(1, false, true, false);
+				AfirmarGn("10g. RELAXADO, COM O KNOCKBACK DESLIGADO OU COM A LUTA FRIA (o ultimo golpe dele num NPC que revidou foi ha mais de "
+						  + $"{GainKnobs.SegundosDeLutaQuente:0} s), A RESERVA DO PvE NAO ENCHE -- as mesmas travas da do PvP",
+						  relaxada == 0 && semKnockback == 0 && fria == 0,
+						  $"relaxado {relaxada:0.###}, sem knockback {semKnockback:0.###}, fria {fria:0.###}");
+
+				double comOPvpQuente = EncherOPve(1, false, true, true, pvp: 1), aDoPvp = a.ReservaDaLuta;
+				AfirmarGn("10h. **NO TIQUE EM QUE A RESERVA DO PvP ENCHE, A DO PvE NAO ENCHE** (lutando com um jogador e um NPC ao mesmo tempo guarda-se uma "
+						  + $"so, a maior): a do PvE fica em zero e a do PvP guarda os {5 * GainKnobs.ReservaPorSegundo:0.#} de sempre",
+						  comOPvpQuente == 0 && Perto(aDoPvp, 5 * GainKnobs.ReservaPorSegundo), $"PvE {comOPvpQuente:0.###}, PvP {aDoPvp:0.###}");
+				double comATrocaFria = EncherOPve(1, false, true, true, pvp: 2), aDoPvpFria = a.ReservaDaLuta;
+				double comGolpeSemTroca = EncherOPve(1, false, true, true, pvp: 3), aDoPvpSemTroca = a.ReservaDaLuta;
+				AfirmarGn("10i. ...E SO NESSE TIQUE: com a troca entre jogadores viva mas FRIA, ou com um golpe de jogador quente SEM troca nenhuma (nos dois "
+						  + "a do PvP nao enche), a do PvE enche o dela",
+						  Perto(comATrocaFria, 5 * porSegundo) && aDoPvpFria == 0 && Perto(comGolpeSemTroca, 5 * porSegundo) && aDoPvpSemTroca == 0,
+						  $"troca fria: PvE {comATrocaFria:0.###}, PvP {aDoPvpFria:0.###}; golpe sem troca: PvE {comGolpeSemTroca:0.###}, PvP {aDoPvpSemTroca:0.###}");
+
+				// ---- o soco seguinte paga: os 5 s guardados, o SOCO DE PRODUCAO num NPC que revidou, o tique seguinte e o de depois
+				(SocoMedido Soco, bool Marcou, double Pago, double Sobrou, double PagoDepois, double GuardouDepois) OSocoSeguinte()
+				{
+					EncherOPve(1, false, true, true);
+					a.ReservaDoPvePagaEm -= 1000;                 // paga ha 1 s, na ultima troca: o carimbo do soco, deste milissegundo, e MAIS NOVO
+					a.TrocouComNpcEm = a.ReservaDoPvePagaEm;
+					EsquecerONpc();
+					_ultimoAtaque[(n.Id, a.Id)] = NowMs();        // o NPC o atacou ha um instante
+					SocoMedido oSoco = SocoEm(a, n);
+					bool trocou = a.TrocouComNpcEm > a.ReservaDoPvePagaEm;
+					PrepararParaMedir(a, bp);                     // o BP e o folego de volta ao ponto de partida da regua; a reserva e os relogios ficam
+					CuidarDaReservaDaLuta(a);                     // o tique seguinte ao soco
+					double pagou = a.Ficha.BP - bp, ficou = a.ReservaDoPve;
+					CuidarDaReservaDaLuta(a);                     // ...e o de depois
+					return (oSoco, trocou, pagou, ficou, a.Ficha.BP - bp - pagou, a.ReservaDoPve);
+				}
+				double esperado = (5 + SegundosPorFicha) * porSegundo * unidade;
+				var seguinte = OSocoSeguinte();
+				AfirmarGn("10j. **O SOCO SEGUINTE NUM NPC QUE REVIDOU PAGA A RESERVA EM BP** (*\"libera no soco\"*): o soco de producao marca a troca e o tique "
+						  + "seguinte paga os 5 s guardados e o tique dele, em golpes de NPC -- e ela zera",
+						  seguinte.Soco.Acertou && seguinte.Marcou && Perto(seguinte.Pago, esperado) && seguinte.Sobrou == 0,
+						  $"{seguinte.Soco}; marcou {seguinte.Marcou}; pago {seguinte.Pago:0.##########}, esperado {esperado:0.##########}, "
+						  + $"sobrou {seguinte.Sobrou:0.###}");
+				AfirmarGn("10k. ...E CADA TROCA PAGA UMA VEZ SO: no tique de depois nada mais e pago, e a reserva volta a encher do zero",
+						  seguinte.PagoDepois == 0 && Perto(seguinte.GuardouDepois, porSegundo * SegundosPorFicha),
+						  $"pago depois {seguinte.PagoDepois:0.##########}, guardou {seguinte.GuardouDepois:0.###}");
+				GainKnobs.PveSemReservaDeTeste = true;
+				try
+				{
+					var deAntes = OSocoSeguinte();
+					AfirmarGn("10l. (defeito injetado: a luta contra NPC sem reserva, o jogo de antes do pedido 296) a mesma regua de 10j REPROVA: o soco "
+							  + "acerta e o tique seguinte nao paga nada", deAntes.Soco.Acertou && deAntes.Pago == 0 && !Perto(deAntes.Pago, esperado),
+							  $"{deAntes.Soco}; pago {deAntes.Pago:0.##########}, a regua quer {esperado:0.##########}");
+				}
+				finally { GainKnobs.PveSemReservaDeTeste = false; }
+
+				EncherOPve(1, false, true, true);
+				double guardada = a.ReservaDoPve;
+				PorBp(a, bp);
+				a.TrocouComNpcEm = NowMs() - JanelaDaTrocaMs - 500;   // o ultimo golpe dele num NPC que revidou saiu da janela
+				CuidarDaReservaDaLuta(a);
+				AfirmarGn($"10m. **SEM GOLPE DO JOGADOR NUM NPC QUE REVIDOU HA MAIS DE {GainKnobs.SegundosDaTroca:0} s, A RESERVA DO PvE SE PERDE**: zera, e nao "
+						  + "vira BP", guardada > 0 && a.ReservaDoPve == 0 && a.Ficha.BP == bp,
+						  $"tinha {guardada:0.###}, sobrou {a.ReservaDoPve:0.###}, BP +{a.Ficha.BP - bp:0.##########}");
+
+				double gravAntes = a.Ficha.gravmult, maestriaAntes = a.Ficha.GravMastered;
+				try
+				{
+					a.Ficha.gravmult = 3 - a.Ficha.Planetgrav;   // 3x com a maestria em 1x: abaixo do "demais pra treinar" (4x a maestria)
+					EncherOPve(1, false, true, true);
+					PrepararParaMedir(a, bp);
+					a.Ficha.GravMastered = 1;
+					a.TrocouComNpcEm = a.ReservaDoPvePagaEm + 1;   // uma troca nova
+					CuidarDaReservaDaLuta(a);
+					AfirmarGn("10n. A RESERVA DO PvE PAGA SO O BP: a maestria de gravidade nao sobe com ela (ela nao e golpe), como a do PvP",
+							  a.Ficha.BP > bp && a.Ficha.GravMastered == 1, $"BP +{a.Ficha.BP - bp:0.##########}, maestria {a.Ficha.GravMastered:0.#######}");
+				}
+				finally { a.Ficha.gravmult = gravAntes; a.Ficha.GravMastered = maestriaAntes; }
+			}
+			finally
+			{
+				GainKnobs.PveSemReservaDeTeste = GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste = false;
+				DescartarOLeao();
+				_ultimoAtaque.Remove((a.Id, n.Id));
+				_ultimoAtaque.Remove((n.Id, a.Id));
+				foreach (ServerPlayer p in new[] { a, b })
+				{
+					p.Ficha.powerMod = 1;
+					p.Ficha.relaxado = false;
+					p.Knockback = true;
+					p.ReservaDoPve = p.ReservaDaLuta = 0;
+					p.TrocouComNpcEm = p.ReservaDoPvePagaEm = 0;
+					p.TrocouEm = p.ReservaPagaEm = p.GolpeNaTrocaEm = 0;
+				}
+			}
+
+			// ---------------------------------------------------------------- 11. o corte da saga
+			// (2026-12-06, o pedido 300) O dono: *"vamos colocar esse corte pre ssj linkado a saga do server, entao no inicio pre saga freeza todos
+			// vao ter o corte q comentei, apos derrotar vegeta na terra, os ganhos voltam ao normal sem corte, adicione a opcao do adm pode mudar tb
+			// o valor do corte (vai ter como ele escolher a % dos ganhos ate derrota de vegeta, o padrao sendo 1%)"*. Era o corte de antes do nivel
+			// do SSJ1 de cada personagem (o pedido 297). Num processo de bancada ele nasce desligado -- as familias de cima medem o ganho inteiro --,
+			// e esta liga o botao (`CorteDaSagaNaBancadaDeTeste`), monta as sagas na mao (o `sagas.json` do desenvolvedor nao conta) e devolve tudo
+			// no fim: o estado das sagas (o da memoria e o do disco), a porcentagem e o botao.
+			GD.Print("[ganho] -- 11) ATE A DERROTA DO VEGETA NA TERRA TODO CORPO GANHA A PORCENTAGEM DO ADMIN, PADRAO 1% (dono, 2026-12-06) --");
+			{
+				Fighter cdF = a.Ficha;
+				string cdRacaDoA = a.Race;
+				double cdAbsorb = cdF.AbsorbBP;
+				double cdMarcoDoA = cdF.bp_milestone_mult, cdMarcoDoN = n.Ficha.bp_milestone_mult;
+				HashSet<string> cdMarcosDoA = cdF.bp_milestones_done, cdMarcosDoN = n.Ficha.bp_milestones_done;
+				Jandirus.Core.Npc.EstadoDasSagas cdSagas = _sagas;
+				Jandirus.Core.Npc.EloDaSaga[] cdCadeia = _cadeia;
+				Jandirus.Core.Npc.VilaoGuardado? cdVilao = _vilaoPorRetomar;
+				bool cdPorRetomar = _sagasPorRetomar;
+				double cdPorcento = CorteDaSaga.Porcento;
+				// os ids escritos aqui, e nao as constantes do Core (`Sagas.EloDoVegeta`, `Sagas.MoldeDoVegeta`): o mutante delas tem de cair
+				const string cdElo = "saiyajins", cdMolde = "vegeta_saiyajin";
+				int cdIndice = Array.FindIndex(cdCadeia, cdUm => cdUm.Id == cdElo);
+				Jandirus.Core.Npc.MoldeDeNpc? cdFichaDoVegeta = _moldes?.Get(cdMolde);
+				bool cdMontou = cdIndice >= 2 && cdIndice + 1 < cdCadeia.Length && cdFichaDoVegeta != null
+					&& Array.Exists(cdCadeia[cdIndice].Chefes, cdChefeDoElo => cdChefeDoElo.Molde == cdMolde)
+					&& cdCadeia[cdIndice - 2].Id == "freeza_vegeta" && cdCadeia[cdIndice - 1].Id == "raditz";
+				AfirmarGn("(montagem) a cadeia de sagas tem o Freeza no Vegeta, o Raditz e o elo de Nappa e Vegeta (com o Vegeta), e um elo depois dele",
+						  cdMontou, string.Join(" -> ", cdCadeia.Select(cdOutro => cdOutro.Id)));
+				if (!cdMontou) return;
+
+				// QUANTO A SAGA CORTA DESTE CORPO AGORA: a base de ganho dele (`BpGainBase`) sobre a mesma conta sem o fator
+				static double CdRazao(Fighter cdQuem) =>
+					cdQuem.BpGainBase() / (GainKnobs.LinearGainBase * Math.Max(cdQuem.BPMod, 0.1) * cdQuem.bp_milestone_mult);
+				static bool CdUmPorCento(double cdX) => Math.Abs(cdX - 0.01) < 1e-12;
+				static bool CdInteira(double cdY) => Math.Abs(cdY - 1) < 1e-12;
+				static void CdSemMarco(Fighter cdQuemZera)
+				{
+					cdQuemZera.bp_milestone_mult = 1;
+					cdQuemZera.bp_milestones_done = new HashSet<string>(StringComparer.Ordinal);
+				}
+				// ANTES DO VEGETA: a cadeia do zero com o Freeza no Vegeta e o Raditz vencidos, e o elo de Nappa e Vegeta contando os dias. O marco
+				// de todo elo fica anotado, pra ninguem o bater no meio da medida (o registro grava as sagas, e acertaria o corte por conta propria)
+				void CdAntes()
+				{
+					Zerar();
+					foreach (Jandirus.Core.Npc.EstadoDoElo cdCada in _sagas.Elos) cdCada.MarcoBatidoPor = "bancada";
+					foreach (string cdJa in new[] { "freeza_vegeta", "raditz", cdElo }) Elo(cdJa).Disparou = true;
+					Elo("freeza_vegeta").Fase = Elo("raditz").Fase = Jandirus.Core.Npc.FaseDaSaga.Vencida;
+					Elo(cdElo).Fase = Jandirus.Core.Npc.FaseDaSaga.Contando;
+					AtualizarOCorteDaSaga();
+				}
+				// O ELO DE NAPPA E VEGETA NESTA FASE (o resto como no "antes"), e o corte acertado
+				void CdComOElo(Jandirus.Core.Npc.FaseDaSaga cdFaseDoElo)
+				{
+					CdAntes();
+					Elo(cdElo).Fase = cdFaseDoElo;
+					AtualizarOCorteDaSaga();
+				}
+				// DEPOIS DO VEGETA: o elo de Nappa e Vegeta vencido
+				void CdDepois() => CdComOElo(Jandirus.Core.Npc.FaseDaSaga.Vencida);
+				try
+				{
+					CorteDaSagaNaBancadaDeTeste = true;
+					CorteDaSaga.Mudar(CorteDaSaga.PorcentoPadrao);
+					PorBp(a, bp);
+					PorBp(n, bp);
+
+					// ---- 11a: antes do Vegeta, todo corpo
+					CdAntes();
+					CdSemMarco(cdF);
+					a.Race = "Saiyan";
+					double cdSaiyajin = CdRazao(cdF);
+					a.Race = "Human";
+					double cdHumano = CdRazao(cdF);
+					CdSemMarco(n.Ficha);
+					double cdNpc = CdRazao(n.Ficha);
+					double cdMarcoSsj = cdF.ReachMilestone(Milestones.Ssj);
+					double cdSsj = CdRazao(cdF);
+					AfirmarGn("11a. **ANTES DA DERROTA DO VEGETA TODO CORPO GANHA 1%** (o padrao do dono): a base de todo ganho de poder (`BpGainBase`) do "
+							  + "jogador Saiyajin, do Humano, do NPC e de quem ja e Super Saiyajin (o marco x2) e um centesimo da conta sem o corte",
+							  CorteDaSaga.Ligado && CorteDaSaga.Porcento == 1 && CdUmPorCento(cdSaiyajin) && CdUmPorCento(cdHumano) && CdUmPorCento(cdNpc)
+							  && cdMarcoSsj == 2 && CdUmPorCento(cdSsj),
+							  $"Saiyajin x{cdSaiyajin:0.####}, Humano x{cdHumano:0.####}, NPC x{cdNpc:0.####}, "
+							  + $"Super Saiyajin (marco x{cdMarcoSsj:0.##}) x{cdSsj:0.####}");
+
+					// ---- 11b a 11d: o que o corte faz no treino, no soco e na succao de verdade
+					CdSemMarco(cdF);
+					CdDepois();
+					var cdMinutoDepois = UmMinuto(1, 1);
+					SocoMedido cdSocoDepois = SocoEm(a, n);
+					CdAntes();
+					var cdMinutoAntes = UmMinuto(1, 1);
+					SocoMedido cdSocoAntes = SocoEm(a, n);
+					double cdRazaoDoMinuto = Vezes(cdMinutoDepois.Bp + cdMinutoDepois.Banco, cdMinutoAntes.Bp + cdMinutoAntes.Banco);
+					AfirmarGn("11b. **UM MINUTO DE TREINO DE PRODUCAO RENDE 100x MENOS ANTES DO VEGETA**: o BP e o que o banco do potencial guardou, juntos",
+							  cdMinutoAntes.Bp > 0 && Bate(cdRazaoDoMinuto, 100) && Bate(Vezes(cdMinutoDepois.Bp, cdMinutoAntes.Bp), 100),
+							  $"depois {cdMinutoDepois.Bp:0.######} BP/min, antes {cdMinutoAntes.Bp:0.########} | {cdRazaoDoMinuto:0.###}x");
+					AfirmarGn("11c. **O SOCO NUM NPC TAMBEM**: o mesmo golpe rende 100x menos antes do Vegeta",
+							  cdSocoAntes.Saiu && cdSocoAntes.Acertou && cdSocoAntes.Ganho > 0 && Bate(Vezes(cdSocoDepois.Ganho, cdSocoAntes.Ganho), 100),
+							  $"depois: {cdSocoDepois} | antes: {cdSocoAntes}");
+
+					// A SUCCAO DE VIDA, pelo metodo de producao: o NPC nocauteado ao lado, a recarga de cinco minutos fora da conta
+					double CdSuccao()
+					{
+						PrepararParaMedir(a, bp);
+						cdF.AbsorbBP = 0;
+						_prontoSuccaoG4.Remove(a.Id);
+						Estacionar(b);
+						a.Pos = pista;
+						Encostar(a, n, tiles: 0.6);
+						SugarVidaG4(a);
+						return cdF.BP - bp;
+					}
+					n.Ficha.KO = true;
+					CdDepois();
+					double cdSuccaoDepois = CdSuccao();
+					CdAntes();
+					double cdSuccaoAntes = CdSuccao();
+					n.Ficha.KO = false;
+					AfirmarGn("11d. **A SUCCAO DE VIDA (`Life Suck`) TAMBEM RENDE 1% ANTES DO VEGETA**: ela soma direto no BP, por fora da base de ganho, e "
+							  + "o mesmo nocauteado paga um centesimo",
+							  cdSuccaoDepois > 0 && Math.Abs(cdSuccaoAntes / cdSuccaoDepois - 0.01) < 1e-6,
+							  $"depois +{cdSuccaoDepois:0.###} BP, antes +{cdSuccaoAntes:0.#####}");
+
+					// ---- 11e: o Vegeta cai pelo funil de producao, e o corte sai no mesmo tique
+					CdSemMarco(cdF);
+					CdComOElo(Jandirus.Core.Npc.FaseDaSaga.EmCurso);
+					Jandirus.Core.Npc.EstadoDoElo cdS = Elo(cdElo);
+					var cdEv = new Jandirus.Core.Npc.EstadoDoChefe { Molde = cdMolde, Bps = Jandirus.Core.Npc.Sagas.Pinar(cdFichaDoVegeta!, 0) };
+					cdS.Chefes.Add(cdEv);
+					NascerChefeDaSaga(cdCadeia[cdIndice], cdS, cdEv, ComoChegou.Retomando);
+					ServerPlayer? cdVegeta = Corpo(cdEv);
+					bool cdCortadoComEleDePe = CorteDaSaga.Ligado && CdUmPorCento(CdRazao(cdF));
+					if (cdVegeta != null) DerrubarSy(cdVegeta, a);
+					double cdDepoisDaQueda = CdRazao(cdF);
+					AfirmarGn("11e. **O VEGETA DERROTADO NA TERRA DEVOLVE O GANHO INTEIRO NA HORA**: com ele de pe o corte vale; ele cai pelo funil de "
+							  + "producao (o golpe que mata, a derrota, o tique das sagas) e, nesse mesmo tique, a base volta inteira",
+							  cdVegeta != null && cdCortadoComEleDePe && cdEv.Fase == Jandirus.Core.Npc.FaseDoChefe.Derrotado && !CorteDaSaga.Ligado
+							  && CdInteira(cdDepoisDaQueda),
+							  $"Vegeta nasceu {cdVegeta != null}, de pe cortado {cdCortadoComEleDePe}; depois: {cdEv.Fase}, elo {cdS.Fase}, "
+							  + $"base x{cdDepoisDaQueda:0.####}");
+					foreach (ServerPlayer cdCaido in ChefesNoMundo()) RemoverNpc(cdCaido);
+
+					// ---- 11f a 11j: o que conta como "passou do Vegeta" (`Sagas.PassouDoVegeta`)
+					var cdFases = new List<string>();
+					bool cdTerminadoTira = true, cdAndandoCorta = true;
+					foreach (Jandirus.Core.Npc.FaseDaSaga cdFase in Enum.GetValues<Jandirus.Core.Npc.FaseDaSaga>())
+					{
+						if (cdFase == Jandirus.Core.Npc.FaseDaSaga.Adormecida) continue;
+						CdComOElo(cdFase);
+						bool cdTerminou = Jandirus.Core.Npc.Sagas.Terminou(cdFase);
+						if (cdTerminou) cdTerminadoTira &= !CorteDaSaga.Ligado && CdInteira(CdRazao(cdF));
+						else cdAndandoCorta &= CorteDaSaga.Ligado && CdUmPorCento(CdRazao(cdF));
+						cdFases.Add($"{cdFase}: {(CorteDaSaga.Ligado ? "corte" : "inteiro")}");
+					}
+					AfirmarGn("11f. **O ELO DE NAPPA E VEGETA TERMINADO TIRA O CORTE, NAS TRES FASES** (vencido, consumado, cancelado -- `Sagas.Terminou`); "
+							  + "contando os dias e em curso, o corte fica",
+							  cdTerminadoTira && cdAndandoCorta && cdFases.Count == 5, string.Join("; ", cdFases));
+
+					CdComOElo(Jandirus.Core.Npc.FaseDaSaga.EmCurso);
+					var cdNappa = new Jandirus.Core.Npc.EstadoDoChefe { Molde = "nappa", Fase = Jandirus.Core.Npc.FaseDoChefe.NoMundo };
+					var cdOVegeta = new Jandirus.Core.Npc.EstadoDoChefe { Molde = cdMolde, Fase = Jandirus.Core.Npc.FaseDoChefe.NoMundo };
+					Elo(cdElo).Chefes.AddRange(new[] { cdNappa, cdOVegeta });
+					AtualizarOCorteDaSaga();
+					bool cdDePeCorta = CorteDaSaga.Ligado;
+					cdNappa.Fase = Jandirus.Core.Npc.FaseDoChefe.Derrotado;
+					AtualizarOCorteDaSaga();
+					bool cdSoONappaCorta = CorteDaSaga.Ligado;
+					cdNappa.Fase = Jandirus.Core.Npc.FaseDoChefe.NoMundo;
+					cdOVegeta.Fase = Jandirus.Core.Npc.FaseDoChefe.Derrotado;
+					AtualizarOCorteDaSaga();
+					bool cdVegetaCaidoTira = !CorteDaSaga.Ligado && CdInteira(CdRazao(cdF));
+					AfirmarGn("11g. **O VEGETA DERROTADO COM O ELO AINDA EM CURSO TIRA O CORTE** (o Nappa de pe: a queda dele, sem esperar o elo fechar): "
+							  + "com os dois de pe o corte fica, com so o Nappa caido tambem",
+							  cdDePeCorta && cdSoONappaCorta && cdVegetaCaidoTira,
+							  $"de pe: corte {cdDePeCorta}; so o Nappa caido: corte {cdSoONappaCorta}; o Vegeta caido: corte {!cdVegetaCaidoTira}");
+
+					cdOVegeta.Fase = Jandirus.Core.Npc.FaseDoChefe.Consumido;
+					AtualizarOCorteDaSaga();
+					bool cdConsumidoTira = !CorteDaSaga.Ligado;
+					cdOVegeta.Fase = Jandirus.Core.Npc.FaseDoChefe.ACaminho;
+					AtualizarOCorteDaSaga();
+					bool cdACaminhoCorta = CorteDaSaga.Ligado;
+					AfirmarGn("11h. **O VEGETA CONSUMIDO (absorvido, ou o evento acabou por cima dele) TAMBEM TIRA O CORTE**; a caminho, nao",
+							  cdConsumidoTira && cdACaminhoCorta, $"consumido: corte {!cdConsumidoTira}; a caminho: corte {cdACaminhoCorta}");
+
+					string cdDepoisDoElo = cdCadeia[cdIndice + 1].Id;
+					CdAntes();
+					bool cdOsDeAntesCortam = CorteDaSaga.Ligado;
+					Elo(cdDepoisDoElo).Disparou = true;
+					AtualizarOCorteDaSaga();
+					bool cdPosteriorTira = !CorteDaSaga.Ligado && CdInteira(CdRazao(cdF));
+					AfirmarGn($"11i. **UM ELO DEPOIS DO DE NAPPA E VEGETA JA DISPARADO TIRA O CORTE** (o save de antes do pedido 210, ou o admin que resetou "
+							  + $"so a saga Saiyajin num servidor adiantado): o elo `{cdElo}` contando os dias e o `{cdDepoisDoElo}` disparado, sem corte "
+							  + "-- e o Freeza e o Raditz disparados (os elos de ANTES) nao tiram",
+							  cdOsDeAntesCortam && cdPosteriorTira, $"so os de antes: corte {cdOsDeAntesCortam}; com o de depois: corte {!cdPosteriorTira}");
+
+					var cdNada = new Jandirus.Core.Npc.EstadoDasSagas();
+					Jandirus.Core.Npc.EloDaSaga[] cdSemOElo = [.. cdCadeia.Where(cdSobra => cdSobra.Id != cdElo)];
+					bool cdVaziaPassou = Jandirus.Core.Npc.Sagas.PassouDoVegeta([], cdNada);
+					bool cdSemOEloPassou = Jandirus.Core.Npc.Sagas.PassouDoVegeta(cdSemOElo, cdNada);
+					bool cdInteiraNaoPassou = !Jandirus.Core.Npc.Sagas.PassouDoVegeta(cdCadeia, cdNada);
+					AfirmarGn("11j. **SEM O ELO DE NAPPA E VEGETA NA CADEIA NAO HA CORTE** (nao ha Vegeta pra derrotar): com o estado das sagas novo, a cadeia "
+							  + "vazia e a cadeia sem o elo ja passaram do Vegeta, e a cadeia inteira nao",
+							  cdVaziaPassou && cdSemOEloPassou && cdInteiraNaoPassou && cdSemOElo.Length == cdCadeia.Length - 1,
+							  $"vazia {cdVaziaPassou}, sem o elo {cdSemOEloPassou}, inteira {!cdInteiraNaoPassou}");
+
+					// ---- 11k a 11n: quem acerta o corte quando o estado das sagas muda (a carga, o tique, a limpeza; a gravacao e a 11e)
+					CdDepois();
+					SalvarSagas();
+					CorteDaSaga.Ligado = true;   // o valor de antes da carga
+					CarregarSagas();
+					bool cdCargaDepois = !CorteDaSaga.Ligado;
+					CdAntes();
+					SalvarSagas();
+					CorteDaSaga.Ligado = false;
+					CarregarSagas();
+					bool cdCargaAntes = CorteDaSaga.Ligado;
+					_sagasPorRetomar = false;
+					_vilaoPorRetomar = cdVilao;
+					AfirmarGn("11k. **A CARGA DAS SAGAS (`CarregarSagas`) ACERTA O CORTE PELO ESTADO LIDO**: o gravado depois do Vegeta o desliga, o gravado "
+							  + "antes o liga -- seja qual for o valor que ele tinha",
+							  cdCargaDepois && cdCargaAntes, $"depois do Vegeta: corte {!cdCargaDepois}; antes: corte {cdCargaAntes}");
+
+					CdAntes();
+					bool cdCortadoComACadeia = CorteDaSaga.Ligado;
+					_moldes!.Cadeia = [];
+					CarregarSagas();
+					bool cdCargaVazia = !CorteDaSaga.Ligado;
+					CorteDaSaga.Ligado = true;
+					TickDasSagas();
+					bool cdTiqueVazio = !CorteDaSaga.Ligado;
+					_moldes.Cadeia = cdCadeia;
+					_cadeia = cdCadeia;
+					_sagasPorRetomar = false;
+					_vilaoPorRetomar = cdVilao;
+					AfirmarGn("11l. **SEM CADEIA DE SAGAS NO `npcs.json` NAO HA CORTE**, na carga e no tique (as duas voltas da cadeia vazia)",
+							  cdCortadoComACadeia && cdCargaVazia && cdTiqueVazio,
+							  $"com a cadeia: corte {cdCortadoComACadeia}; vazia, na carga: corte {!cdCargaVazia}; no tique: corte {!cdTiqueVazio}");
+
+					CdAntes();
+					Elo(cdDepoisDoElo).Disparou = true;   // trocado na mao, sem gravar: o `_sagas = guardado` das bancadas e dos palcos de robo
+					bool cdCortadoAntesDoTique = CorteDaSaga.Ligado;
+					TickDasSagas();
+					AfirmarGn("11m. **O TIQUE DAS SAGAS (`TickDasSagas`) ACERTA O CORTE DE QUEM TROCA O ESTADO SEM GRAVAR**: o elo depois do de Nappa e "
+							  + "Vegeta disparado na mao deixa o corte ligado ate o tique, e o tique o desliga",
+							  cdCortadoAntesDoTique && !CorteDaSaga.Ligado, $"antes do tique: corte {cdCortadoAntesDoTique}; depois: {CorteDaSaga.Ligado}");
+
+					CdDepois();
+					bool cdLivreAntesDaLimpeza = !CorteDaSaga.Ligado;
+					ZerarSagas();
+					_sagasPorRetomar = false;
+					AfirmarGn("11n. **A LIMPEZA TOTAL DAS SAGAS (`ZerarSagas`, a do `admin_limpar`) DEVOLVE O CORTE NA HORA**: o servidor que tinha passado do "
+							  + "Vegeta volta ao comeco da cadeia, e o corte volta junto",
+							  cdLivreAntesDaLimpeza && CorteDaSaga.Ligado && CdUmPorCento(CdRazao(cdF)),
+							  $"antes da limpeza: corte {!cdLivreAntesDaLimpeza}; depois: corte {CorteDaSaga.Ligado}, base x{CdRazao(cdF):0.####}");
+
+					// ---- 11o, 11p: a porcentagem do admin (`CorteDaSaga.Mudar`)
+					CdSemMarco(cdF);
+					CdAntes();
+					bool cdMudouPraDez = CorteDaSaga.Mudar(10);
+					double cdComDez = CdRazao(cdF);
+					bool cdMudouPraCem = CorteDaSaga.Mudar(100);
+					double cdComCem = CdRazao(cdF);
+					AfirmarGn("11o. **A PORCENTAGEM DO ADMIN E O GANHO ATE O VEGETA**: 10% = a base 10x menor, 100% = a base inteira, com o corte ligado",
+							  cdMudouPraDez && cdMudouPraCem && CorteDaSaga.Ligado && Math.Abs(cdComDez - 0.1) < 1e-12 && CdInteira(cdComCem),
+							  $"10%: x{cdComDez:0.####}; 100%: x{cdComCem:0.####}");
+
+					CorteDaSaga.Mudar(10);
+					var cdAceitos = new List<string>();
+					foreach (double cdFora in new[] { 0, 0.001, 100.5, -5, double.NaN, double.PositiveInfinity })
+						if (CorteDaSaga.Mudar(cdFora) || CorteDaSaga.Porcento != 10) cdAceitos.Add($"{cdFora}: ficou {CorteDaSaga.Porcento}%");
+					double cdDepoisDasRecusas = CdRazao(cdF);
+					bool cdBordas = CorteDaSaga.Mudar(CorteDaSaga.PorcentoMinimo) && CorteDaSaga.Porcento == 0.01
+									&& CorteDaSaga.Mudar(CorteDaSaga.PorcentoMaximo) && CorteDaSaga.Porcento == 100;
+					AfirmarGn("11p. **A PORCENTAGEM FORA DE 0,01 A 100 E RECUSADA SEM MEXER EM NADA**: 0, 0,001, 100,5, -5, NaN e infinito nao entram e o "
+							  + "ganho segue nos 10% -- e as duas bordas entram",
+							  cdAceitos.Count == 0 && Math.Abs(cdDepoisDasRecusas - 0.1) < 1e-12 && cdBordas,
+							  $"aceitos: {string.Join(", ", cdAceitos)}; base x{cdDepoisDasRecusas:0.####}; bordas {cdBordas}");
+					CorteDaSaga.Mudar(CorteDaSaga.PorcentoPadrao);
+
+					// ---- 11p2: o numero guardado e o que o admin le (a revisao do pedido 300)
+					bool cdEntrouComCasas = CorteDaSaga.Mudar(0.123456);
+					double cdGuardado = CorteDaSaga.Porcento;
+					bool cdBordaDeBaixo = CorteDaSaga.Mudar(0.010004) && CorteDaSaga.Porcento == CorteDaSaga.PorcentoMinimo;
+					AfirmarGn("11p2. **A PORCENTAGEM E GUARDADA COM AS 4 CASAS QUE O ADMIN LE**: 0,123456 entra como 0,1235 (o que a aba e o chat "
+							  + "escrevem), e 0,010004 como 0,01",
+							  cdEntrouComCasas && Math.Abs(cdGuardado - 0.1235) < 1e-12 && cdBordaDeBaixo,
+							  $"0,123456 -> {cdGuardado.ToString(System.Globalization.CultureInfo.InvariantCulture)}; 0,010004 -> 0,01: {cdBordaDeBaixo}");
+					CorteDaSaga.Mudar(CorteDaSaga.PorcentoPadrao);
+
+					// ---- 11q: o processo de bancada e o jogo de verdade
+					CorteDaSagaNaBancadaDeTeste = false;
+					bool cdNoJogo = CorteDaSagaValeNesteProcesso(processoDeBancada: false);
+					CdAntes();
+					bool cdSemBotao = !CorteDaSaga.Ligado && CdInteira(CdRazao(cdF));
+					CorteDaSagaNaBancadaDeTeste = true;
+					AtualizarOCorteDaSaga();
+					bool cdComBotao = CorteDaSaga.Ligado && CdUmPorCento(CdRazao(cdF));
+					AfirmarGn("11q. **NUM PROCESSO DE BANCADA O CORTE NASCE DESLIGADO, NO JOGO DE VERDADE NAO**: antes do Vegeta, sem o botao "
+							  + "`CorteDaSagaNaBancadaDeTeste` a base e inteira e com ele e 1%; fora de bancada (a VPS, o DBJ.exe) ele vale sem botao nenhum",
+							  ProcessoDeBancada.Value && cdNoJogo && cdSemBotao && cdComBotao,
+							  $"processo de bancada {ProcessoDeBancada.Value}; jogo {cdNoJogo}; sem o botao inteiro {cdSemBotao}; com ele 1% {cdComBotao}");
+
+					// ---- 11r: o `Assess Target`
+					CdSemMarco(cdF);
+					CdAntes();
+					string cdLinhaAntes = LinhaDoGanhoPraAdmin(a);
+					CdDepois();
+					string cdLinhaDepois = LinhaDoGanhoPraAdmin(a);
+					AfirmarGn("11r. **O `Assess Target` MOSTRA O GANHO JA CORTADO**: x0,01 antes do Vegeta (o padrao de 1%), x1 depois",
+							  cdLinhaAntes.Contains($"ganho de poder x{0.01:0.###} ", StringComparison.Ordinal)
+							  && cdLinhaDepois.Contains($"ganho de poder x{1:0.###} ", StringComparison.Ordinal),
+							  $"antes: {cdLinhaAntes.Trim()} | depois: {cdLinhaDepois.Trim()}");
+
+					// ---- 11s: o `Assess Target` com a porcentagem minima do admin (a revisao do pedido 300)
+					CdAntes();
+					CorteDaSaga.Mudar(CorteDaSaga.PorcentoMinimo);
+					string cdLinhaNoMinimo = LinhaDoGanhoPraAdmin(a);
+					CorteDaSaga.Mudar(CorteDaSaga.PorcentoPadrao);
+					AfirmarGn("11s. **O `Assess Target` NAO ARREDONDA O CORTE PRA ZERO**: com 0,01% (o minimo do admin) a linha diz x0,0001, e nao x0",
+							  cdLinhaNoMinimo.Contains($"ganho de poder x{0.0001:0.######} ", StringComparison.Ordinal),
+							  cdLinhaNoMinimo.Trim());
+				}
+				finally
+				{
+					foreach (ServerPlayer cdChefe in ChefesNoMundo()) RemoverNpc(cdChefe);
+					if (_moldes != null) _moldes.Cadeia = cdCadeia;
+					_cadeia = cdCadeia;
+					_sagas = cdSagas;
+					_sagasPorRetomar = cdPorRetomar;
+					_vilaoPorRetomar = cdVilao;
+					SalvarSagas();   // o `sagas.json` de antes da familia de volta ao disco (a carga e a queda do Vegeta o regravaram)
+					CorteDaSaga.Mudar(cdPorcento);
+					CorteDaSagaNaBancadaDeTeste = false;
+					AtualizarOCorteDaSaga();
+					a.Race = cdRacaDoA;
+					cdF.AbsorbBP = cdAbsorb;
+					cdF.bp_milestone_mult = cdMarcoDoA;
+					cdF.bp_milestones_done = cdMarcosDoA;
+					n.Ficha.bp_milestone_mult = cdMarcoDoN;
+					n.Ficha.bp_milestones_done = cdMarcosDoN;
+					n.Ficha.KO = false;
+					_prontoSuccaoG4.Remove(a.Id);
+					PorBp(a, bp);
+					PorBp(n, bp);
+				}
+			}
+
+			// ---------------------------------------------------------------- 12. o inimigo muito mais fraco
+			// (2026-12-07, o pedido 308) O dono: *"quando um player luta em 100% eles ganham o maximo de poder, ate ai beleza, mas isso acontece ate
+			// quando eles sao mt mais fortes q o outro player ... entao os ganhos deveriam ser menores quando o jogador/npc inimigo e mt mais fraco,
+			// entre 90% e 100% da sua forcar os ganhos podem se manter em 1x, abaixo disso os ganhos comecam a cair ate chegar em 10% de ganhos"*. A
+			// curva pura (`PoderEmUso.FatorDoInimigoFraco`) e, pelos caminhos de producao, o soco, o golpe levado, a troca, o ki, o bicho, o NPC que
+			// ganha e as reservas. A razao e a do gap: o poder EXPRESSO do inimigo sobre o de quem ganha (que fica em 1.000, como em toda a bancada).
+			// Os corpos forjados destas familias moram num canto fora da pista e voltam pra ele depois de cada medida (o soco acha o mais perto).
+			GD.Print("[ganho] -- 12) O INIMIGO MUITO MAIS FRACO RENDE MENOS: 1x de 90% do seu poder pra cima, uma reta ate o piso de 10% (dono, 2026-12-07) --");
+			List<ServerPlayer> ieForjados = [];
+			ServerPlayer IeForjado(string nome)
+			{
+				ServerPlayer x = ForjarV2(nome, longe + new Vec2(-6 * T, (3 + 2 * ieForjados.Count) * T), bp);
+				ieForjados.Add(x);
+				return x;
+			}
+			ServerPlayer? ieLeao = null;
+			try
+			{
+				foreach (ServerPlayer p in new[] { a, b })
+				{
+					p.Ficha.powerMod = 1;
+					p.Ficha.relaxado = false;
+					p.Knockback = true;
+					p.Combate.Letal = false;
+				}
+				bool IePerto(double medido, double esperado) => esperado > 0 && Math.Abs(medido / esperado - 1) < 0.03;
+				bool IeExato(double medido, double esperado) => Math.Abs(medido - esperado) < 1e-9;
+				double IeRazao(double medido, double regua) => regua > 0 ? medido / regua : 0;
+				double IeCurva(double razao) => PoderEmUso.FatorDoInimigoFraco(razao);
+				int ieCincoSegundos = (int)Math.Round(5 / SegundosPorFicha);
+				double iePorSegundoPvp = GainKnobs.ReservaPorSegundo, iePorSegundoPve = GainKnobs.ReservaPorSegundo * GainKnobs.ReservaNoPve;
+
+				// O SOCO DE A NUM CORPO FORJADO, com o poder expresso dado (A em 1.000); o corpo volta pro canto dele, e de pe
+				SocoMedido IeSocoNo(ServerPlayer x, double expresso)
+				{
+					Vec2 canto = x.Pos;
+					try { return SocoEm(a, x, expressoDoAlvo: expresso); }
+					finally
+					{
+						x.Pos = canto;
+						x.Ficha.KO = false;
+					}
+				}
+				// O GOLPE QUE A LEVA DE UM CORPO FORJADO com o poder expresso dado (A em 1.000): o BP que A ganhou com o golpe que encostou, ou -1
+				double IeApanhaDe(ServerPlayer x, double expresso)
+				{
+					Estacionar(b, n);
+					Vec2 canto = x.Pos;
+					try
+					{
+						(bool encostou, double ganho) = GanhoDeQuemApanha(x, a, pista, bp, expressoDeQuemBate: expresso);
+						return encostou ? ganho : -1;
+					}
+					finally
+					{
+						x.Pos = canto;
+						x.Ficha.KO = false;
+					}
+				}
+				// AS RESERVAS pelos tiques de producao (`CuidarDaReservaDaLuta`), com os relogios a mao como nas familias 9 e 10: 5 s de luta quente,
+				// com a reserva acabada de pagar. O fator do inimigo NAO e escrito aqui: e o que o golpe de producao gravou na ultima troca marcada.
+				double IeEncherOPvp(ServerPlayer p)
+				{
+					p.ReservaDaLuta = p.ReservaDoPve = 0;
+					long desde = NowMs();
+					p.TrocouEm = p.ReservaPagaEm = p.GolpeNaTrocaEm = desde;
+					p.TrocouComNpcEm = p.ReservaDoPvePagaEm = 0;
+					for (int i = 0; i < ieCincoSegundos; i++) CuidarDaReservaDaLuta(p);
+					return p.ReservaDaLuta;
+				}
+				double IeEncherOPve(ServerPlayer p)
+				{
+					p.ReservaDaLuta = p.ReservaDoPve = 0;
+					long desde = NowMs();
+					p.TrocouComNpcEm = p.ReservaDoPvePagaEm = desde;
+					p.TrocouEm = p.ReservaPagaEm = p.GolpeNaTrocaEm = 0;   // sem troca com jogador: a do PvP nao enche e nao toma o tique
+					for (int i = 0; i < ieCincoSegundos; i++) CuidarDaReservaDaLuta(p);
+					return p.ReservaDoPve;
+				}
+
+				// ---- a regua: o soco de cada jogador num NPC do mesmo poder expresso (o NPC da bancada, 1.000 contra 1.000)
+				SocoMedido ieIgualA = SocoEm(a, n), ieIgualB = SocoEm(b, n);
+				Estacionar(n);
+				double ieUnidadeA = ieIgualA.Ganho, ieUnidadeB = ieIgualB.Ganho;
+				AfirmarGn("12. (montagem) o soco de cada jogador num NPC do mesmo poder expresso acerta e rende -- a regua das razoes das familias 12 e 13",
+						  ieIgualA.Acertou && ieUnidadeA > 0 && ieIgualB.Acertou && ieUnidadeB > 0, $"A {ieIgualA} | B {ieIgualB}");
+
+				// ---- a curva pura, nos pontos do dono
+				AfirmarGn("12a. (o pedido 308) DE 90% DO SEU PODER PRA CIMA O INIMIGO RENDE O GANHO INTEIRO -- a curva da 1 com ele a 200%, 100%, 95% e 90%",
+						  IeExato(IeCurva(2), 1) && IeExato(IeCurva(1), 1) && IeExato(IeCurva(0.95), 1) && IeExato(IeCurva(0.9), 1),
+						  $"200% {IeCurva(2):0.######}, 100% {IeCurva(1):0.######}, 95% {IeCurva(0.95):0.######}, 90% {IeCurva(0.9):0.######}");
+				AfirmarGn("12b. (o pedido 308) ABAIXO DE 90% O GANHO CAI NUMA RETA ATE O PISO -- com o inimigo a 50% a curva da 0,55, e a 20% da 0,2125",
+						  IeExato(IeCurva(0.5), 0.55) && IeExato(IeCurva(0.2), 0.2125), $"50% {IeCurva(0.5):0.######}, 20% {IeCurva(0.2):0.######}");
+				AfirmarGn("12c. (o pedido 308) COM O INIMIGO A 10% DO SEU PODER OU MENOS O GANHO FICA NO PISO -- a curva da 0,1 a 10% e a 1%",
+						  IeExato(IeCurva(0.1), 0.1) && IeExato(IeCurva(0.01), 0.1), $"10% {IeCurva(0.1):0.######}, 1% {IeCurva(0.01):0.######}");
+
+				// ---- o soco de producao de A num NPC mais fraco: a 50% e a 1% do poder dele
+				ServerPlayer ieSaco = IeForjado("SacoMaisFraco");
+				SocoMedido ieSacoIgual = IeSocoNo(ieSaco, 1_000), ieSacoMetade = IeSocoNo(ieSaco, 500), ieSacoMinusculo = IeSocoNo(ieSaco, 10);
+				AfirmarGn("12d. (o pedido 308) O SOCO NUM NPC COM METADE DO SEU PODER RENDE 0,55 DO SOCO NELE IGUAL -- o mesmo NPC, pelo soco de producao",
+						  ieSacoIgual.Acertou && ieSacoMetade.Acertou && ieSacoIgual.Ganho > 0 && IePerto(ieSacoMetade.Ganho, 0.55 * ieSacoIgual.Ganho),
+						  $"a 50% x{IeRazao(ieSacoMetade.Ganho, ieSacoIgual.Ganho):0.####}; igual {ieSacoIgual} | a 50% {ieSacoMetade}");
+				AfirmarGn("12e. (o pedido 308) O SOCO NUM NPC COM 1% DO SEU PODER RENDE O PISO, 0,1 DO SOCO NELE IGUAL -- o muito mais fraco quase nao ensina",
+						  ieSacoIgual.Ganho > 0 && ieSacoMinusculo.Acertou && IePerto(ieSacoMinusculo.Ganho, 0.1 * ieSacoIgual.Ganho),
+						  $"a 1% x{IeRazao(ieSacoMinusculo.Ganho, ieSacoIgual.Ganho):0.####}; {ieSacoMinusculo}");
+
+				// ---- o golpe que A LEVA de um NPC mais fraco (o ganho de quem apanha, pelo `quemGanha`)
+				ServerPlayer ieBatedor = IeForjado("BatedorMaisFraco");
+				double ieApanhaIgual = IeApanhaDe(ieBatedor, 1_000), ieApanhaFraco = IeApanhaDe(ieBatedor, 500);
+				AfirmarGn("12f. (o pedido 308) QUEM APANHA DE UM NPC COM METADE DO SEU PODER GANHA 0,55 DO QUE GANHA APANHANDO DELE IGUAL -- o golpe que encosta",
+						  ieApanhaIgual > 0 && IePerto(ieApanhaFraco, 0.55 * ieApanhaIgual),
+						  $"dele igual {ieApanhaIgual:0.##########}, dele a 50% {ieApanhaFraco:0.##########} (x{IeRazao(ieApanhaFraco, ieApanhaIgual):0.####})");
+
+				// ---- o pacote de ki que encosta num NPC mais fraco (a bola de producao, voando pelos tiques de producao)
+				ServerPlayer ieAlvoDoKi = IeForjado("AlvoDoKiMaisFraco");
+				Vec2 ieCantoDoKi = ieAlvoDoKi.Pos;
+				Estacionar(b, n);
+				ieAlvoDoKi.Pos = pista + new Vec2(6 * T, 0);
+				ieAlvoDoKi.Facing = Facing.West;
+				ieAlvoDoKi.Ficha.expressedBP = 500;
+				TiroMedido ieKi = UmTiro(a, pista, Facing.East, bp);
+				ieAlvoDoKi.Pos = ieCantoDoKi;
+				ieAlvoDoKi.Ficha.KO = false;
+				AfirmarGn("12i. (o pedido 308) O PACOTE DE KI QUE ACERTA UM NPC COM METADE DO SEU PODER PAGA COM O PESO 0,55 -- a bola de producao",
+						  ieKi.Saiu && ieKi.Fim == FimDeProjetil.Acertou && ieKi.NoFim > 0 && ieKi.Pendentes == 0 && IeExato(ieKi.Fator, 0.55), ieKi.ToString());
+
+				// ---- o bicho mais fraco e inimigo como qualquer NPC
+				ieLeao = NascerNpc("animal_leao", terra, longe + new Vec2(-12 * T, 3 * T), 308);
+				if (ieLeao is { } ieL)
+				{
+					SocoMedido ieLeaoIgual = IeSocoNo(ieL, 1_000), ieLeaoMetade = IeSocoNo(ieL, 500);
+					AfirmarGn("12j. (o pedido 308) O BICHO MAIS FRACO E INIMIGO COMO QUALQUER NPC -- o soco num leao com metade do seu poder rende 0,55 do nele igual",
+							  EhAnimal(ieL) && ieLeaoIgual.Acertou && ieLeaoMetade.Acertou && ieLeaoIgual.Ganho > 0
+							  && IePerto(ieLeaoMetade.Ganho, 0.55 * ieLeaoIgual.Ganho),
+							  $"a 50% x{IeRazao(ieLeaoMetade.Ganho, ieLeaoIgual.Ganho):0.####}; igual {ieLeaoIgual} | a 50% {ieLeaoMetade}");
+				}
+				else AfirmarGn("12j. (montagem) o leao da bancada nasceu", false);
+
+				// ---- o NPC que ganha continua com 1: o jogador com 1% do poder dele nao lhe corta nada (e o jogador, o fraco, fica com 1)
+				ServerPlayer ieNpcQueGanha = IeForjado("NpcQueGanha");
+				a.Ficha.expressedBP = 10;
+				ieNpcQueGanha.Ficha.expressedBP = 1_000;
+				double ieNpcBatendo = FatorDaLuta(ieNpcQueGanha, a), ieNpcApanhando = FatorDaLuta(a, ieNpcQueGanha, quemGanha: ieNpcQueGanha);
+				double ieJogadorFraco = FatorDaLuta(a, ieNpcQueGanha);
+				AfirmarGn("12k. (o pedido 308) O NPC QUE GANHA CONTINUA COM 1 -- batendo e apanhando de um jogador com 1% do poder dele -- e o jogador fraco fica com 1",
+						  ieNpcBatendo == 1 && ieNpcApanhando == 1 && ieJogadorFraco == 1,
+						  $"o NPC batendo {ieNpcBatendo}, apanhando {ieNpcApanhando}; o jogador {ieJogadorFraco}");
+				a.Ficha.expressedBP = 1_000;
+
+				// ---- a barra baixada ate o fraco (o botao "Igualar ao alvo"): A com a barra a 50% expressa 500, e o NPC tambem. A razao e a do poder
+				// EXPRESSO, e expressando o mesmo que ele o fator e 1 -- fica so a perda da barra (o pedido 162). Escolha do pedido 308, que o dono
+				// confirmou em 2026-12-07 (*"Poder em uso"*): esta regua a DOCUMENTA (uma razao pelo poder SEM a barra de quem ganha poria o corte de
+				// 0,55 por cima e reprovaria aqui).
+				a.Ficha.powerMod = 0.5;
+				SocoMedido ieComABarra = SocoEm(a, n, expressoDoAlvo: 500, expressoDeQuemBate: 500);
+				a.Ficha.powerMod = 1;
+				Estacionar(n);
+				double ieSoABarra = GainKnobs.TrocaNoPiso + (1 - GainKnobs.TrocaNoPiso) * (0.5 - PoderEmUso.Piso) / (PoderEmUso.Cheio - PoderEmUso.Piso);
+				AfirmarGn("12l. (o pedido 308) QUEM BAIXA A BARRA ATE O PODER DO INIMIGO EXPRESSA O MESMO QUE ELE E FICA SO COM A PERDA DA BARRA -- a 50%, sem o corte",
+						  ieComABarra.Acertou && IePerto(ieComABarra.Ganho, ieSoABarra * ieUnidadeA),
+						  $"x{IeRazao(ieComABarra.Ganho, ieUnidadeA):0.####} o soco num igual (a barra so, {ieSoABarra:0.####}); {ieComABarra}");
+
+				// ---- a troca entre jogadores: o forte (A) com o fraco (B, metade do poder de A) -- o forte perde, o fraco fica com o gap de hoje; e a
+				// reserva de cada um enche pelo fator do inimigo que a ultima troca marcada gravou nele
+				_ultimoAtaque[(b.Id, a.Id)] = NowMs();   // B atacou A ha um instante: a troca esta viva
+				SocoMedido ieForteNoFraco = SocoEm(a, b, expressoDoAlvo: 500);
+				AfirmarGn("12g. (o pedido 308) NA TROCA O FORTE QUE BATE NUM JOGADOR COM METADE DO PODER DELE RENDE 0,55 DA TROCA -- 1,1x o soco num NPC igual",
+						  ieForteNoFraco.Acertou && IePerto(ieForteNoFraco.Ganho, GainKnobs.GanhoDaTrocaPvp * 0.55 * ieUnidadeA),
+						  $"x{IeRazao(ieForteNoFraco.Ganho, ieUnidadeA):0.####} o soco num NPC igual; {ieForteNoFraco}");
+				double ieReservaDoForte = IeEncherOPvp(a);
+				AfirmarGn("12m. (o pedido 308) A RESERVA DO PvP DE QUEM BATEU NUM JOGADOR COM METADE DO PODER DELE ENCHE 0,55 DO DE SEMPRE -- 5 s de troca quente",
+						  IePerto(ieReservaDoForte, 5 * iePorSegundoPvp * 0.55),
+						  $"guardou {ieReservaDoForte:0.###}, esperado {5 * iePorSegundoPvp * 0.55:0.###} (o de sempre {5 * iePorSegundoPvp:0.###})");
+				_ultimoAtaque[(b.Id, a.Id)] = NowMs();
+				SocoMedido ieForteNoIgual = SocoEm(a, b);
+				double ieReservaDepoisDoIgual = IeEncherOPvp(a);
+				AfirmarGn("12o. (o pedido 308) ...E VOLTA A ENCHER INTEIRA DEPOIS DE UMA TROCA COM UM JOGADOR IGUAL -- o fator e o da ultima troca, e nao fica",
+						  ieForteNoIgual.Acertou && IePerto(ieReservaDepoisDoIgual, 5 * iePorSegundoPvp),
+						  $"guardou {ieReservaDepoisDoIgual:0.###}, esperado {5 * iePorSegundoPvp:0.###}; {ieForteNoIgual}");
+				_ultimoAtaque[(a.Id, b.Id)] = NowMs();   // A atacou B ha um instante: o soco de B esta na troca
+				SocoMedido ieFracoNoForte = SocoEm(b, a, expressoDoAlvo: 2_000);
+				AfirmarGn("12h. (o pedido 308) ...E O FRACO QUE BATE NUM JOGADOR COM O DOBRO DO PODER DELE NAO PERDE NADA -- a troca vezes o gap de hoje, 4x o NPC igual",
+						  ieFracoNoForte.Acertou && Math.Abs(ieFracoNoForte.Mult - GainKnobs.FightGainCap) < 1e-9
+						  && IePerto(ieFracoNoForte.Ganho, GainKnobs.GanhoDaTrocaPvp * GainKnobs.FightGainCap * ieUnidadeB),
+						  $"x{IeRazao(ieFracoNoForte.Ganho, ieUnidadeB):0.####} o soco num NPC igual; {ieFracoNoForte}");
+				double ieReservaDeQuemApanhou = IeEncherOPvp(a);
+				AfirmarGn("12n. (o pedido 308) A TROCA MARCA OS DOIS -- o forte que so APANHOU do jogador com metade do poder dele tambem enche a reserva do PvP a 0,55",
+						  IePerto(ieReservaDeQuemApanhou, 5 * iePorSegundoPvp * 0.55),
+						  $"guardou {ieReservaDeQuemApanhou:0.###}, esperado {5 * iePorSegundoPvp * 0.55:0.###}");
+
+				// ---- a reserva do PvE: o soco de producao num NPC que revidou grava o fator dele
+				ServerPlayer ieQueRevida = IeForjado("FracoQueRevida");
+				a.TrocouComNpcEm = 0;
+				_ultimoAtaque[(ieQueRevida.Id, a.Id)] = NowMs();   // o NPC fraco atacou A ha um instante
+				SocoMedido ieNoFracoQueRevida = IeSocoNo(ieQueRevida, 500);
+				bool ieMarcouOFraco = a.TrocouComNpcEm > 0;
+				double ieReservaPveDoFraco = IeEncherOPve(a);
+				AfirmarGn("12p. (o pedido 308) A RESERVA DO PvE ENCHE PELO NPC DA ULTIMA TROCA -- depois do soco num NPC que revidou, com metade do seu poder, 0,55",
+						  ieNoFracoQueRevida.Acertou && ieMarcouOFraco && IePerto(ieReservaPveDoFraco, 5 * iePorSegundoPve * 0.55),
+						  $"marcou {ieMarcouOFraco}; guardou {ieReservaPveDoFraco:0.###}, esperado {5 * iePorSegundoPve * 0.55:0.###}; {ieNoFracoQueRevida}");
+				a.TrocouComNpcEm = 0;
+				_ultimoAtaque[(n.Id, a.Id)] = NowMs();   // o NPC da bancada (igual) atacou A ha um instante
+				SocoMedido ieNoIgualQueRevida = SocoEm(a, n);
+				Estacionar(n);
+				bool ieMarcouOIgual = a.TrocouComNpcEm > 0;
+				double ieReservaPveDoIgual = IeEncherOPve(a);
+				_ultimoAtaque.Remove((n.Id, a.Id));
+				AfirmarGn("12q. (o pedido 308) ...E VOLTA A ENCHER INTEIRA DEPOIS DE UMA TROCA COM UM NPC IGUAL QUE REVIDOU",
+						  ieNoIgualQueRevida.Acertou && ieMarcouOIgual && IePerto(ieReservaPveDoIgual, 5 * iePorSegundoPve),
+						  $"marcou {ieMarcouOIgual}; guardou {ieReservaPveDoIgual:0.###}, esperado {5 * iePorSegundoPve:0.###}");
+
+				// ---- o que sai ANTES do inimigo nao muda: do mesmo IP (os dois clientes crus vem do 127.0.0.1) continua zero, fraco e letal
+				// (a aula do Whis e do Bills, a outra saida de antes, e medida na `--billsteste`)
+				MesmoIpNaBancadaDeTeste = true;
+				b.Combate.Letal = true;
+				a.Ficha.expressedBP = 1_000;
+				b.Ficha.expressedBP = 500;
+				_ultimoAtaque[(a.Id, b.Id)] = _ultimoAtaque[(b.Id, a.Id)] = NowMs();
+				double ieMesmoIp = FatorDaLuta(a, b), ieMesmoIpApanhando = FatorDaLuta(a, b, quemGanha: b);
+				MesmoIpNaBancadaDeTeste = false;
+				b.Combate.Letal = false;
+				AfirmarGn("12r. (o pedido 308) DO MESMO IP CONTINUA NAO RENDENDO NADA, com o inimigo fraco e no letal -- o fator do inimigo vem depois",
+						  ieMesmoIp == 0 && ieMesmoIpApanhando == 0, $"batendo {ieMesmoIp}, apanhando {ieMesmoIpApanhando}");
+
+				// ---- o contra-exemplo: o jogo de antes, com o inimigo fora da conta
+				GainKnobs.InimigoNaoContaDeTeste = true;
+				try
+				{
+					SocoMedido ieDeAntes = IeSocoNo(ieSaco, 500);
+					AfirmarGn("12s. (defeito injetado -- o inimigo nao conta, o jogo de antes do pedido 308) o soco no NPC com metade do poder rende o igual",
+							  ieDeAntes.Acertou && IePerto(ieDeAntes.Ganho, ieSacoIgual.Ganho) && !IePerto(ieDeAntes.Ganho, 0.55 * ieSacoIgual.Ganho),
+							  $"x{IeRazao(ieDeAntes.Ganho, ieSacoIgual.Ganho):0.####}; {ieDeAntes}");
+				}
+				finally { GainKnobs.InimigoNaoContaDeTeste = false; }
+
+				// ---------------------------------------------------------------- 14. o bonus de inimigo mais forte so com o poder inteiro
+				// (2026-12-07, o pedido 309) O dono: *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* -- e
+				// depois: *"Deixa ate 90% contar so por precaucao"*. O gap (`Fighter.FightGainMult`) so vale com o PODER INTEIRO
+				// (`PoderEmUso.ComOPoderInteiro`: de pe, sem sumir e com a barra em 90% ou mais) e e o do inimigo sobre o 100% de quem ganha
+				// (`PoderEmUso.SemABarra`); fora dele quem ganha fica so com a perda da barra (`PoderEmUso.FatorDaTroca`). A regra le o ESTADO de quem
+				// ganha: cada regua poe em A a barra, o relaxado ou o `isconcealed` de verdade, e o expresso que ele teria (o 100% de A e 1.000). Roda
+				// antes da 13, porque a 13b (o golpe levado de um NPC no letal) e a ultima medida da bancada. O acerto de ki fica de fora: o
+				// `Blast_Gain` tem janela e sorteio proprios, e o multiplicador que ele recebe e a mesma chamada do `FightGainMult` que o soco faz.
+				GD.Print("[ganho] -- 14) O BONUS DE INIMIGO MAIS FORTE SO COM O PODER INTEIRO: de pe, sem sumir, a barra em 90% ou mais (dono, 2026-12-07) --");
+				// O ESTADO DO PODER DE A, e a perda da barra que a producao (`PoderEmUso.FatorDaTroca`) da a ele; e a volta ao poder inteiro
+				double PiPorOEstado(double piBarra, bool piRelaxado = false, bool piEscondido = false)
+				{
+					a.Ficha.powerMod = piBarra;
+					a.Ficha.relaxado = piRelaxado;
+					a.Ficha.isconcealed = piEscondido;
+					return PoderEmUso.FatorDaTroca(a.Ficha);
+				}
+				void PiPoderInteiro()
+				{
+					a.Ficha.powerMod = 1;
+					a.Ficha.relaxado = false;
+					a.Ficha.isconcealed = false;
+				}
+				// O SOCO DE A COM O ESTADO DADO, expressando `piMeu`, no saco forjado da familia 12 expressando `piDele`: o soco e a perda da barra
+				(SocoMedido Soco, double Barra) PiSocoNo(double piBarra, bool piRelaxado, bool piEscondido, double piMeu, double piDele)
+				{
+					double piFatorDaBarra = PiPorOEstado(piBarra, piRelaxado, piEscondido);
+					Vec2 piCanto = ieSaco.Pos;
+					try { return (SocoEm(a, ieSaco, expressoDoAlvo: piDele, expressoDeQuemBate: piMeu), piFatorDaBarra); }
+					finally
+					{
+						ieSaco.Pos = piCanto;
+						ieSaco.Ficha.KO = false;
+						PiPoderInteiro();
+					}
+				}
+
+				// ---- a regua: o soco de A, com o poder inteiro, no saco do mesmo poder expresso
+				SocoMedido piIgual = PiSocoNo(1, false, false, 1_000, 1_000).Soco;
+				double piUnidade = piIgual.Ganho, piDobro = Math.Min(2, GainKnobs.FightGainCap);
+				AfirmarGn("14. (montagem) o soco de A com o poder inteiro no saco do mesmo poder expresso acerta e rende -- a regua das razoes da familia 14",
+						  piIgual.Acertou && piUnidade > 0 && IeExato(piIgual.Mult, 1), piIgual.ToString());
+
+				// ---- com o poder inteiro o bonus continua
+				SocoMedido piNoDobro = PiSocoNo(1, false, false, 1_000, 2_000).Soco;
+				AfirmarGn("14a. (o pedido 309) COM O PODER INTEIRO O BONUS CONTINUA -- o soco num NPC que expressa o dobro do seu poder rende 2x o soco nele igual",
+						  piNoDobro.Acertou && IeExato(piNoDobro.Mult, piDobro) && IePerto(piNoDobro.Ganho, piDobro * piUnidade),
+						  $"x{IeRazao(piNoDobro.Ganho, piUnidade):0.####}; {piNoDobro}");
+
+				// ---- a barra abaixo de 90%: sem o bonus, contra quem quer que seja -- so a perda da barra
+				(SocoMedido piMetade, double piBarraMetade) = PiSocoNo(0.5, false, false, 500, 1_000);
+				AfirmarGn("14b. (o pedido 309) A BARRA EM 50% CONTRA UM NPC COM O DOBRO DO SEU PODER EM USO RENDE SO A PERDA DA BARRA -- 0,6212x, e nao 1,2424x",
+						  piMetade.Acertou && IeExato(piMetade.Mult, 1) && IePerto(piMetade.Ganho, piBarraMetade * piUnidade),
+						  $"x{IeRazao(piMetade.Ganho, piUnidade):0.####} (a barra so, {piBarraMetade:0.####}); {piMetade}");
+				(SocoMedido piMetadeNoForte, double piBarraNoForte) = PiSocoNo(0.5, false, false, 500, 2_000);
+				AfirmarGn("14c. (o pedido 309) ...E CONTRA UM NPC 2x MAIS FORTE QUE O SEU 100% TAMBEM -- o bonus pede o inimigo mais forte E voce em 100%",
+						  piMetadeNoForte.Acertou && IeExato(piMetadeNoForte.Mult, 1) && IePerto(piMetadeNoForte.Ganho, piBarraNoForte * piUnidade),
+						  $"x{IeRazao(piMetadeNoForte.Ganho, piUnidade):0.####} (a barra so, {piBarraNoForte:0.####}); {piMetadeNoForte}");
+
+				// ---- a faixa de 90% a 100% (a emenda do dono): o bonus vale, e e o do inimigo sobre o seu 100%
+				(SocoMedido piNoventa, double piBarraNoventa) = PiSocoNo(0.9, false, false, 900, 2_000);
+				AfirmarGn("14d. (o pedido 309) A BARRA EM 90% AINDA CONTA COMO 100% -- contra um NPC 2x mais forte que o seu 100%, o bonus de 2x vezes a perda da barra",
+						  piNoventa.Acertou && IeExato(piNoventa.Mult, piDobro) && IePerto(piNoventa.Ganho, piDobro * piBarraNoventa * piUnidade),
+						  $"x{IeRazao(piNoventa.Ganho, piUnidade):0.####} (esperado {piDobro * piBarraNoventa:0.####}); {piNoventa}");
+				(SocoMedido piOitentaENove, double piBarraOitentaENove) = PiSocoNo(0.89, false, false, 890, 2_000);
+				AfirmarGn("14d2. (o pedido 309) A BARRA EM 89% JA NAO CONTA -- contra o mesmo NPC, 2x mais forte que o seu 100%, rende so a perda da barra",
+						  piOitentaENove.Acertou && IeExato(piOitentaENove.Mult, 1) && IePerto(piOitentaENove.Ganho, piBarraOitentaENove * piUnidade),
+						  $"x{IeRazao(piOitentaENove.Ganho, piUnidade):0.####} (a barra so, {piBarraOitentaENove:0.####}); {piOitentaENove}");
+				(SocoMedido piNoventaNoIgual, double piBarraNoventaNoIgual) = PiSocoNo(0.9, false, false, 900, 1_000);
+				AfirmarGn("14d3. (o pedido 309) A FAIXA NAO VIRA ATALHO -- a barra em 90% contra um NPC igual ao seu 100% rende so a barra, 0,9242x e nao 1,027x",
+						  piNoventaNoIgual.Acertou && IeExato(piNoventaNoIgual.Mult, 1) && IePerto(piNoventaNoIgual.Ganho, piBarraNoventaNoIgual * piUnidade),
+						  $"x{IeRazao(piNoventaNoIgual.Ganho, piUnidade):0.####} (a barra so, {piBarraNoventaNoIgual:0.####}); {piNoventaNoIgual}");
+
+				// ---- relaxado e escondido nao sao barra: sem o bonus
+				(SocoMedido piSocoRelaxado, double piBarraRelaxado) = PiSocoNo(1, true, false, 5, 2_000);
+				AfirmarGn("14e. (o pedido 309) RELAXADO NAO HA BONUS -- com 5 de poder expresso, o soco num NPC com o dobro do seu 100% rende 0,25x, e nao 0,5x",
+						  piSocoRelaxado.Acertou && IeExato(piSocoRelaxado.Mult, 1) && IePerto(piSocoRelaxado.Ganho, piBarraRelaxado * piUnidade),
+						  $"x{IeRazao(piSocoRelaxado.Ganho, piUnidade):0.####} (a barra so, {piBarraRelaxado:0.####}); {piSocoRelaxado}");
+				(SocoMedido piSocoEscondido, double piBarraEscondido) = PiSocoNo(1, false, true, 5, 2_000);
+				AfirmarGn("14f. (o pedido 309) ESCONDIDO POR TECNICA NAO HA BONUS -- com o `isconcealed` (5 expressos), o soco num NPC com o dobro do seu 100% rende 1x",
+						  piSocoEscondido.Acertou && IeExato(piSocoEscondido.Mult, 1) && IePerto(piSocoEscondido.Ganho, piBarraEscondido * piUnidade),
+						  $"x{IeRazao(piSocoEscondido.Ganho, piUnidade):0.####} (a barra so, {piBarraEscondido:0.####}); {piSocoEscondido}");
+
+				// ---- quem APANHA com a barra baixa de um inimigo mais forte que o 100% dele (o ganho de quem apanha, pelo `quemGanha`). O
+				// `GanhoDeQuemApanha` poe A em 1.000 expressos: com a barra em 80% o 100% dele e 1.250, e o NPC bate com 2.000 (1,6x o 100%). A curado
+				// antes (as familias anteriores bateram nele) e depois (o golpe de quem expressa o dobro dele pode tirar um membro)
+				a.Combate.Curar();
+				ServerPlayer piBatedor = IeForjado("BatedorMaisForte");
+				double piApanhaInteiro = IeApanhaDe(piBatedor, 1_000);
+				double piBarraApanha = PiPorOEstado(0.8), piApanhaContido;
+				try { piApanhaContido = IeApanhaDe(piBatedor, 2_000); }
+				finally { PiPoderInteiro(); }
+				AfirmarGn("14g. (o pedido 309) QUEM APANHA COM A BARRA EM 80% DE UM NPC MAIS FORTE QUE O SEU 100% GANHA SO A PERDA DA BARRA -- sem o gap",
+						  piApanhaInteiro > 0 && IePerto(piApanhaContido, piBarraApanha * piApanhaInteiro),
+						  $"inteiro, dele igual {piApanhaInteiro:0.##########}; a 80%, dele a 1,6x o 100% {piApanhaContido:0.##########} "
+						  + $"(x{IeRazao(piApanhaContido, piApanhaInteiro):0.####}, a barra so {piBarraApanha:0.####})");
+				a.Combate.Curar();   // o golpe de 2.000 da 14g pode ter levado um membro de A: a 14h mede o soco dele
+
+				// ---- a troca: A com a barra em 50% (500 expressos; o 100% dele e 1.000) batendo em B, com o poder inteiro, expressando 2.000 -- o
+				// dobro do 100% de A: A sem o gap; e B, com o poder inteiro (1.000 quando ele bate: o padrao do `SocoEm`), batendo em A a 500, como
+				// estava (o corte do fraco)
+				double piBarraTroca = PiPorOEstado(0.5);
+				SocoMedido piANoB, piBNoA;
+				try
+				{
+					_ultimoAtaque[(b.Id, a.Id)] = NowMs();   // B atacou A ha um instante: a troca esta viva
+					piANoB = SocoEm(a, b, expressoDoAlvo: 2_000, expressoDeQuemBate: 500);
+					_ultimoAtaque[(a.Id, b.Id)] = NowMs();   // e A atacou B: o soco de B tambem esta na troca
+					piBNoA = SocoEm(b, a, expressoDoAlvo: 500);
+				}
+				finally { PiPoderInteiro(); }
+				AfirmarGn("14h. (o pedido 309) NA TROCA A BARRA EM 50% CONTRA UM JOGADOR COM O DOBRO DO SEU 100% RENDE A TROCA VEZES A BARRA -- sem o gap",
+						  piANoB.Acertou && IeExato(piANoB.Mult, 1) && IePerto(piANoB.Ganho, GainKnobs.GanhoDaTrocaPvp * piBarraTroca * piUnidade),
+						  $"x{IeRazao(piANoB.Ganho, piUnidade):0.####} o soco num igual (esperado {GainKnobs.GanhoDaTrocaPvp * piBarraTroca:0.####}); {piANoB}");
+				AfirmarGn("14h2. (o pedido 309) ...E O OUTRO, COM O PODER INTEIRO, FICA COMO ESTAVA -- B batendo em A, que expressa metade dele, rende a troca x 0,55",
+						  piBNoA.Acertou && IePerto(piBNoA.Ganho, GainKnobs.GanhoDaTrocaPvp * IeCurva(0.5) * ieUnidadeB),
+						  $"x{IeRazao(piBNoA.Ganho, ieUnidadeB):0.####} o soco num NPC igual; {piBNoA}");
+				a.Combate.Curar();   // o soco de B na 14h bateu em A: a 13 mede socos dele
+
+				// ---- o alcance: o bonus do mestre (pela razao dos BP base) e o piso do colega nao pedem o poder inteiro -- A com a barra em 50%
+				// (500 expressos; o 100% dele e 1.000) contra um corpo do mesmo BP base expressando 2.000, pela funcao de producao com o bit de cada um
+				PorBp(a, bp);
+				PorBp(ieSaco, bp);
+				PiPorOEstado(0.5);
+				a.Ficha.expressedBP = 500;
+				ieSaco.Ficha.expressedBP = 2_000;
+				double piComOMestre = a.Ficha.FightGainMult(ieSaco.Ficha, ehMeuMestre: true);
+				double piComOColega = a.Ficha.FightGainMult(ieSaco.Ficha, ehColegaDeMestre: true);
+				PiPoderInteiro();
+				a.Ficha.expressedBP = 1_000;
+				AfirmarGn("14j. (o pedido 309) O BONUS DO MESTRE NAO PEDE O PODER INTEIRO -- o aluno com a barra em 50% no mestre do mesmo BP base fica com o piso dele",
+						  IeExato(piComOMestre, GainKnobs.MasterGainMin), $"x{piComOMestre:0.####} (o piso {GainKnobs.MasterGainMin:0.##})");
+				AfirmarGn("14j2. (o pedido 309) ...NEM O DO COLEGA DE MESTRE -- com a barra em 50%, contra um colega com o dobro do seu 100%, o piso de 1,5",
+						  IeExato(piComOColega, GainKnobs.ColegaDeMestreGain), $"x{piComOColega:0.####} (o piso {GainKnobs.ColegaDeMestreGain:0.##})");
+
+				// ---- a varredura (o principio do dono, *"ao abaixar o poder, os ganhos caem pq n estar em 100% diminui os ganhos"*): a barra de 1% a
+				// 100%, e inimigos a 10%, 50%, 100%, 150% e 300% do 100% de A, pela funcao de producao -- o bonus e o do inimigo sobre o 100% (de 1 a
+				// 2x) com a barra em 90% ou mais, e 1 abaixo: segurar o poder nunca rende mais que a perda da barra
+				string piRelato = "";
+				int piMedidas = 0, piForaDaRegra = 0;
+				foreach (double piInimigo in new double[] { 0.1, 0.5, 1, 1.5, 3 })
+				{
+					for (int piPorcento = 1; piPorcento <= 100; piPorcento++)
+					{
+						double piBarraK = piPorcento / 100.0;
+						PiPorOEstado(piBarraK);
+						a.Ficha.expressedBP = 1_000 * piBarraK;
+						ieSaco.Ficha.expressedBP = 1_000 * piInimigo;
+						double piMultK = a.Ficha.FightGainMult(ieSaco.Ficha);
+						double piEsperadoK = piPorcento >= 90 ? Math.Clamp(piInimigo, 1, piDobro) : 1;
+						piMedidas++;
+						if (IeExato(piMultK, piEsperadoK)) continue;
+						if (piForaDaRegra++ < 4)
+							piRelato += $"barra {piPorcento}%, inimigo a {piInimigo * 100:0}%: x{piMultK:0.####} (esperado {piEsperadoK:0.####}); ";
+					}
+				}
+				PiPoderInteiro();
+				a.Ficha.expressedBP = 1_000;
+				AfirmarGn("14k. (o pedido 309) SEGURAR O PODER NUNCA RENDE MAIS -- a barra de 1% a 100% contra inimigos a 10%, 50%, 100%, 150% e 300% do seu 100%, "
+						  + "o bonus so com a barra em 90% ou mais, e pelo seu 100%",
+						  piMedidas == 500 && piForaDaRegra == 0, $"{piMedidas} medidas, {piForaDaRegra} fora da regra; {piRelato}");
+
+				// ---------------------------------------------------------------- 13. o inimigo no letal
+				// (2026-12-07, o pedido 308) O dono: *"seria bom ter um estagio acima, ao qual caso o inimigo estaja no modo lethal de combate ou seja
+				// uma batalha de vida ou morte, os ganhos devem aumentar bastante, entao boss fight q os npcs estao no lethal, pvp com players no lethal
+				// etc, seriam os maiores ganhos de pve e pvp respectivamente"*. So o letal do INIMIGO conta; a regua e o mesmo corpo fora do letal.
+				GD.Print("[ganho] -- 13) O INIMIGO NO LETAL RENDE O DOBRO: o golpe dado, o levado, a troca e as reservas (dono, 2026-12-07) --");
+				ServerPlayer ieLetal = IeForjado("NpcNoLetal");
+				SocoMedido ieForaDoLetal = IeSocoNo(ieLetal, 1_000);
+				ieLetal.Combate.Letal = true;
+				SocoMedido ieNoLetal = IeSocoNo(ieLetal, 1_000);
+				ieLetal.Combate.Letal = false;
+				AfirmarGn("13a. (o pedido 308) O SOCO NUM NPC NO LETAL RENDE O DOBRO DO SOCO NELE FORA DO LETAL -- o mesmo NPC, do mesmo poder",
+						  ieForaDoLetal.Acertou && ieNoLetal.Acertou && ieForaDoLetal.Ganho > 0
+						  && IePerto(ieNoLetal.Ganho, GainKnobs.GanhoContraInimigoLetal * ieForaDoLetal.Ganho),
+						  $"x{IeRazao(ieNoLetal.Ganho, ieForaDoLetal.Ganho):0.####}; fora {ieForaDoLetal} | no letal {ieNoLetal}");
+
+				// ---- a troca: A no letal e B fora dele -- B dobra, A nao
+				a.Combate.Letal = true;
+				_ultimoAtaque[(a.Id, b.Id)] = NowMs();   // A atacou B ha um instante: o soco de B esta na troca
+				SocoMedido ieBNoALetal = SocoEm(b, a);
+				AfirmarGn("13c. (o pedido 308) NA TROCA QUEM BATE NUM JOGADOR NO LETAL RENDE O DOBRO DA TROCA -- B fora do letal batendo em A no letal, 4x o NPC igual",
+						  ieBNoALetal.Acertou && IePerto(ieBNoALetal.Ganho, GainKnobs.GanhoDaTrocaPvp * GainKnobs.GanhoContraInimigoLetal * ieUnidadeB),
+						  $"x{IeRazao(ieBNoALetal.Ganho, ieUnidadeB):0.####} o soco num NPC igual; {ieBNoALetal}");
+				_ultimoAtaque[(b.Id, a.Id)] = NowMs();   // e B atacou A: a troca vale pros dois lados
+				a.Ficha.expressedBP = b.Ficha.expressedBP = ieLetal.Ficha.expressedBP = 1_000;
+				double ieDeABatendo = FatorDaLuta(a, b), ieDeAApanhando = FatorDaLuta(b, a, quemGanha: a), ieDeANoNpc = FatorDaLuta(a, ieLetal);
+				a.Combate.Letal = false;
+				AfirmarGn("13d. (o pedido 308) O LETAL DE QUEM GANHA NAO CONTA -- A no letal, batendo e apanhando de B, fica com a troca de sempre, e num NPC, 1",
+						  IeExato(ieDeABatendo, GainKnobs.GanhoDaTrocaPvp) && IeExato(ieDeAApanhando, GainKnobs.GanhoDaTrocaPvp) && IeExato(ieDeANoNpc, 1),
+						  $"batendo {ieDeABatendo}, apanhando {ieDeAApanhando}, no NPC {ieDeANoNpc}");
+
+				// ---- o fraco e o letal juntos
+				ServerPlayer ieFracoNoLetal = IeForjado("FracoNoLetal");
+				SocoMedido ieFracoNoLetalIgual = IeSocoNo(ieFracoNoLetal, 1_000);
+				ieFracoNoLetal.Combate.Letal = true;
+				SocoMedido ieFracoNoLetalMinusculo = IeSocoNo(ieFracoNoLetal, 10);
+				ieFracoNoLetal.Combate.Letal = false;
+				AfirmarGn("13e. (o pedido 308) O FRACO E O LETAL SE MULTIPLICAM -- o soco num NPC no letal com 1% do seu poder rende 0,1 x 2 do nele igual fora do letal",
+						  ieFracoNoLetalIgual.Ganho > 0 && ieFracoNoLetalMinusculo.Acertou
+						  && IePerto(ieFracoNoLetalMinusculo.Ganho, 0.1 * GainKnobs.GanhoContraInimigoLetal * ieFracoNoLetalIgual.Ganho),
+						  $"x{IeRazao(ieFracoNoLetalMinusculo.Ganho, ieFracoNoLetalIgual.Ganho):0.####}; {ieFracoNoLetalMinusculo}");
+
+				// ---- as reservas contra o inimigo no letal
+				b.Combate.Letal = true;
+				_ultimoAtaque[(b.Id, a.Id)] = NowMs();   // B atacou A ha um instante: a troca esta viva
+				SocoMedido ieANoBLetal = SocoEm(a, b);
+				double ieReservaContraOLetal = IeEncherOPvp(a);
+				b.Combate.Letal = false;
+				AfirmarGn("13f. (o pedido 308) A RESERVA DO PvP ENCHE EM DOBRO CONTRA UM JOGADOR NO LETAL -- A, depois de bater em B no letal na troca",
+						  ieANoBLetal.Acertou && IePerto(ieReservaContraOLetal, 5 * iePorSegundoPvp * GainKnobs.GanhoContraInimigoLetal),
+						  $"guardou {ieReservaContraOLetal:0.###}, esperado {5 * iePorSegundoPvp * GainKnobs.GanhoContraInimigoLetal:0.###}; {ieANoBLetal}");
+				ieLetal.Combate.Letal = true;
+				a.TrocouComNpcEm = 0;
+				_ultimoAtaque[(ieLetal.Id, a.Id)] = NowMs();   // o NPC no letal atacou A ha um instante
+				SocoMedido ieNoNpcLetalQueRevida = IeSocoNo(ieLetal, 1_000);
+				bool ieMarcouOLetal = a.TrocouComNpcEm > 0;
+				double ieReservaPveDoLetal = IeEncherOPve(a);
+				ieLetal.Combate.Letal = false;
+				AfirmarGn("13g. (o pedido 308) A RESERVA DO PvE ENCHE EM DOBRO CONTRA UM NPC NO LETAL QUE REVIDOU -- o chefe no letal e o maior ganho do PvE",
+						  ieNoNpcLetalQueRevida.Acertou && ieMarcouOLetal && IePerto(ieReservaPveDoLetal, 5 * iePorSegundoPve * GainKnobs.GanhoContraInimigoLetal),
+						  $"marcou {ieMarcouOLetal}; guardou {ieReservaPveDoLetal:0.###}, esperado {5 * iePorSegundoPve * GainKnobs.GanhoContraInimigoLetal:0.###}");
+
+				// ---- o NPC que ganha continua com 1 contra o jogador no letal
+				a.Combate.Letal = true;
+				a.Ficha.expressedBP = ieNpcQueGanha.Ficha.expressedBP = 1_000;
+				double ieNpcContraOLetal = FatorDaLuta(ieNpcQueGanha, a), ieNpcApanhandoDoLetal = FatorDaLuta(a, ieNpcQueGanha, quemGanha: ieNpcQueGanha);
+				a.Combate.Letal = false;
+				AfirmarGn("13h. (o pedido 308) O NPC QUE GANHA CONTINUA COM 1 CONTRA UM JOGADOR NO LETAL -- batendo e apanhando dele",
+						  ieNpcContraOLetal == 1 && ieNpcApanhandoDoLetal == 1, $"batendo {ieNpcContraOLetal}, apanhando {ieNpcApanhandoDoLetal}");
+
+				// ---- o golpe que A LEVA de um NPC no letal: a ULTIMA medida, com A curado antes -- o golpe letal pode decepar ou matar, e o
+				// corpo de A vem apanhando desde a familia 1 (nada o cura); um A sem braco ou morto estragaria as reguas que viessem depois
+				a.Combate.Curar();
+				ServerPlayer ieLetalQueBate = IeForjado("NpcNoLetalQueBate");
+				double ieApanhaForaDoLetal = IeApanhaDe(ieLetalQueBate, 1_000);
+				ieLetalQueBate.Combate.Letal = true;
+				double ieApanhaDoLetal = IeApanhaDe(ieLetalQueBate, 1_000);
+				ieLetalQueBate.Combate.Letal = false;
+				AfirmarGn("13b. (o pedido 308) QUEM APANHA DE UM NPC NO LETAL GANHA O DOBRO DO QUE GANHA APANHANDO DELE FORA DO LETAL -- o golpe que encosta",
+						  ieApanhaForaDoLetal > 0 && IePerto(ieApanhaDoLetal, GainKnobs.GanhoContraInimigoLetal * ieApanhaForaDoLetal),
+						  $"fora {ieApanhaForaDoLetal:0.##########}, no letal {ieApanhaDoLetal:0.##########} (x{IeRazao(ieApanhaDoLetal, ieApanhaForaDoLetal):0.####})");
+			}
+			finally
+			{
+				GainKnobs.InimigoNaoContaDeTeste = false;
+				MesmoIpNaBancadaDeTeste = false;
+				if (ieLeao != null)
+				{
+					_animais.Remove(ieLeao.Id);
+					if (_players.ContainsKey(ieLeao.Id)) RemoverNpc(ieLeao);
+				}
+				foreach (ServerPlayer x in ieForjados)
+				{
+					_ultimoAtaque.Remove((x.Id, a.Id));
+					_ultimoAtaque.Remove((a.Id, x.Id));
+					if (_players.ContainsKey(x.Id)) RemoverNpc(x);
+				}
+				_ultimoAtaque.Remove((a.Id, b.Id));
+				_ultimoAtaque.Remove((b.Id, a.Id));
+				foreach (ServerPlayer p in new[] { a, b })
+				{
+					p.Ficha.powerMod = 1;
+					p.Ficha.relaxado = false;
+					p.Ficha.isconcealed = false;   // (2026-12-07, o pedido 309) a 14f esconde A
+					p.Knockback = true;
+					p.Combate.Letal = false;
+					p.ReservaDoPve = p.ReservaDaLuta = 0;
+					p.TrocouComNpcEm = p.ReservaDoPvePagaEm = 0;
+					p.TrocouEm = p.ReservaPagaEm = p.GolpeNaTrocaEm = 0;
+					p.FatorDoInimigoNoPvp = p.FatorDoInimigoNoPve = 1;
+				}
+				PorBp(a, bp);
+				PorBp(b, bp);
+			}
 		}
 		catch (Exception e)
 		{
@@ -752,6 +1831,10 @@ public partial class GameServer
 		{
 			GainKnobs.SocoNoArRendeDeTeste = GainKnobs.KiRendeNoDisparoDeTeste = GainKnobs.PvpSemTrocaDeTeste = false;
 			GainKnobs.GravidadeNaoMultiplicaDeTeste = false;
+			GainKnobs.PveSemReservaDeTeste = GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste = false;
+			GainKnobs.InimigoNaoContaDeTeste = false;   // (2026-12-07, o pedido 308) o defeito da familia 12
+			MesmoIpNaBancadaDeTeste = false;            // ...e a regra do mesmo IP, que a 12r liga um instante
+			CorteDaSagaNaBancadaDeTeste = false;
 			Fighter.PotencialSemBancoDeTeste = false;
 			SessaoSemMediaDeTeste = false;
 			LimparTudoDaBancada();
@@ -805,14 +1888,17 @@ public partial class GameServer
 
 	/// <summary>
 	/// QUEM APANHA: `quemBate` soca `quemApanha` ate um golpe ENCOSTAR (o corpo dele muda), no maximo 30 vezes -- o
-	/// esquivo e o aparo nao contam. Devolve se encostou e o BP que `quemApanha` ganhou com esse golpe.
+	/// esquivo e o aparo nao contam. Devolve se encostou e o BP que `quemApanha` ganhou com esse golpe. (2026-12-07, o pedido 308) Quem apanha
+	/// expressa 1.000; quem bate, <paramref name="expressoDeQuemBate"/> (o mesmo 1.000, se nao vier) -- o inimigo de quem apanha na familia 12.
 	/// </summary>
-	private (bool Encostou, double Ganho) GanhoDeQuemApanha(ServerPlayer quemBate, ServerPlayer quemApanha, Vec2 onde, double bp)
+	private (bool Encostou, double Ganho) GanhoDeQuemApanha(ServerPlayer quemBate, ServerPlayer quemApanha, Vec2 onde, double bp,
+															double expressoDeQuemBate = 1_000)
 	{
 		for (int i = 0; i < 30; i++)
 		{
 			quemBate.AlvoId = quemApanha.AlvoId = 0;
 			PrepararParaMedir(quemBate, bp);
+			quemBate.Ficha.expressedBP = expressoDeQuemBate;
 			PrepararParaMedir(quemApanha, bp);
 			quemApanha.Combate.Guardar(false);
 			quemBate.Pos = onde;

@@ -62,4 +62,35 @@ public partial class GameServer
 		if (!_players.TryGetValue(idAdmin, out ServerPlayer? adm)) return;
 		foreach (string par in pares) AdminCustosDoAlem(adm, par);
 	}
+
+	/// <summary>(2026-12-06, o pedido 300) Os ganhos ate a derrota do Vegeta pelo verb da aba Admin (`admin_ganho_da_saga N`), em nome deste jogador.</summary>
+	internal void PalcoIP_MudarGanhoDaSaga(int idAdmin, string porcento)
+	{
+		if (_players.TryGetValue(idAdmin, out ServerPlayer? adm)) AdminGanhoDaSaga(adm, porcento);
+	}
+
+	/// <summary>(2026-12-06, o pedido 300) O `servidor.json` desta pasta de saves como esta agora (nulo = nao ha), pra o robo devolver no fim.</summary>
+	internal string? PalcoIP_ArquivoDoServidor()
+	{
+		string caminho = Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor);
+		return File.Exists(caminho) ? File.ReadAllText(caminho) : null;
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 300) O `servidor.json` de volta ao que era (ou fora, se nao havia), e os numeros dele relidos -- como no fim da
+	/// `--custosalemteste`: o robo muda os custos e os ganhos ate a derrota do Vegeta pelo verb da aba, que grava o arquivo desta maquina.
+	/// </summary>
+	internal void PalcoIP_DevolverOArquivoDoServidor(string? antes)
+	{
+		string caminho = Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor);
+		try
+		{
+			if (antes != null) File.WriteAllText(caminho, antes);
+			else if (File.Exists(caminho)) File.Delete(caminho);
+		}
+		catch (Exception e) { Godot.GD.PushWarning($"[dipecustos] nao devolvi o {NomeDoArquivoDoServidor}: {e.Message}"); }
+		CustosDoAlem.Padrao();
+		Jandirus.Core.Stats.CorteDaSaga.Mudar(Jandirus.Core.Stats.CorteDaSaga.PorcentoPadrao);
+		CarregarConfiguracaoDoServidor();
+	}
 }

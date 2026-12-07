@@ -36,4 +36,35 @@ public partial class GameClient
 		MissaoDaPatrulha = m;
 		MissaoDaPatrulhaMudou?.Invoke();
 	}
+
+	// =====================================================================
+	// A PATRULHA NA ABA CARGOS (2026-12-05, o pedido 290)
+	// =====================================================================
+	/// <summary>
+	/// O RABO DA PATRULHA no `S2C.Cargos` (`GameServer.EscreverAPatrulhaNaAba`): se veio (servidor velho nao manda), se EU sou membro, o que me
+	/// falta pra entrar ("" = entro), os nomes que vieram e o total de membros (o resto do total e o "e mais N" do cartao).
+	/// </summary>
+	public readonly record struct PatrulhaNaAbaVista(bool Veio, bool Membro, string Falta, string[] Nomes, int Total)
+	{
+		/// <summary>O que o cartao desenha, num texto: o pedaco da Patrulha na assinatura da aba (`MenuJogo.Cargos.cs`).</summary>
+		public string Assinatura => $"{Veio}|{Membro}|{Falta}|{Total}|{string.Join(",", Nomes ?? [])}";
+	}
+
+	/// <summary>A Patrulha como a ultima lista de cargos a trouxe -- quem desenha e o cartao da Patrulha Galactica na aba Cargos.</summary>
+	public PatrulhaNaAbaVista PatrulhaNaAba { get; private set; }
+
+	/// <summary>
+	/// LE O RABO, com os tetos do escritor (`PatrulhaGalactica.FaltaNoFio`, `Protocol.MaxNomeNoFio`). Estatica de proposito: a bancada
+	/// `--cargopgteste` (K10) desmonta o pacote do servidor por ESTE leitor, e nao por uma copia dele.
+	/// </summary>
+	public static PatrulhaNaAbaVista LerAPatrulhaDaAba(NetDataReader reader)
+	{
+		if (reader.AvailableBytes <= 0) return default;   // o servidor de antes do pedido 290 acaba nos tronos
+		bool membro = reader.GetBool();
+		string falta = reader.GetString(Jandirus.Core.Npc.PatrulhaGalactica.FaltaNoFio);
+		var nomes = new string[reader.GetByte()];
+		for (int i = 0; i < nomes.Length; i++) nomes[i] = reader.GetString(Jandirus.Net.Protocol.MaxNomeNoFio);
+		int total = reader.GetUShort();
+		return new PatrulhaNaAbaVista(true, membro, falta, nomes, total);
+	}
 }

@@ -572,6 +572,7 @@ public partial class GameServer
 			TemComQueAparar = TemComQueAparar(pl),
 			CustoDaGuarda = pl.Ficha.MaxKi * CombatKnobs.CustoKiDaGuarda,
 			DeLonge = ArsenalDeLonge(pl),
+			PrefereAEsfera = EhNpcDoMundo(pl),   // (pedido 291) so o NPC do mundo poe o raio atras das esferas
 			// O REPERTORIO DE LUTA (v0.2.1): tudo o que ele sabe e nao viaja -- ver `GameServer.RepertorioDaIa.cs`.
 			DeLuta = ArsenalDeLuta(pl, out bool temInvestida, out bool sabeRebater),
 			TemInvestida = temInvestida,

@@ -1795,9 +1795,14 @@ public sealed class AccountStore(string pasta)
         //
         // SO O KAIO-KEN TEM CURA AQUI: o `KaioPcnt` e o unico numero de buff que nada alem do buff escreve, e por isso o
         // valor de descanso dele e sabido. Os outros (`Tphysoff`, `DrainMod`, `formsBuff`...) somam com o que e permanente
-        // (forma, equipamento, skill), e um resto deles no save nao se separa do resto da ficha.
+        // (forma, equipamento, skill), e um resto deles no save nao se separa do resto da ficha. (2026-12-06, o pedido 301:
+        // a fera ganhou a dela logo abaixo, pelo mesmo motivo -- o `giantFormbuff` so e escrito por buff da sessao e descansa em 1.)
         // ====================================================================================================
         if (!GameServer.KaiokenAcesoAtravessaOLoginDeTeste) pl.Ficha.KaioPcnt = 1;
+
+        // (2026-12-06, o pedido 301) A FERA NUNCA ESTA DE PE NO LOGIN: o save gravado de macaco gigante volta sem os numeros dele -- ver
+        // `GameServer.CurarAFeraGravada`.
+        GameServer.CurarAFeraGravada(pl.Ficha);
 
         // A IDADE PRECISA CHEGAR NA FICHA, e nao so no jogador: quem calcula poder e ela, e o
         // divisor de idade le daqui. Sem esta linha a curva de `Envelhecimento` receberia sempre o

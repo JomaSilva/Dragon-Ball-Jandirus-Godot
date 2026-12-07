@@ -79,7 +79,7 @@
       "id": "freeza_vegeta",
       "nome": "Freeza no Planeta Vegeta",
       "planeta": "Vegeta",
-      "gatilhoBp": 20000,
+      "gatilhoBp": 10000,
       "gatilhoRaca": "Saiyan",
       "destroiPlaneta": true,
       "minutosDeOcio": 18,
@@ -93,7 +93,7 @@
           "anuncioDaChegada": "A nave de Freeza pousou! FREEZA esta no Planeta Vegeta -- se ninguem o enfrentar, ele DESTRUIRA o planeta!",
           "anuncioDaQueda": "Freeza cai de joelhos no Planeta Vegeta." }
       ],
-      "_nota": "BEV_M1_TRIGGER_BP 20000 + bev_is_saiyan (BossEvents.dm:39,164). Dias 3..5 (BEV_M1_DAYS_MIN/MAX)."
+      "_nota": "BEV_M1_TRIGGER_BP 20000 no DM + bev_is_saiyan (BossEvents.dm:39,164); AQUI o marco e 10000 desde 2026-12-06 (o pedido 298, o dono: 'faca com q o freeza ataque o planeta vegeta com o poder mais alto sendo 10k ao inves de 20k'). Dias 3..5 (BEV_M1_DAYS_MIN/MAX)."
     },
     {
       "id": "raditz",

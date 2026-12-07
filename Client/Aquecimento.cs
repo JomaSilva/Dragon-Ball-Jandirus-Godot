@@ -1376,6 +1376,10 @@ public partial class Aquecimento : Node
 		if (!SonsPresos.SemSegurarDeTeste) Pedir(SonsDeGesto());
 		_fixos = Total;
 		if (_faltando.Count == 0) { PedirAsAparencias(); if (_faltando.Count == 0) Encerrar(); }
+		// (2026-12-06, o pedido 304) AS MASCARAS DA SOBRANCELHA NA COR DO CABELO, aqui e nao num ato do ensaio: a tela de criacao e o mundo
+		// vestem um boneco antes de o ensaio do lobby rodar, e a primeira leitura do arquivo (16 texturas) cairia no quadro desse boneco.
+		// Por ULTIMO: as filas acima ja estao no ar quando a thread principal le o json e manda as texturas a placa.
+		Sobrancelhas.Montar();
 	}
 
 	/// <summary>

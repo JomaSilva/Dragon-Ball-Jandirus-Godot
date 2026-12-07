@@ -436,6 +436,13 @@ public partial class GameServer
 	private string NomeDaNave(Nave n) => _obras?.Get(n.Tipo)?.Nome ?? n.Tipo;
 
 	/// <summary>
+	/// (2026-12-06, o pedido 303) A RECUSA DE QUEM NAO E O DONO -- nas tres portas da nave daqui, no tanque (`GameServer.Combustivel.cs`) e no
+	/// recolher da obra (`GameServer.Tech.cs`). O "{coisa} e de {dono}." de antes nao tinha palavra de 3 letras pro tradutor achar o molde
+	/// (`Tradutor.PesoMinimo`), e saia em portugues pra quem joga em ingles; o "so o dono mexe" do fim e a ancora, e o "e de" fica.
+	/// </summary>
+	internal static string FraseDoDonoAlheio(string coisa, string dono) => $"{coisa} é de {dono} -- só o dono mexe.";
+
+	/// <summary>
 	/// DIZ AO CLIENTE QUAL NAVE ESTA EMBAIXO DELE -- ver <see cref="Protocol.S2C.Veiculo"/>.
 	///
 	/// ============================ E ISTO E O QUE FAZ A TECLA E ALCANCAR O VEICULO ============================
@@ -590,7 +597,7 @@ public partial class GameServer
 		if (n == null) { Avisar(pl, "não há nenhuma nave parada por perto."); return; }
 		// (2026-10-25) o dono, o Neo Tuffle no corpo dele, ou quem chegar se ele a liberou -- ver `MexeNaNaveComoDono`
 		if (!MexeNaNaveComoDono(n, pl, semDonoEDeTodos: true))
-		{ Avisar(pl, $"{NomeDaNave(n)} é de {n.DonoNome}."); return; }
+		{ Avisar(pl, FraseDoDonoAlheio(NomeDaNave(n), n.DonoNome)); return; }   // (2026-12-06, o pedido 303) a recusa do recolher
 		if (pl.Mochila.Cheio) { Avisar(pl, "sua mochila está cheia."); return; }
 
 		// ============================ NAO SE DOBRA UMA CASA COM GENTE DENTRO ============================
@@ -816,7 +823,7 @@ public partial class GameServer
 		if (!Naves.EhFoguete(n.Tipo)) { Avisar(pl, $"{NomeDaNave(n)} não é um foguete."); return; }
 		// (2026-10-25) o dono, o Neo Tuffle no corpo dele, ou quem chegar se ele a liberou -- ver `MexeNaNaveComoDono`
 		if (!MexeNaNaveComoDono(n, pl, semDonoEDeTodos: true))
-		{ Avisar(pl, $"{NomeDaNave(n)} é de {n.DonoNome}."); return; }
+		{ Avisar(pl, FraseDoDonoAlheio(NomeDaNave(n), n.DonoNome)); return; }   // (2026-12-06, o pedido 303) a recusa do recondicionar
 		if (!n.Usada) { Avisar(pl, $"{NomeDaNave(n)} ainda está inteiro -- não há o que recondicionar."); return; }
 
 		// EM ZENI OU, PELO DOBRO, EM RECURSOS (dono, 2026-10-10): a moeda vem no pedido -- ver `CobrarOuExplicar`.
@@ -1086,7 +1093,7 @@ public partial class GameServer
 		if (n == null) { Avisar(pl, "não há nenhuma nave por perto."); return; }
 		// (2026-10-25) o dono, o Neo Tuffle no corpo dele, ou quem chegar se ele a liberou -- ver `MexeNaNaveComoDono`
 		if (!MexeNaNaveComoDono(n, pl, semDonoEDeTodos: true))
-		{ Avisar(pl, $"{NomeDaNave(n)} é de {n.DonoNome}."); return; }
+		{ Avisar(pl, FraseDoDonoAlheio(NomeDaNave(n), n.DonoNome)); return; }   // (2026-12-06, o pedido 303) a recusa do melhorar
 
 		if (n.Velocidade >= Naves.VelocidadeMaxima)
 		{ Avisar(pl, $"{NomeDaNave(n)} já está no limite ({Naves.VelocidadeMaxima}x)."); return; }

@@ -527,7 +527,7 @@ public partial class CharacterSelect : CanvasLayer
         col.AddChild(titulo);
         col.AddChild(new HSeparator());
 
-        var pais = new Label { Text = bebe.DeOvo ? bebe.Mae : $"{bebe.Pai} e {bebe.Mae}", HorizontalAlignment = HorizontalAlignment.Center };
+        Label pais = RotuloDosPais(bebe);
         pais.AddThemeFontSizeOverride("font_size", 26);
         pais.AddThemeColorOverride("font_color", Tema.Destaque);
         col.AddChild(pais);
@@ -566,6 +566,18 @@ public partial class CharacterSelect : CanvasLayer
         filho.Pressed += () => { FecharPergunta(); CriarComoFilho?.Invoke(slot, bebe); };
         linha.AddChild(filho);
     }
+
+    /// <summary>
+    /// (2026-12-06, o pedido 303) OS PAIS DO BEBE, no alto da pergunta: so a mae (o ovo), ou "pai e mae". O "{0} e {1}" nao pode ser
+    /// molde do tradutor (uma letra fixa so), e o "e" ficava em portugues com o jogo em ingles. O texto nasce aqui na lingua de quem
+    /// joga, e o rotulo nao passa pelo tradutor: sao nomes de gente.
+    /// </summary>
+    internal static Label RotuloDosPais(OfertaDeBebe bebe) => new()
+    {
+        Text = bebe.DeOvo ? bebe.Mae : Idioma.EmIngles ? $"{bebe.Pai} and {bebe.Mae}" : $"{bebe.Pai} e {bebe.Mae}",
+        HorizontalAlignment = HorizontalAlignment.Center,
+        AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+    };
 
     /// <summary>(2026-10-17) A pergunta do bebe esta na tela? E o botao de cada resposta. Pra o robo `--diagfilho`.</summary>
     internal bool PerguntaDoBebeAbertaDeTeste => BotaoDaPerguntaDeTeste("Nascer como filho(a)") != null;

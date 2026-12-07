@@ -176,11 +176,26 @@ public partial class Boot : Node2D
 			return;
 		}
 
+		// --diagcapa: (2026-12-05, o pedido 289) A CAPA SENTADA, CAIDA E AO VENTO DA AURA DE CARGA -- trocas de quadro por segundo de cada camada
+		// num relogio proprio, num boneco de laboratorio e no mundo (o meu corpo e um alheio, com a tecla C de producao); tira as fotos. Nasce aqui,
+		// SEM o `return` (como a `--diagmutante`): o laboratorio roda antes do mundo, e o robo espera o mundo que o `--host` monta -- e nasce uma
+		// vez so (o `MontarMundo` roda a cada entrada). Hospedando, com janela. Ver RoboDaCapa.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagcapa") >= 0)
+			AddChild(new RoboDaCapa { Name = "RoboDaCapa" });
+
 		// A ROUPA SEM DESENHO DEITADO, COM O CORPO NO CHAO: como a de cima, so o catalogo, as folhas e o
 		// `CharacterVisual` -- sem rede e sem janela. Ver `RoboDaRoupaDeitada`.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagroupadeitada") >= 0)
 		{
 			AddChild(new RoboDaRoupaDeitada { Name = "RoboDaRoupaDeitada" });
+			return;
+		}
+
+		// (2026-12-05, o pedido 286) A ROUPA NO SOCO E NO TIRO DE LADO: o catalogo, as folhas e o `CharacterVisual`, sem rede -- mas
+		// COM janela, pelas fotos. Ver `RoboDoSocoDeLado`.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagsocodelado") >= 0)
+		{
+			AddChild(new RoboDoSocoDeLado { Name = "RoboDoSocoDeLado" });
 			return;
 		}
 
@@ -1281,6 +1296,12 @@ public partial class Boot : Node2D
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagformasteclas") >= 0)
 			AddChild(new RoboDasTeclasDeForma { Name = "RoboDasTeclasDeForma" });
 
+		// --diagferaescada: (2026-12-06, o pedido 301) O MACACO GIGANTE NAO SE TRANSFORMA, na tela -- o Lendario Primal que sobe pro Type C
+		// dele pelo C duplo fora do macaco e, de macaco gigante, fica na base com a frase do motivo no chat, com foto de cada passo (so
+		// com `--host`, com janela). Ver RoboDoMacacoQueNaoSobe.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagferaescada") >= 0)
+			AddChild(new RoboDoMacacoQueNaoSobe { Name = "RoboDoMacacoQueNaoSobe" });
+
 		// --diagraiva: A RAIVA POR AMIGO NA TELA E NO SOM -- a cinematica da furia extrema, o tema dela, o Ki do
 		// dono saltando pro teto, e a transformacao cortando o tema (so com `--host`). Ver RoboDaRaiva.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagraiva") >= 0)
@@ -1973,6 +1994,10 @@ public partial class Boot : Node2D
 		// Com janela e `--host`. Ver RoboDoCargoDaPatrulha.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagcargopg") >= 0)
 			AddChild(new RoboDoCargoDaPatrulha { Name = "RoboDoCargoDaPatrulha" });
+		// --diagrankpg (2026-12-05, o pedido 290): a PATRULHA NA ABA CARGOS -- o cartao, a lista de membros, os botoes Entrar/Sair sem prova de
+		// Espirito, o ingles e as fotos. Com janela e `--host`. Ver RoboDaPatrulhaNaAba.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagrankpg") >= 0)
+			AddChild(new RoboDaPatrulhaNaAba { Name = "RoboDaPatrulhaNaAba" });
 		// --diagitmaestria (2026-10-23): a MAESTRIA do Instant Transmission -- o cartao da aba Sense, a viagem de 3 s, os 0,2 s no meio da luta. Ver RoboDaMaestriaDaTransmissao.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagitmaestria") >= 0)
 			AddChild(new RoboDaMaestriaDaTransmissao { Name = "RoboDaMaestriaDaTransmissao" });
@@ -2063,6 +2088,10 @@ public partial class Boot : Node2D
 		// dela antes de rodar: e o arquivo desta MAQUINA que ela mexe, e devolve no fim.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagtecla") >= 0)
 			AddChild(new RoboDeTecla { Name = "RoboDeTecla" });
+		// --diagcparado (2026-12-05, o pedido 288): o C apertado ANDANDO para o corpo no lugar exato, sem o recuo da correcao do servidor
+		// -- o passo andado sai antes da carga. Modo host. Ver RoboDoCParado.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagcparado") >= 0)
+			AddChild(new RoboDoCParado { Name = "RoboDoCParado" });
 
 		// --diagmudez: a bancada da MUDEZ DOS ATALHOS -- o pedido do dono de que nenhuma tecla de
 		// jogador dispare durante um embate. Ela aperta as DEZESSETE, uma linha cada, dentro dos DOIS
@@ -2102,6 +2131,12 @@ public partial class Boot : Node2D
 		// derruba cenario -- e e a queda que pinta a terra revirada em volta.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagdecalque") >= 0)
 			AddChild(new RoboDeDecalque { Name = "RoboDeDecalque" });
+
+		// --diagtrilhabicho (2026-12-05, o pedido 287): o RASTRO DO CORPO REMOTO ARREMESSADO nasce debaixo do corpo DESENHADO, e nao a
+		// frente dele -- bicho, NPC, os rumos, o pouso, as guardas e o prazo, com fotos. Precisa de `--host` e janela. Ver
+		// RoboDaTrilhaDoBicho.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagtrilhabicho") >= 0)
+			AddChild(new RoboDaTrilhaDoBicho { Name = "RoboDaTrilhaDoBicho" });
 
 		// --diagcenario: bancada do ESTRAGO QUE CHEGA DE UMA VEZ. Vem com `--cenarioteste --quebrarteste N`
 		// no servidor: N celulas caem AO VIVO no nascimento (com poeira), o servidor leva o corpo a Namek

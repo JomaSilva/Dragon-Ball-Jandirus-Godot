@@ -10,8 +10,8 @@ namespace Jandirus.Server;
 ///   * A REENCARNACAO (o `enma_reincarnate()` do DM, `SkyNPCs.dm:200-204` + `Reincarnation.dm`): o personagem acaba PARA
 ///     SEMPRE, o jogador volta pra criacao, e o proximo personagem da conta nasce com o BP da raca e todo o BP dele como
 ///     POTENCIAL OCULTO (dono, 2026-10-22; ate entao, 10% do BP -- ver `AplicarOEcoDaReencarnacao`);
-///   * O PASSE (nao existe no DM): 100.000 zeni pra visitar os vivos por sete dias -- morto, de aureola, e de volta pro
-///     Outro Mundo quando o prazo vence.
+///   * O PASSE (nao existe no DM): 100.000 zeni pra visitar os vivos por um dia do jogo -- morto, de aureola, e de volta pro
+///     Outro Mundo quando o prazo vence. (Eram sete dias ate 2026-12-06, o pedido 299; o preco e o prazo sao do `servidor.json`.)
 ///
 /// A fala e a volta paga continuam na secao 5 do `GameServer.Alem.cs`. O JULGAMENTO VEM ANTES DE QUALQUER OFERTA, nas
 /// quatro: coracao negro nao compra nada, vai pro Inferno (`enma_interact()`, `SkyNPCs.dm:159-161`).
@@ -150,7 +150,7 @@ public sealed partial class GameServer
 	/// O cliente sabe pelo bit `SheetState.EmVisita` (`LocalPlayer.Caido`).
 	/// ================================================================================
 	///
-	/// OS SETE DIAS SAO DO JOGO (o dia do ceu, `Espaco.SegundosPorDiaInGame` = 24 min): 2 h 48 min de relogio. E a medida de
+	/// O DIA DO PASSE E DO JOGO (o dia do ceu, `Espaco.SegundosPorDiaInGame` = 24 min; o padrao eram sete, 2 h 48 min, ate 2026-12-06). E a medida de
 	/// "dia" que o resto do port ja usa (as missoes de cargo, a visita do Bills), e ela corre com o servidor desligado -- o
 	/// prazo e hora de parede, como a pena do Inferno.
 	///
@@ -175,7 +175,7 @@ public sealed partial class GameServer
 		string pedido = destino.Trim();
 		if (pedido.Length == 0)
 		{
-			Avisar(pl, $"Enma Daioh abre o livro dos mundos: \"Por {CustosDoAlem.PrecoDoPasse:N0} zeni, {CustosDoAlem.DiasDoPasse} dias "
+			Avisar(pl, $"Enma Daioh abre o livro dos mundos: \"Por {CustosDoAlem.PrecoDoPasse:N0} zeni, {CustosDoAlem.PrazoDoPasse} "
 					 + $"entre os vivos -- morto, de auréola. Escolha o mundo: {lista}.\"");
 			// (v0.3.2) E A MESMA LISTA VAI PRO MENU, um botao por mundo -- o dono: *"deveria ser uma lista e nao ter q digitar o nome"*.
 			if (!PasseSemListaDeTeste) MandarEscolhas(pl, "enma_passe", destinos.Select(d => d.Nome));
@@ -208,14 +208,14 @@ public sealed partial class GameServer
 		pl.Ficha.Zeni -= custo;
 		pl.Ficha.passe_do_enma_ate = NowMs() + CustosDoAlem.MsDoPasse;
 		pl.AvisadoDoFimDoPasse = false;
-		Avisar(pl, $"Enma Daioh carimba um passe na sua ficha: \"{CustosDoAlem.DiasDoPasse} dias entre os vivos -- nem um a mais. "
+		Avisar(pl, $"Enma Daioh carimba um passe na sua ficha: \"{CustosDoAlem.PrazoDoPasse} entre os vivos -- nem um a mais. "
 				 + "Você continua MORTO: a auréola fica, e quando o prazo acabar a sua alma volta pra cá.\"");
 		MandarProBerco(pl, chegada);
 		if (!Espaco.EhEspaco(pl.Zone))
-			Avisar(pl, $"você desce em {nome}, de auréola na cabeça. O passe vence em {CustosDoAlem.DiasDoPasse} dias do jogo.");
+			Avisar(pl, $"você desce em {nome}, de auréola na cabeça. O passe vence em {CustosDoAlem.PrazoDoPasse} do jogo.");
 		MandarFicha(pl);
 		Persistir(pl);
-		GD.Print($"[server] {pl.Name} comprou o passe do Enma ({custo:N0} zeni): {CustosDoAlem.DiasDoPasse} dias em {nome} ({zona})");
+		GD.Print($"[server] {pl.Name} comprou o passe do Enma ({custo:N0} zeni): {CustosDoAlem.PrazoDoPasse} em {nome} ({zona})");
 	}
 
 	/// <summary>

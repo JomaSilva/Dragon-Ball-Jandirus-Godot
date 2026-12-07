@@ -56,7 +56,10 @@ public sealed class DesejoDef
 	/// <summary>So aparece se o criador comprou o desejo supremo (`HasStrongestWish`, :147-148).</summary>
 	public bool PedeSupremo;
 
-	/// <summary>So aparece pro Kaioshin da classe Golden Apple (`kai_body_wish_ok`, :149).</summary>
+	/// <summary>
+	/// So aparece pro Kaioshin da classe Golden Apple (`kai_body_wish_ok`). (2026-12-07, o pedido 307) So o corpo de Saiyajin do Super
+	/// Shenron (<see cref="Desejos.DoSuper"/>, `ProceduralSpace.dm:1598`) o tem: o do Shenron comum (`WishTable.dm:149`) saiu da tabela.
+	/// </summary>
 	public bool PedeKaioshin;
 
 	/// <summary>So aparece pra quem tem 25% ou mais de genoma Saiyajin (:141).</summary>
@@ -232,6 +235,9 @@ public static class Desejos
 	/// vigesima-primeira do arquivo do DM ("Gender Change", :383-408) **nao esta aqui** e a ausencia e
 	/// fiel: o codigo dela existe completo no original e a string **nunca e inserida no WishList**. Ela
 	/// e codigo morto la, e um desejo que o proprio jogo antigo nunca ofereceu nao e divida deste port.
+	///
+	/// (2026-12-07, o pedido 307) O "Saiyan Body" (:149 e :181-197) TAMBEM NAO ESTA, e por DECISAO DO DONO: o corpo de Saiyajin e so do
+	/// Super Shenron (`sdb_corpo_saiyajin`, em <see cref="DoSuper"/>). Ver a nota no fim da tabela.
 	/// </summary>
 	public static readonly DesejoDef[] Todos =
 	[
@@ -364,15 +370,17 @@ public static class Desejos
 				Nome = "O Mais Forte do Universo", PedeSupremo = true,
 				Desc = "O DOBRO do maior poder do jogo -- e UM ANO de vida. Dessa morte não há volta." },
 
-		new() { Id = "corpo_saiyajin", Dm = "Saiyan Body", Linha = "WishTable.dm:181-197 e 58-99",
-				Nome = "Corpo de um Saiyajin", PedeKaioshin = true, Alvo = AlvoDoDesejo.Saiyajin,
-				Desc = "O desejo do Zamasu: você veste o corpo de um Saiyajin vivo, e o ki divino tinge suas formas de ROSE." },
+		// (2026-12-07, o pedido 307) O "SAIYAN BODY" SAIU DESTA TABELA -- o dono: *"Pedido do corpo de saiyajin deveria ser exclusivo das
+		// super esferas , outros sets nem deveriam ter esse pedido, nem os sets feitos por jogadores poderiam ter essa opcao"*. No DM ele esta
+		// em toda lista de desejos (`WishTable.dm:149`); aqui o port DIVERGE de proposito: nenhum Shenron, Porunga, Black Star ou set de
+		// jogador o lista, nem pro Kaioshin. O corpo so se pede ao Super Shenron (`sdb_corpo_saiyajin`, em `DoSuper`).
 	];
 
 	// ============================ NAO HA UM `Get(id)` AQUI, E A FALTA E DE PROPOSITO ============================
 	// A tentacao obvia era um `Get` de tabela inteira, como o `Tecnicas.Get`. **Ele seria uma porta
 	// lateral perigosa**: quem responde "este jogador pode pedir isto?" e o <see cref="Menu"/>, que
-	// aplica os cinco gates (patamar, `Wishs<=2`, supremo comprado, Kaioshin, sangue Saiyajin). Um
+	// aplica os gates (patamar, `Wishs<=2`, supremo comprado, sangue Saiyajin -- o do Kaioshin saiu daqui com o corpo de Saiyajin em
+	// 2026-12-07, o pedido 307). Um
 	// `Get` cru devolveria o "Imortalidade" de um set de patamar 2 -- e o proximo a chamar seria quem
 	// esquecesse de conferir o menu depois.
 	//
@@ -389,17 +397,16 @@ public static class Desejos
 	/// <summary>
 	/// **A LISTA QUE ESTE JOGADOR VE DIANTE DESTE SET** -- o `GenerateWishList` (`WishTable.dm:115-149`).
 	///
-	/// Funcao PURA: ela nao le mundo nenhum, so os cinco fatos que decidem cada gate. Por isso a
+	/// Funcao PURA: ela nao le mundo nenhum, so os fatos que decidem cada gate (2026-12-07, o pedido 307: o do Kaioshin saiu). Por isso a
 	/// bancada consegue afirmar "o Porunga de tres pedidos NAO oferece Revive-All" sem subir servidor,
 	/// e o servidor nao tem uma segunda copia da escada dentro de um `if`.
 	/// </summary>
 	/// <param name="poder">O `WishPower` do set.</param>
 	/// <param name="pedidos">O `Wishs` do set -- 1 a 3.</param>
 	/// <param name="temSupremo">O criador comprou o "Strongest in the Universe"?</param>
-	/// <param name="ehKaioshin">`kai_body_wish_ok` -- Kai + Golden Apple + Kaioshin atual.</param>
 	/// <param name="sangueSaiyajin">`genome.race_percent("Saiyan")`, 0 a 100.</param>
 	public static IEnumerable<DesejoDef> Menu(
-		double poder, int pedidos, bool temSupremo, bool ehKaioshin, double sangueSaiyajin)
+		double poder, int pedidos, bool temSupremo, double sangueSaiyajin)
 	{
 		double t = PoderVerdadeiro(poder, pedidos);
 
@@ -411,7 +418,6 @@ public static class Desejos
 			if (d.SoAteDoisPedidos && pedidos > 2) continue;
 
 			if (d.PedeSupremo && !temSupremo) continue;
-			if (d.PedeKaioshin && !ehKaioshin) continue;
 			if (d.PedeSangueSaiyajin && sangueSaiyajin < SangueSaiyajinMinimo) continue;
 
 			yield return d;
@@ -497,10 +503,11 @@ public static class Desejos
 
 	/// <summary>
 	/// (2026-10-21) Os ids da lista do Shenron que o Super NAO repete: o "nada" (engordaria um set que ele nao tem), o "cancelar" (e o gesto
-	/// de dispensar), e os que ele ja tem na versao dele -- riqueza, reviver, aumentar o potencial, o supremo e o corpo Saiyajin.
+	/// de dispensar), e os que ele ja tem na versao dele -- riqueza, reviver, aumentar o potencial e o supremo. (2026-12-07, o pedido 307)
+	/// O corpo Saiyajin nao esta mais na lista do Shenron: so a versao do Super existe.
 	/// </summary>
 	public static readonly HashSet<string> DoShenronQueOSuperNaoRepete =
-		["nada", "cancelar", "dinheiro", "reviver", "aumentar_potencial", "supremo", "corpo_saiyajin",
+		["nada", "cancelar", "dinheiro", "reviver", "aumentar_potencial", "supremo",
 		 // (2026-10-29, o pedido 169) e o "Curar um planeta": no lugar dele, o Super restaura TODOS (`IdDeRestaurarTodos`)
 		 "curar_planeta"];
 

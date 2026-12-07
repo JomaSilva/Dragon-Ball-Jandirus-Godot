@@ -364,6 +364,10 @@ public sealed partial class GameServer
 		_posses.Remove(a.Id);
 		// (2026-10-30, o pedido 180) ...e os que ele acendeu na copia apagam NELA, antes da volta: desfeitos depois, cairiam na ficha dele
 		DerrubarBuffs(a);
+		// (2026-12-06, o pedido 301) ...e a FERA tambem: numa copia Saiyajin o Tuffle vira macaco gigante (o genoma e o rabo sao do corpo), e a
+		// fera de pe atravessava a volta -- a ficha dele sem os numeros dela e o `Oozaru` aceso, e quando a fera caisse o `DesfazerOozaru`
+		// tirava da ficha DELE o que nunca esteve nela (o resto ficava pra sempre). Desfeita aqui, na copia, com a classe da copia.
+		if (a.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao) DesfazerOozaru(a, $"a fera se desfaz quando você deixa a cópia de {posse.Corpo.Nome}.");
 
 		// ---- a copia cai morta onde estava ----
 		DeixarOCadaver(new ServerPlayer
@@ -427,6 +431,18 @@ public sealed partial class GameServer
 	/// </summary>
 	private (Fighter, CombatState) CorpoEmprestado(ServerPlayer tuffle, ServerPlayer hospede)
 	{
+		// (2026-12-06, o pedido 301) A FERA DO HOSPEDE NAO VAI NA COPIA: o nocaute nao desfaz o macaco gigante, e a ficha do caido de macaco tem
+		// os numeros dele (`giantFormbuff` e as tres somas, ou os 18x do Dourado) -- a copia os levava sem a fera, e ninguem os devolvia nela
+		// (no hospedeiro permanente, pra sempre, e pro disco). O dono: *"outras formas podem fazer isso acontecer teste tb e corrija tudo"*.
+		// A fera se desfaz no corpo dele, antes da copia -- e com ela as redeas, que a fera de um corpo escondido nao tem por que segurar.
+		if (hospede.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao)
+		{
+			DesfazerOozaru(hospede, "a fera se desfaz: um Neo Tuffle está entrando no seu corpo.");
+			// ...e o caido nao fica de pe numa forma: o Dourado de quem ja liberou o Super Saiyajin 4 POUSA nele ao se desfazer, e a copia
+			// levaria o multiplicador do SSJ4 com as formas copiadas na base. E a regra do `TickDaForma` pra quem cai (`CaidoPraForma`),
+			// adiantada pra antes da copia; a liberacao do SSJ4 que a saida deu fica.
+			if (!hospede.Forma.NaBase) Reverter(hospede, "voce cai, e a forma se desfaz.");
+		}
 		Fighter copia = JsonSerializer.Deserialize<Fighter>(JsonSerializer.Serialize(hospede.Ficha, CopiaDeFicha), CopiaDeFicha)!;
 		copia.KO = false;
 		copia.train = false;
@@ -515,6 +531,9 @@ public sealed partial class GameServer
 	{
 		Fighter copia = h.Ficha;
 		copia.raboPresoMod = 1;   // o aperto no rabo nao atravessa o logout (o `PrepararCombate`)
+		// (2026-12-06, o pedido 301) A COPIA GRAVADA DE MACACO GIGANTE antes do 301 foi pro disco com os numeros da fera (o `FichaSemOsBuffs`
+		// nao os tirava): a mesma cura do login do corpo dele (`CharacterStore`), aqui na copia, que aquela nao alcanca.
+		CurarAFeraGravada(copia);
 		// (2026-10-31, o pedido 201) A COPIA GRAVADA ANTES DO PEDIDO 201 nao tem o BP do roubo: ela rendia 90% dele (o pedido 159). O roubado e o
 		// BP dela sobre 0,9, e o dominio e o que da os mesmos 90% -- ninguem perde poder no login por causa da regra nova.
 		if (copia.tuffle_bp_roubado <= 0)
@@ -702,6 +721,11 @@ public sealed partial class GameServer
 		ZoneKey zona = a.Zone;
 		Vec2 onde = a.Pos;
 		Facing caiuPara = a.DirecaoDeitado;
+
+		// (2026-12-06, o pedido 301) A FERA NAO VOLTA COM ELE: de macaco gigante no corpo emprestado (um Saiyajin), a fera e desta ficha --
+		// desfeita aqui, antes da troca, com a classe do corpo que a acendeu. Sem esta linha o Tuffle voltava pro proprio corpo com o `Oozaru`
+		// aceso e a ficha dele sem os numeros, e a queda da fera (o rabo que ele nao tem, no tique seguinte) tirava dela o que nunca esteve la.
+		if (a.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao) DesfazerOozaru(a, $"a fera se desfaz quando você sai do corpo de {posse.Corpo.Nome}.");
 
 		// ---- o Tuffle volta pro proprio corpo ----
 		a.Ficha = posse.FichaDoTuffle;

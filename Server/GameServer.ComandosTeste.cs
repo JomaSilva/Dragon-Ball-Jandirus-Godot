@@ -58,6 +58,7 @@ public partial class GameServer
 	{
 		["VerboDasEsferasPorJogador"] = VerboDasEsferasPorJogador,
 		["VerboDosCustosDoAlem"] = VerboDosCustosDoAlem,
+		["VerboDoGanhoDaSaga"] = VerboDoGanhoDaSaga,
 	};
 
 	/// <summary>
@@ -110,6 +111,8 @@ public partial class GameServer
 		("/ballmode ligar", "admin_esferas_jogador [ligar]"),
 		("/costs", "admin_custos_alem []"),
 		("/costs revive 350.000", "admin_custos_alem [revive 350.000]"),
+		("/sagagain", "admin_ganho_da_saga []"),
+		("/sagagain 2,5", "admin_ganho_da_saga [2.5]"),
 		("/weather Nevasca", "admin_clima [Nevasca]"),
 		("/weather Nevasca 0.5", "admin_clima [Nevasca|0.5]"),
 		("/clearweather", "admin_clima [Limpo]"),
@@ -413,6 +416,29 @@ public partial class GameServer
 			Manda(ana, VerboDosCustosDoAlem, $"dias {CustosDoAlem.DiasDoPasse}");
 			AfirmarCmd("...e os custos do Outro Mundo: a Bia le a mudanca do jeito de sempre e nenhum \"usou /costs\"",
 					   Avisos(bia) == daBia && Ouviu(bia, "[admin] CmdAna mudou os custos do Outro Mundo") == mudancas + 1, $"avisos a mais na Bia: {Avisos(bia) - daBia}");
+			// (2026-12-06, o pedido 300) ...e os ganhos ate a derrota do Vegeta: PERGUNTAR (o que o cartao da aba faz sozinho) nao avisa e nao vai pro
+			// `admin.log`; MUDAR vai pro log e avisa os admins do jeito do verb, sem o "usou /sagagain" em dobro. O numero mandado e o de agora: o
+			// arquivo e regravado com o mesmo valor, e volta ao que era no fim.
+			daBia = Avisos(bia);
+			string doGanhoNoLog = "CmdAna (" + contaDaAna + ")  " + VerboDoGanhoDaSaga;
+			int noLogDoGanho = LinhasDoLog(caminhoDoAdminLog, doGanhoNoLog);
+			const string RespostaDoGanho = "[admin] ganhos de poder até a derrota do Vegeta na Terra: ";
+			int respostasDoGanho = Ouviu(ana, RespostaDoGanho);
+			Manda(ana, VerboDoGanhoDaSaga);
+			AfirmarCmd("...e PERGUNTAR os ganhos ate a derrota do Vegeta (`/sagagain` sem numero, o que o cartao da aba faz sozinho): a Ana le a resposta, "
+					   + "a Bia nao le aviso nenhum, e o `admin.log` nao ganha linha",
+					   Ouviu(ana, RespostaDoGanho) == respostasDoGanho + 1 && Avisos(bia) == daBia && LinhasDoLog(caminhoDoAdminLog, doGanhoNoLog) == noLogDoGanho,
+					   $"respostas a mais na Ana: {Ouviu(ana, RespostaDoGanho) - respostasDoGanho}; avisos a mais na Bia: {Avisos(bia) - daBia}; "
+					   + $"linhas a mais no log: {LinhasDoLog(caminhoDoAdminLog, doGanhoNoLog) - noLogDoGanho}");
+			daBia = Avisos(bia);
+			const string MudancaDoGanho = "[admin] CmdAna mudou os ganhos de poder até a derrota do Vegeta na Terra para ";
+			int mudancasDoGanho = Ouviu(bia, MudancaDoGanho);
+			Manda(ana, VerboDoGanhoDaSaga, Jandirus.Core.Stats.CorteDaSaga.Porcento.ToString(System.Globalization.CultureInfo.InvariantCulture));
+			AfirmarCmd("...e MUDAR os ganhos ate a derrota do Vegeta (`/sagagain` com numero): a Bia le a mudanca do jeito do verb, nenhum \"usou /sagagain\", "
+					   + "e o `admin.log` guarda a linha",
+					   Avisos(bia) == daBia && Ouviu(bia, MudancaDoGanho) == mudancasDoGanho + 1 && LinhasDoLog(caminhoDoAdminLog, doGanhoNoLog) == noLogDoGanho + 1,
+					   $"avisos a mais na Bia: {Avisos(bia) - daBia}; mudancas a mais na Bia: {Ouviu(bia, MudancaDoGanho) - mudancasDoGanho}; "
+					   + $"linhas a mais no log: {LinhasDoLog(caminhoDoAdminLog, doGanhoNoLog) - noLogDoGanho}");
 
 			// ---------------------------------------------------------------- o /takerankfrom
 			// (num cargo VAGO: o que a regua mede e a recusa, e com o defeito o comando cairia na primeira vaga ocupada -- que aqui nao ha)
@@ -737,6 +763,12 @@ public partial class GameServer
 				   CmdVira("/weather Nevasca") == "admin_clima [Nevasca]" && CmdVira("/costs revive") == "admin_custos_alem [revive]", $"{CmdVira("/weather Nevasca")}; {CmdVira("/costs revive")}");
 		AfirmarCmd("...E OS PEDACOS VAO NA ORDEM DO FIO, que nem sempre e a de digitar: \"/form ssj2 Maria\" e \"Maria|ssj2\"",
 				   CmdVira("/form ssj2 Maria") == "admin_forma [Maria|ssj2]" && CmdVira("/giveskill Maria Kamehameha") == "admin_skill_dar [Maria|Kamehameha]", CmdVira("/form ssj2 Maria"));
+		// (2026-12-06, o pedido 300) o comando da porcentagem dos ganhos ate a derrota do Vegeta
+		AfirmarCmd("(o pedido 300) **O /sagagain**: sem nada pergunta os ganhos ate a derrota do Vegeta; com o numero muda (a virgula viaja como ponto); "
+				   + "e o que nao e numero nao sai",
+				   CmdVira("/sagagain") == "admin_ganho_da_saga []" && CmdVira("/sagagain 2,5") == "admin_ganho_da_saga [2.5]"
+				   && CmdVira("/sagagain 0.5") == "admin_ganho_da_saga [0.5]" && CmdVira("/sagagain muito") == "(NaoENumero: muito)",
+				   $"{CmdVira("/sagagain")}; {CmdVira("/sagagain 2,5")}; {CmdVira("/sagagain 0.5")}; {CmdVira("/sagagain muito")}");
 
 		// ---------------------------------------------------------------- a gramatica
 		AfirmarCmd("O NOME nao distingue maiusculas, o apelido e o apelido do verb da lista caem no mesmo comando, e o que nao e comando devolve nulo",

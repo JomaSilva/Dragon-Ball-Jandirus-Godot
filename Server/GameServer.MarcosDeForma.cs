@@ -136,7 +136,11 @@ public partial class GameServer
 	/// -- pro jogador ele e so a frase do chat, como no DM -- e e por ele que o admin confere "virou e nao subiu?".
 	/// </summary>
 	private static string LinhaDoGanhoPraAdmin(ServerPlayer p) =>
-		$"  ganho de poder x{p.Ficha.bp_milestone_mult:0.##}"
+		// (2026-12-06, o pedido 300) ...JA COM O CORTE DA SAGA: a porcentagem do admin ate a derrota do Vegeta na Terra (x0,01 com o padrao,
+		// x0,015 com o potencial) e o numero cheio depois -- e por esta linha que o admin ve se o servidor ainda corta. A etiqueta "nivel_ssj1"
+		// do pedido 297, que ficou em save, aparece crua entre os patamares e nao vale nada (`Milestones.Valor` a le como 0).
+		// SEIS CASAS: com a porcentagem minima do admin (0,01%) o fator e 0,0001, e em tres casas a linha dizia "x0".
+		$"  ganho de poder x{p.Ficha.bp_milestone_mult * Jandirus.Core.Stats.CorteDaSaga.Fator:0.######}"
 		+ (p.Ficha.bp_milestones_done.Count > 0
 			? " · patamares rompidos: " + string.Join(", ", p.Ficha.bp_milestones_done)
 			: " · nenhum patamar rompido");

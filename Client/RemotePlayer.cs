@@ -266,6 +266,16 @@ public partial class RemotePlayer : Node2D
 				_linha[^1] = u with { Olhar = facing, Movendo = moving, Correndo = correndo };
 		}
 
+		// (2026-12-05, o pedido 287) O TRECHO ARRASTADO: toda amostra deitada, e a primeira de pe logo depois dela -- o pouso
+		// do arremesso chega com o corpo ja de pe (o `TiquesDeVoo` zera no tique do pouso), e o ultimo pedaco do voo e o que
+		// leva o corpo ate a cratera. Ver `AindaNaoChegouEm`.
+		if (deitado || _deitadoNoFio)
+		{
+			_arrastoAte = t;
+			_pontaDoArrasto = alvo;
+		}
+		_deitadoNoFio = deitado;
+
 		// ============================ O OLHAR VIRA NA HORA DO DESENHO, NAO NA DA CHEGADA ============================
 		// A posicao e desenhada ~`_atraso` no passado (a linha do tempo acima); o olhar, o `Moving` e a
 		// corrida eram aplicados AQUI, no instante em que o pacote chegava -- ou seja ~100 ms ANTES do
@@ -430,6 +440,52 @@ public partial class RemotePlayer : Node2D
 
 	/// <summary>A posicao interpolada ANTES de ir pra grade de desenho. So bancada.</summary>
 	public Vector2 PosicaoExataDeTeste => _exata;
+
+	/// <summary>
+	/// ============================ A MARCA ESPERA O CORPO ARREMESSADO QUE SE VE (2026-12-05, o pedido 287) ============================
+	/// "ao dar knock back em animais, a trilha de destruicao e gerada na frente do animal voando" (o dono). O servidor carimba o sulco
+	/// debaixo dos pes de VERDADE (`GameServer.MarcarSulco`) e a cratera onde o corpo de VERDADE parou; este corpo e desenhado `_atraso`
+	/// no passado (~100 ms, ~64 px de voo a 640 px/s). Plantada na chegada do pacote, a terra revirada nascia a frente do bicho.
+	///
+	/// A PERGUNTA E A MESMA DO RAIO (`ProjetilDesenhado.AindaNaoChegouEm`): o ponto esta no VAO entre onde o corpo esta desenhado e a
+	/// ponta do trecho arrastado que o servidor ja mandou? So vale enquanto o desenho ainda nao passou do fim do arrasto (a hora da
+	/// ultima amostra dele): corpo de pe, parado ou ja pousado nao segura marca nenhuma. O corpo LOCAL nao passa por aqui -- ele e
+	/// desenhado no presente, e as marcas dele nascem na hora.
+	/// ================================================================================================================================
+	/// </summary>
+	/// <param name="ponto">Onde a marca vai nascer.</param>
+	/// <param name="descida">De onde do corpo a marca sai: o sulco sai dos pes (`MoveRules.FeetOffsetY`), a cratera do centro (0).</param>
+	public bool AindaNaoChegouEm(Vector2 ponto, float descida)
+	{
+		if (TempoDeDesenho() >= _arrastoAte) return false;
+		var pe = new Vector2(0, descida);
+		Vector2 aqui = _exata + pe, vao = _pontaDoArrasto + pe - aqui;
+		float falta = vao.Length();
+		if (falta < MeioPixelDoArrasto) return false;
+		Vector2 rumo = vao / falta, d = ponto - aqui;
+		float ao = d.Dot(rumo);
+		return ao > MeioPixelDoArrasto && ao <= falta + FolgaAFrenteDoArrasto
+			&& Mathf.Abs(d.Cross(rumo)) <= ZoneCollision.TileSize / 2f;
+	}
+
+	/// <summary>A hora (relogio do servidor) da ultima amostra do trecho arrastado. Ver <see cref="AindaNaoChegouEm"/>.</summary>
+	private double _arrastoAte = double.NegativeInfinity;
+
+	/// <summary>Onde o trecho arrastado que ja chegou termina -- a posicao daquela amostra.</summary>
+	private Vector2 _pontaDoArrasto;
+
+	/// <summary>O ultimo snapshot disse "deitado" (nocauteado, cadaver ou no ar de um arremesso)?</summary>
+	private bool _deitadoNoFio;
+
+	/// <summary>Abaixo disto o desenho ja esta em cima da marca: meio pixel, a grade do desenho.</summary>
+	private const float MeioPixelDoArrasto = 0.5f;
+
+	/// <summary>
+	/// QUANTO A MARCA PODE ESTAR ALEM DA PONTA QUE JA CHEGOU: dois tiles. O decalque e confiavel e sai NO MEIO do tique; o snapshot do
+	/// mesmo tique sai no fim, pelo canal que pode perder pacote -- a marca chega uma fatia de voo (21,3 px) a frente da ultima amostra,
+	/// e mais uma fatia por snapshot perdido. Dois tiles cobrem a fatia e dois snapshots perdidos (3 x 21,3 = 64 px).
+	/// </summary>
+	private const float FolgaAFrenteDoArrasto = 2 * ZoneCollision.TileSize;
 
 	/// <summary>
 	/// (2026-11-23, o pedido 242) A hora, no relogio do servidor, da ULTIMA amostra que este corpo recebeu (NaN = nenhuma). So bancada: e

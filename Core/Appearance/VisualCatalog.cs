@@ -43,6 +43,17 @@ public sealed class VisualCatalog
     /// </summary>
     public List<string> Armaduras = [];
 
+    /// <summary>
+    /// (2026-12-05, o pedido 286) AS FOLHAS DE CORPO QUE SOCAM (`attack`) COM O TRONCO DE FRENTE PRA CAMERA quando viradas pro LADO -- a
+    /// lista medida do <see cref="CorposDeFrente"/> (la o porque, e por que ela mora no codigo e nao no `visual.json`). Quem le e o
+    /// `CharacterVisual.Escolher`: nestes corpos a roupa sem desenho de soco empresta o parado DE FRENTE. Soco e tiro sao duas listas
+    /// porque divergem em 7 folhas (o Frost de forma 1 a 3 soca de lado e atira de frente). Folha fora da lista = o jogo de antes.
+    /// </summary>
+    public IReadOnlySet<string> SocoDeFrente => CorposDeFrente.NoSoco;
+
+    /// <summary>A irma da <see cref="SocoDeFrente"/> pro tiro (`blast`). Ver la.</summary>
+    public IReadOnlySet<string> TiroDeFrente => CorposDeFrente.NoTiro;
+
     public string? Olhos;
 
     /// <summary>Corpo padrao pra raca que nao tem entrada propria (o fallback do `Skin()`).</summary>
@@ -63,6 +74,33 @@ public sealed class VisualCatalog
     /// Ver `Appearance.CorpoDoTuffle`.
     /// </summary>
     public const string CorpoDoNeoTuffle = "res://Assets/Sprites/Character Icons/Androids/Bebi 1 Alt.tres";
+
+    /// <summary>
+    /// (2026-12-05, o pedido 289) AS CAPAS -- as pecas que balancam AO VENTO da aura de carga (`CharacterVisual.CapaAoVento`). O dono: *"os
+    /// jogadores acharam q seria legal manter esse fps alto na capa ao usar power up quando ja tem a aura liberada"* -- "na capa", e so nela.
+    /// As onze capas e mantos do guarda-roupa (`roupas` do `visual.json`; nomes do DM no `BancadaDeCriacao`: "Cape", "Small Cloak", "Hooded
+    /// Cloak", "XIII Cloak", "Vegeta Cape", "Daimaou Cape", "Flowing Cape", "Piccolo Cape", "Side Cape"...). DE FORA, A PERGUNTAR AO DONO: os
+    /// robes de cintura (`BrolyWaistrobe`, `Clothes_WaistRobe`), a `Clothes_CelesRobe` e as asas (`Angel Wings`, `ToSWingsBlack`).
+    /// AQUI E NAO NO `visual.json` porque aquele arquivo e reescrito inteiro pelo extrator (`DmAppearanceScanner.Escrever`): uma lista
+    /// escrita a mao la sumiria na proxima extracao. Pra mudar quem e capa, mexa so nesta lista.
+    /// </summary>
+    public static readonly IReadOnlySet<string> Capas = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "res://Assets/Sprites/Clothes/Clothes_Cape.tres",
+        "res://Assets/Sprites/Clothes/ClothesCape2.tres",
+        "res://Assets/Sprites/Clothes/Clothes_Cape2.tres",
+        "res://Assets/Sprites/Clothes/ClothesDaimaouCape.tres",
+        "res://Assets/Sprites/Clothes/Clothes_HoodedCloak.tres",
+        "res://Assets/Sprites/Clothes/Clothes_HoodlessCloak.tres",
+        "res://Assets/Sprites/Clothes/Clothes_Hooded Cloak 2.tres",
+        "res://Assets/Sprites/Clothes/Clothes_KingVegetaCape.tres",
+        "res://Assets/Sprites/Clothes/FlowingCape.tres",
+        "res://Assets/Sprites/Clothes/ItemPiccoloCape.tres",
+        "res://Assets/Sprites/Clothes/Side Cape.tres",
+    };
+
+    /// <summary>A folha (o caminho `res://` do `.tres`) e de uma capa? Ver <see cref="Capas"/>.</summary>
+    public static bool EhCapa(string folha) => Capas.Contains(folha);
 
     /// <summary>
     /// Racas que NAO passam pelo passo de cabelo -- as mesmas seis do jogo. Nao e cosmetico:

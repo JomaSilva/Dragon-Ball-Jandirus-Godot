@@ -553,6 +553,11 @@ public static class ComandosDeAdmin
 			Argumentos = [Op("qual", true, "revive", "hakai", "passe", "dias"), Arg("valor", TipoDeArgumento.Numero, opcional: true)],
 			Separador = ' ',
 		},
+		// (2026-12-06, o pedido 300) a porcentagem dos ganhos ate a derrota do Vegeta -- ver `Server/GameServer.GanhoDaSaga.cs`
+		new("sagagain", "admin_ganho_da_saga", "Os ganhos de poder até a derrota do Vegeta na Terra, em % (de 0,01 a 100). Sem nada, mostra.")
+		{
+			Argumentos = [Arg("porcento", TipoDeArgumento.Numero, opcional: true)],
+		},
 		new("weather", "admin_clima", "Força um clima neste planeta por 20 min (a força vai de 0.05 a 1).")
 		{
 			Argumentos = [Arg("clima", TipoDeArgumento.Clima), Arg("forca", TipoDeArgumento.Numero, opcional: true)],

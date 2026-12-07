@@ -212,7 +212,10 @@ public partial class RoboDaLingua : Node
 		// A FALA DIGITADA: uma frase que o dicionario CONHECE (a fala do NPC ocupado), escrita por uma pessoa
 		const string digitada = "Agora não, estou ocupado.";
 		Checa("(montagem) a frase digitada e uma que o dicionario traduziria", Idioma.Tradutor.Traduzir(digitada) != digitada);
-		await Segundos(0.6);   // o teto de uma fala a cada 400 ms (`GameServer.MsEntreFalas`)
+		// (2026-12-06, o pedido 303) A FRASE ADIADA DA FURIA SAI ANTES DA DIGITADA: a fala de um habitante que caia entre o nome e a frase do
+		// grito de cima fechava a escuta dele mais cedo, a frase adiada (`RaivaEmDegraus.SegundosAteAFraseDaFuria`) saia nesta espera e
+		// gastava a vez da fala digitada -- o teto de uma fala a cada 400 ms (`GameServer.MsEntreFalas`). Visto 1 vez em 15 rodadas
+		await Segundos(RaivaEmDegraus.SegundosAteAFraseDaFuria + 1.0);
 		novas = await Ouvir(() => cli.SendChat(Protocol.Fala.Diz, digitada), 1, 5);
 		Checa("a fala DIGITADA chega crua, do jeito que a pessoa escreveu", novas.Any(l => l.Canal == Protocol.Fala.Diz && l.Texto == digitada),
 			  string.Join(" | ", novas.Select(l => l.Texto)));
@@ -229,6 +232,7 @@ public partial class RoboDaLingua : Node
 		await Foto("chat-digitada");
 
 		await ACinematicaDoSsj3();
+		await OPedido303(menu, cli, srv);
 
 		// ---------------- 4. de volta ao portugues, pelo mesmo seletor ----------------
 		Nota("--- 4. de volta ao portugues ---");
@@ -487,6 +491,369 @@ public partial class RoboDaLingua : Node
 
 	/// <summary>O comeco de uma frase, pra comparar com o balao: ele quebra em ate tres linhas e corta o resto com reticencia.</summary>
 	private static string Comeco(string frase) => frase[..Math.Min(18, frase.Length)];
+
+	// =====================================================================
+	// O PEDIDO 303: O QUE AINDA SAIA EM PORTUGUES
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-06, o pedido 303) O QUE AINDA SAIA EM PORTUGUES NO JOGO EM INGLES. O dono: *"Tem varios textos q mesmo botando o jogo em
+	/// ingles ainda fica em portugues, tipo quando um boss aparece q o jogo fala "vegeta em earth" e tb em view session, cor de pele na
+	/// criacao do personagem entre outros"*, com a foto do "[E] Rocha de minerio".
+	///
+	/// DOIS JEITOS DE CONSERTO, e uma regua pra cada um. A FRASE COMPOSTA NO CODIGO ("em {0}", "[E] {0}", "{0} e {1}", "ha {0} h",
+	/// "{0}o de {1}") nao tem letra fixa que o tradutor ancore: ela passou a nascer inteira na lingua de quem joga, numa funcao pequena,
+	/// e a regua (R303a a R303e, R303q e R303x; a R303w com o jogo em portugues) chama a funcao de producao com valores fixos e confere a frase inteira.
+	/// A LINHA QUE FALTAVA NO DICIONARIO tem a regua dela (R303g a R303r): a frase como a tela a compoe passa pelo tradutor. O ingles
+	/// esperado esta escrito por extenso, e quem prova que cada regua reprova sao os mutantes do ciclo (`mutantes_303_cliente.py`).
+	///
+	/// E AS TELAS DO DONO, com o jogo em ingles: a pergunta do bebe de producao (R303c), a dica ao lado de uma rocha (R303t, foto), a
+	/// chegada de um chefe (R303u, foto), o View Session no chat (R303v, foto), a aba Alunos plantada (R303f) e a criacao com os tons
+	/// de pele (R303s, foto).
+	/// </summary>
+	private async System.Threading.Tasks.Task OPedido303(MenuJogo menu, GameClient cli, Jandirus.Server.GameServer srv)
+	{
+		Nota("--- 3c. o pedido 303: as frases que nasciam compostas, as linhas novas do dicionario e as telas do dono ---");
+		Checa("(montagem) o pedido 303 corre com o jogo em ingles", Idioma.EmIngles);
+		AsContasDoPedido303();
+		await AsContasEmPortugues303();
+		await OsPaisDoBebe303();
+		await ADicaDaRocha303(cli, srv);
+		await AChegadaDoChefe303(cli, srv);
+		await OViewSession303(cli);
+		await AAbaDeAlunos303(menu, cli, srv);
+		await ACriacaoComOsTonsDePele303();
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) A conta das reguas de tela: a frase vista e a esperada, inteiras, e nada dela parece portugues.</summary>
+	private static bool Bate303(string visto, string esperado) => visto == esperado && !Idioma.Tradutor.ParecePortugues(visto);
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) Uma regua de conta: cada caso (a frase vista e o ingles esperado, escrito por extenso) tem de ser igual.
+	/// Quem prova que ela reprova e o mutante de cada linha (`pedido/303/cliente/mutantes_303_cliente.py`).
+	/// </summary>
+	private void Regua303(string oque, (string Visto, string Esperado)[] casos)
+	{
+		string[] erradas = [.. casos.Where(c => c.Visto != c.Esperado).Select(c => $"'{c.Visto}' (queria '{c.Esperado}')")];
+		Checa(oque, erradas.Length == 0, erradas.Length > 0 ? string.Join(" | ", erradas) : string.Join(" | ", casos.Select(c => c.Visto)));
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) As contas com o jogo em ingles: as funcoes de producao com valores fixos, e as frases da tela pelo tradutor.</summary>
+	private void AsContasDoPedido303()
+	{
+		static (string, string) Pelo(string pt, string en) => (Idioma.T(pt), en);
+		static (string, string) Dica(string pt, string en) => (MenuDeInteracao.TextoDaDica(pt), en);
+
+		Regua303("R303a. **A LINHA DO LUGAR NA CHEGADA DO CHEFE SAI EM INGLES**: on no planeta, in no alem (`CenaDaChegada.LinhaDoLugar`)",
+			[(CenaDaChegada.LinhaDoLugar("Terra"), "on Earth"), (CenaDaChegada.LinhaDoLugar("Namek"), "on Namek"),
+			 (CenaDaChegada.LinhaDoLugar(Jandirus.Core.World.Alem.ZonaDoInferno), "in Hell")]);
+
+		string rocha = Jandirus.Core.Economia.RochaDeMinerio.Nome;
+		string esfera = Jandirus.Core.Magic.Esferas.NomeDaEsfera(4);
+		string zeni = Jandirus.Core.Items.Chao.Nome(Jandirus.Core.Items.TipoDeLargado.Zeni, "", 500);
+		Regua303("R303b. **A DICA DA TECLA E SAI EM INGLES**: a rocha da foto do dono e as vizinhas (`MenuDeInteracao.TextoDaDica`)",
+			[Dica($"[E] {rocha}", "[E] Ore Rock"), Dica("[E] Console da Ponte", "[E] Bridge Console"), Dica("[E] Aqui jaz Goku", "[E] Here lies Goku"),
+			 Dica("[E] Sua porta", "[E] Your door"), Dica("[E] Porta trancada", "[E] Locked door"), Dica("[E] corpo", "[E] body"),
+			 Dica("[E] Observando a nave", "[E] Watching the ship"), Dica("[E] revistar Goku", "[E] search Goku"),
+			 Dica($"[E] pegar a {esfera}", "[E] pick up the 4-Star Dragon Ball"), Dica("[E] pegar 3x Maçã", "[E] pick up 3x Apple"),
+			 Dica($"[E] pegar {zeni}", "[E] pick up 500 zeni"), Dica("[E] revistar João", "[E] search João"),
+			 Dica("[E] revistar Soldado Saiyajin", "[E] search Saiyan Soldier"), Dica("[E] corpo de João", "[E] João's body"),
+			 Dica("[E] corpo de Soldado Saiyajin", "[E] Saiyan Soldier's body"), Dica("[E] Aqui jaz João", "[E] Here lies João")]);
+
+		Regua303("R303d. **HA QUANTO TEMPO SAI EM INGLES**: os quatro degraus (`MenuJogo.HaQuantoTempo`)",
+			[(MenuJogo.HaQuantoTempo(30), "just now"), (MenuJogo.HaQuantoTempo(300), "5 min ago"), (MenuJogo.HaQuantoTempo(7_200), "2 h ago"),
+			 (MenuJogo.HaQuantoTempo(3 * 86_400), "3 days ago")]);
+
+		Regua303("R303e. **A POSICAO ENTRE OS COLEGAS SAI EM INGLES**: com e sem empate (`MenuJogo.PosicaoNoRanking`)",
+			[(MenuJogo.PosicaoNoRanking(1, 3, false), "#1 of 3"), (MenuJogo.PosicaoNoRanking(2, 4, true), "#2 of 4 · tie")]);
+
+		Regua303("R303x. **O CONTADOR DE ALUNOS E O NIVEL DA LICAO SAEM EM INGLES**: (`MenuJogo.DeQuantos`)",
+			[(MenuJogo.DeQuantos(4, Jandirus.Core.Skills.Discipulado.MaxAlunos), "4 of 5"), (MenuJogo.DeQuantos(2, 3), "2 of 3")]);
+
+		Regua303("R303g. **A MIRA DO HUD SAI EM INGLES**: cabeca e bracos (linhas novas do dicionario)",
+			[Pelo($"mira: {Protocol.ZonaDe(1)}", "aim: head"), Pelo($"mira: {Protocol.ZonaDe(4)}", "aim: arms")]);
+
+		int nivelMax = Jandirus.Core.Tech.Drill.NivelMaximo;
+		Regua303("R303h. **O PAINEL DA DRILL SAI EM INGLES**: o nivel com a taxa e o estoque (linhas novas do dicionario)",
+			[Pelo($"Nível 2 de {nivelMax}: {Jandirus.Core.Tech.Drill.TaxaEmTexto(2)}", $"Level 2 of {nivelMax}: 200 resources per second"),
+			 Pelo("Estoque: 120 de 4,320,000 (cheio em 2 h 13 min)", "Stock: 120 of 4,320,000 (full in 2 h 13 min)")]);
+
+		var aluno = new Jandirus.Core.Skills.PessoaNoPainel("303a", "Gohan", "", false, 7_200, 12 * 86_400);
+		var mestre = new Jandirus.Core.Skills.PessoaNoPainel("303m", "Bardock", "", true, 0, 9 * 86_400);
+		Regua303("R303i. **OS TEXTOS DA ABA ALUNOS SAEM EM INGLES**: desde quando, tentativas e ensinada (`MenuJogo.QuemEDesdeQuando`)",
+			[Pelo(MenuJogo.QuemEDesdeQuando(aluno, 0, "seu aluno"), "your student (joined 12 days ago)  ·  last seen 2 h ago"),
+			 Pelo(MenuJogo.QuemEDesdeQuando(mestre, 0, "seu mestre"), "your master (joined 9 days ago)"),
+			 Pelo($"você tentou 3 vezes  ·  a primeira {MenuJogo.HaQuantoTempo(2 * 86_400)}", "you tried 3 times  ·  first attempt 2 days ago"),
+			 Pelo("você tentou 1 vez", "you tried once"), Pelo("ele tentou 3 vezes", "they tried 3 times"),
+			 Pelo($"ele tentou 1 vez  ·  a primeira {MenuJogo.HaQuantoTempo(300)}", "they tried once  ·  first attempt 5 min ago"),
+			 Pelo($"ensinada {MenuJogo.HaQuantoTempo(3 * 3_600)}", "taught 3 h ago")]);
+
+		Regua303("R303j. **A CONTAGEM DE PEDIDOS DO DRAGAO SAI EM INGLES**: o relogio e o que resta (linhas novas do dicionario)",
+			[Pelo("Pedidos restantes nesta invocação: 2 de 3  ·  o dragão espera mais 4:05", "Wishes left this summoning: 2 of 3  ·  the dragon waits another 4:05"),
+			 Pelo("3 pedidos por invocação  ·  restam 1 nesta ativação", "3 wishes per summoning  ·  1 left this activation")]);
+
+		Regua303("R303k. **O CLIMA FORCADO DA ABA MUNDO SAI EM INGLES**: (linha nova do dicionario)",
+			[Pelo("chuva (50%) -- forçado", "rain (50%) -- forced")]);
+
+		Regua303("R303l. **A TECNICA ENSINADA PELO MESTRE SAI EM INGLES**: a linha do titulo da tela de tecnicas (linha nova do dicionario)",
+			[Pelo("Kamehameha  —  raio canalizado  ·  ensinada pelo seu mestre", "Kamehameha  —  channeled beam  ·  taught by your master")]);
+
+		Regua303("R303m. **A FAIXA DO RADIO SAI EM INGLES**: transmitindo e ouvindo (`RadioOuvido.TextoDaFaixa`)",
+			[Pelo(RadioOuvido.TextoDaFaixa(42, true, []), "RADIO 042  ·  transmitting"),
+			 Pelo(RadioOuvido.TextoDaFaixa(42, false, ["Goku"]), "RADIO 042  ·  listening to Goku")]);
+
+		Regua303("R303n. **A MAESTRIA DA TECNICA DA ABA FORMAS SAI EM INGLES**: o rotulo e a nota (linhas novas do dicionario)",
+			[Pelo("Maestria da técnica", "Technique mastery"),
+			 Pelo("A maestria da técnica cresce lutando com ela ligada -- três vezes mais rápido treinando com o mestre. "
+				  + "Ela abre os degraus seguintes: 25%, 50%, 100%.",
+				  "Technique mastery grows by fighting with it on -- three times faster when training with your master. "
+				  + "It unlocks the next stages: 25%, 50%, 100%.")]);
+
+		Regua303("R303o. **A LEGENDA DA SUPER ESFERA SAI EM INGLES**: uma e quatro estrelas, o dono cru (`SuperEsferaDesenhada.Legenda`)",
+			[Pelo(SuperEsferaDesenhada.Legenda(4, "Lobo", false), "4 stars · Lobo's"), Pelo(SuperEsferaDesenhada.Legenda(1, "Lobo", false), "1 star · Lobo's")]);
+
+		Regua303("R303p. **O NPC GERADO DO PAINEL DE ADMIN SAI EM INGLES**: (linha nova do dicionario)",
+			[Pelo("Raditz   [gerado]", "Raditz   [generated]")]);
+
+		Regua303("R303q. **O PRE-REQUISITO DO CARTAO DE SKILL SAI EM INGLES**: cada nome pelo dicionario (`MenuJogo.DepoisDe`)",
+			[(MenuJogo.DepoisDe(["Ki Blast"]), "after Ki Blast"),
+			 (MenuJogo.DepoisDe(["Aprendiz de Kaioshin", "Genkidama (aposentada)"]), "after Kaioshin Apprentice, Genkidama (retired)")]);
+
+		Regua303("R303r. **A RESOLUCAO ESTICADA DAS OPCOES SAI EM INGLES**: a que cintila e a nitida (linha do dicionario com o ingles novo)",
+			[Pelo("1280 x 720  (estica 1.5x, pode cintilar)", "1280 x 720  (stretched 1.5x, may shimmer)"),
+			 Pelo("1920 x 1080  (estica 2x, nitida)", "1920 x 1080  (stretched 2x, sharp)")]);
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) As mesmas funcoes com o jogo em PORTUGUES: as frases saem como antes.</summary>
+	private async System.Threading.Tasks.Task AsContasEmPortugues303()
+	{
+		Idioma.Aplicar(Idioma.Portugues);
+		await Quadros(2);
+		List<string> mudaram;
+		try { mudaram = FrasesDoPedido303QueMudaram(); }
+		finally { Idioma.Aplicar(Idioma.Ingles); }
+		await Quadros(2);
+		Checa("R303w. **COM O JOGO EM PORTUGUES AS FRASES DO PEDIDO 303 SAO AS DE ANTES**: as oito frases consertadas no codigo",
+			  mudaram.Count == 0, string.Join(" | ", mudaram));
+		int emIngles = FrasesDoPedido303QueMudaram().Count;
+		Injeta("contraprova do R303w: com o jogo em ingles a mesma conta acha as oito frases mudadas", emIngles == 8, $"{emIngles} mudadas");
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) As oito frases com valores fixos, contra o portugues de antes: devolve as que sairam diferentes.</summary>
+	private static List<string> FrasesDoPedido303QueMudaram()
+	{
+		Label pais = CharacterSelect.RotuloDosPais(new Jandirus.Core.Races.OfertaDeBebe(303, "Goku", "Chichi", "Saiyan", [], false));
+		string doBebe = pais.Text;
+		pais.Free();
+		string rocha = $"[E] {Jandirus.Core.Economia.RochaDeMinerio.Nome}";
+		(string Visto, string Antes)[] frases =
+		[
+			(CenaDaChegada.LinhaDoLugar("Terra"), "em Terra"),
+			(MenuDeInteracao.TextoDaDica(rocha), rocha),
+			(doBebe, "Goku e Chichi"),
+			(MenuJogo.HaQuantoTempo(7_200), "há 2 h"),
+			(MenuJogo.DesdeQuando("seu aluno", MenuJogo.HaQuantoTempo(12 * 86_400)), "seu aluno há 12 dias"),
+			(MenuJogo.PosicaoNoRanking(2, 4, true), "2º de 4 · empate"),
+			(MenuJogo.DeQuantos(2, 3), "2 de 3"),
+			(MenuJogo.DepoisDe(["Ki Blast"]), "depois de Ki Blast"),
+		];
+		return [.. frases.Where(f => f.Visto != f.Antes).Select(f => $"'{f.Visto}' (antes '{f.Antes}')")];
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) A pergunta do bebe de PRODUCAO (`CharacterSelect.PerguntarSeNasceDoBebe`), montada com uma oferta fixa.</summary>
+	private async System.Threading.Tasks.Task OsPaisDoBebe303()
+	{
+		var tela = new CharacterSelect { Name = "SelecaoDaLingua303" };
+		GetTree().Root.AddChild(tela);
+		await Quadros(2);
+		tela.PerguntarSeNasceDoBebe(0, new Jandirus.Core.Races.OfertaDeBebe(303, "Goku", "Chichi", "Saiyan", [], false));
+		await Quadros(2);
+		Label? pais = tela.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.Text.StartsWith("Goku ", StringComparison.Ordinal));
+		string visto = pais?.Text ?? "";
+		bool crua = pais?.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled;
+		Checa("R303c. **OS PAIS DO BEBE NA PERGUNTA SAEM EM INGLES**: a caixa de producao, com o rotulo que nao se traduz de novo",
+			  Bate303(visto, "Goku and Chichi") && crua, $"'{visto}'; rotulo {(pais == null ? "nenhum" : crua ? "sem traducao automatica" : "COM traducao automatica")}");
+		tela.QueueFree();
+		await Quadros(2);
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) A FOTO (b): uma rocha de minerio posta ao lado do corpo, pelo caminho de producao, e a dica do pe da tela.</summary>
+	private async System.Threading.Tasks.Task ADicaDaRocha303(GameClient cli, Jandirus.Server.GameServer srv)
+	{
+		Nota("--- 3d. a foto (b): a dica da tecla E ao lado de uma rocha de minerio ---");
+		await Ate(() => !Transformacao.InterfaceForaDaTela, 10);
+		if (World.Instancia?.PosicaoDesenhadaDe(cli.LocalId) is not { } eu || MenuDeInteracao.Instancia is not { } teclaE)
+		{
+			Checa("(montagem) o corpo local e o menu da tecla E, pra foto da rocha", false);
+			return;
+		}
+		(int cx, int cy) = Jandirus.Core.World.CelulaInterna.CelulaDoCorpo(new Jandirus.Core.World.Vec2(eu.X, eu.Y));
+		(int X, int Y) celula = (cx + 1, cy);
+		bool posta = srv.PorRochaDeTeste(cli.Zone, celula.X, celula.Y);
+		string esperada = $"[E] {Idioma.T(Jandirus.Core.Economia.RochaDeMinerio.Nome)}";
+		await Ate(() => cli.Rochas.Contains(celula) && teclaE.DicaNaTela == esperada, 4);
+		await Segundos(0.4);
+		string dica = teclaE.DicaNaTela;
+		Label? rotulo = teclaE.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.IsVisibleInTree() && l.Text == dica);
+		bool crua = rotulo?.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled;
+		await Foto("rocha-dica-en");
+		Checa("R303t. **A DICA DA TECLA E AO LADO DA ROCHA DE MINERIO SAI EM INGLES**: a foto do dono, com o rotulo que nao se traduz de novo",
+			  posta && esperada == "[E] Ore Rock" && Bate303(dica, esperada) && crua,
+			  $"rocha posta {posta}; dica '{dica}'; rotulo {(rotulo == null ? "nenhum" : crua ? "sem traducao automatica" : "COM traducao automatica")}");
+		srv.TirarRochaDeTeste(cli.Zone, celula.X, celula.Y);
+		await Ate(() => !cli.Rochas.Contains(celula), 3);
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) A frase da chegada do Raditz (`npcs.json`, `anuncioDaChegada`): a que a cena da foto (c) mostra embaixo do lugar.</summary>
+	private const string FraseDeChegada303 = "Uma space pod cai na Terra e abre uma cratera! "
+		+ "De dentro sai RADITZ, um guerreiro Saiyajin -- e ele procura quem tem poder.";
+
+	/// <summary>(2026-12-06, o pedido 303) A FOTO (c): a cena da chegada pelo anuncio de producao, com o proprio corpo no papel do chefe, na Terra.</summary>
+	private async System.Threading.Tasks.Task AChegadaDoChefe303(GameClient cli, Jandirus.Server.GameServer srv)
+	{
+		Nota("--- 3e. a foto (c): a cena da chegada de um chefe, com a linha do lugar ---");
+		int antes = CenaDaChegada.CenasDeTeste;
+		string planeta = srv.ChegadaDoChefeDeTeste(cli.LocalId, "Earth", FraseDeChegada303);
+		bool chegou = planeta.Length > 0 && await Ate(() => CenaDaChegada.CenasDeTeste > antes && CenaDaChegada.NaTelaDeTeste != null, 5);
+		await Segundos(1.5);
+		CenaDaChegada? cena = CenaDaChegada.NaTelaDeTeste;
+		bool naTela = cena != null && IsInstanceValid(cena);
+		string onde = naTela ? cena!.OndeDeTeste : "";
+		Label? rotulo = naTela ? cena!.FindChildren("*", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.Text == onde) : null;
+		bool crua = rotulo?.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled;
+		// (2026-12-06, o pedido 303) o ingles esperado por extenso: a Terra de catalogo e "on Earth"; batizada, "on" e o nome que ela ganhou
+		string esperado = planeta == "Terra" ? "on Earth" : $"on {planeta}";
+		await Foto("chegada-chefe-en");
+		Checa("R303u. **A CENA DA CHEGADA DO CHEFE DIZ O LUGAR EM INGLES**: o 'vegeta em earth' do dono, com o rotulo que nao se traduz de novo",
+			  chegou && Bate303(onde, esperado) && crua,
+			  $"'{onde}' (queria '{esperado}'); rotulo {(rotulo == null ? "nenhum" : crua ? "sem traducao automatica" : "COM traducao automatica")}");
+		await Ate(() => CenaDaChegada.NaTelaDeTeste == null, 10);
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) A FOTO (d): o "Training Session" e o "View Session" pelos verbos de producao, e as linhas que chegam ao chat.</summary>
+	private async System.Threading.Tasks.Task OViewSession303(GameClient cli)
+	{
+		Nota("--- 3f. a foto (d): o Training Session e o View Session no chat ---");
+		await Segundos(0.6);
+		List<(Protocol.Fala Canal, string Texto)> linhas = await Ouvir(() => cli.SendVerbo("sessao_nova"), 1, 5);
+		await Segundos(1.2);
+		linhas.AddRange(await Ouvir(() => cli.SendVerbo("sessao_ver"), 1, 5));
+		List<string> doSistema = [.. linhas.Where(l => l.Canal == Protocol.Fala.Sistema).Select(l => l.Texto)];
+		List<string> emPortugues = [.. doSistema.Where(Idioma.Tradutor.ParecePortugues)];
+		await Foto("view-session-en");
+		Checa("R303v. **O VIEW SESSION CHEGA AO CHAT EM INGLES**: a linha do comeco da sessao e a do View Session, nenhuma em portugues",
+			  doSistema.Count >= 2 && emPortugues.Count == 0, $"{doSistema.Count} linhas: {string.Join(" | ", doSistema)}");
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) A ABA ALUNOS DE VERDADE: o palco das duas partes (`PlantarAlunosDeTeste` e `PlantarMestreDeTeste`, os do robo `--diagalunos`), e a
+	/// pagina como o Godot a desenha. E onde o contador, a pilula da posicao entre os colegas e o tempo aparecem juntos.
+	/// </summary>
+	private async System.Threading.Tasks.Task AAbaDeAlunos303(MenuJogo menu, GameClient cli, Jandirus.Server.GameServer srv)
+	{
+		Nota("--- 3g. a aba Alunos de verdade: o contador, a posicao entre os colegas e o tempo ---");
+		srv.RecolherDiscipuladoDeTeste();
+		await Segundos(0.5);
+		bool plantou = srv.PlantarAlunosDeTeste(cli.LocalId) && srv.PlantarMestreDeTeste(cli.LocalId);
+		await Ate(() => (cli.Fatos & Jandirus.Core.Verbos.Fatos.TemMestre) != 0 && (cli.Fatos & Jandirus.Core.Verbos.Fatos.TemAluno) != 0, 6);
+		menu.Abrir();
+		await Quadros(3);
+		menu.IrPara(MenuJogo.AbaDeAlunos);
+		await Ate(() => cli.MestreEAlunos is { Mestre: not null, Alunos.Count: 4 }, 6);
+		await Segundos(1.0);
+		List<string> vistos = menu.PaginaDeTeste(MenuJogo.AbaDeAlunos) is { } pg ? Desenhados(pg) : [];
+		List<string> faltas = FaltasDaAbaDeAlunos303(vistos);
+		foreach (string s in vistos.Where(Idioma.Tradutor.ParecePortugues).Distinct()) Nota("    (fora do pedido 303) ainda em portugues na aba: " + s);
+		Checa("R303f. **A ABA ALUNOS DE VERDADE ESTA EM INGLES**: o contador, o nivel da licao, a pilula da posicao, o desde quando e as datas",
+			  plantou && faltas.Count == 0, faltas.Count > 0 ? string.Join(" | ", faltas) : $"{vistos.Count} textos na pagina");
+		menu.Fechar();
+		await Quadros(3);
+		srv.RecolherDiscipuladoDeTeste();
+		await Segundos(0.5);
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) O que falta (e o que sobrou em portugues) na aba Alunos, so nas frases consertadas.</summary>
+	private static List<string> FaltasDaAbaDeAlunos303(List<string> vistos)
+	{
+		int maxAlunos = Jandirus.Core.Skills.Discipulado.MaxAlunos;
+		var faltas = new List<string>();
+		void Tem(string oque, Func<string, bool> como)
+		{
+			if (!vistos.Any(como)) faltas.Add("falta " + oque);
+		}
+		Tem($"o contador '4 of {maxAlunos}'", t => t == $"4 of {maxAlunos}");
+		Tem("o nivel de uma licao 'N of M'", t => t != $"4 of {maxAlunos}" && System.Text.RegularExpressions.Regex.IsMatch(t, "^[0-9]+ of [0-9]+$"));
+		Tem("a pilula '#N of M'", t => t.StartsWith('#') && t.Contains(" of ", StringComparison.Ordinal));
+		Tem("'your student (joined ...)'", t => t.Contains("your student (joined ", StringComparison.Ordinal));
+		Tem("'your master (joined ...)'", t => t.Contains("your master (joined ", StringComparison.Ordinal));
+		Tem("'first attempt ... ago'", t => t.Contains("first attempt ", StringComparison.Ordinal) && t.Contains(" ago", StringComparison.Ordinal));
+		Tem("'taught ... ago'", t => t.Contains("taught ", StringComparison.Ordinal) && t.Contains(" ago", StringComparison.Ordinal));
+		string[] antigas = ["º de", "há ", "seu aluno", "seu mestre", "tentou", "a primeira", "ensinada"];
+		foreach (string t in vistos)
+		{
+			if (antigas.FirstOrDefault(x => t.Contains(x, StringComparison.Ordinal)) is { } velha) faltas.Add($"'{velha}' em '{t}'");
+			else if (System.Text.RegularExpressions.Regex.IsMatch(t, "[0-9]+ de [0-9]+")) faltas.Add($"'N de M' em '{t}'");
+		}
+		return faltas;
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) O texto de cada controle visivel como o Godot o desenha (`Atr` quando o controle se traduz sozinho).</summary>
+	private static List<string> Desenhados(Node raiz) =>
+		[.. Todos(raiz).OfType<Control>().Where(c => c.IsVisibleInTree() && !c.IsQueuedForDeletion())
+			.SelectMany(c => TextosDe(c).Where(t => t.Length > 0).Select(t => c.CanAutoTranslate() ? c.Atr(t) : t))];
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) A FOTO (a): a criacao de personagem de producao (`CreationScreen`), reaberta pro Humano e levada ate a etapa da aparencia -- a dos
+	/// tons de pele. A interface do mundo e apagada pra foto, como no robo dos corpos de raca (`RoboDosCorposDeRaca`).
+	/// </summary>
+	private async System.Threading.Tasks.Task ACriacaoComOsTonsDePele303()
+	{
+		Nota("--- 3h. a foto (a): a criacao de personagem, com os tons de pele ---");
+		var tela = new CreationScreen { Name = "CriacaoDaLingua303" };
+		AddChild(tela);
+		await Quadros(2);
+		tela.Reabrir("", "Human", "");
+		await Quadros(2);
+		for (int i = 0; i < 5 && tela.TituloDaEtapaDeTeste != "APARÊNCIA"; i++)
+		{
+			tela.FindChildren("*", nameof(Button), true, false).OfType<Button>()
+				.FirstOrDefault(b => b.Text == "Avançar" && b.IsVisibleInTree() && !b.Disabled)?.EmitSignal(BaseButton.SignalName.Pressed);
+			await Segundos(0.3);
+		}
+		List<CanvasLayer> apagadas = ApagarAInterfaceMenos303(tela);
+		try
+		{
+			bool tons = Todos(tela).OfType<OptionButton>()
+				.Any(o => o.IsVisibleInTree() && Enumerable.Range(0, o.ItemCount).Any(i => o.GetItemText(i) == "Pele clara"));
+			List<string> sobras = Sobras(tela);
+			await Segundos(0.5);
+			await Foto("pele-criacao-en");
+			Checa("R303s. **A CRIACAO DE PERSONAGEM COM OS TONS DE PELE ESTA INTEIRA EM INGLES**: a etapa da aparencia do Humano",
+				  tela.TituloDaEtapaDeTeste == "APARÊNCIA" && tons && sobras.Count == 0,
+				  $"etapa '{tela.TituloDaEtapaDeTeste}', tons {tons}; " + (sobras.Count > 0 ? Resumo(sobras) : "nada em portugues"));
+			Idioma.Aplicar(Idioma.Portugues);
+			await Quadros(3);
+			int emPortugues = Sobras(tela).Count;
+			Idioma.Aplicar(Idioma.Ingles);
+			await Quadros(3);
+			Injeta("contraprova do R303s: com o jogo em portugues a mesma varredura acha portugues na criacao", emPortugues > 0, $"{emPortugues} textos");
+		}
+		finally
+		{
+			foreach (CanvasLayer cl in apagadas)
+				if (IsInstanceValid(cl)) cl.Visible = true;
+		}
+		tela.QueueFree();
+		await Quadros(3);
+	}
+
+	/// <summary>(2026-12-06, o pedido 303) Apaga as `CanvasLayer` acesas menos <paramref name="fica"/> e devolve as que apagou.</summary>
+	private List<CanvasLayer> ApagarAInterfaceMenos303(CanvasLayer fica)
+	{
+		var apagadas = new List<CanvasLayer>();
+		foreach (CanvasLayer cl in Todos(GetTree().Root).OfType<CanvasLayer>())
+			if (cl != fica && cl.Visible && !fica.IsAncestorOf(cl)) { cl.Visible = false; apagadas.Add(cl); }
+		return apagadas;
+	}
 
 	// =====================================================================
 	// O CHAT

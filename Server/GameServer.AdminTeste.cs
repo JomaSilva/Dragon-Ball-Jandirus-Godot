@@ -256,8 +256,9 @@ public sealed partial class GameServer
 					else if (exFunil.Length == 0)
 						exFunil = $"{d.Id}: {feras.Count} pacote(s), ate={adm.OozaruAte - NowMs()}ms";
 
-					// O DOURADO ESCREVE NO `ssjBuff` E ZERA O `giantFormbuff` (senao 1,5 x 18 = 27); o
-					// regular faz o contrario. Sao os dois campos que o `AplicarOozaru` toca.
+					// O DOURADO ESCREVE NO `ssjBuff` E NAO SOMA NADA NO `giantFormbuff` (senao 1,5 x 18 = 27); o
+					// regular faz o contrario. Sao os dois campos que o `AplicarOozaru` toca. (2026-12-06, o pedido 301: o
+					// Dourado nao ZERA mais o campo -- o que a Forma Gigante pos la fica; aqui ninguem a ligou, e ele mede 1.)
 					bool multOk = quer == FormaOozaru.Dourado
 						? Math.Abs(adm.Ficha.ssjBuff - multFera) < 1e-6 && Math.Abs(adm.Ficha.giantFormbuff - 1) < 1e-9
 						: Math.Abs(adm.Ficha.giantFormbuff - multFera) < 1e-6;

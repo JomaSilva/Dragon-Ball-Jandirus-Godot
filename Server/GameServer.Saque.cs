@@ -191,7 +191,10 @@ public sealed partial class GameServer
 		GD.Print($"[server] {pl.Name} SAQUEOU {nome} de {alvo.Name}{(doCorpo ? " (do corpo)" : "")}");
 
 		// A CARCACA QUE ESVAZIOU SOME NA HORA, e sem lista nova: nao ha mais o que revistar ali.
-		if (EhCarcaca(alvo) && alvo.Mochila.Ocupados == 0) { DesfazerOCadaver(alvo); return; }
+		// (2026-12-05, o pedido 293) ...E A TELA DE QUEM TIROU A ULTIMA CARNE FECHA. O dono: *"quando vc pega a ultima carne o jogo ainda diz
+		// q tem carne e ao clicar ... fala q n tem corpo perto e o menu fecha"*. Sem lista nova a tela ficava na foto de antes (a ultima
+		// carne ainda la), e o clique nela caia no `alvo == null` la em cima: o aviso de ninguem nocauteado e so entao o fechamento.
+		if (EhCarcaca(alvo) && alvo.Mochila.Ocupados == 0) { DesfazerOCadaver(alvo); if (!SaqueVazioNaoFechaDeTeste) MandarSaqueFechado(pl); return; }
 
 		MandarSaque(pl, alvo, OQueDaPraLevarDe(alvo));
 	}
@@ -235,6 +238,10 @@ public sealed partial class GameServer
 		GD.Print($"[server] {pl.Name} ROUBOU {Chao.Nome(tipo, "", quanto)} de {alvo.Name}");
 		MandarSaque(pl, alvo, OQueDaPraLevarDe(alvo));
 	}
+
+	/// <summary>DEFEITO INJETADO (bancada --diaganimais): tirar a ultima carne desfaz a carcaca SEM mandar a tela de quem tirou fechar,
+	/// como ate 2026-12-05 (o pedido 293). Desligado no jogo.</summary>
+	internal bool SaqueVazioNaoFechaDeTeste;
 
 	/// <summary>Manda a tela de revistar FECHAR: o `S2C.Saque` com o id zero. So pra quem tem tela.</summary>
 	private static void MandarSaqueFechado(ServerPlayer pl)

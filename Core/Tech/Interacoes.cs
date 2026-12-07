@@ -242,7 +242,7 @@ public static class Interacoes
 			new Acao($"Voltar à vida ({Jandirus.Core.World.CustosDoAlem.Zeni(Jandirus.Core.World.CustosDoAlem.PrecoDoRevive)} zeni)", "enma_reviver", "",
 					 "você volta inteiro pro seu berço, com todo o seu poder"),
 			new Acao($"Visitar os vivos ({Jandirus.Core.World.CustosDoAlem.Zeni(Jandirus.Core.World.CustosDoAlem.PrecoDoPasse)} zeni, "
-					 + $"{Jandirus.Core.World.CustosDoAlem.DiasDoPasse} dias)", "enma_passe", "",
+					 + $"{Jandirus.Core.World.CustosDoAlem.PrazoDoPasse})", "enma_passe", "",
 					 "escolha o planeta (pré-feito ou descoberto): você desce MORTO, de auréola, e volta pra cá no fim do prazo",
 					 Forma.Lista),
 			new Acao("Reencarnar (renascer com 10% do poder)", "enma_reencarnar", "",

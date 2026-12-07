@@ -711,9 +711,16 @@ public sealed partial class GameServer
 				   + $" | gênero: {paciente.Genero}");
 		Avisar(pl, $"  dano: {Math.Round(100 - f.HP):0}% | energia: {f.Ki:N0} | gravidade dominada: {Math.Round(f.GravMastered):0}x");
 		foreach (Jandirus.Core.Combat.BodyPart parte in c.Corpo.Partes)
-			Avisar(pl, parte.Decepado ? $"  {parte.Nome}: FALTANDO" : $"  {parte.Nome}: {parte.Vida:0} de {parte.VidaMax:0}");
+			Avisar(pl, parte.Decepado ? $"  {parte.Nome}: FALTANDO" : LinhaDoMembroNoScanner(parte.Nome, parte.Vida, parte.VidaMax));
 		if (paciente != pl) AvisarSePessoa(paciente, $"{NomeVisivel(pl)} examina você com o scanner médico.");
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) UM MEMBRO NO SCANNER MEDICO. O "80 de 100" de antes nao tinha palavra de 3 letras pro tradutor achar o
+	/// molde (`Tradutor.PesoMinimo`), e a vida saia em portugues pra quem joga em ingles; o "de vida" do fim e a ancora. A bancada
+	/// `--traducaoteste` le.
+	/// </summary>
+	internal static string LinhaDoMembroNoScanner(string membro, double vida, double vidaMax) => $"  {membro}: {vida:0} de {vidaMax:0} de vida";
 
 	/// <summary>O tique das maquinas e dos itens portados na v0.2.1. Chamado do `Tick()`.</summary>
 	private void TickDaTechPortada(double dt)

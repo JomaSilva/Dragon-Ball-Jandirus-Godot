@@ -262,7 +262,7 @@ public partial class GameServer
 	private bool AlvoDoSoldadoValido(ServerPlayer npc, SoldadoDaTropa s)
 	{
 		if (s.Presa != 0) return _players.TryGetValue(s.Presa, out ServerPlayer? p) && PresaDoSoldado(npc, p, s.Coleira);
-		if (s.Esfera is { } e) return e.Portador == 0 && e.Zona.Hash == npc.Zone.Hash;
+		if (s.Esfera is { } e) return e.Portador == 0 && e.Zona.Hash == npc.Zone.Hash && VeAEsfera(npc, e);   // (o pedido 302) e a que se ve
 		return true;   // vagando: a proxima busca decide
 	}
 
@@ -311,11 +311,13 @@ public partial class GameServer
 		if (caca.Length > 0 && OMaisPertoDoPovo(npc, caca, RaioDeAgressao) is { } vizinho) { s.Presa = vizinho.Id; return; }
 
 		// 4. A ESFERA DO CHAO MAIS PERTO, no planeta inteiro -- o radar do exercito. A que espera assentar (mundo sem mapa) nao tem lugar certo.
+		// (2026-12-06, o pedido 302) So a que ALGUEM VE (`VeAEsfera`): com as esferas por jogador a do set do servidor dorme por baixo e a
+		// de uma copia e de um jogador so -- a tropa nao cata nenhuma do chao, e continua indo em quem carrega (o passo 2).
 		Esfera? alvo = null;
 		float melhor = float.MaxValue;
 		foreach (Esfera e in _esferas)
 		{
-			if (e.Portador != 0 || e.PrecisaAssentar || e.Zona.Hash != npc.Zone.Hash) continue;
+			if (e.Portador != 0 || e.PrecisaAssentar || e.Zona.Hash != npc.Zone.Hash || !VeAEsfera(npc, e)) continue;
 			float d2 = (new Vec2(e.X, e.Y) - npc.Pos).LengthSquared;
 			if (d2 < melhor) { melhor = d2; alvo = e; }
 		}

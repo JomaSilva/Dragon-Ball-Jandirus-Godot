@@ -212,18 +212,14 @@ public partial class GameServer
 	{
 		double m = Oozaru.Multiplicador(pl.Oozaru, pl.Class);
 
-		// O DOURADO USA `ssjBuff` E ZERA O `giantFormbuff`, e isso nao e detalhe: sem zerar, o 1,5
-		// herdado do regular multiplicaria o 18 e daria 27. O DM faz `giantFormbuff = 1` na linha
-		// seguinte ao `ssjBuff = 18` exatamente por isso.
-		if (pl.Oozaru == FormaOozaru.Dourado)
-		{
-			pl.Ficha.ssjBuff = m;
-			pl.Ficha.giantFormbuff = 1;
-		}
-		else
-		{
-			pl.Ficha.giantFormbuff = m;
-		}
+		// O DOURADO USA `ssjBuff`, E A FERA COMUM O `giantFormbuff`.
+		// (2026-12-06, o pedido 301) A FERA COMUM SOMA O DELA NO `giantFormbuff` E DEVOLVE NA SAIDA, e o Dourado nao toca nele: a Forma Gigante
+		// (`FormaGigante`, +0,55 pelo registro de buffs) escreve o mesmo campo, e com a fera ATRIBUINDO 1,5 (ou 1, no Dourado) quem ligava as
+		// duas e depois desligava terminava com 0,45 de poder pra sempre (medido em 2026-12-06, nas duas ordens e no Dourado). O "1,5 herdado do
+		// regular" que o Dourado zerava (como o DM faz) nao existe aqui: so vira fera quem esta sem fera (`Oozaru.PodeVirar`; o admin desfaz a
+		// anterior antes).
+		if (pl.Oozaru == FormaOozaru.Dourado) pl.Ficha.ssjBuff = m;
+		else pl.Ficha.giantFormbuff += m - 1;
 
 		pl.Ficha.Tphysoff += Oozaru.SomaPhysoff;
 		pl.Ficha.Tspeed += Oozaru.SomaSpeed;
@@ -308,6 +304,69 @@ public partial class GameServer
 	}
 
 	/// <summary>
+	/// (2026-12-06, o pedido 301) O MACACO GIGANTE PEDIU UMA FORMA: a frase certa. Quem barra a escada e o `EstadoDeForma.Avaliar`, pelo
+	/// `PerfilDeFormas.EmFera`; aqui o pedido de subida para antes dele, pra frase dizer o motivo e nao o "o que falta" generico -- e e a
+	/// unica guarda do `DirectSSJ`, que nao passa pelo `Avaliar`. Devolve se recusou. Molde do `LarvaRecusaAForma`; descer nao passa por aqui.
+	/// </summary>
+	private bool FeraRecusaAForma(ServerPlayer pl)
+	{
+		if (pl.Oozaru == FormaOozaru.Nao) return false;
+		Avisar(pl, "o macaco gigante não se transforma: a fera precisa se desfazer primeiro.");
+		return true;
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 301) OS NUMEROS DA FERA SAEM DE UMA FICHA -- a metade de ficha do <see cref="DesfazerOozaru"/>, separada porque a
+	/// ficha GRAVADA de quem esta de macaco tambem sai sem eles (`FichaSemOsBuffs`): a fera e da sessao, como os buffs, e o login nao a
+	/// remonta. Medido em 2026-12-06: quem saia do jogo de macaco voltava com `giantFormbuff` 1,5 e as tres somas pra sempre, e cada fera
+	/// nova somava outra camada.
+	///
+	/// O `giantFormbuff` devolve so o que a fera comum somou (ver o `AplicarOozaru`); as somas saem pelo valor aplicado.
+	/// </summary>
+	private void TirarAFeraDaFicha(Jandirus.Core.Stats.Fighter ficha, FormaOozaru era, ServerPlayer pl)
+	{
+		if (era == FormaOozaru.Regular) ficha.giantFormbuff -= Oozaru.Multiplicador(era, pl.Class) - 1;
+		// PELO `MultiplicadorDaForma`, como o `AplicarForma`: e o segundo ponto do servidor que escreve
+		// `ssjBuff`, e escrever a conta CRUA aqui apagaria o fator do cargo de quem saisse do macaco
+		// (ver `MultiplicadorDaForma`). Hoje ninguem sai do Oozaru pra uma forma da destruicao -- e e
+		// exatamente por isso que a divergencia passaria calada no dia em que alguem pudesse.
+		ficha.ssjBuff = MultiplicadorDaForma(pl);
+
+		ficha.Tphysoff -= Oozaru.SomaPhysoff;
+		ficha.Tspeed -= Oozaru.SomaSpeed;
+		ficha.Ttechnique -= Oozaru.SomaTecnica;
+	}
+
+	/// <summary>O que a Forma Gigante soma no `giantFormbuff` enquanto esta ligada (o `["giantFormbuff"] = 0.55` do buff, na `FormaGigante`).</summary>
+	private const double SomaDaFormaGigante = 0.55;
+
+	/// <summary>
+	/// (2026-12-06, o pedido 301) A CURA DA FICHA GRAVADA DE MACACO, chamada onde uma ficha sai do disco pra um corpo: o login
+	/// (`CharacterStore`) e a copia do hospedeiro permanente do Neo Tuffle (`RetomarOHospedeiro`). O macaco gigante e da SESSAO
+	/// (`ServerPlayer.Oozaru` nao vai pro disco), e ate esta data a ficha de quem saia do jogo de macaco era gravada com os numeros dele:
+	/// `giantFormbuff` 1,5 e as tres somas (`Tphysoff` +1,2, `Tspeed` -1,5, `Ttechnique` -1,5), que ninguem devolvia -- 1,5x de poder pra
+	/// sempre, e cada fera nova somando outra camada (medido em 2026-12-06). O `giantFormbuff` so tem dois donos, a fera e a Forma Gigante,
+	/// os dois da sessao: numa ficha que sai do disco o descanso dele e 1. O campo volta a 1 e, quando ele esta nos 1,5 da fera comum, as
+	/// tres somas dela saem junto (uma camada: a que o campo prova). Os 0,95 provam a mesma fera: e o save de quem ligou a Forma Gigante
+	/// ANTES dela -- a fera de antes ESCREVIA 1,5 por cima dos 1,55, e a gravacao tirava os 0,55 da Forma Gigante.
+	///
+	/// O QUE NAO SE CURA: o save gravado no Oozaru Dourado (ele nao escreve este campo) e a segunda camada de quem relogou de macaco mais de
+	/// uma vez -- essas somas se misturam com as permanentes da ficha, e nao ha marca que as separe.
+	/// </summary>
+	internal static void CurarAFeraGravada(Jandirus.Core.Stats.Fighter ficha)
+	{
+		if (ficha.giantFormbuff == 1) return;
+		if (Math.Abs(ficha.giantFormbuff - (Oozaru.MultRegular - SomaDaFormaGigante)) < 1e-9) ficha.giantFormbuff = Oozaru.MultRegular;
+		if (Math.Abs(ficha.giantFormbuff - Oozaru.MultRegular) < 1e-9)
+		{
+			ficha.Tphysoff -= Oozaru.SomaPhysoff;
+			ficha.Tspeed -= Oozaru.SomaSpeed;
+			ficha.Ttechnique -= Oozaru.SomaTecnica;
+		}
+		ficha.giantFormbuff = 1;
+	}
+
+	/// <summary>
 	/// SAIR DA FORMA -- `obj/buff/Oozaru/DeBuff()`.
 	///
 	/// As somas temporarias sao DESFEITAS pelo valor que foi aplicado, e nao recalculadas: e a
@@ -329,16 +388,7 @@ public partial class GameServer
 		// `TickDosCorposSemDono` -- um jogador de volta a forma base assistindo o proprio boneco
 		// andar sozinho, e sem nenhum jeito de recuperar o controle a nao ser deslogar.
 		DevolverAsRedeas(pl);
-		pl.Ficha.giantFormbuff = 1;
-		// PELO `MultiplicadorDaForma`, como o `AplicarForma`: e o segundo ponto do servidor que escreve
-		// `ssjBuff`, e escrever a conta CRUA aqui apagaria o fator do cargo de quem saisse do macaco
-		// (ver `MultiplicadorDaForma`). Hoje ninguem sai do Oozaru pra uma forma da destruicao -- e e
-		// exatamente por isso que a divergencia passaria calada no dia em que alguem pudesse.
-		pl.Ficha.ssjBuff = MultiplicadorDaForma(pl);
-
-		pl.Ficha.Tphysoff -= Oozaru.SomaPhysoff;
-		pl.Ficha.Tspeed -= Oozaru.SomaSpeed;
-		pl.Ficha.Ttechnique -= Oozaru.SomaTecnica;
+		TirarAFeraDaFicha(pl.Ficha, era, pl);
 
 		pl.Ficha.Statify();
 		RepercutirPoder(pl);   // a QUEDA tambem: sair da fera com o poder dela por 200 ms e o mesmo defeito ao contrario

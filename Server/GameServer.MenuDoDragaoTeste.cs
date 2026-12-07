@@ -19,16 +19,18 @@ namespace Jandirus.Server;
 ///   4. **CADA DESEJO, COM E SEM ALVO, PELO CAMINHO DA JANELA?** A bancada faz o que a janela faz: le o menu,
 ///      acha a linha, acha a resposta da segunda etapa e manda o verbo e o argumento que vieram nela, pelo
 ///      funil dos verbos (`Verbo`). Os com alvo um a um (juventude pra mim e pra outro, ressuscitar, matar,
-///      curar um planeta, o corpo de um Saiyajin); os sem alvo todos, num laco (secao 5b); e uma trava de
+///      curar um planeta); os sem alvo todos, num laco (secao 5b); e uma trava de
 ///      conjunto: TODO desejo portado da tabela tem de ter sido concedido por esse caminho. As linhas apagadas
-///      tambem todas: mandadas assim mesmo (o cliente mexido), nao gastam pedido.
+///      tambem todas: mandadas assim mesmo (o cliente mexido), nao gastam pedido. (2026-12-07, o pedido 307) E o
+///      corpo de um Saiyajin saiu do dragao comum: nenhum o oferece ao Kaioshin, e o Super Shenron sim.
 ///   5. **"PRA QUEM?" OFERECE QUEM O DESEJO ALCANCA?** Quem esta ao lado entra; quem esta longe, quem morreu e
 ///      quem morreu de velhice ficam de fora da lista certa; o alvo MARCADO vem na frente.
 ///   6. **ALVO INVALIDO E RECUSADO?** O id de quem nao esta na lista nao consome pedido nem toca em ninguem.
 ///   7. **A JANELA SE ACERTA E FECHA?** Um menu novo quando algo muda, nenhum quando nada muda, e o aviso de
 ///      fechar quando o dragao vai embora (pedidos gastos, dispensado, prazo).
 ///   8. **O SUPER SHENRON PELO MESMO CAMINHO?** Emprestar as sete (com a lista de quem esta ao lado), aceitar a
-///      guarda, registrar o pedido, pronunciar, o preco do desejo supremo -- tudo por linha de menu.
+///      guarda, registrar o pedido, pronunciar, o preco do desejo supremo -- tudo por linha de menu. (2026-12-07, o pedido 306) Quem
+///      aprendeu a lingua dos Deuses ouvindo entra na lista como quem fala, e a janela de quem nao fala ensina que ela se aprende.
 ///   9. **O FIO E FIEL?** Todo pacote que saiu se le inteiro (`FioDoMenuDoDragao`) e da o mesmo menu.
 /// ================================================================================
 ///
@@ -459,7 +461,10 @@ public partial class GameServer
 				_mortos.Tirar(new ChaveDePlaneta(false, "Gemeo", 111));
 			}
 
-			// ---- o corpo de um Saiyajin: so o Kaioshin da classe Golden Apple (`kai_body_wish_ok`)
+			// ---- (2026-12-07, o pedido 307) o corpo de um Saiyajin SO NO SUPER SHENRON -- o dono: *"Pedido do corpo de saiyajin deveria ser
+			// exclusivo das super esferas , outros sets nem deveriam ter esse pedido, nem os sets feitos por jogadores poderiam ter essa opcao"*.
+			// Pro Kaioshin da classe Golden Apple (`kai_body_wish_ok`, o portao do Super): a janela do dragao comum e as listas dos outros
+			// dragoes comuns nao o trazem; a linha do Super traz, sem procuracao, e nao traz pra quem nao e o Kaioshin.
 			ServerPlayer molde = Forjar("Vegeta", new Vec2(pl.Pos.X + 30 * T, pl.Pos.Y), terra, "bancada_menu_i");
 			ServerPlayer zamasu = Forjar("Zamasu", pl.Pos, terra, "bancada_menu_j");
 			forjados.AddRange([molde, zamasu]);
@@ -467,14 +472,42 @@ public partial class GameServer
 			zamasu.Race = "Kai"; zamasu.Ficha.Race = "Kai";
 			zamasu.Class = "Golden Apple"; zamasu.Ficha.Class = "Golden Apple";
 			_tronos["kaioshin"] = zamasu.Conta;
-			Checa("'Corpo de um Saiyajin' NAO aparece pra quem nao e o Kaioshin", MenuDe(pl).Entrada("corpo_saiyajin") == null);
 			DragaoPara(zamasu);
-			EntradaDoDragao? corpo = MenuDe(zamasu).Entrada("corpo_saiyajin");
-			Checa("...e pro Kaioshin ele pergunta QUAL, com os Saiyajins vivos do mundo inteiro (o molde esta a 30 tiles)",
-				  corpo is { Pode: true, TemPergunta: true } && corpo.Escolhas.Exists(c => c.Rotulo == molde.Name),
-				  corpo == null ? "sem linha" : string.Join(" | ", corpo.Escolhas.Select(c => c.Rotulo)));
-			pediu = Pedir(zamasu, "corpo_saiyajin", molde.Name);
-			Checa("O CORPO DE UM SAIYAJIN pelo caminho da janela: ele vira Saiyajin", pediu && zamasu.Race == "Saiyan", $"pediu={pediu}, raca {zamasu.Race}");
+			MenuDoDragao doKaioshin = MenuDe(zamasu);
+			// os outros dragoes comuns pela MESMA lista de servidor que a janela e o pedido leem (`MenuDaqui`): um como o Porunga (tres
+			// pedidos, o poder do eterno), o das Black Star e um set de jogador fora da Terra com o supremo (a lista mais comprida do comum)
+			var comoOPorunga = new SetDeEsferas { Id = 992, Poder = Esferas.PoderDoEterno, Desejos = 3, NomeDoDragao = "PORUNGA" };
+			var deJogador = new SetDeEsferas { Id = 993, Poder = 1e12, Desejos = 1, TemSupremo = true, NomeDoDragao = "MEGA SHENRON" };
+			SetDeEsferas[] comuns = [set, comoOPorunga, _setNegro, deJogador];
+			static bool TemOCorpo(DesejoDef d) => d.Alvo == AlvoDoDesejo.Saiyajin || d.Id.Contains("corpo_saiyajin", StringComparison.Ordinal);
+			string[] comCorpo = [.. comuns.Where(s => MenuDaqui(zamasu, s).Any(TemOCorpo)).Select(s => s.NomeDoDragao)];
+			Checa("(o pedido 307) **NENHUM DRAGAO COMUM OFERECE O CORPO DE UM SAIYAJIN AO KAIOSHIN**: a janela da estatua da Terra, o Porunga, "
+				+ "as Black Star e um set de jogador -- e cada um oferece a Riqueza",
+				  EhKaioshinDoCorpo(zamasu) && doKaioshin is { DePe: true, Dragao: QualDragao.Comum } && doKaioshin.Entrada("dinheiro") is { Pode: true }
+				  && !doKaioshin.Entradas.Exists(e => e.Id.Contains("corpo_saiyajin", StringComparison.Ordinal))
+				  && comCorpo.Length == 0 && comuns.All(s => MenuDaqui(zamasu, s).Any(d => d.Id == "dinheiro")),
+				  $"com o corpo: [{string.Join(",", comCorpo)}] | janela: {string.Join(",", doKaioshin.Entradas.Where(e => !e.Acao).Select(e => e.Id))}");
+			EntradaDoDragao? doSuper = EntradasDoSuper(zamasu, "sdb_invocar", posso: true, registrando: false, EhKaioshinDoCorpo(zamasu), haProcuracao: false)
+				.FirstOrDefault(e => e.Id == "sdb_corpo_saiyajin");
+			string[] doSuperDeQuemNaoE = [.. EntradasDoSuper(pl, "sdb_invocar", posso: true, registrando: false, EhKaioshinDoCorpo(pl), haProcuracao: false)
+				.Select(e => e.Id).Where(id => id.Contains("corpo_saiyajin", StringComparison.Ordinal))];
+			Checa("(o pedido 307) ...E O SUPER SHENRON OFERECE, ao Kaioshin sem procuracao -- pergunta QUAL, com os Saiyajins vivos do mundo "
+				+ "inteiro (o molde esta a 30 tiles); e a quem nao e o Kaioshin, nao (com procuracao, a `--desejoteste`)",
+				  doSuper is { Pode: true, TemPergunta: true } && doSuper.Escolhas.Exists(c => c.Rotulo == molde.Name)
+				  && !EhKaioshinDoCorpo(pl) && doSuperDeQuemNaoE.Length == 0,
+				  (doSuper == null ? "sem linha" : string.Join(" | ", doSuper.Escolhas.Select(c => c.Rotulo)))
+				  + $" | de quem nao e: [{string.Join(",", doSuperDeQuemNaoE)}]");
+			// ...e o pedido que a janela do Super MONTA pra este desejo (a escolha do molde, `PorPessoas`) vai de ponta a ponta: o caminho
+			// que a regua do dragao comum media antes do pedido 307. Sem procuracao; o portao de lugar abre so aqui (e o `finally` o fecha).
+			SuperShenronDeQualquerLugarDeTeste = true;
+			_benefSig = _benefNome = _pedidoDoBenef = _alvoDoPedido = "";
+			ConferirALingua(zamasu);
+			DarSupers(zamasu, SuperEsferas.Total);
+			pediu = Pedir(zamasu, "sdb_corpo_saiyajin", molde.Name, QualDragao.Super);
+			Checa("(o pedido 307) O CORPO DE UM SAIYAJIN PELO CAMINHO DA JANELA DO SUPER -- o Kaioshin vira Saiyajin",
+				  pediu && zamasu.Race == "Saiyan", $"pediu={pediu}, raca {zamasu.Race}");
+			DarSupers(zamasu, 0);
+			SuperShenronDeQualquerLugarDeTeste = false;
 			_tronos.Remove("kaioshin");
 
 			// =====================================================================
@@ -923,6 +956,34 @@ public partial class GameServer
 				  && emprestar.Escolhas.Find(c => c.Rotulo == outro.Name) is { } f2 && f2.Nota.StartsWith("NÃO fala", StringComparison.Ordinal)
 				  && !emprestar.Escolhas.Exists(c => c.Rotulo == longe.Name),
 				  emprestar == null ? "sem gesto" : string.Join(" | ", emprestar.Escolhas.Select(c => $"{c.Rotulo}: {c.Nota}")));
+
+			// (2026-12-07, o pedido 306) QUEM APRENDEU A LINGUA DOS DEUSES OUVINDO entra na lista como quem fala, sem que a lista a ensine (a
+			// marca so liga no `TransferirAGuarda`); a 0,99 continua "NAO fala". Os dois saem do mundo logo depois: as reguas de baixo leem a
+			// lista de antes. E a frase da janela de quem nao fala, em portugues e em ingles.
+			ServerPlayer aprendiz = Forjar("Aprendiz", pl.Pos, terra, "bancada_menu_306a");
+			ServerPlayer quase = Forjar("Quase", pl.Pos, terra, "bancada_menu_306b");
+			forjados.AddRange([aprendiz, quase]);
+			aprendiz.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 1;
+			quase.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 0.99;
+			EntradaDoDragao? comAprendiz = MenuDe(mudo, QualDragao.Super).Entrada(AcoesDoDragao.Emprestar);
+			foreach (ServerPlayer corpo306 in new[] { aprendiz, quase })
+			{
+				_players.Remove(corpo306.Id);
+				ZoneList(corpo306.Zone.Hash).Remove(corpo306);
+			}
+			Checa("(o pedido 306) QUEM APRENDEU A LINGUA DOS DEUSES OUVINDO APARECE NA LISTA DE EMPRESTAR COMO QUEM FALA, e a 0,99 como quem nao fala",
+				  comAprendiz?.Escolhas.Find(c => c.Rotulo == aprendiz.Name) is { } ouvinteNaLista && ouvinteNaLista.Nota.StartsWith("fala", StringComparison.Ordinal)
+				  && comAprendiz.Escolhas.Find(c => c.Rotulo == quase.Name) is { } quaseNaLista && quaseNaLista.Nota.StartsWith("NÃO fala", StringComparison.Ordinal)
+				  && !aprendiz.Ficha.godtongue,
+				  comAprendiz == null ? "sem gesto" : string.Join(" | ", comAprendiz.Escolhas.Select(c => $"{c.Rotulo}: {c.Nota}")));
+			Checa("(o pedido 306) A JANELA DE QUEM NAO FALA ENSINA QUE A LINGUA TAMBEM SE APRENDE OUVINDO",
+				  semLingua.Estado.Contains("aprende por inteiro, ouvindo", StringComparison.Ordinal), semLingua.Estado);
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			Checa("(o pedido 306) EM INGLES a frase nova da janela sai inteira",
+				  ingles.Traduzir(semLingua.Estado) == "The seven are yours, but only the LANGUAGE OF THE GODS awakens Super Shenron: divine ranks know "
+					  + "it, and those of Kai or Demigod blood are born with it. Whoever learns it fully, by listening, "
+					  + "speaks it too. Lend the seven to someone who speaks it -- the wish is still yours.",
+				  ingles.Traduzir(semLingua.Estado));
 
 			Verbo(mudo, "sdb_transferir", "#" + longe.Id);
 			Checa("emprestar a quem NAO esta ao lado (pelo id) e recusado: nenhuma oferta nasce", _ofertasDeGuarda.Count == 0);

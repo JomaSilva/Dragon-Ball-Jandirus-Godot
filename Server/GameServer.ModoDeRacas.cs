@@ -49,6 +49,15 @@ public partial class GameServer
 		public double MultiplicadorDoHakaiNoEnma { get; set; } = Jandirus.Core.Ranks.KitDoDeus.HakaiPrecoDoRevive;
 		public double PrecoDoPasseDoEnma { get; set; } = Jandirus.Core.World.Alem.PrecoDoPasseDoEnma;
 		public int DiasDoPasseDoEnma { get; set; } = Jandirus.Core.World.Alem.DiasDoPasseDoEnma;
+
+		// (2026-12-06, o pedido 299) A MARCA DO PADRAO DE UM DIA: o arquivo gravado a partir desta data a leva. O de antes nao a tem, e os 7
+		// dias que ele guarda eram o padrao velho, escrito junto com o resto (o arquivo vai inteiro a cada gravacao), e nao escolha de
+		// ninguem -- o `CarregarCustosDoAlem` os troca pelo padrao novo, uma vez.
+		public bool PasseComOPadraoDeUmDia { get; set; }
+
+		// (2026-12-06, o pedido 300) A PORCENTAGEM DOS GANHOS ATE A DERROTA DO VEGETA NA TERRA -- ver `GameServer.GanhoDaSaga.cs`. O arquivo de
+		// antes nao a tem: vale o padrao do dono, 1%.
+		public double PorcentoDosGanhosAteOVegeta { get; set; } = Jandirus.Core.Stats.CorteDaSaga.PorcentoPadrao;
 	}
 
 	private static string TextoDoModo(ModoDeRacas modo) => modo == ModoDeRacas.Aleatorio ? "aleatorio" : "padrao";
@@ -88,8 +97,12 @@ public partial class GameServer
 	{
 		ModoDeRacas = LerModo(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor));
 		GD.Print($"[server] racas dos personagens novos: {SorteioDeRaca.Nome(ModoDeRacas)}");
+		// (2026-12-06, o pedido 300) e a porcentagem dos ganhos ate a derrota do Vegeta, do mesmo arquivo -- ver `GameServer.GanhoDaSaga.cs`
+		CarregarGanhoDaSaga(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor));
 		// (2026-11-01, o pedido 213) e os custos do Outro Mundo, do mesmo arquivo -- ver `GameServer.CustosDoAlem.cs`
-		CarregarCustosDoAlem(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor));
+		// (2026-12-06, o pedido 299) O arquivo que guardava o padrao velho do passe (7 dias, sem a marca) e REGRAVADO aqui, uma vez, com o 1 e
+		// a marca. So na memoria, ele guardaria "7" sem a marca pra sempre, e o 7 que o admin escrevesse a mao seria trocado a cada boot.
+		if (CarregarCustosDoAlem(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor))) GravarConfiguracaoDoServidor();
 	}
 
 	/// <summary>
@@ -120,6 +133,8 @@ public partial class GameServer
 			Directory.CreateDirectory(pasta);
 			string caminho = Path.Combine(pasta, NomeDoArquivoDoServidor);
 			if (!_custosDoAlemLidos) CarregarCustosDoAlem(caminho);
+			// (2026-12-06, o pedido 300) ...e a porcentagem dos ganhos ate a derrota do Vegeta, pela mesma razao
+			if (!_ganhoDaSagaLido) CarregarGanhoDaSaga(caminho);
 			File.WriteAllText(caminho, JsonSerializer.Serialize(new ConfiguracaoDoServidor
 			{
 				ModoDeRacas = TextoDoModo(ModoDeRacas),
@@ -127,6 +142,8 @@ public partial class GameServer
 				MultiplicadorDoHakaiNoEnma = Jandirus.Core.World.CustosDoAlem.MultiplicadorDoHakai,
 				PrecoDoPasseDoEnma = Jandirus.Core.World.CustosDoAlem.PrecoDoPasse,
 				DiasDoPasseDoEnma = Jandirus.Core.World.CustosDoAlem.DiasDoPasse,
+				PasseComOPadraoDeUmDia = true,
+				PorcentoDosGanhosAteOVegeta = Jandirus.Core.Stats.CorteDaSaga.Porcento,   // (2026-12-06, o pedido 300)
 			}, new JsonSerializerOptions { WriteIndented = true }));
 		}
 		catch (Exception e) { GD.PushWarning($"[server] nao deu pra gravar o {NomeDoArquivoDoServidor}: {e.Message}"); }

@@ -387,13 +387,20 @@ public partial class MenuJogo
 	}
 
 	/// <summary>"ha 3 dias", "ha 2 h", "ha 5 min", "agora ha pouco" -- o tempo da memoria, sem falsa precisao.</summary>
+	/// <remarks>
+	/// (2026-12-06, o pedido 303) ...E NA LINGUA DE QUEM JOGA ("3 days ago", "just now"): o "ha {0} h" nao tem palavra fixa que o
+	/// tradutor ancore, e o tempo ficava em portugues no meio da linha em ingles (o dono: *"mesmo botando o jogo em ingles ainda fica
+	/// em portugues"*).
+	/// </remarks>
 	internal static string HaQuantoTempo(uint segundos) => segundos switch
 	{
-		< 90 => "agora há pouco",
-		< 90 * 60 => $"há {Math.Max(2, (int)Math.Round(segundos / 60.0))} min",
-		< 36 * 3600 => $"há {Math.Max(2, (int)Math.Round(segundos / 3600.0))} h",
-		_ => $"há {Math.Max(2, (int)Math.Round(segundos / 86400.0))} dias",
+		< 90 => Idioma.EmIngles ? "just now" : "agora há pouco",
+		< 90 * 60 => Ha(Math.Max(2, (int)Math.Round(segundos / 60.0)), "min", "min"),
+		< 36 * 3600 => Ha(Math.Max(2, (int)Math.Round(segundos / 3600.0)), "h", "h"),
+		_ => Ha(Math.Max(2, (int)Math.Round(segundos / 86400.0)), "dias", "days"),
 	};
+
+	private static string Ha(int n, string unidade, string unit) => Idioma.EmIngles ? $"{n} {unit} ago" : $"há {n} {unidade}";
 
 	/// <summary>O rotulo da barra: o nome da medida e, na mesma linha, o que ela mede.</summary>
 	internal const string RotuloDoConvivio = "Convívio  ·  quanto vocês já conviveram";

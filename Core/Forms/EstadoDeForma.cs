@@ -582,6 +582,14 @@ public sealed class EstadoDeForma
 		// que ja quer dizer "o corpo nao esta no estado que essa forma pede".
 		if (perfil.EmLarva) return RecusaForma.FormaErrada;
 
+		// (2026-12-06, o pedido 301) DE MACACO GIGANTE NAO SE SOBE A ESCADA -- o dono: *"ao virar oozaru e virar ssj type c o personagem volta
+		// pra base e staca os buffs do oozaru com ssj type c"*. A fera e um estado ao lado da escada (`ServerPlayer.Oozaru`), e este funil nao
+		// sabia dela: a forma entrava por cima do macaco, com o multiplicador dela VEZES o da fera (medido em 2026-12-06: o C-Type do Lendario,
+		// 16,8x, com os 1,5x do macaco por cima), e o boneco trocava o corpo de macaco pelo da forma. No DM as duas ocupam o mesmo lugar
+		// (`slot = sFORM`) e a segunda e recusada. Por aqui respondem o C, a tecla de forma, o que o cerebro le (`LerCapacidades`), a raiva e
+		// o mestre. Descer continua podendo (logo acima).
+		if (perfil.EmFera) return RecusaForma.FormaErrada;
+
 		FormaDef? d = Catalogo.Def(alvo);
 		if (d == null) return RecusaForma.ForaDeOrdem;
 

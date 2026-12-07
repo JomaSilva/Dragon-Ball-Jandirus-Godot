@@ -696,12 +696,14 @@ public partial class GameServer
 			AplicarForma(pl);
 			pl.CenaSegundos = 0;
 			f.Ki = f.MaxKi;
+			// (2026-12-06, o pedido 301) o degrau que o C subiria e medido ANTES da fera: dentro dela a escada nao oferece degrau nenhum (o
+			// macaco gigante nao se transforma), e a contraprova desta regua e que havia pra onde subir
+			string degrauDoCAntesDaFera = est.Proxima(f.BP, Perfil(pl))?.Id ?? "";
 			VirarFera(pl, FormaOozaru.Regular);
 			double cenaDaFera10 = pl.CenaSegundos;
-			string degrauDoCNaFera = est.Proxima(f.BP, Perfil(pl))?.Id ?? "";
 			doC = CDuplo();
 			string formaDepoisDoC = Forma();
-			// (cada regua monta a cena dela: no jogo de antes o C de cima ja tinha subido a escada por cima da fera)
+			// (cada regua monta a cena dela: sem o portao do pedido 267 o C de cima mexe no corpo -- ate o pedido 301, subia por cima da fera)
 			est.Entrar(Catalogo.IdBase);
 			AplicarForma(pl);
 			pl.CenaSegundos = pl.FormaSegundos = cenaDaFera10;
@@ -710,9 +712,9 @@ public partial class GameServer
 			daTecla = Tecla(Catalogo.IdSsj1);
 			Checa("(o pedido 267) NA CENA DO OOZARU O C DUPLO TAMBEM NAO FAZ NADA: com o corpo preso pela cena da fera, a escada continua na "
 				  + "base e nada sai do servidor alem do aviso",
-				  pl.Oozaru == FormaOozaru.Regular && cenaDaFera10 > 0 && degrauDoCNaFera.Length > 0 && formaDepoisDoC == Catalogo.IdBase
+				  pl.Oozaru == FormaOozaru.Regular && cenaDaFera10 > 0 && degrauDoCAntesDaFera.Length > 0 && formaDepoisDoC == Catalogo.IdBase
 				  && doC.Anuncios == 0 && SoOAviso(doC.Falas),
-				  $"fera {pl.Oozaru}, a cena prende {cenaDaFera10:0.##} s; o C subiria pra '{degrauDoCNaFera}'; depois do C: {formaDepoisDoC}, "
+				  $"fera {pl.Oozaru}, a cena prende {cenaDaFera10:0.##} s; sem ela o C subiria pra '{degrauDoCAntesDaFera}'; depois do C: {formaDepoisDoC}, "
 				  + $"{doC.Anuncios} anuncio(s) [{Ultimos(doC.Falas)}]");
 			Checa("(o pedido 267) ...NEM A TECLA DE FORMA: na cena da fera a tecla do Super Saiyajin nao muda a forma e nada sai do servidor -- nem "
 				  + "o aviso, que o C de cima ja deu nesta cena",

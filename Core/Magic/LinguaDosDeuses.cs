@@ -18,15 +18,17 @@ namespace Jandirus.Core.Magic;
 /// e essa ausencia e a regra.
 /// ==========================================================================================
 ///
-/// ============================ SAO **DOIS** EIXOS, E ESSA E A ARMADILHA NOMEADA ============================
+/// ============================ SAO **TRES** EIXOS, E ESSA E A ARMADILHA NOMEADA ============================
 /// A Fase 0 avisou por escrito que ligar um e esquecer o outro e o defeito que este repo mais paga
-/// ("regra ligada em UM chamador e esquecida no outro"). Os dois:
+/// ("regra ligada em UM chamador e esquecida no outro"). Os tres:
 ///
 ///   * **CARGO** -- `divine_rank_now()` (:28-34), onze cargos comparados por identidade;
-///   * **SANGUE** -- `godtongue_check()` (:39), `Race` OU `Parent_Race` igual a "Kai" ou "Demigod".
+///   * **SANGUE** -- `godtongue_check()` (:39), `Race` OU `Parent_Race` igual a "Kai" ou "Demigod";
+///   * **A LINGUA APRENDIDA** -- (2026-12-07, o pedido 306) este nao e do DM: a lingua dos Deuses das linguas do say, que se aprende
+///     ouvindo, sabida INTEIRA. Ver <see cref="Aprendida"/>.
 ///
-/// As duas metades estao neste arquivo, num metodo so (<see cref="Reavaliar"/>), justamente pra que
-/// nao haja como chamar uma sem a outra. A bancada exige as duas separadamente.
+/// Os tres estao neste arquivo, num metodo so (<see cref="Reavaliar"/>), justamente pra que
+/// nao haja como chamar um sem os outros. A bancada exige cada um separadamente.
 /// ======================================================================================================
 /// </summary>
 public static class LinguaDosDeuses
@@ -112,15 +114,30 @@ public static class LinguaDosDeuses
 		|| RacasDivinas.Contains(racaMae, StringComparer.OrdinalIgnoreCase);
 
 	// =====================================================================
-	// OS DOIS JUNTOS
+	// EIXO 3 -- A LINGUA APRENDIDA (2026-12-07, o pedido 306)
+	// =====================================================================
+	/// <summary>
+	/// QUANTO DA LINGUA DOS DEUSES ESTA ALMA APRENDEU, de 0 a 1: o valor CRU da ficha (<see cref="Stats.Fighter.Linguas"/>), o que o ouvido
+	/// e o ensino escrevem (`Races.Linguas.Ouvir` e `Races.Linguas.Ensinar`). O dono -- *"mesmo aprendendo a lingua dos deuses nao da pra
+	/// usar as super esferas, somente quem nasce ta conseguindo, corrija"*: as linguas do say (o pedido 118) deixavam aprender a dos Deuses
+	/// ouvindo, e a marca do Super Shenron so olhava o cargo e o sangue.
+	///
+	/// CRU, e nao a `Races.Linguas.Maestria`: aquela devolve 1 pra quem ja tem a marca, e o portao perguntaria por ele mesmo. O limiar
+	/// (<see cref="Reavaliar"/>) e o MESMO do `Races.Linguas.PodeFalar` (>= 1): quem a sabe inteira fala no chat e desperta o Super
+	/// Shenron, e a marca fica pra sempre, como a do cargo.
+	/// </summary>
+	public static double Aprendida(Stats.Fighter f) => f.Linguas.GetValueOrDefault(Races.Linguas.DosDeuses);
+
+	// =====================================================================
+	// OS TRES JUNTOS (2026-12-07, o pedido 306)
 	// =====================================================================
 	/// <summary>
 	/// **`godtongue_check()`** (`WishTable.dm:37-43`) -- devolve se esta alma fala a lingua DEPOIS
 	/// desta avaliacao.
 	///
 	/// A ORDEM E A DO DM e ela importa: primeiro `if(godtongue) return 1` (quem ja sabe, sabe -- nem se
-	/// olha o cargo), depois os dois eixos. Sem essa primeira linha, um Kaio destituido perderia a
-	/// lingua e o comentario do original (*"rank divino atual ou PASSADO"*) seria mentira.
+	/// olha o cargo), depois os eixos (o terceiro, a lingua aprendida, e do port: 2026-12-07, o pedido 306). Sem essa primeira linha, um
+	/// Kaio destituido perderia a lingua e o comentario do original (*"rank divino atual ou PASSADO"*) seria mentira.
 	///
 	/// **ELA NAO DESLIGA NUNCA.** Devolver `false` aqui significa "ainda nao aprendeu", jamais
 	/// "esqueceu": quem chama escreve o resultado por cima do campo, e como `ja == true` sai `true`, o
@@ -128,14 +145,15 @@ public static class LinguaDosDeuses
 	/// </summary>
 	/// <param name="ja">O valor atual do campo na ficha.</param>
 	/// <param name="cargo">A chave do cargo que esta alma carrega AGORA ("" = nenhum).</param>
-	public static bool Reavaliar(bool ja, string cargo, string raca, string racaMae) =>
-		ja || CargoEhDivino(cargo) || SangueDivino(raca, racaMae);
+	/// <param name="aprendida">(2026-12-07, o pedido 306) A lingua dos Deuses aprendida, de 0 a 1 (<see cref="Aprendida"/>): inteira, liga.</param>
+	public static bool Reavaliar(bool ja, string cargo, string raca, string racaMae, double aprendida) =>
+		ja || CargoEhDivino(cargo) || SangueDivino(raca, racaMae) || aprendida >= 1;
 
 	/// <summary>
 	/// A FRASE DE QUANDO SE APRENDE -- `to_chat` de `WishTable.dm:41`, traduzida.
 	///
-	/// Ela e uma constante e nao um literal solto porque sai de dois lugares (o login e a coroacao) e
-	/// duas copias de um texto sao duas copias que divergem.
+	/// Ela e uma constante e nao um literal solto porque sai de mais de um lugar (o login, a coroacao e -- 2026-12-07, o pedido 306 -- a
+	/// fala que completa a lingua ouvindo, no `Mandar`) e duas copias de um texto sao duas copias que divergem.
 	/// </summary>
 	public const string FraseAoAprender =
 		"Você compreende a LÍNGUA DOS DEUSES. O que se aprende do divino jamais se esquece.";
@@ -153,5 +171,6 @@ public static class LinguaDosDeuses
 	public const string FraseDaRecusa =
 		"Você grita para os céus... e NADA acontece. Só a LÍNGUA DOS DEUSES desperta o Super Shenlong "
 		+ "-- cargos divinos (atuais ou passados) a conhecem, e o sangue Kai ou Demigod nasce com ela. "
+		+ "Quem a aprende por inteiro, ouvindo, também fala. "
 		+ "Ou TRANSFIRA as sete a alguém que fale (verbo Transferir Super Esferas).";
 }

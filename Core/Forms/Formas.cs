@@ -1201,6 +1201,10 @@ public enum NivelDeRaiva
 /// se ha alguem absorvido, se a cabeca aguentou, se o corpo esta dormindo. E com o repouso no lugar dela, cair, reverter (X)
 /// e entrar no jogo levam o Majin pra Forma Pura pelos MESMOS caminhos que levam todo mundo pro proprio repouso.
 /// </param>
+/// <param name="EmFera">
+/// (2026-12-06, o pedido 301) O CORPO ESTA DE MACACO GIGANTE (`ServerPlayer.Oozaru`, comum ou Dourado). A fera e um estado ao lado da escada,
+/// e quem a conhece e o servidor: e ele que preenche isto, pra o <see cref="EstadoDeForma.Avaliar"/> recusar a subida por cima dela.
+/// </param>
 public readonly record struct PerfilDeFormas(
 	string Raca = "",
 	string Classe = "",
@@ -1217,7 +1221,8 @@ public readonly record struct PerfilDeFormas(
 	int MarcoBio = 0,
 	bool CanSsj = false,
 	string PisoProprio = "",
-	bool EmLarva = false)
+	bool EmLarva = false,
+	bool EmFera = false)
 {
 	/// <summary>
 	/// QUANTO VALE ESTA FLAG DE SKILL NESTE CORPO. Zero quando ele nao sabe a skill que a escreve --
@@ -2096,6 +2101,13 @@ public static class Catalogo
 					or LinhaDeForma.GodKi or LinhaDeForma.GodKiRose;
 		return escadaQueEscreveSsjOuLssj ? DouradoDoRabo : null;
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 304) A FORMA SEM SOBRANCELHA: o dono -- *"Ssj3 a sobrancelha fica da mesma cor da pele do personagem ou seja e
+	/// como se n tivesse sobrancelhas"*. So o Super Saiyajin 3, ao pe da letra (a `Desc` dele ja dizia "sobrancelhas somem"); o cliente pinta
+	/// a sobrancelha com a pele da testa (`CharacterVisual.PintarSobrancelha`).
+	/// </summary>
+	public static bool SemSobrancelha(FormaDef? d) => d?.Id == "ssj3";
 
 	// =====================================================================
 	// A PELE E O PORTE (dono, 2026-10-13)

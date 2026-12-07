@@ -125,6 +125,7 @@ public partial class TelaDeInventario : CanvasLayer
 			cli.CarteiraMudou += AoMudarMochila;   // a fileira da carteira mostra os dois saldos
 			cli.SaqueAberto += AbrirSaque;
 			cli.AtributosRecebidos += AoMudarAtributos;   // (2026-10-18) qual peso esta vestido, a % guardada e os degraus do corpo chegam pela ficha lenta
+			cli.PeerLeft += AoSairDoMundo;   // (2026-12-05, o pedido 293) o corpo revistado saiu: a tela dele fecha
 		}
 	}
 
@@ -137,6 +138,22 @@ public partial class TelaDeInventario : CanvasLayer
 		cli.CarteiraMudou -= AoMudarMochila;
 		cli.SaqueAberto -= AbrirSaque;
 		cli.AtributosRecebidos -= AoMudarAtributos;
+		cli.PeerLeft -= AoSairDoMundo;
+	}
+
+	/// <summary>DEFEITO INJETADO (bancada --diaganimais): a tela da mochila de um corpo que saiu do mundo fica aberta, como ate 2026-12-05
+	/// (o pedido 293). Desligado no jogo.</summary>
+	public static bool CorpoSomeSemFecharDeTeste;
+
+	/// <summary>
+	/// (2026-12-05, o pedido 293) O CORPO REVISTADO SAIU DO MUNDO (`S2C.PeerLeft`): a carcaca esvaziada ou desfeita, o NPC removido, o
+	/// jogador que saiu da zona -- a tela na mochila dele fecha, como o `S2C.Saque` de id zero a fecharia. Sem isto a tela ficava na foto
+	/// de antes ate o proximo clique, que so rendia o aviso de ninguem nocauteado. O servidor fecha a de quem tirou a ultima carne
+	/// (`GameServer.Saquear`); esta e a de quem revistava junto, e a de todo outro jeito de o corpo sumir. O deposito (id negativo) fica.
+	/// </summary>
+	private void AoSairDoMundo(int id)
+	{
+		if (_saque is { Caido: > 0 } alheia && alheia.Caido == id && !CorpoSomeSemFecharDeTeste) Fechar();
 	}
 
 	private void AoMudarMochila() { if (_raiz.Visible) Redesenhar(); }
@@ -903,6 +920,9 @@ public partial class TelaDeInventario : CanvasLayer
 	/// <summary>A tela esta aberta na mochila de um caido, com quantas linhas, e o titulo. SO PRA BANCADA.</summary>
 	public (bool Aberto, int Itens, string Titulo) SaqueDeTeste =>
 		(IsInstanceValid(_raiz) && _raiz.Visible && _saque != null, _saque?.Leva.Count ?? 0, _titulo.Text);
+
+	/// <summary>(2026-12-05, o pedido 293) O id do corpo cuja mochila a tela mostra (0 = a minha). SO PRA BANCADA.</summary>
+	public int CaidoDoSaqueDeTeste => _saque?.Caido ?? 0;
 
 	/// <summary>A tela esta aberta na MINHA mochila? SO PRA BANCADA.</summary>
 	public bool MinhaAbertaDeTeste => IsInstanceValid(_raiz) && _raiz.Visible && _saque == null;

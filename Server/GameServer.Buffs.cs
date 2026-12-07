@@ -181,9 +181,13 @@ public partial class GameServer
 	private Fighter FichaSemOsBuffs(ServerPlayer pl)
 	{
 		Dictionary<string, BuffAtivo> meus = BuffsDe(pl.Id);
-		if (meus.Count == 0 || BuffVaiProDiscoDeTeste) return pl.Ficha;
+		// (2026-12-06, o pedido 301) A FERA TAMBEM E DA SESSAO: o macaco gigante nao esta no registro de buffs, e a ficha de quem saia do jogo
+		// de macaco ia pro disco com os numeros dele -- ver `TirarAFeraDaFicha`.
+		bool deFera = pl.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao;
+		if ((meus.Count == 0 && !deFera) || BuffVaiProDiscoDeTeste) return pl.Ficha;
 		Fighter copia = JsonSerializer.Deserialize<Fighter>(JsonSerializer.Serialize(pl.Ficha, CopiaDeFicha), CopiaDeFicha)!;
 		foreach (BuffAtivo b in meus.Values) Desfazer(copia, b);
+		if (deFera) TirarAFeraDaFicha(copia, pl.Oozaru, pl);
 		copia.kibuffon = 0;   // a chave e DERIVADA dos buffs de pe (`SincronizarBuffDeKi`): sem nenhum, desligada
 		copia.Statify();
 		return copia;

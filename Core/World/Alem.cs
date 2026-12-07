@@ -229,10 +229,14 @@ public static class Alem
 	/// <summary>(v0.3.0) O passe pro mundo dos vivos: 100.000 zeni (o dono, 2026-10-15). Nao existe no DM.</summary>
 	public const double PrecoDoPasseDoEnma = 100_000;
 
-	/// <summary>(v0.3.0) Quantos dias o passe vale -- DIAS DO JOGO, o dia do ceu (`Espaco.SegundosPorDiaInGame`).</summary>
-	public const int DiasDoPasseDoEnma = 7;
+	/// <summary>
+	/// (v0.3.0) Quantos dias o passe vale -- DIAS DO JOGO, o dia do ceu (`Espaco.SegundosPorDiaInGame`). E o PADRAO do servidor: o admin o muda
+	/// pelo `servidor.json` ou pela aba Admin (`CustosDoAlem.DiasDoPasse`). (2026-12-06, o pedido 299) UM DIA -- o dono: *"mude q a config
+	/// padrao do tempo q vc pode visitar um planeta como morto seja 1 dia (24 mins)"*. Eram 7.
+	/// </summary>
+	public const int DiasDoPasseDoEnma = 1;
 
-	/// <summary>O prazo do passe em ms de relogio: 7 dias de 24 min = 2 h 48 min.</summary>
+	/// <summary>O prazo padrao do passe em ms de relogio: 1 dia de 24 min (eram 7 dias, 2 h 48 min, ate 2026-12-06).</summary>
 	public const long MsDoPasseDoEnma = (long)(DiasDoPasseDoEnma * Espaco.SegundosPorDiaInGame * 1000);
 
 	/// <summary>Onde o Enma senta, na grade do Godot -- a mesma conversao da <see cref="MesaDoEnma"/>.</summary>

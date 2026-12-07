@@ -698,8 +698,13 @@ public partial class CharacterVisual : Node2D
 	/// </summary>
 	private void TingirCabelo(Color? cor, bool matiz)
 	{
-		if (_cabelo is not { } cb || !IsInstanceValid(cb) || cb.Material is not ShaderMaterial mc) return;
+		if (_cabelo is not { } cb || !IsInstanceValid(cb) || cb.Material is not ShaderMaterial mc)
+		{
+			PintarSobrancelha();   // (2026-12-06, o pedido 304) o careca tambem: no SSJ3 a sobrancelha dele vira pele, sem cabelo nenhum
+			return;
+		}
 		(cor is null ? BaseDaFicha(CamadaTingida.Cabelo) : Tinta.De(cor, matiz)).Escrever(mc);
+		PintarSobrancelha();   // (2026-12-06, o pedido 304) a sobrancelha segue o cabelo: toda forma passa por aqui, a fusao inclusa
 	}
 
 	/// <summary>
@@ -732,6 +737,77 @@ public partial class CharacterVisual : Node2D
 		if (_rabo is not { } rb || rb.Material is not ShaderMaterial mr) return;
 		(cor is null ? BaseDaFicha(CamadaTingida.Rabo) : Tinta.De(cor)).Escrever(mr);
 	}
+
+	/// <summary>
+	/// ============================ A SOBRANCELHA NA COR DO CABELO (2026-12-06, o pedido 304) ============================
+	/// O dono: *"as sobrancelhas deveriam ficar na mesma cor do cabelo do personagem na transformacao q ele ta"*, e no Super Saiyajin 3 *"da
+	/// mesma cor da pele"*. A sobrancelha e um traco da folha do CORPO, e quem diz onde ela esta em cada quadro e a mascara da folha
+	/// (`Sobrancelhas`): aqui so se escreve no material o que o shader faz com ela --
+	///   * 1, A COR DO CABELO, SO NA FORMA QUE MEXE NO CABELO: "na transformacao q ele ta", ao pe da letra -- a forma troca a folha do
+	///     cabelo (`SufixoDoCabelo`) ou o tinge (`CorDoCabelo`), ou seja `Catalogo.ModoDoCabelo` diferente de `Base`. Na base (a cor da
+	///     ficha, o grisalho da velhice, o cinza do Neo Tuffle) e na forma que nao mexe no cabelo (o Wrathful, o Mistico) fica a da arte.
+	///     A cor e o tom mais frequente da arte do cabelo vestido passado pela MESMA tinta que o cabelo tem agora (a cor da forma, a matiz
+	///     do Blue) -- a tinta e lida do material do cabelo, e nao recalculada;
+	///   * 2, A PELE (o SSJ3, `Catalogo.SemSobrancelha`): o shader poe no lugar o pixel da testa, antes da tinta do corpo. Decidido ANTES
+	///     de perguntar pelo cabelo: a pele nao pede cor, e o careca em SSJ3 (sem camada de cabelo) tambem fica sem sobrancelha -- o careca
+	///     em SSJ, sem cabelo de onde tirar a cor, fica com a da arte;
+	///   * 0, NADA: o resto, e a folha sem mascara (as racas de rosto desenhado de outro jeito) -- como sempre foram.
+	/// NAS DUAS CAMADAS DE CORPO. O corpo MUSCULOSO da forma (o USSJ grau 2 e 3, o Lendario) e uma folha inteira e opaca por cima do corpo
+	/// (`CorposDeForma.Musculoso`), e a sobrancelha que se ve e a dele: as tres folhas musculosas tem mascara propria. As outras folhas de
+	/// forma (a pelagem do SSJ4, o macaco, o Frost Demon) nao tem, e ficam no 0.
+	/// Chamado pelo <see cref="TingirCabelo"/> (toda forma -- o corpo da forma e vestido ANTES do cabelo --, a fusao e o careca inclusos) e pelo
+	/// <see cref="Vestir"/> (a ficha nova pode trocar as folhas).
+	/// ==================================================================================================================
+	/// </summary>
+	private void PintarSobrancelha()
+	{
+		int modo = SobrancelhaComoEsta;
+		Vector3 cor = Vector3.Zero;
+		if (Jandirus.Core.Forms.Catalogo.SemSobrancelha(_formaVestida)) modo = SobrancelhaDaPele;
+		else if (Jandirus.Core.Forms.Catalogo.ModoDoCabelo(_formaVestida) != Jandirus.Core.Forms.ModoDoCabelo.Base
+			&& _cabelo is { } cb && IsInstanceValid(cb) && cb.Material is ShaderMaterial mcb
+			&& Sobrancelhas.CorDaArte(cb.GetMeta("src", "").AsString()) is { } arte)
+			(modo, cor) = (SobrancelhaDoCabelo, Tinta.Do(mcb).NaArte(arte));
+		PintarSobrancelhaEm(_corpo, FolhaVestidaNoCorpo, modo, cor);
+		PintarSobrancelhaEm(_corpoDaForma, FolhaVestidaNaForma, modo, cor);
+	}
+
+	/// <summary>
+	/// A SOBRANCELHA NUMA CAMADA DE CORPO: a mascara da folha que ela veste, a cor e o modo -- o 0 quando a folha nao tem mascara (o shader
+	/// nao pode ler uma textura que nao foi posta) e quando nao ha o que pintar, que e tambem o que DESFAZ a de uma forma que saiu.
+	/// </summary>
+	private static void PintarSobrancelhaEm(AnimatedSprite2D? camada, string folha, int modo, Vector3 cor)
+	{
+		if (camada is null || !IsInstanceValid(camada) || camada.Material is not ShaderMaterial m) return;
+		Texture2D? mascara = Sobrancelhas.Mascara(folha);
+		m.SetShaderParameter(UniSobrancelhaMascara, mascara is null ? default(Variant) : mascara);
+		m.SetShaderParameter(UniSobrancelhaCor, cor);
+		m.SetShaderParameter(UniSobrancelhaModo, mascara == null ? SobrancelhaComoEsta : modo);
+	}
+
+	/// <summary>As folhas que as duas camadas de corpo vestem agora (o `res://` do `.tres`), as chaves das mascaras. Vazio sem a camada.</summary>
+	private string FolhaVestidaNoCorpo => _corpo?.GetMeta("src", "").AsString() ?? "";
+
+	private string FolhaVestidaNaForma => _corpoDaForma?.SpriteFrames?.ResourcePath ?? "";
+
+	/// <summary>Os modos do `sobrancelha_modo` do `Personagem.gdshader` -- ver <see cref="PintarSobrancelha"/>.</summary>
+	private const int SobrancelhaComoEsta = 0, SobrancelhaDoCabelo = 1, SobrancelhaDaPele = 2;
+
+	private static readonly StringName
+		UniSobrancelhaModo = "sobrancelha_modo", UniSobrancelhaCor = "sobrancelha_cor", UniSobrancelhaMascara = "sobrancelha_mascara";
+
+	/// <summary>
+	/// A SOBRANCELHA ARMADA VAI PRA COPIA DA CAMADA que desenha a MESMA folha -- a foto do <see cref="Fotografar(bool)"/>, que a miragem
+	/// simples do Zanzoken mostra como esta: o modo, a cor e a mascara. NAO nas copias de outra folha: a passagem (`TocarPassagem`) e a gosma
+	/// do Majin (`CorpoParaOsPedacos`) desenham folhas que a mascara do corpo nao mede.
+	/// </summary>
+	private static void CopiarSobrancelha(ShaderMaterial de, ShaderMaterial para)
+	{
+		foreach (StringName u in UnisDaSobrancelha) para.SetShaderParameter(u, de.GetShaderParameter(u));
+	}
+
+	/// <summary>Os tres uniforms da sobrancelha. Depois dos nomes, de proposito: o inicializador estatico corre na ordem do arquivo.</summary>
+	private static readonly StringName[] UnisDaSobrancelha = [UniSobrancelhaModo, UniSobrancelhaCor, UniSobrancelhaMascara];
 
 	/// <summary>As tres camadas que a FORMA pinta por cima da ficha. Ver <see cref="BaseDaFicha"/>.</summary>
 	private enum CamadaTingida { Cabelo, Olho, Rabo }
@@ -775,9 +851,9 @@ public partial class CharacterVisual : Node2D
 		// nao e escolha de ninguem, e a marca da posse (`Appearance.CabeloDoTuffle`).
 		// (2026-12-02, o pedido 281) E MENOS QUEM PASSOU DO AUGE DA RACA: *"o cabelo dele fica branco"*, de uma vez, o Saiyajin tambem
 		// (`Appearance.CabeloDeVelho`, o bit 4 do segundo byte de marcas). Depois do Tuffle (a posse manda) e antes do `CabeloNatural`.
-		// O rabo nao muda.
+		// O rabo nao muda. (2026-12-06, o pedido 304) Grisalho, e nao mais branco: ver `Appearance.CinzaDaVelhice` e `GrisalhoNaArte`.
 		CamadaTingida.Cabelo => _ficha is { CabeloDoTuffle: true } ? Tinta.DaFicha(Appearance.CinzaDoTuffle)
-			: _ficha is { CabeloDeVelho: true } ? Tinta.DaFicha(Appearance.BrancoDaVelhice)
+			: _ficha is { CabeloDeVelho: true } ? Tinta.DaFicha(GrisalhoNaArte())
 			: _ficha is { } f && !VisualCatalog.CabeloNatural(_racaDaFicha) ? Tinta.DaFicha(f.CorCabelo) : Tinta.Nenhuma,
 		CamadaTingida.Olho => _ficha is { } f2 ? Tinta.DaFicha(f2.CorOlho) : Tinta.Nenhuma,
 		CamadaTingida.Rabo => !RaboSemACorDoCabeloDeTeste && _ficha is { CorCabelo: { } cc }
@@ -785,6 +861,25 @@ public partial class CharacterVisual : Node2D
 			? Tinta.DaFicha(new Rgb((byte)(cc.R / 2), (byte)(cc.G / 2), (byte)(cc.B / 2))) : Tinta.Nenhuma,
 		_ => Tinta.Nenhuma,
 	};
+
+	/// <summary>
+	/// (2026-12-06, o pedido 304) O GRISALHO NA TELA, E NAO A TINTA: a tinta de cabelo e SOMADA a arte, e o cinza inteiro
+	/// (`Appearance.CinzaDaVelhice`) so da o cinza no penteado de arte preta -- o `Hair_Roxas` (arte 5f5f5f) saia branco (255) e a
+	/// `Hair_Raphtalia` (a9aaa9) mais branca ainda. A tinta e o que FALTA ao tom mais frequente da arte do cabelo vestido
+	/// (`Sobrancelhas.CorDaArte`) pra chegar ao cinza, canal a canal, e nada no canal que ja passa dele. Folha fora da tabela: o cinza inteiro.
+	/// (2026-12-07, a revisao do pedido 304) So o penteado da ficha passa pela conta -- ver a primeira linha do corpo.
+	/// </summary>
+	private Rgb GrisalhoNaArte()
+	{
+		Rgb alvo = Appearance.CinzaDaVelhice;
+		// SO NO PENTEADO DA FICHA: a forma que troca a folha do cabelo (a escada do Super Saiyajin) fica com o cinza inteiro somado, como
+		// ficava com o branco -- descontar a arte dourada dela deixaria o cabelo da forma CINZA, e o velho perderia o dourado sem ninguem pedir
+		if (Jandirus.Core.Forms.Catalogo.ModoDoCabelo(_formaVestida) != Jandirus.Core.Forms.ModoDoCabelo.Base) return alvo;
+		if (_cabelo is not { } cb || !IsInstanceValid(cb) || Sobrancelhas.CorDaArte(cb.GetMeta("src", "").AsString()) is not { } arte) return alvo;
+		return new Rgb(FaltaAoCinza(alvo.R, arte.X), FaltaAoCinza(alvo.G, arte.Y), FaltaAoCinza(alvo.B, arte.Z));
+	}
+
+	private static byte FaltaAoCinza(byte alvo, float arte) => (byte)Math.Max(0, alvo - (int)Math.Round(arte * 255));
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--diagcorrastro`): o rabo volta a ser o sprite cru, seja qual for a cor do
@@ -1332,6 +1427,16 @@ public partial class CharacterVisual : Node2D
 		public static Tinta Do(ShaderMaterial m) =>
 			new(m.GetShaderParameter(NomeDaTinta).AsVector3(), m.GetShaderParameter(NomeDoModo).AsInt32());
 
+		/// <summary>
+		/// (2026-12-06, o pedido 304) A COR QUE ESTA TINTA DA A UM PIXEL DA ARTE (0..1): a MESMA conta do `fragment` do `Personagem.gdshader`
+		/// -- a matiz pela luminancia x 2, ou a soma, presas em 1. E a cor da sobrancelha (<see cref="PintarSobrancelha"/>).
+		/// </summary>
+		public Vector3 NaArte(Vector3 arte) => Modo == ModoMatiz
+			? (Cor * (arte.Dot(Luminancia) * 2f)).Clamp(Vector3.Zero, Vector3.One)
+			: (arte + Cor).Clamp(Vector3.Zero, Vector3.One);
+
+		private static readonly Vector3 Luminancia = new(0.299f, 0.587f, 0.114f);
+
 		// Guardados pelo motivo de sempre: a `string` viraria um `StringName` novo por leitura, e a foto do
 		// rastro le uma tinta por camada por foto.
 		private static readonly StringName NomeDaTinta = "tinta", NomeDoModo = "tinta_modo";
@@ -1495,6 +1600,11 @@ public partial class CharacterVisual : Node2D
 		// `CorpoDaForma` nem chega a ser chamado -- o `SpriteFrames` e reatribuido igual).
 		// ==============================================================================================================
 		CorpoDaForma(_simboloDoCorpo);
+
+		// (2026-12-06, o pedido 304) A SOBRANCELHA DEPOIS DAS DUAS CAMADAS DE CORPO: a ficha nova pode ter trocado a folha do corpo (a pele)
+		// e, com ela, a do musculoso logo acima -- e a mascara armada em cada material tem de ser a da folha vestida. O `TingirCabelo` so
+		// passa na troca de forma, e este metodo nao o chama; na base esta linha escreve o modo 0.
+		PintarSobrancelha();   // a das folhas que a ficha vestiu
 
 		Reordenar();
 		Aplicar(force: true);
@@ -1896,6 +2006,8 @@ public partial class CharacterVisual : Node2D
 		if (f == null) { GD.PushWarning($"[visual] sprite ausente: {caminho}"); return; }
 		alvo.SpriteFrames = f;
 		alvo.SetMeta("src", caminho);
+		// (2026-12-06, a revisao do pedido 289) ...e se a folha e de capa, guardado UMA vez: o `_Process` pergunta por camada e por quadro
+		alvo.SetMeta(MetaCapa, VisualCatalog.EhCapa(caminho));
 		Ancorar(alvo, f);
 	}
 
@@ -2564,6 +2676,7 @@ public partial class CharacterVisual : Node2D
 				// (2026-12-01, o pedido 279) ...E O RUBRO DO KAIO-KEN VAI JUNTO: a foto de quem esta com ele aceso e vermelha como o
 				// corpo, e a miragem do `Zanzoken` o le deste material pra leva-lo ao dela.
 				mat.SetShaderParameter(UniKaioken, RubroDa(s));
+				CopiarSobrancelha(m, mat);   // (2026-12-06, o pedido 304) a copia desenha a mesma folha: a sobrancelha armada vai junto
 				q.Material = mat;
 			}
 			copia.AddChild(q);
@@ -4137,6 +4250,43 @@ public partial class CharacterVisual : Node2D
 	public string[] CamadasAcesasDeTeste() => [.. CamadasDeTeste().Where(c => c.Sprite.IsVisibleInTree()).Select(c => c.Nome)];
 
 	/// <summary>
+	/// (2026-12-06, o pedido 304) O QUE ESTA ARMADO NA SOBRANCELHA do corpo e do corpo da forma: o modo (0 nada, 1 a cor do cabelo, 2 a
+	/// pele), a cor e se a mascara no material e a da folha que a camada veste AGORA -- lido do material, pelo motivo do
+	/// `TintaDoCabeloDeTeste`. Nulo sem a camada. So pra bancada.
+	/// </summary>
+	public (int Modo, Vector3 Cor, bool MascaraDaFolha)? SobrancelhaDeTeste => ArmadaDeTeste(_corpo, FolhaVestidaNoCorpo);
+
+	public (int Modo, Vector3 Cor, bool MascaraDaFolha)? SobrancelhaDaFormaDeTeste => ArmadaDeTeste(_corpoDaForma, FolhaVestidaNaForma);
+
+	private static (int Modo, Vector3 Cor, bool MascaraDaFolha)? ArmadaDeTeste(AnimatedSprite2D? camada, string folha) =>
+		camada is { } c && IsInstanceValid(c) && c.Material is ShaderMaterial m
+			? (m.GetShaderParameter(UniSobrancelhaModo).AsInt32(), m.GetShaderParameter(UniSobrancelhaCor).AsVector3(),
+			   m.GetShaderParameter(UniSobrancelhaMascara).AsGodotObject() is Texture2D posta && Sobrancelhas.Mascara(folha) is { } dela
+			   && posta.GetInstanceId() == dela.GetInstanceId())
+			: null;
+
+	/// <summary>
+	/// (2026-12-06, o pedido 304) A FOTO SEM A SOBRANCELHA: a bancada desliga o efeito nas duas camadas de corpo (modo 0), fotografa, e o
+	/// religa pela porta de producao (<see cref="PintarSobrancelha"/>). O que muda entre as duas fotos e o que o efeito pinta.
+	/// </summary>
+	public void ApagarSobrancelhaDeTeste(bool apagar)
+	{
+		if (!apagar)
+		{
+			PintarSobrancelha();
+			return;
+		}
+		foreach (AnimatedSprite2D? camada in new[] { _corpo, _corpoDaForma })
+			if (camada is { } c && IsInstanceValid(c) && c.Material is ShaderMaterial m) m.SetShaderParameter(UniSobrancelhaModo, SobrancelhaComoEsta);
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 304) O QUADRO DO CORPO PRESO pela bancada: o relogio da pose fica no comeco deste quadro (no parado, o 1 e o olho
+	/// fechado do piscar e o 3 o aberto), e a pilha inteira segue o relogio como sempre. Nulo = o relogio de sempre.
+	/// </summary>
+	public int? QuadroDoCorpoPresoDeTeste;
+
+	/// <summary>
 	/// O cabelo esta DESENHADO na tela? Pra bancada.
 	///
 	/// Diferente do <see cref="TemCabeloDeTeste"/>, e a diferenca e o Oozaru: a camada continua
@@ -4489,6 +4639,94 @@ public partial class CharacterVisual : Node2D
 			   mb.GetShaderParameter("achatar").AsSingle())
 			: null;
 
+	/// <summary>
+	/// ============================ (2026-12-05, o pedido 289) A CAPA AO VENTO DA AURA DE CARGA ============================
+	/// O dono: *"os jogadores acharam q seria legal manter esse fps alto na capa ao usar power up quando ja tem a aura liberada (aura de carga
+	/// com ki control) mas nao ao meditar"*. Verdadeiro enquanto este corpo segura o C com a aura de carga acesa -- o bit cru do C que a
+	/// chama de carga recebe (`pl.AuraDaCarga`: so com Ki Control, parado e com folego). Quem escreve e a <see cref="CargaVisual.Definir"/> do
+	/// mesmo corpo, o funil por onde o `World` passa esse bit pros dois (o efeito `aura_carga` no meu corpo, o `EntityState.Carregando` do
+	/// snapshot nos outros): a condicao e a mesma que acende a chama, por construcao. A chama que fica acesa so pelo Ki acima de 100% (o
+	/// `Sobrecarregado`, depois de soltar o C) NAO e "usar power up" e nao venta (escolha minha, a confirmar). O que muda e o `_Process`.
+	/// ==================================================================================================================
+	/// </summary>
+	public bool CapaAoVento
+	{
+		get => _capaAoVento;
+		set
+		{
+			if (_capaAoVento == value) return;   // a `CargaVisual.Definir` escreve o mesmo bit a cada snapshot, em todo corpo
+			_capaAoVento = value;
+			ReescolherAsCapas();                 // (2026-12-06, o pedido 295) a capa escolhe a animacao de novo quando o vento vira
+		}
+	}
+
+	private bool _capaAoVento;
+
+	/// <summary>
+	/// ============================ (2026-12-06, o pedido 295) A CAPA SEM BALANCO DESENHADO EM PE ANDA NO LUGAR AO VENTO ============================
+	/// Das onze folhas de <see cref="VisualCatalog.Capas"/> so duas tem balanco desenhado parado (`Clothes_HoodedCloak`, 8 quadros; `FlowingCape`,
+	/// 7). Seis nao tem `default_*` (em pe emprestam o `walk_*`, congelado no quadro 0 como toda emprestada) e tres tem `default_*` de um quadro
+	/// so: com a aura de carga acesa as nove ficavam paradas -- 0 trocas de quadro por segundo, medido na `--diagcapa`. Perguntado no fecho do
+	/// pedido 289 ("quer que as outras 9 capas tambem balancem no power up, com os 4 quadros de andar delas?"), o dono: *"Sim, balancar"*.
+	///
+	/// A REGRA VALE em pe e parado (a familia `default`), com a <see cref="CapaAoVento"/> acesa, na camada de capa. Duas linhas a leem:
+	///   * o <see cref="Escolher"/> poe no `walk_*` do lado a capa cuja parada propria nao tem mais de um quadro (as tres de um quadro so; as
+	///     seis sem `default_*` ja caiam nele). A capa de balanco desenhado continua na parada dela, como no pedido 289;
+	///   * o `Aplicar` da camada conta esse `walk_*` como "na pose" (a meta `sync`), e ai e o ramo do vento do <see cref="_Process"/> que gira
+	///     os quatro quadros dele a cada <see cref="CicloDaCapaAoVento"/> (40 trocas por segundo) -- a regra e o botao das duas capas de arte.
+	/// SO EM PE: sentada e caida a capa continua calma (*"mas nao ao meditar"*); voando, socando e treinando ela fica na animacao em que
+	/// estava; e sem a aura nada muda (escolha minha, a confirmar: e o que as duas capas de arte fazem -- no voo elas tambem nao balancam).
+	/// ================================================================================================================================================
+	/// </summary>
+	private bool CapaAndaNoLugarAoVento(AnimatedSprite2D sprite, string familia) =>
+		familia == "default" && _capaAoVento && !CapaSemVentoDeTeste && !CapaParadaAoVentoDeTeste && EhCapa(sprite);
+
+	/// <summary>
+	/// (2026-12-06, o pedido 295) O VENTO LIGOU OU DESLIGOU: so as camadas de capa escolhem a animacao de novo (sem isto a capa so trocaria na
+	/// proxima mudanca de pose). NAO e o `Aplicar(force)` do boneco inteiro: aquele zera o relogio do corpo, e a piscada do corpo parado
+	/// recomecaria a cada aperto do C.
+	/// </summary>
+	private void ReescolherAsCapas()
+	{
+		string? doCorpo = _corpo == null ? null : Escolher(_corpo, null);
+		foreach (AnimatedSprite2D s in _camadas)
+			if (EhCapa(s)) Aplicar(s, doCorpo, force: false);
+	}
+
+	/// <summary>
+	/// O CICLO INTEIRO DA CAPA AO VENTO, em segundos: a folha toda toca uma vez a cada 0,1 s -- o ritmo que os jogadores viam e pediram pra
+	/// manter (era o 0,1 s do quadro unico do corpo sentado: `Clothes_HoodedCloak` 12 quadros = 120 por segundo, `FlowingCape` 7 = 70). O
+	/// dono ajusta aqui: 0,2 = metade da velocidade.
+	/// </summary>
+	public const double CicloDaCapaAoVento = 0.1;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--diagcapa`): sentado e caido, a camada volta a ser espremida no quadro unico do corpo -- a capa a 120
+	/// quadros por segundo do relato. Lido pela linha do `ritmoDesenhado` no <see cref="_Process"/>. Falso em jogo, sempre.
+	/// </summary>
+	public static bool CapaNoCompassoDoCorpoDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--diagcapa`): a aura de carga nao venta a capa -- em pe ela fica no compasso do corpo parado, o jogo de
+	/// antes. Lido pela linha do `capaAoVento` no <see cref="_Process"/>. Falso em jogo, sempre.
+	/// </summary>
+	public static bool CapaSemVentoDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--diagcapa`): as capas sem balanco desenhado em pe voltam a ficar paradas com a aura de carga -- o jogo de
+	/// antes do pedido 295. Lido pelo <see cref="CapaAndaNoLugarAoVento"/>. Falso em jogo, sempre.
+	/// </summary>
+	public static bool CapaParadaAoVentoDeTeste;
+
+	/// <summary>A meta em que o `Trocar` guarda se a folha da camada e de capa (<see cref="VisualCatalog.Capas"/>), escrita junto do `src`.</summary>
+	private static readonly StringName MetaCapa = "capa";
+
+	/// <summary>
+	/// Esta camada veste uma capa? Perguntado por camada e por quadro (sentado, caido e com a aura de carga acesa), e por isso le o `bool`
+	/// que o `Trocar` guardou e nao o caminho da folha: a `string` do caminho era uma alocacao a cada pergunta (2026-12-06, a revisao).
+	/// </summary>
+	private static bool EhCapa(AnimatedSprite2D s) => s.GetMeta(MetaCapa, false).AsBool();
+
 	public override void _Process(double delta)
 	{
 		if (_flash > 0)
@@ -4535,6 +4773,12 @@ public partial class CharacterVisual : Node2D
 			ritmo = RitmoDaPernada();
 		}
 		_relogio = ciclo > 0 ? (_relogio + delta * ritmo) % ciclo : 0;
+		// (2026-12-06, o pedido 304) a bancada prende o corpo num quadro do piscar -- ver `QuadroDoCorpoPresoDeTeste`
+		if (QuadroDoCorpoPresoDeTeste is int preso && CompassoDe(_corpo) is { TemAnimacao: true } cp)
+		{
+			int q = Math.Clamp(preso, 0, cp.Quadros - 1);
+			_relogio = (q > 0 ? cp.Fim[q - 1] : 0) + 1e-4;
+		}
 
 		// ============================ UM SEGUNDO RELOGIO, E ELE NAO PODE SER O DE CIMA ============================
 		// O `_relogio` e a FASE DENTRO DO CICLO DO CORPO: o `Aplicar` o zera a cada troca de pose (pra
@@ -4546,6 +4790,26 @@ public partial class CharacterVisual : Node2D
 		_relogioSolto += delta;
 
 		double fase = ciclo > 0 ? _relogio / ciclo : 0;   // 0..1 dentro do ciclo do corpo
+
+		// ============================ (2026-12-05, o pedido 289) SENTADO E CAIDO, A CAPA ANDA NO TEMPO DELA ============================
+		// O dono: *"capas ao sentar no chao balancam mt rapido, como se o fps da animacao ficasse absurdamente alto [...] nocauteado isso
+		// acontece tb oq n deveria"*. O corpo-base medita e cai num quadro SO de 0,1 s (`NewPaleMale`: `meditate` e `ko`, 1 quadro de delay
+		// 1), e a linha do `alvo` la embaixo espreme o ciclo INTEIRO da camada nesse 0,1 s: a `Clothes_HoodedCloak` sentada (12 quadros de
+		// 0,1 s no `meditate`) trocava 120 quadros por segundo, a `Clothes_HoodlessCloak` igual, a `ClothesDaimaouCape` 40, a `FlowingCape`
+		// caida (7 no `ko`) 70. Sentada e caida, a capa nao anda mais depressa do que foi DESENHADA: quando o ciclo do corpo e mais curto
+		// que o dela, ela anda no ritmo dela, no relogio solto (o mesmo dos efeitos, acima). SO meditar e nocaute, as duas poses que o dono
+		// citou: o soco (`flick`) continua no relogio do corpo (a `--diagforma` cobra) e o raio segurado tambem.
+		// (2026-12-06, a revisao) DUAS CERCAS, as duas na linha do `alvo`: (1) SO QUANDO O CORPO APERTARIA A CAPA -- dos 54 corpos jogaveis,
+		// 20 meditam em varios quadros: nos de ciclo curto (`Makyojin`, `Albino Namek`, `White Male`: 2 quadros em 0,2 s, a capa a 60 por
+		// segundo) vale o tempo desenhado; nos de ciclo longo (`Goron` 3,6 s, `Demon4` 4,6 s, a `female majin base (small)` caida 2,8 s) a
+		// capa segue o corpo, mais devagar, como sempre seguiu; (2) SO A CAPA -- o dono disse "capas": o `Hair_Goku` sentado (20 trocas por
+		// segundo em vez de 10) e as `Phoenix*` (110) sofrem o mesmo aperto e ficam como estavam ate ele dizer (pergunta feita).
+		string familia = Familia();
+		bool sentadoOuCaido = familia == "meditate" || familia == "ko";
+		bool ritmoDesenhado = sentadoOuCaido && !CapaNoCompassoDoCorpoDeTeste;
+		// ...E A CAPA AO VENTO (ver `CapaAoVento`): carregando com a aura de carga, a capa toca a folha inteira a cada `CicloDaCapaAoVento`,
+		// em pe. Sentado e caido NAO venta, nem no corpo de ciclo longo -- o dono: *"mas nao ao meditar, pq fica estranho"*.
+		bool capaAoVento = _capaAoVento && !sentadoOuCaido && !CapaSemVentoDeTeste;
 
 		foreach (AnimatedSprite2D s in _camadas)
 		{
@@ -4619,7 +4883,11 @@ public partial class CharacterVisual : Node2D
 			// A MESMA FASE do corpo, lida no relogio DESTA camada: o `ClothesSaiyanSuit` tem
 			// 8 quadros de caminhada onde o corpo tem 4, e cada folha pode ter duracoes
 			// diferentes. Assim ninguem corre em velocidade errada nem sai de compasso.
-			int alvo = c.QuadroEm(fase * c.Ciclo);
+			// (2026-12-05, o pedido 289) MENOS a capa sentada ou caida que o corpo apertaria (o tempo desenhado) e a capa ao vento (a folha
+			// inteira em 0,1 s) -- ver acima. O `1e-9` e a folga da soma de decimos: ciclos iguais ficam no corpo, sem sorteio.
+			int alvo = ritmoDesenhado && c.Ciclo > ciclo + 1e-9 && EhCapa(s) ? c.QuadroEm(_relogioSolto % c.Ciclo)
+				: capaAoVento && EhCapa(s) ? c.QuadroEm(_relogioSolto % CicloDaCapaAoVento / CicloDaCapaAoVento * c.Ciclo)
+				: c.QuadroEm(fase * c.Ciclo);
 			if (s.Frame != alvo) s.Frame = alvo;
 		}
 	}
@@ -4688,6 +4956,33 @@ public partial class CharacterVisual : Node2D
 	/// </summary>
 	public static bool RoupaEmPeNoChaoDeTeste;
 
+	/// <summary>
+	/// DEFEITO INJETADO (`--diagsocodelado`, o pedido 286): no soco e no tiro de lado a roupa sem desenho de soco volta a emprestar o
+	/// parado de PERFIL por cima do corpo que soca de frente -- a armadura "virada pro lado errado" da foto do dono. Falso em jogo, sempre.
+	/// </summary>
+	public static bool SocoEmprestaDePerfilDeTeste;
+
+	/// <summary>
+	/// (2026-12-05, o pedido 286) ESTA CAMADA E UMA ROUPA (ou armadura) SEM NENHUM DESENHO DE SOCO NEM DE TIRO -- nenhuma animacao
+	/// `attack*`/`blast*`, com ou sem direcao --, o corpo esta socando (`attack`) ou atirando (`blast`) pro LESTE ou pro OESTE, e o
+	/// corpo A VISTA (o da forma, quando ha um; senao o base) e uma folha que faz essa pose DE FRENTE (`VisualCatalog.SocoDeFrente` /
+	/// `TiroDeFrente`)? Ver o bloco do pedido 286 no <see cref="Escolher"/>.
+	/// </summary>
+	private bool RoupaSemSocoNoCorpoDeFrente(AnimatedSprite2D sprite, SpriteFrames f, string fam, string dir)
+	{
+		if (fam is not ("attack" or "blast") || dir is not ("east" or "west")) return false;
+		// so a roupa e a armadura: nao o corpo, nem o corpo da forma, nem cabelo, rabo, olhos, o que se usa ou as coladas
+		if (!_roupa.Contains(sprite) || _catalogoDaFicha is not { } cat) return false;
+		// o corpo que esta A VISTA decide: a Forma Pura do Majin (`MajinForm5`) soca de lado em cima de um `Majin` que soca de frente
+		string aVista = _corpoDaForma != null && IsInstanceValid(_corpoDaForma)
+			? CaminhoDoCorpoDaForma(_simboloDoCorpo, _degrauDoFrost) ?? ""
+			: _corpo?.GetMeta("src", "").AsString() ?? "";
+		if (!(fam == "blast" ? cat.TiroDeFrente : cat.SocoDeFrente).Contains(aVista)) return false;
+		foreach (string a in f.GetAnimationNames())
+			if (a.StartsWith("attack", StringComparison.Ordinal) || a.StartsWith("blast", StringComparison.Ordinal)) return false;
+		return true;
+	}
+
 	private string? Escolher(AnimatedSprite2D sprite, string? doCorpo)
 	{
 		SpriteFrames? f = sprite.SpriteFrames;
@@ -4735,6 +5030,11 @@ public partial class CharacterVisual : Node2D
 			&& !EhEfeito(sprite) && !f.HasAnimation(AnimKo) && !f.HasAnimation(AnimKoOeste) && !f.HasAnimation(AnimKoLeste))
 			return null;
 
+		// (2026-12-06, o pedido 295) EM PE AO VENTO DA AURA DE CARGA, A CAPA SEM BALANCO DESENHADO ANDA NO LUGAR (`CapaAndaNoLugarAoVento`): a
+		// parada propria de um quadro so (ou nenhuma) perde pro `walk_<dir>`; a de varios quadros (`Clothes_HoodedCloak`, `FlowingCape`) fica.
+		if (CapaAndaNoLugarAoVento(sprite, fam) && !(f.HasAnimation($"default_{dir}") && f.GetFrameCount($"default_{dir}") > 1)
+			&& f.HasAnimation($"walk_{dir}") && f.GetFrameCount($"walk_{dir}") > 1)
+			return $"walk_{dir}";
 		if (doCorpo != null && f.HasAnimation(doCorpo)) return doCorpo;
 		if (f.HasAnimation($"{fam}_{dir}")) return $"{fam}_{dir}";
 		// ============================ (2026-11-01, o pedido 218) O RAIO SEM LADO PERDE PRO SOCO COM LADO ============================
@@ -4778,6 +5078,27 @@ public partial class CharacterVisual : Node2D
 		{
 			if (f.HasAnimation($"{outra}_{dir}")) return $"{outra}_{dir}";
 			if (f.HasAnimation(outra)) return outra;
+		}
+
+		// ============================ (2026-12-05, o pedido 286) NO SOCO DE LADO, A ROUPA SEM SOCO EMPRESTA O PARADO DE FRENTE ============================
+		// O dono, com a foto de um Saiyajin de armadura vermelha (`RedArmor`) socando pro leste: *"ao usar um soco ou ataque de ki enquanto
+		// ta de lado, a roupa n acompanha a mudanca de posicao e fica bugada virada pro lado errado"*. O corpo-base de quase toda raca desenha
+		// o `attack_east`/`blast_east` com o TRONCO DE FRENTE pra camera (so a cabeca e o braco de perfil), e as 26 pecas do catalogo sem
+		// desenho de soco nem de tiro desciam ate o `default_east`/`walk_east` logo abaixo: a armadura PARADA DE PERFIL num peito de frente.
+		// Medido fora do jogo no `NewTanMale` (o tronco = as linhas 18 a 24 do quadro do soco): a `RedArmor` cobre 26% dele hoje e 79% com
+		// o parado de frente; as 15 armaduras Saiyajin vao de 16-44% a 52-79%, os trajes (`Blue/Gray/Yellow suit`) de 58% a 89%.
+		//
+		// O AVISO LA DE CIMA CONTINUA VALENDO ("a versao antiga caia em `default_south` FIXO ... errar a direcao e muito mais visivel que
+		// emprestar a pose"), e isto nao o desfaz: aquele sul servia a TODA pose e a todo corpo -- treinar, voar, o norte, o corpo que soca
+		// de perfil --, e la a direcao certa era a do facing. Este e so do soco e do tiro, so de LADO, so na roupa sem soco nem tiro
+		// desenhados, e so quando o corpo A VISTA faz a pose de frente (a lista medida do `CorposDeFrente`). Nesse corpo a direcao em que o
+		// tronco esta virado E o sul. Corpo fora da lista (o Yardrat, o Arlian, o Majin da saga) continua no parado de lado. Congela no
+		// quadro 0 como toda emprestada (`naPose` falso), e o soco que acaba (`Familia`) devolve a peca ao parado de lado.
+		// ==============================================================================================================================================
+		if (!SocoEmprestaDePerfilDeTeste && RoupaSemSocoNoCorpoDeFrente(sprite, f, fam, dir))
+		{
+			if (f.HasAnimation("default_south")) return "default_south";
+			if (f.HasAnimation("walk_south")) return "walk_south";
 		}
 
 		if (f.HasAnimation($"default_{dir}")) return $"default_{dir}";
@@ -4839,7 +5160,10 @@ public partial class CharacterVisual : Node2D
 		// consulta esta meta -- ela tem relogio proprio, ver `EhEfeito` e o bloco no `_Process`. A meta
 		// continua sendo escrita pra TODAS de proposito: e por este funil unico que a colada passa, e
 		// tirar a colada daqui e o caminho conhecido pro node sair da alcada da `Escondida`.
-		bool naPose = nome.StartsWith(Familia(), StringComparison.Ordinal);
+		// (2026-12-06, o pedido 295) ...E A CAPA QUE ANDA NO LUGAR AO VENTO conta como na pose: o `walk_*` dela so e emprestado no nome, e
+		// congelado no quadro 0 ele nao balancaria -- ver `CapaAndaNoLugarAoVento`.
+		bool naPose = nome.StartsWith(Familia(), StringComparison.Ordinal)
+					  || (CapaAndaNoLugarAoVento(sprite, Familia()) && nome.StartsWith("walk", StringComparison.Ordinal));
 		sprite.SetMeta(MetaSync, naPose);
 
 		if (force || sprite.Animation != nome) sprite.Animation = nome;

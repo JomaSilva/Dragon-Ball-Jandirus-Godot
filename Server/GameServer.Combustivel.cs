@@ -234,7 +234,7 @@ public partial class GameServer
 		Nave? n = NaveDaPonteDe(pl) ?? NaveDesteInterior(pl) ?? MinhaNaveOuPerto(pl);
 		if (n == null) { Avisar(pl, "não há nenhuma nave por perto."); return; }
 		if (!Combustivel.TemTanque(n.Tipo)) { Avisar(pl, $"{NomeDaNave(n)} não usa combustível."); return; }
-		if (!MexeNaNaveComoDono(n, pl, semDonoEDeTodos: true)) { Avisar(pl, $"{NomeDaNave(n)} é de {n.DonoNome}."); return; }
+		if (!MexeNaNaveComoDono(n, pl, semDonoEDeTodos: true)) { Avisar(pl, FraseDoDonoAlheio(NomeDaNave(n), n.DonoNome)); return; }
 		if (n.DegrausDoTanque >= Combustivel.DegrausDoTanque)
 		{ Avisar(pl, $"o tanque de {NomeDaNave(n)} já está no limite ({CapacidadeDe(n):N0} de combustível)."); return; }
 		// O TETO DE QUEM PAGA: a recusa vem antes da cobranca, e a nave que ja passou dele continua como esta (a regra da velocidade).

@@ -381,6 +381,14 @@ public partial class GameServer
 		// `--formasteclasteste`: (2026-10-23) o C duplo de quem tem ki divino (o botao das formas mortais/divinas, gravado) e a tecla de forma
 		// que vai direto (a divina ja usada; a com 50% de maestria nela). O jogador entra pela porta. Ver `GameServer.FormasTeclasTeste.cs`.
 		if (Array.IndexOf(args, "--formasteclasteste") >= 0) RodarBancadaDasTeclasDeForma(porta);
+		// `--feraescadateste`: (2026-12-06, o pedido 301) a fera e a escada -- de macaco gigante o C duplo, a tecla de forma, o pedido do cerebro,
+		// o `DirectSSJ` e o degrau de roteiro nao poem a forma por cima da fera; a Forma Gigante e a ficha de quem sai do jogo de macaco nao
+		// ficam com numero da fera. O jogador entra pela porta. Ver `GameServer.FeraEscadaTeste.cs`.
+		if (Array.IndexOf(args, "--feraescadateste") >= 0) RodarBancadaDaFeraEDaEscada(porta);
+		// `--traducaoteste`: (2026-12-06, o pedido 303) O INGLES DAS FRASES DO SERVIDOR -- o dono: *"Tem varios textos q mesmo botando o jogo
+		// em ingles ainda fica em portugues"*. Cada frase consertada acha a sua linha no dicionario do disco (o portugues tirado da fonte de
+		// producao), e as frases montadas saem inteiras. Corpos forjados, sem porta. Ver `GameServer.TraducaoTeste.cs`.
+		if (Array.IndexOf(args, "--traducaoteste") >= 0) RodarBancadaDaTraducao();
 		// `--sonoteste`: (2026-10-18) o Sleep do Majin -- o catalogo (a skill no lugar da `Regenerate`, so na arvore dele), a troca no login, os 5 s
 		// inteiros e cada coisa que acorda, com a recarga de 1 min. O jogador entra pela porta. Ver `GameServer.SonoTeste.cs`.
 		if (Array.IndexOf(args, "--sonoteste") >= 0) RodarBancadaDoSono(porta);

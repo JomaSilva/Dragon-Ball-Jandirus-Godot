@@ -463,8 +463,16 @@ public partial class GameClient : Node
 	/// <summary>A ultima sequencia que o servidor confirmou ter processado (vem na correcao).</summary>
 	public uint SeqConfirmada { get; private set; }
 
+	/// <summary>Quantos estados sairam pelo canal CONFIAVEL (a descarga da tecla C, o pedido 288). SO PRA BANCADA: a `--diagcparado` cobra
+	/// um por aperto de C -- e o que acusa quem tirar a descarga do canal ordenado da carga.</summary>
+	public int EstadosConfiaveisDeTeste { get; private set; }
+
+	/// <summary>Os pedidos de altura que o ULTIMO estado confiavel levou (2026-12-06, a revisao do pedido 288). SO PRA BANCADA: a
+	/// `--diagcparado` cobra que a descarga do C repita o subir e o descer de quem os segurava.</summary>
+	public (bool Subir, bool Descer) AlturaDoUltimoConfiavelDeTeste { get; private set; }
+
 	public void SendState(Vec2 pos, Facing facing, bool moving, bool correndo = false,
-						  bool subir = false, bool descer = false)
+						  bool subir = false, bool descer = false, bool confiavel = false)
 	{
 		if (!Connected) return;
 		var w = Protocol.Begin(Protocol.C2S.InputState);
@@ -479,7 +487,18 @@ public partial class GameClient : Node
 					 | (moving ? Protocol.InputAndando : 0)
 					 | (subir ? Protocol.InputSubir : 0)
 					 | (descer ? Protocol.InputDescer : 0)));
-		_peer!.Send(w, Protocol.ChannelState, DeliveryMethod.Sequenced);
+		// `confiavel` (2026-12-05, o pedido 288): a DESCARGA da tecla C. O pedido de carga vai no canal
+		// confiavel e chegava ANTES do ultimo passo andado (que so sairia no proximo envio sequenciado, ate
+		// 33 ms depois); o servidor ja carregando recusava esse passo e corrigia o corpo pra tras. No MESMO
+		// canal confiavel e ordenado da carga, o passo chega primeiro. Um sequenciado mais velho que chegue
+		// depois (rede fora de ordem) e recusado pela carga e a correcao dele leva o mesmo `pl.Pos`.
+		if (confiavel)
+		{
+			EstadosConfiaveisDeTeste++;
+			AlturaDoUltimoConfiavelDeTeste = (subir, descer);
+			_peer!.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+		}
+		else _peer!.Send(w, Protocol.ChannelState, DeliveryMethod.Sequenced);
 		// SAI AGORA: o `Send` so enfileira, e a thread de logica dormia ate 15 ms antes de por o
 		// input no fio -- numa grade que nao divide os 33,3 ms do envio. Ver o `UpdateTime`.
 		_net.TriggerUpdate();
@@ -2961,6 +2980,7 @@ public partial class GameClient : Node
 					lista.Add(new CargoInfo(reader.GetString(32), reader.GetString(200), reader.GetString(160),
 											reader.GetString(200), reader.GetString(400), reader.GetByte(), reader.GetByte()));
 				Cargos = lista;
+				PatrulhaNaAba = LerAPatrulhaDaAba(reader);   // (2026-12-05, o pedido 290) o rabo da Patrulha Galactica: `GameClient.Patrulha.cs`
 				CargosMudaram?.Invoke();
 				break;
 			}

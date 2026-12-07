@@ -96,7 +96,8 @@ public static partial class Tecnicas
 			+ "soltar, e de novo pra parar. Enquanto carrega e enquanto atira voce fica PLANTADO no "
 			+ "lugar -- e o preco de um raio, e e por isso que ele e a arma de quem ja ganhou espaco.");
 
-		Por("Basic_Blast", "Bola de Ki", Modo.Instantanea,
+		// O nome de exibicao era "Bola de Ki" ate 2026-12-05, o pedido 292 ("esfera de ki/ki blast"); o id fica.
+		Por("Basic_Blast", "Esfera de Ki", Modo.Instantanea,
 			"Uma esfera de energia solta na direcao em que voce olha. Sai na hora, nao prende voce e "
 			+ "custa pouco -- em troca voa devagar e perde forca contra quem sabe se defender de Ki.");
 
@@ -113,7 +114,7 @@ public static partial class Tecnicas
 		Por("Makkankosappo", "Makankosappo", Modo.Sustentada, "O avesso do Masenko: um raio fino que GANHA forca a cada tile e alcanca o dobro da distancia. Em compensacao demora seis vezes mais pra carregar -- e essa espera, na cara do inimigo, e o preco dele.");
 		Por("Massive_Beam", "Raio Colossal", Modo.Sustentada, "Um raio LARGO, com o dobro do poder do seu proprio corpo por tras e quatro vezes a potencia de um raio comum. Custa quinze vezes mais Ki por segundo que o raio comum e viaja devagar: quem carrega isso esta apostando tudo num tiro.");
 		Por("Final_Flash", "Final Flash", Modo.Sustentada, "Uma muralha de energia com QUATRO vezes o seu poder por tras dela, capaz de passar por cima de gente mais forte que voce. Quanto melhor a sua pericia de raio, mais longe e mais forte ela sai -- e mais absurdamente cara fica.");
-		Por("Charged_Shot", "Tiro Carregado", Modo.Instantanea, "A Bola de Ki carregada: o dobro da potencia e um poder vinte por cento maior que o seu por tras dela. Em troca custa cinco vezes mais e trava seu proximo tiro por dois segundos.");
+		Por("Charged_Shot", "Tiro Carregado", Modo.Instantanea, "A Esfera de Ki carregada: o dobro da potencia e um poder vinte por cento maior que o seu por tras dela. Em troca custa cinco vezes mais e trava seu proximo tiro por dois segundos.");
 		Por("KillDriver", "Kill Driver", Modo.Instantanea, "Um disco de energia rapido que NAO DA PRA DEFLETIR e PARALISA quem acerta. O dano e quase nada -- o que ele faz e tirar as pernas do inimigo por ate dez segundos.");
 		Por("BusterShell", "Buster Shell", Modo.Instantanea, "Quatro esferas soltas de uma vez, abrindo em leque. Nenhuma delas machuca muito sozinha; juntas cobrem a frente inteira e e dificil sair de todas.");
 		Por("Scattershot", "Tiro Disperso", Modo.Instantanea, "Uma nuvem de bolas que nascem ESPALHADAS em volta de voce e depois convergem pra frente. Quantas saem depende da sua pericia de bola e de volei. Cara, e deixa toda a familia de barragem em espera.");

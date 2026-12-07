@@ -224,6 +224,8 @@ public partial class MenuDeInteracao : CanvasLayer
 			HorizontalAlignment = HorizontalAlignment.Center,
 			MouseFilter = Control.MouseFilterEnum.Ignore,
 			Visible = false,
+			// (2026-12-06, o pedido 303) a dica ja nasce na lingua de quem joga (`TextoDaDica`): o rotulo nao passa pelo tradutor de novo
+			AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
 		};
 		_dica.AddThemeColorOverride("font_color", Tema.Destaque);
 		AddChild(_dica);
@@ -263,59 +265,64 @@ public partial class MenuDeInteracao : CanvasLayer
 		// gesto de quem joga -- o adversario que cai nocauteado ao lado poria "[E] revistar ..." por cima da cena.
 		if (_raiz.Visible || (ModoDeConstruir.Ligado && !DicaNoModoDeConstruirDeTeste) || OMenuCobreADica() || (Transformacao.InterfaceForaDaTela && !DicaNaCutsceneDeTeste)) { _dica.Visible = false; return; }
 
+		// (2026-12-06, o pedido 303) A DICA NASCE NUM LUGAR SO (`DicaEmPortugues`) e sai na lingua de quem joga (`TextoDaDica`).
+		string dica = DicaEmPortugues();
+		_dica.Visible = dica.Length > 0;
+		if (dica.Length > 0) _dica.Text = TextoDaDica(dica);
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) O QUE A DICA DIZ, em portugues -- vazio quando nao ha nada por perto. A ordem e a de sempre: o veiculo,
+	/// o corpo no chao, o caido, a porta, a esfera, o que esta largado e, por fim, a obra mais perto.
+	/// </summary>
+	private static string DicaEmPortugues()
+	{
 		// O VEICULO VEM PRIMEIRO -- ver `Abrir`.
-		if (VeiculoMontado().Length > 0)
-		{
-			_dica.Visible = true;
-			_dica.Text = $"[E] {NomeDoVeiculo()}";
-			return;
-		}
+		if (VeiculoMontado().Length > 0) return $"[E] {NomeDoVeiculo()}";
 
 		GameClient.ObraInfo? perto = MaisPerto();
 
 		// O CORPO NO CHAO DISPUTA COM O QUE ESTA POR PERTO, e ganha pela REGRA QUE JA EXISTIA -- o mais
 		// perto. Ver `Abrir`.
-		if (CadaverGanha(perto))
-		{
-			_dica.Visible = true;
-			_dica.Text = $"[E] {NomeDoCadaver()}";
-			return;
-		}
+		if (CadaverGanha(perto)) return $"[E] {NomeDoCadaver()}";
 
-		if (CaidoGanha(perto) is { } caido)
-		{
-			_dica.Visible = true;
-			_dica.Text = $"[E] revistar {caido.Nome}";
-			return;
-		}
+		if (CaidoGanha(perto) is { } caido) return $"[E] revistar {caido.Nome}";
 
 		// A PORTA ERGUIDA disputa pela mesma regra: a mais perto ganha. Ver `PortaGanha`.
-		if (PortaGanha(perto) is { } porta)
-		{
-			_dica.Visible = true;
-			_dica.Text = $"[E] {NomeDaPorta(porta)}";
-			return;
-		}
+		if (PortaGanha(perto) is { } porta) return $"[E] {NomeDaPorta(porta)}";
 
 		// A ESFERA DO DRAGAO NO CHAO, pela mesma regra (e a coisa largada mais perto ganha dela). Ver `EsferaGanha`.
-		if (EsferaGanha(perto, NoChaoGanha(perto)) is { } esfera)
-		{
-			_dica.Visible = true;
-			_dica.Text = $"[E] pegar a {Jandirus.Core.Magic.Esferas.NomeDaEsfera(esfera.Numero)}";
-			return;
-		}
+		if (EsferaGanha(perto, NoChaoGanha(perto)) is { } esfera) return $"[E] pegar a {Jandirus.Core.Magic.Esferas.NomeDaEsfera(esfera.Numero)}";
 
 		// O QUE ESTA LARGADO NO CHAO, pela mesma regra. Ver `NoChaoGanha`.
-		if (NoChaoGanha(perto) is { } noChao)
-		{
-			_dica.Visible = true;
-			_dica.Text = $"[E] pegar {Jandirus.Core.Items.Chao.Nome(noChao.Tipo, noChao.Item, noChao.Quantidade)}";
-			return;
-		}
+		if (NoChaoGanha(perto) is { } noChao) return $"[E] pegar {Jandirus.Core.Items.Chao.Nome(noChao.Tipo, noChao.Item, noChao.Quantidade)}";
 
-		_dica.Visible = perto != null;
-		if (perto is { } o) _dica.Text = $"[E] {NomeDe(o)}";
+		return perto is { } o ? $"[E] {NomeDe(o)}" : "";
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) A DICA NA LINGUA DE QUEM JOGA. O dono: *"tem varios textos q mesmo botando o jogo em ingles ainda fica
+	/// em portugues"*, com a foto do "[E] Rocha de minerio". O tradutor procura a dica INTEIRA (a do monte no chao tem linha propria) e,
+	/// quando ela nao tem, traduz o que vem depois da tecla: o molde "[E] {0}" nao tem letra fixa que o tradutor ancore.
+	/// </summary>
+	internal static string TextoDaDica(string pt)
+	{
+		string comONome = ComONomeNaLingua(pt);
+		string inteira = Idioma.T(comONome);
+		return inteira != comONome ? inteira : TeclaDaDica + Idioma.T(pt[TeclaDaDica.Length..]);
+	}
+
+	private const string TeclaDaDica = "[E] ";
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) AS DICAS COM O NOME DE ALGUEM no fim: o caido, o corpo, a lapide. O nome vai na lingua de quem joga ANTES
+	/// da dica inteira ("Soldado Saiyajin" vira "Saiyan Soldier"; "Joao" com acento fica como e), e a linha "[E] ... {0!}" do dicionario
+	/// o poe cru: um molde que traduzisse o nome de novo recusaria a dica inteira por causa do acento.
+	/// </summary>
+	private static readonly string[] DicasComNome = ["[E] revistar ", "[E] corpo de ", "[E] Aqui jaz "];
+
+	private static string ComONomeNaLingua(string pt) =>
+		DicasComNome.FirstOrDefault(d => pt.StartsWith(d, StringComparison.Ordinal)) is { } dica ? dica + Idioma.T(pt[dica.Length..]) : pt;
 
 	// =====================================================================
 	// A PORTA ERGUIDA -- o quarto tipo de alvo da tecla E

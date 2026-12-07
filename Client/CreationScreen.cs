@@ -1086,6 +1086,9 @@ public partial class CreationScreen : CanvasLayer
 		foreach ((string nome, string? sprite) in _cat.Cabelos)
 		{
 			Button b = BotaoIcone(sprite == null ? null : Miniatura(sprite), nome);
+			// (2026-12-06, o pedido 303) O NOME DO PENTEADO E NOME PROPRIO do catalogo ("Roxas", "Cloud", "Inferno") e nao se traduz: com o
+			// jogo em ingles a dica do penteado "Inferno" saia "Hell"
+			b.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
 			string estilo = nome;
 			b.Pressed += () =>
 			{

@@ -13,8 +13,9 @@ namespace Jandirus.Server;
 /// o ki no nada nao rende -- so acertando alguem, um objeto ou os alvos do Ki Targets.
 ///
 ///   - SOCO: no ar, nada; num objeto, <see cref="GainKnobs.GanhoDeObjeto"/>; em alguem, o de sempre (gap, mestre)
-///     vezes <see cref="FatorDaLuta"/> -- NPC 1, jogador em troca <see cref="GainKnobs.GanhoDaTrocaPvp"/>, jogador
-///     fora da troca 0. Vale pros dois lados do golpe.
+///     vezes <see cref="FatorDaLuta"/> -- NPC 1 (antes da barra e do inimigo), jogador em troca <see cref="GainKnobs.GanhoDaTrocaPvp"/>, jogador
+///     fora da troca 0; e por cima, a barra de quem ganha (o pedido 162) e o inimigo dele (2026-12-07, o pedido 308, abaixo). Vale pros dois
+///     lados do golpe.
 ///   - KI: o ganho por acerto (`Acertar`) leva o mesmo fator; e o ganho que cada tecnica paga no gesto viaja com os
 ///     tiros dele e so sai quando um encosta em algo (abaixo).
 ///   - Os alvos do Ki Targets continuam pagando o `Train_Gain` deles no acerto (lote G12), intocados.
@@ -56,6 +57,40 @@ namespace Jandirus.Server;
 /// e isso deixaria relaxar entre as trocas e ficar pronto so no instante do soco (ficar pronto e na hora). A reserva enche tique a tique,
 /// com a barra de cada tique, e fecha essa porta.
 /// ==========================================================================================================================================
+///
+/// ============================ A RESERVA TAMBEM NA LUTA CONTRA NPC, MAIS DEVAGAR (dono, 2026-12-06, o pedido 296) ============================
+/// *"e faça o pve tb ter aquilo do pvp q um bp invisivel vai acumulando e libera no soco, so q ele sobe mais devagar etc ja q pve é pra dar
+/// menos poder q o pvp"*. A mesma maquina da reserva de cima, com relogios proprios (<see cref="CuidarDaReservaDoPve"/>):
+///   - A TROCA COM UM NPC e o golpe do JOGADOR que chega num NPC que o atacou na janela (<see cref="GainKnobs.SegundosDaTroca"/>). E esse
+///     golpe que paga a reserva -- o *"libera no soco"* -- e e ele que a deixa encher: ela enche a 5 Hz nos
+///     <see cref="GainKnobs.SegundosDeLutaQuente"/> s seguintes a ele, a <see cref="GainKnobs.ReservaNoPve"/> da do PvP (pela barra, e nada
+///     relaxado ou com o knockback desligado, igual).
+///   - SO O GOLPE DO JOGADOR CONTA, e nao o que ele leva. Entre dois jogadores a luta fica quente com o golpe de qualquer um dos dois; o NPC
+///     bate sozinho e pra sempre, e quem ficasse parado apanhando encheria a reserva de graca. O golpe levado rende o dele, como sempre.
+///   - O NPC QUE NAO REVIDA NAO ABRE TROCA (o corpo parado, o caido, o proprio companheiro), E O BICHO TAMBEM NAO: contra bicho nao ha bonus
+///     de luta (`Animais.SemBonusDeLuta`, `GolpeDeBichoNaoTreina`), e a reserva e um.
+///   - NO TIQUE EM QUE A DO PvP ENCHE, ESTA NAO ENCHE: quem luta com um jogador e um NPC ao mesmo tempo guarda uma reserva so, a maior.
+///   - SEM TROCA NA JANELA ela se perde, igual.
+/// Escolhas minhas, a confirmar: a metade; so o golpe do jogador; o bicho de fora; e a aula do Whis e do Bills fica como esta (ja rende
+/// `BillsEWhis.GanhoDoTreino` por golpe: o `FatorDaLuta` sai por ela antes de marcar a troca).
+/// ==========================================================================================================================================
+///
+/// ======================== O INIMIGO MUITO MAIS FRACO RENDE MENOS, E O LETAL RENDE MAIS (dono, 2026-12-07, o pedido 308) ========================
+/// *"quando um player luta em 100% eles ganham o maximo de poder, ate ai beleza, mas isso acontece ate quando eles sao mt mais fortes q o outro
+/// player"* -- e *"seria bom ter um estagio acima, ao qual caso o inimigo estaja no modo lethal de combate ... os ganhos devem aumentar bastante"*.
+///   - O FRACO: o ganho de quem ganha leva `PoderEmUso.FatorDoInimigoFraco` -- 1x com o inimigo expressando 90% do poder dele ou mais, uma reta
+///     ate 10% com o inimigo a 10% ou menos. Acima de 100% sobe o gap (`Fighter.FightGainMult`, ate 2x) -- desde o pedido 309 (2026-12-07),
+///     so pra quem luta com o poder inteiro (`PoderEmUso.ComOPoderInteiro`: de pe, sem sumir e com a barra em 90% ou mais), e sobre o 100% dele.
+///     O dono: *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* -- e *"Deixa ate 90% contar so por precaucao"*.
+///   - O LETAL: o inimigo com o `CombatState.Letal` ligado rende <see cref="GainKnobs.GanhoContraInimigoLetal"/> vezes; o de quem ganha nao
+///     conta. Os dois se multiplicam (<see cref="FatorDoInimigo"/>).
+///   - ONDE: no <see cref="FatorDaLuta"/>, contra o OUTRO corpo do golpe -- o golpe dado, o levado, o acerto de ki e o pacote de ki --, e so
+///     quando quem ganha e jogador (o NPC continua com 1). O bicho conta como qualquer NPC. A aula do Whis e do Bills e o mesmo IP saem antes.
+///   - AS RESERVAS: onde a troca e marcada fica gravado o fator do inimigo de cada jogador (`ServerPlayer.FatorDoInimigoNoPvp`, `...NoPve`), e o
+///     ENCHER de cada reserva o leva; o pagamento fica como esta.
+/// A razao e o poder EXPRESSO dos dois, a barra incluida (o dono confirmou em 2026-12-07: *"Poder em uso"*). Quem baixa a barra ate o poder
+/// do fraco fica so com a perda da barra (ate 1/4, o pedido 162). Escolhas minhas, a confirmar: o dobro do letal e o piso da reta em 10% do poder.
+/// ==============================================================================================================================================
 /// </summary>
 public partial class GameServer
 {
@@ -95,6 +130,11 @@ public partial class GameServer
 	///
 	/// (2026-10-28, o pedido 148) NA TROCA, O GANHO LEVA A BARRA DE QUEM GANHA (`PoderEmUso.FatorDaTroca`): o atacante, ou o alvo quando
 	/// <paramref name="quemGanha"/> diz que o ganho e dele (quem apanha). E a troca fica marcada nos dois, pra a reserva da luta se pagar.
+	///
+	/// (2026-12-07, o pedido 308) E NOS DOIS CASOS, QUANDO QUEM GANHA E JOGADOR, O INIMIGO DELE CONTA (<see cref="FatorDoInimigo"/>): o OUTRO
+	/// corpo do golpe, muito mais fraco, rende menos, e no letal rende <see cref="GainKnobs.GanhoContraInimigoLetal"/> vezes. Onde a troca e
+	/// marcada fica gravado o fator do inimigo de cada jogador, que as reservas da luta levam no encher. A aula do Whis e do Bills e o mesmo IP
+	/// saem antes e nao mudam.
 	/// </summary>
 	private double FatorDaLuta(ServerPlayer atacante, ServerPlayer alvo, ServerPlayer? quemGanha = null)
 	{
@@ -104,38 +144,102 @@ public partial class GameServer
 		// (2026-10-27) DO MESMO IP NAO RENDE NADA (o pedido 110): dois personagens da mesma conexao nao treinam um no outro -- os dois lados do
 		// golpe, soco, ki e tecnica. Ver `GameServer.MesmoIp.cs`.
 		if (MesmoIp(atacante, alvo)) return 0;
+		ServerPlayer ganha = quemGanha ?? atacante;
 		// (2026-10-29, o pedido 162) COM UM NPC NO MEIO A BARRA TAMBEM CONTA -- o dono: *"lembrando q abaixar o poder faz o seus ganhos de treino
 		// cairem linearmente, se o bp do inimigo for menor ou igual a 1% do seu bp, vc vai ganhar apenas 1/4 dos ganhos"*. A mesma reta da troca
 		// (`PoderEmUso.FatorDaTroca`), pela barra de quem ganha quando ele e jogador; o NPC que ganha continua com 1.
 		if (!EhJogador(atacante) || !EhJogador(alvo))
-			return EhJogador(quemGanha ?? atacante) ? PoderEmUso.FatorDaTroca((quemGanha ?? atacante).Ficha) : 1;
+		{
+			// (2026-12-06, o pedido 296) A TROCA COM UM NPC FICA MARCADA NO JOGADOR QUE BATEU, pra a reserva do PvE encher e se pagar: o golpe e
+			// DELE, e o NPC -- que nao e bicho -- o atacou na janela (`AtacouHaPouco`, o mesmo "precisa ter uma luta" de baixo).
+			if (EhJogador(atacante) && !EhAnimal(alvo) && AtacouHaPouco(alvo, atacante))
+			{
+				atacante.TrocouComNpcEm = NowMs();
+				// (2026-12-07, o pedido 308) ...e o fator deste NPC (o fraco, o letal), que a reserva do PvE leva no encher
+				atacante.FatorDoInimigoNoPve = FatorDoInimigo(atacante, alvo);
+			}
+			// (2026-12-07, o pedido 308) ...e o inimigo de quem ganha, quando ele e jogador -- o bicho conta igual
+			return EhJogador(ganha) ? PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo)) : 1;
+		}
 		if (GainKnobs.PvpSemTrocaDeTeste) return 1;
 		if (!AtacouHaPouco(alvo, atacante)) return 0;
 		atacante.TrocouEm = alvo.TrocouEm = NowMs();
-		return GainKnobs.GanhoDaTrocaPvp * PoderEmUso.FatorDaTroca((quemGanha ?? atacante).Ficha);
+		// (2026-12-07, o pedido 308) CADA UM GRAVA O FATOR DO SEU INIMIGO (o outro), pra a reserva do PvP -- seja quem for o `quemGanha` desta
+		// chamada: o golpe passa por aqui duas vezes, por quem bate e por quem apanha, e as duas gravam o mesmo
+		atacante.FatorDoInimigoNoPvp = FatorDoInimigo(atacante, alvo);
+		alvo.FatorDoInimigoNoPvp = FatorDoInimigo(alvo, atacante);
+		return GainKnobs.GanhoDaTrocaPvp * PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo));
 	}
 
 	/// <summary>
+	/// (2026-12-07, o pedido 308) O QUE O INIMIGO FAZ COM O GANHO DE QUEM GANHA: o muito mais fraco rende menos (`PoderEmUso.FatorDoInimigoFraco`,
+	/// pelo poder expresso dos dois) e o que esta no LETAL rende <see cref="GainKnobs.GanhoContraInimigoLetal"/> vezes -- so o letal do inimigo
+	/// conta, e o de quem ganha nao. Os dois se multiplicam. Lido pelo <see cref="FatorDaLuta"/>, que tambem o grava pras reservas da luta.
+	/// </summary>
+	private static double FatorDoInimigo(ServerPlayer quemGanha, ServerPlayer inimigo)
+	{
+		if (GainKnobs.InimigoNaoContaDeTeste) return 1;   // o jogo de antes do pedido 308 (bancada)
+		return PoderEmUso.FatorDoInimigoFraco(quemGanha.Ficha, inimigo.Ficha) * (inimigo.Combate?.Letal == true ? GainKnobs.GanhoContraInimigoLetal : 1);
+	}
+
+	/// <summary>(2026-12-07, o pedido 308) O INIMIGO DE QUEM GANHA NUM GOLPE: o outro corpo dele -- o alvo pra quem bate, o atacante pra quem apanha.</summary>
+	private static ServerPlayer InimigoDe(ServerPlayer quemGanha, ServerPlayer atacante, ServerPlayer alvo) =>
+		ReferenceEquals(quemGanha, alvo) ? atacante : alvo;
+
+	/// <summary>
 	/// (2026-10-28, o pedido 148) A RESERVA DA LUTA, no laco das fichas (5 Hz): enquanto a troca vive (<see cref="GainKnobs.SegundosDaTroca"/>)
-	/// e a luta esta quente, ela enche pela barra e pelo knockback (`PoderEmUso.ReservaPorSegundo`); a troca seguinte a paga pelo funil do
+	/// e a luta esta quente, ela enche pela barra e pelo knockback (`PoderEmUso.ReservaPorSegundo`) e -- 2026-12-07, o pedido 308 -- pelo fator do
+	/// inimigo da ultima troca (`ServerPlayer.FatorDoInimigoNoPvp`, gravado pelo <see cref="FatorDaLuta"/>); a troca seguinte a paga pelo funil do
 	/// soco (`AttackGain`: a gravidade do lugar, o banco do potencial, o peso); fora da troca, o que sobrou se perde.
 	/// </summary>
 	private void CuidarDaReservaDaLuta(ServerPlayer pl)
 	{
 		if (!EhJogador(pl)) return;
 		long agora = NowMs();
+		CuidarDaReservaDoPve(pl, agora);   // (2026-12-06, o pedido 296) a da luta contra NPC -- antes do `return` da janela desta
 		if (agora - pl.TrocouEm > JanelaDaTrocaMs)
 		{
 			pl.ReservaDaLuta = 0;   // *"se passar mt tempo e acabarem saindo do combate, esse bp invisivel por tick é descartado"*
 			return;
 		}
+		// (2026-12-07, o pedido 308) ...vezes o fator do inimigo da ultima troca: o muito mais fraco enche menos, o letal o dobro
 		if (agora - pl.GolpeNaTrocaEm <= (long)(GainKnobs.SegundosDeLutaQuente * 1000))
-			pl.ReservaDaLuta += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha;
+			pl.ReservaDaLuta += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPvp;
 		if (pl.TrocouEm > pl.ReservaPagaEm && pl.ReservaDaLuta > 0)
 		{
 			pl.Ficha.AttackGain(_rng, pl.ReservaDaLuta, soOBp: true);   // *"ao trocarem golpe esse bp invisivel vira bp ganho no treino"*
 			pl.ReservaDaLuta = 0;
 			pl.ReservaPagaEm = agora;
+		}
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 296) A RESERVA DA LUTA CONTRA NPC -- a mesma maquina da de cima, com os relogios do PvE (`TrocouComNpcEm`,
+	/// `ReservaDoPvePagaEm`): enche nos <see cref="GainKnobs.SegundosDeLutaQuente"/> s seguintes ao golpe do jogador num NPC que o atacou, a
+	/// <see cref="GainKnobs.ReservaNoPve"/> da do PvP (a barra e o knockback contam igual, e -- 2026-12-07, o pedido 308 -- o fator do NPC da
+	/// ultima troca, `ServerPlayer.FatorDoInimigoNoPve`); o golpe seguinte dele num NPC que revidou a paga
+	/// pelo mesmo funil (`AttackGain`, so o BP); fora da janela, o que sobrou se perde. E no tique em que a do PvP enche, esta nao enche.
+	/// Chamada pelo <see cref="CuidarDaReservaDaLuta"/>, que ja deixou passar so jogador.
+	/// </summary>
+	private void CuidarDaReservaDoPve(ServerPlayer pl, long agora)
+	{
+		long desdeOGolpe = agora - pl.TrocouComNpcEm;
+		if (GainKnobs.PveSemReservaDeTeste || desdeOGolpe > JanelaDaTrocaMs)
+		{
+			pl.ReservaDoPve = 0;   // fora da janela (ou no jogo de antes, pelo botao), o que sobrou se perde
+			return;
+		}
+		long quente = (long)(GainKnobs.SegundosDeLutaQuente * 1000);
+		bool aDoPvpEnche = agora - pl.TrocouEm <= JanelaDaTrocaMs && agora - pl.GolpeNaTrocaEm <= quente;
+		// (2026-12-07, o pedido 308) ...vezes o fator do NPC da ultima troca, como a do PvP
+		if (desdeOGolpe <= quente && !aDoPvpEnche)
+			pl.ReservaDoPve += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPve
+							   * (GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste ? 1 : GainKnobs.ReservaNoPve);
+		if (pl.TrocouComNpcEm > pl.ReservaDoPvePagaEm && pl.ReservaDoPve > 0)
+		{
+			pl.Ficha.AttackGain(_rng, pl.ReservaDoPve, soOBp: true);   // o *"libera no soco"*
+			pl.ReservaDoPve = 0;   // paga: a proxima recomeca do zero
+			pl.ReservaDoPvePagaEm = agora;
 		}
 	}
 
@@ -275,4 +379,30 @@ public partial class GameServer
 		if (dePunho) pl.Ficha.AttackGain(_rng, mult);
 		else pl.Ficha.BlastGain(_rng, mult);
 	}
+
+	// ---------------------------------------------------------------- o corte da saga (2026-12-06, o pedido 300)
+
+	/// <summary>
+	/// (`--ganhoteste`, familia 11) O CORTE DA SAGA VALE NESTE PROCESSO DE BANCADA -- a familia dele o pede. Fora dela, num processo de bancada
+	/// o corte nasce desligado (<see cref="CorteDaSagaValeNesteProcesso"/>): as bancadas que ja existiam medem o ganho inteiro, e o `sagas.json`
+	/// do desenvolvedor nao decide o que elas medem. Falso fora da familia; o jogo de verdade nao le isto.
+	/// </summary>
+	internal static bool CorteDaSagaNaBancadaDeTeste;
+
+	/// <summary>
+	/// O CORTE DA SAGA VALE AQUI? No jogo de verdade (o servidor da VPS, o DBJ.exe, o "Hospedar partida"), sempre; num processo de bancada ou de
+	/// robo (`ProcessoDeBancada`), so com o botao da familia que o mede. Separado pra a bancada conferir as duas pontas.
+	/// </summary>
+	internal static bool CorteDaSagaValeNesteProcesso(bool processoDeBancada) => !processoDeBancada || CorteDaSagaNaBancadaDeTeste;
+
+	/// <summary>
+	/// (2026-12-06, o pedido 300) O CORTE DOS GANHOS DE PODER SEGUE A SAGA DO SERVIDOR -- o dono: *"no inicio pre saga freeza todos vao ter o
+	/// corte q comentei, apos derrotar vegeta na terra, os ganhos voltam ao normal sem corte"*. O UNICO escritor do `CorteDaSaga.Ligado` (a
+	/// porcentagem e do admin, e nao passa por aqui): ligado enquanto a saga nao passou da derrota do Vegeta na Terra (`Sagas.PassouDoVegeta`).
+	/// Chamado onde o estado das sagas muda: a carga (`CarregarSagas`), toda gravacao (`SalvarSagas` -- a queda do chefe, a vitoria do elo, os
+	/// comandos de admin; por isso o corte sai NO MESMO TIQUE em que o Vegeta cai), a limpeza total (`ZerarSagas`) e o topo do tique das sagas
+	/// (`TickDasSagas`, pra quem troca o estado sem gravar: as bancadas e os palcos de robo).
+	/// </summary>
+	private void AtualizarOCorteDaSaga() =>
+		CorteDaSaga.Ligado = CorteDaSagaValeNesteProcesso(ProcessoDeBancada.Value) && !Jandirus.Core.Npc.Sagas.PassouDoVegeta(_cadeia, _sagas);
 }

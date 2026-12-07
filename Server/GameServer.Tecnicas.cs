@@ -461,8 +461,23 @@ public partial class GameServer
 		// o catalogo INTEIRO sai com as tres tecnicas de longe, e ele saia com UMA. E a quarta vez que
 		// este projeto encontra dado extraido sem consumidor.
 		// ==========================================================================================
-		return pl.Niveis.DestravaOVerbo(verb, _skills, pl.Livro.Escolhas);
+		if (pl.Niveis.DestravaOVerbo(verb, _skills, pl.Livro.Escolhas)) return true;
+
+		// ============================ O NPC QUE SABE O RAIO SABE A ESFERA (dono, 2026-12-05, o pedido 291) ============================
+		// *"npcs deveriam usar mais ki blast (bolas de ki/esferas de ki) do q o beam"*. Os moldes de luta ganham o raio pelo
+		// `dadas` (o `isBlaster` do DM, `NPCAI.dm:39`) e a esfera so pelo degrau 35 de `Ki_Unlocked` -- entao a maioria dos NPCs
+		// que atiram so tinha o raio. Aqui o NPC do mundo (`EhNpcDoMundo`: sem dono e com `Papel`) que sabe o `Ki_Wave` sabe
+		// tambem o `Basic_Blast`, SEM nivel de skill nenhum (dar o `Ki_Unlocked` 35 destravaria o Sense, o Kiai e a carga).
+		// Jogador, corpo possuido, reflexo, companheiro e droide nao tem `Papel` e ficam como estavam. A lista do menu e da
+		// absorcao do Majin (`TecnicasDe`) NAO ganha a esfera de proposito: quem absorve um NPC nao aprende uma tecnica que o
+		// NPC so tem por ser NPC. Nao aloca (a secao 12 da `--iateste`): uma comparacao e a mesma pergunta pelo raio.
+		// ================================================================================================================================
+		return string.Equals(verb, Jandirus.Core.Ai.Cerebro.VerboDaEsfera, StringComparison.OrdinalIgnoreCase) && !NpcSoComORaioDeTeste
+			   && EhNpcDoMundo(pl) && SabeTecnica(pl, Jandirus.Core.Ai.Cerebro.VerboDoRaio);
 	}
+
+	/// <summary>DEFEITO INJETADO (bancada `--tiroiateste`, familia 8): o NPC que sabe o raio volta a nao saber a esfera -- o kit de antes do pedido 291.</summary>
+	internal bool NpcSoComORaioDeTeste;
 
 	/// <summary>
 	/// As tecnicas ATIVAS que este personagem tem -- pro menu do cliente e pro arsenal da IA.

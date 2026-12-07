@@ -189,8 +189,8 @@ public sealed class EloDaSaga
 	/// O MARCO, em BP **BASE** -- `BEV_M1_TRIGGER_BP` e irmaos (BossEvents.dm:39-42), e o
 	/// `M.BP >= ...` do `check_triggers` (:375) le o `BP` cru e nao o `expressedBP`.
 	///
-	/// A armadilha 6 da PARTE 3 e exatamente esta: `expressedBP` nao e `BP`. Comparar 20 mil contra
-	/// o expresso faria a saga 1 disparar no primeiro Saiyajin que carregasse Ki.
+	/// A armadilha 6 da PARTE 3 e exatamente esta: `expressedBP` nao e `BP`. Comparar o marco da saga 1 (10 mil
+	/// desde 2026-12-06, o pedido 298; 20 mil no DM) contra o expresso a faria disparar no primeiro Saiyajin que carregasse Ki.
 	/// </summary>
 	public double GatilhoBp;
 
@@ -524,7 +524,7 @@ public sealed class EstadoDoElo
 	/// O MARCO JA DISPAROU? Latch, e **um so por elo** -- o `m1_fired` do original. Ele e separado da
 	/// <see cref="Fase"/> porque as duas respondem coisas diferentes: "alguem ja chegou naquele BP" e
 	/// "a saga esta em que pe". Um servidor cujo elo 1 foi cancelado (planeta destruido) nao pode
-	/// re-disparar o marco quando o proximo jogador passar de 20 mil.
+	/// re-disparar o marco quando o proximo jogador passar do numero dele (10 mil na saga 1).
 	/// </summary>
 	public bool Disparou;
 
@@ -749,6 +749,35 @@ public static class Sagas
 	/// <summary>Terminou = o vilao caiu, o vilao venceu, ou o elo foi cancelado. Os tres liberam o proximo.</summary>
 	public static bool Terminou(FaseDaSaga f) =>
 		f is FaseDaSaga.Vencida or FaseDaSaga.Consumada or FaseDaSaga.Cancelada;
+
+	/// <summary>
+	/// (2026-12-06, o pedido 300) O ELO E O CHEFE DO VEGETA NA TERRA: o elo de Nappa e Vegeta do `npcs.json` e o molde do principe (o id nao e
+	/// `vegeta` pra nao se confundir com o planeta).
+	/// </summary>
+	public const string EloDoVegeta = "saiyajins", MoldeDoVegeta = "vegeta_saiyajin";
+
+	/// <summary>
+	/// (2026-12-06, o pedido 300) O SERVIDOR JA PASSOU DA DERROTA DO VEGETA NA TERRA? E o que desliga o corte dos ganhos de poder
+	/// (`Stats.CorteDaSaga`) -- o dono: *"no inicio pre saga freeza todos vao ter o corte q comentei, apos derrotar vegeta na terra, os ganhos
+	/// voltam ao normal sem corte"*. DERIVADO do estado das sagas, sem latch proprio: o que rebobina a saga (a limpeza total, um `sagas.json`
+	/// novo, o `admin_saga_resetar` do elo -- este so enquanto nenhum elo depois dele disparou, ver abaixo) religa o corte.
+	///
+	/// Passou quando o elo de Nappa e Vegeta TERMINOU (<see cref="Terminou"/>: vencido, consumado ou cancelado); OU o Vegeta dele caiu
+	/// (derrotado ou consumido) -- a queda, sem esperar o elo fechar; OU um elo DEPOIS dele na cadeia ja disparou (o save de antes de
+	/// 2026-11-01, que nao tinha esse elo e o carrega adormecido, ou o admin que resetou so a saga Saiyajin num servidor adiantado). Cadeia sem
+	/// o elo, ou vazia: nao ha Vegeta pra derrotar, e passou. Funcao pura: quem a chama e o `GameServer.AtualizarOCorteDaSaga`.
+	/// </summary>
+	public static bool PassouDoVegeta(EloDaSaga[] cadeia, EstadoDasSagas estado)
+	{
+		int i = Array.FindIndex(cadeia, e => string.Equals(e.Id, EloDoVegeta, StringComparison.OrdinalIgnoreCase));
+		if (i < 0) return true;
+		EstadoDoElo? doVegeta = estado.Do(EloDoVegeta);
+		if (doVegeta != null && Terminou(doVegeta.Fase)) return true;
+		if (doVegeta != null && doVegeta.Chefes.Exists(c => c.Molde == MoldeDoVegeta && c.Fase is FaseDoChefe.Derrotado or FaseDoChefe.Consumido)) return true;
+		for (int j = i + 1; j < cadeia.Length; j++)
+			if (estado.Do(cadeia[j].Id) is { Disparou: true }) return true;
+		return false;   // antes da derrota do Vegeta: o corte vale
+	}
 
 	/// <summary>
 	/// ============================ O BP FIXADO, E ESTE E O UNICO LUGAR QUE O DECIDE ============================

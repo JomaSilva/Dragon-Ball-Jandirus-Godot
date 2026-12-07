@@ -611,7 +611,7 @@ public partial class GameServer
 		Avisar(pl, $"Enma Daioh lê a sua ficha: \"Uma alma equilibrada. Pode descansar no Outro Mundo -- ou voltar, por "
 				 + $"{PrecoDoEnmaPara(pl):N0} zeni. Você tem {pl.Ficha.Zeni:N0}.\"" + FraseDoHakaiNoEnma(pl));
 		// (v0.3.0) AS DUAS SAIDAS NOVAS DA MESA -- ver `GameServer.PasseEReencarnacao.cs`.
-		Avisar(pl, $"Enma Daioh: \"Ou, por {CustosDoAlem.PrecoDoPasse:N0} zeni, {CustosDoAlem.DiasDoPasse} dias entre os vivos -- morto, de "
+		Avisar(pl, $"Enma Daioh: \"Ou, por {CustosDoAlem.PrecoDoPasse:N0} zeni, {CustosDoAlem.PrazoDoPasse} entre os vivos -- morto, de "
 				   + "auréola, e de volta pra cá no fim. E quem cansou de quem é pode REENCARNAR: começar de novo, com um eco de 10% do poder.\"");
 	}
 

@@ -988,7 +988,7 @@ public partial class GameServer
 		if (PoteEstaSelado(o)) { Avisar(pl, "há alguém selado aí dentro -- isso não sai do lugar."); return; }
 		// (2026-10-25) o dono -- ou o Neo Tuffle no corpo dele --, ou qualquer um com ela liberada: ver `MexeComoDono`
 		if (!MexeComoDono(o, pl, semDonoEDeTodos: true))
-		{ Avisar(pl, $"{NomeDaObra(o)} é de {o.DonoNome}."); return; }
+		{ Avisar(pl, FraseDoDonoAlheio(NomeDaObra(o), o.DonoNome)); return; }
 		if (pl.Mochila.Cheio) { Avisar(pl, "sua mochila está cheia."); return; }
 		// (v0.2.1) COM COISA DENTRO NAO SE RECOLHE: o que ela guardava sumiria com ela -- a gaveta da maquina recolhida
 		// (`IdAoRecolher`) leva o estado dela, e nao os itens. Ver `Deposito`.

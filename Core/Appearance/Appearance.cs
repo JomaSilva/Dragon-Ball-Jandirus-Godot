@@ -249,15 +249,21 @@ public sealed class Appearance
 
     /// <summary>
     /// (2026-12-02, o pedido 281) ESTE CORPO PASSOU DO AUGE DA RACA: o dono -- *"quando personagem ... sai do apice de idade dele ... o
-    /// cabelo dele fica branco"*. Branco de uma vez (<see cref="BrancoDaVelhice"/>), de toda raca, o Saiyajin tambem, vivo ou morto. Irmao
+    /// cabelo dele fica branco"*. De uma vez (<see cref="CinzaDaVelhice"/>), de toda raca, o Saiyajin tambem, vivo ou morto. Irmao
     /// do <see cref="CabeloDoTuffle"/>: o bit 4 do segundo byte de marcas do `S2C.PeerLook`, e quem sabe e o servidor (a idade dos outros
     /// nao vem ao cliente). A cor escolhida na criacao continua no disco, intocada: a juventude a devolve sozinha.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CabeloDeVelho;
 
-    /// <summary>(2026-12-02, o pedido 281) O branco do cabelo de quem passou do auge -- somado ao molde, como o do Tuffle.</summary>
-    public static readonly Rgb BrancoDaVelhice = new(236, 236, 240);
+    /// <summary>
+    /// (2026-12-02, o pedido 281) A cor do cabelo de quem passou do auge -- somada ao molde, como a do Tuffle.
+    /// (2026-12-06, o pedido 304) CINZA, E NAO MAIS O BRANCO (236, 236, 240): o dono -- *"cabelo de velhice menos branco e mais cinza igual
+    /// na vida real"*. Um cinza neutro medio-claro, o do fio grisalho, e e o da TELA: o cliente desconta da tinta a arte do penteado
+    /// (`CharacterVisual.GrisalhoNaArte`; no penteado de arte preta, a maioria, a tinta e o proprio cinza).
+    /// Mais escuro que o cinza do Tuffle (196, 196, 204, azulado): a posse e a velhice continuam se distinguindo.
+    /// </summary>
+    public static readonly Rgb CinzaDaVelhice = new(165, 165, 165);
 
     /// <summary>
     /// (2026-10-20) ESTE CORPO E O DE UM NEO TUFFLE, NO PROPRIO CORPO: o dono -- *"faca com q os neotuffle tenham esse sprite (`Bebi 1

@@ -712,7 +712,7 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void G11ZenkaiEmCombate()
 	{
-		GD.Print("[g11] -- 9) HERAN POWER: em luta com alguem mais forte, o corpo ganha a cada 10*level tiques");
+		GD.Print("[g11] -- 9) HERAN POWER: em luta com alguem mais forte, o corpo ganha a cada 10*level tiques -- com o poder em 90% ou mais (o pedido 310)");
 
 		Vec2 chao = CorredorLivre(12);
 		ServerPlayer heran = ForjarG11("Heran", chao, 1_000, SkillHeranPowerG11);
@@ -739,6 +739,100 @@ public sealed partial class GameServer
 		forte.Ficha.Tick(agoraMs: NowMs());
 		for (int i = 0; i < 12; i++) TickDoEfetorG11();
 		AfirmarG11("fora de luta nada acontece", Math.Abs(heran.Ficha.BP - bpDepois) < 1e-12);
+
+		// ---- (2026-12-07, o pedido 310) SO COM O PODER INTEIRO. O dono, perguntado se a Heran Power tambem pede o poder em 90% ou mais,
+		// comparando o inimigo com o seu 100%: *"Sim, igual ao bonus"* -- o bonus do pedido 309, *"2x bonus seria somente quando o inimigo e
+		// mais forte q o seu 100% e vc esta em 100%"*, com *"Deixa ate 90% contar so por precaucao"*. Cada regua poe no Heran o ESTADO de
+		// verdade (a barra, o relaxado, o `isconcealed`) e deixa o `Tick` da ficha escrever o expresso que ele da (a barra multiplica;
+		// relaxado e escondido travam em 5); o Forte expressa um multiplo do 100% do Heran, posto a mao (quem le e so o
+		// `MaiorPoderEmLutaAVistaG11`). O buffer comeca vazio e roda 10*level tiques: acumular e o buffer em 10*level (o surto so vem no
+		// tique seguinte); nao acumular e o buffer, a exp da skill e o BP parados. (A exp da Heran Power nao sobe no port de hoje nem quando
+		// acumula: o `niveis.json` nao tem degrau dela e o `RegrasDoDisco` so registra skill com degrau, entao o `Creditar` recusa. Parada ela
+		// fica de qualquer jeito; a medida vale pro dia em que a regra entrar.) Depois de cada regua o Heran volta ao poder inteiro, com o BP,
+		// o Ki e o buffer de antes (o que o surto da 9a poe no folego e nos bancos fica: nao entra no expresso).
+		heran.Ficha.IsInFight = true;
+		Fighter hz = heran.Ficha;
+		int hzNivel = Math.Max(1, heran.Niveis.Nivel(SkillHeranPowerG11));
+		int hzTiques = 10 * hzNivel;
+		(double Buffer, double Exp, double Bp, double Expresso, double Cem, bool Palco, string Conta) HzComOEstado(
+			double hzBarra, bool hzRelaxadoNa, bool hzEscondidoNa, double hzForteEmCem, int hzQuantos)
+		{
+			double hzBpAntes = hz.BP, hzKiAntes = hz.Ki, hzBufAntes = _bufferHeranG11.GetValueOrDefault(heran.Id);
+			try
+			{
+				hz.Tick(agoraMs: NowMs());
+				double hzCem = hz.expressedBP;   // o 100% do Heran: de pe, sem sumir, a barra cheia
+				hz.powerMod = hzBarra;
+				hz.relaxado = hzRelaxadoNa;
+				hz.isconcealed = hzEscondidoNa;
+				hz.Tick(agoraMs: NowMs());
+				forte.Ficha.expressedBP = hzForteEmCem * hzCem;
+				_bufferHeranG11.Remove(heran.Id);
+				double hzExpresso = hz.expressedBP, hzBpNoLaco = hz.BP, hzExpNoLaco = heran.Niveis.Exp(SkillHeranPowerG11);
+				bool hzPalco = MaiorPoderEmLutaAVistaG11(heran) == forte.Ficha.expressedBP;
+				for (int hzI = 0; hzI < hzQuantos; hzI++) TickDoEfetorG11();
+				double hzBuffer = _bufferHeranG11.GetValueOrDefault(heran.Id), hzExp = heran.Niveis.Exp(SkillHeranPowerG11) - hzExpNoLaco;
+				double hzBp = hz.BP - hzBpNoLaco;
+				return (hzBuffer, hzExp, hzBp, hzExpresso, hzCem, hzPalco,
+						$"barra {hzBarra:0.##}{(hzRelaxadoNa ? ", relaxado" : "")}{(hzEscondidoNa ? ", escondido" : "")}: expressa {hzExpresso:0.###} "
+						+ $"(100% {hzCem:0.###}), o Forte {forte.Ficha.expressedBP:0.###}{(hzPalco ? "" : " (NAO e o maior em luta a vista)")}; "
+						+ $"{hzQuantos} tiques -> buffer {hzBuffer:0.###}, exp +{hzExp:0.###}, BP +{hzBp:0.######}");
+			}
+			finally
+			{
+				hz.powerMod = 1;
+				hz.relaxado = false;
+				hz.isconcealed = false;
+				hz.BP = hzBpAntes;
+				hz.Ki = hzKiAntes;
+				hz.Tick(agoraMs: NowMs());
+				_bufferHeranG11[heran.Id] = hzBufAntes;
+			}
+		}
+		static bool HzParado((double Buffer, double Exp, double Bp, double Expresso, double Cem, bool Palco, string Conta) hzR) =>
+			hzR.Palco && hzR.Buffer == 0 && hzR.Exp == 0 && hzR.Bp == 0;
+		static bool HzPerto(double hzA, double hzB) => Math.Abs(hzA - hzB) <= 1e-9 * Math.Max(1, Math.Abs(hzB));
+
+		var hzInteiro = HzComOEstado(1, false, false, 2, hzTiques + 1);
+		AfirmarG11("9a. (o pedido 310) COM O PODER INTEIRO O SURTO CONTINUA -- contra quem e 2x o seu 100%, 10*level+1 tiques dao um surto, e sobra 1",
+				   hzInteiro.Palco && hzInteiro.Buffer == 1 && hzInteiro.Bp > 0, hzInteiro.Conta);
+		var hzMetade = HzComOEstado(0.5, false, false, 0.75, hzTiques);
+		AfirmarG11("9b. (o pedido 310) A BARRA EM 50% NAO ACUMULA CONTRA QUEM ESTA ENTRE O SEU PODER EM USO E O SEU 100% -- o caso que ligava o surto",
+				   HzParado(hzMetade) && HzPerto(hzMetade.Expresso, 0.5 * hzMetade.Cem), hzMetade.Conta);
+		var hzMetadeNoForte = HzComOEstado(0.5, false, false, 2, hzTiques);
+		AfirmarG11("9c. (o pedido 310) ...NEM CONTRA QUEM E 2x O SEU 100% -- o surto pede o inimigo mais forte E voce em 90% ou mais",
+				   HzParado(hzMetadeNoForte) && HzPerto(hzMetadeNoForte.Expresso, 0.5 * hzMetadeNoForte.Cem), hzMetadeNoForte.Conta);
+		var hzNoventa = HzComOEstado(0.9, false, false, 2, hzTiques);
+		AfirmarG11("9d. (o pedido 310) A BARRA EM 90% AINDA CONTA -- contra quem e 2x o seu 100%, o buffer enche 1 por tique (o surto vem no seguinte)",
+				   hzNoventa.Palco && hzNoventa.Buffer == hzTiques && hzNoventa.Bp == 0 && HzPerto(hzNoventa.Expresso, 0.9 * hzNoventa.Cem),
+				   hzNoventa.Conta);
+		var hzOitentaENove = HzComOEstado(0.89, false, false, 2, hzTiques);
+		AfirmarG11("9e. (o pedido 310) A BARRA EM 89% JA NAO CONTA -- contra o mesmo Forte, 2x o seu 100%, o buffer fica parado",
+				   HzParado(hzOitentaENove) && HzPerto(hzOitentaENove.Expresso, 0.89 * hzOitentaENove.Cem), hzOitentaENove.Conta);
+		var hzNoventaNoMeio = HzComOEstado(0.9, false, false, 0.95, hzTiques);
+		AfirmarG11("9f. (o pedido 310) A FAIXA NAO VIRA ATALHO -- a barra em 90% contra quem esta entre o seu poder em uso e o seu 100% nao acumula",
+				   HzParado(hzNoventaNoMeio) && HzPerto(hzNoventaNoMeio.Expresso, 0.9 * hzNoventaNoMeio.Cem), hzNoventaNoMeio.Conta);
+		var hzRelaxado = HzComOEstado(1, true, false, 2, hzTiques);
+		AfirmarG11("9g. (o pedido 310) RELAXADO NAO ACUMULA -- com 5 de poder expresso, contra quem e 2x o seu 100%, o buffer fica parado",
+				   HzParado(hzRelaxado) && hzRelaxado.Expresso == 5, hzRelaxado.Conta);
+		var hzEscondido = HzComOEstado(1, false, true, 2, hzTiques);
+		AfirmarG11("9h. (o pedido 310) ESCONDIDO POR TECNICA NAO ACUMULA -- com o `isconcealed` (5 expressos), contra quem e 2x o seu 100%",
+				   HzParado(hzEscondido) && hzEscondido.Expresso == 5, hzEscondido.Conta);
+		heran.Ficha.IsInFight = false;
+		forte.Ficha.Tick(agoraMs: NowMs());   // o Forte volta a expressar o 1.000.000 dele (a Saiyan Power abaixo precisa dele)
+
+		// ---- (2026-12-07, o pedido 310) o texto que o jogador le (o aviso de compra e a ficha da skill) diz a condicao, e tem ingles
+		string hzTexto = EfeitosEscritosAMao.De(SkillHeranPowerG11) ?? "";
+		AfirmarG11("9i. (o pedido 310) O EFEITO ESCRITO A MAO DA HERAN POWER DIZ A CONDICAO -- o poder em 90% ou mais, contra alguem mais forte que o seu 100%",
+				   hzTexto.Contains("poder em 90% ou mais", StringComparison.Ordinal) && hzTexto.Contains("mais forte que o seu 100%", StringComparison.Ordinal)
+				   && hzTexto.Contains("surtos", StringComparison.Ordinal), hzTexto);
+		const string HzDicionario = "res://Assets/Data/lingua-en.json";
+		Jandirus.Core.Lingua.Tradutor hzTradutor = Godot.FileAccess.FileExists(HzDicionario)
+			? Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString(HzDicionario)) : Jandirus.Core.Lingua.Tradutor.Vazio;
+		string hzIngles = hzTradutor.Traduzir(hzTexto);
+		AfirmarG11("9j. (o pedido 310) ...E A LINHA DELE NO DICIONARIO DO DISCO TAMBEM DIZ -- o texto inteiro sai em ingles, com os 90% e o 100%",
+				   hzIngles != hzTexto && hzIngles.Contains("power at 90% or more", StringComparison.Ordinal)
+				   && hzIngles.Contains("stronger than your 100%", StringComparison.Ordinal) && !hzTradutor.ParecePortugues(hzIngles), hzIngles);
 
 		// A SAIYAN POWER MORAVA AQUI (o mesmo contador, com `Attack_Gain(level+2)`), e saiu do jogo em
 		// 2026-10-10 -- ver `SkillsAposentadas`. O que sobrou dela e uma checagem: um Saiyajin em luta com
@@ -1042,6 +1136,19 @@ public sealed partial class GameServer
 			alvo.Ficha.Class = classeDoAlvo;
 			AfirmarG11("13h. (o dono, 2026-10-29) **O LENDARIO FICA FORA DO RITUAL**: com os cinco de coracao justo, o alvo de classe Legendary nao "
 					   + "vira Super Saiyajin God", lendarioFora, $"ritual ate {alvo.RitualDeusAte}; forma {alvo.Forma.Atual}");
+
+			// (2026-12-06, o pedido 301) O MACACO GIGANTE ESPERA -- o dono: *"ao virar oozaru e virar ssj type c o personagem volta pra base e
+			// staca os buffs do oozaru"*; o ritual era mais uma forma que entrava por cima da fera. Com o alvo de macaco a dose nao faz o
+			// ritual; desfeita a fera, a dose seguinte faz (a medida de baixo). O Ki dos doadores volta ao cheio: e uma dose a mais.
+			foreach (ServerPlayer d in doadores) d.Ficha.Ki = d.Ficha.MaxKi;
+			VirarFera(alvo, Jandirus.Core.Forms.FormaOozaru.Regular);
+			PassarACena(alvo);
+			TickDoEfetorG11();
+			bool macacoEspera = alvo.RitualDeusAte == 0 && alvo.Forma.NaBase && alvo.Oozaru == Jandirus.Core.Forms.FormaOozaru.Regular;
+			string comAFera = $"ritual ate {alvo.RitualDeusAte}; forma {alvo.Forma.Atual}; fera {alvo.Oozaru}";
+			DesfazerOozaru(alvo, "bancada: a fera sai, o ritual pode comecar");
+			AfirmarG11("13i. (o pedido 301) **O MACACO GIGANTE ESPERA O RITUAL**: com os cinco doando, o alvo em Oozaru nao vira Super Saiyajin "
+					   + "God por cima da fera", macacoEspera, comAFera);
 
 			TickDoEfetorG11();
 			PassarACena(alvo);   // a estreia do SSG nao segura o corpo nas medidas de baixo

@@ -307,7 +307,7 @@ public sealed partial class GameServer
 			return new RetratoDoDragao(MenuDoSuperShenron(pl), -1, false);
 
 		// (2026-10-31, o pedido 195) Com as esferas POR JOGADOR, o dragao deste mundo e o da COPIA dele (a que ele ve); sem ela ainda, o do servidor.
-		if ((_sets.Find(x => x.Zona.Hash == pl.Zone.Hash && VeOSet(pl, x)) ?? _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && x.Base == 0)) is { } daqui)
+		if ((_sets.Find(x => x.Zona.Hash == pl.Zone.Hash && VeOSet(pl, x)) ?? _sets.Find(x => x.Zona.Hash == pl.Zone.Hash && !EhCopia(x))) is { } daqui)
 			return new RetratoDoDragao(MenuDoDragaoComum(pl, daqui, null), daqui.Id, _invocacoes.ContainsKey(daqui.Id));
 
 		var vazio = new MenuDoDragao
@@ -424,7 +424,8 @@ public sealed partial class GameServer
 
 		// `Destroy_Statue()` (`:50-58`): qualquer um AO LADO dela, e nunca a ancestral -- a mesma pergunta do
 		// `DerrubarAEstatua` (`EstatuaAoAlcance`).
-		if (EstatuaAoAlcance(pl) is { Eterno: false } aoLado && aoLado.Id == s.Id)
+		// (2026-12-06, o pedido 302) ...e com as esferas por jogador a janela mostra o set da COPIA dele: a estatua ao lado e a base dela
+		if (EstatuaAoAlcance(pl) is { Eterno: false } aoLado && (aoLado.Id == s.Id || (EhCopia(s) && s.Base == aoLado.Id)))
 			m.Entradas.Add(new EntradaDoDragao
 			{
 				Id = AcoesDoDragao.Derrubar, Acao = true, Perigo = true, Verbo = "db_derrubar", Pedido = "sim",
@@ -608,16 +609,6 @@ public sealed partial class GameServer
 					});
 				if (e.Escolhas.Count == 0) { e.Pode = false; e.Motivo = "Nenhum mundo foi destruído."; }
 				break;
-
-			case AlvoDoDesejo.Saiyajin:
-				e.Pergunta = "O corpo de qual Saiyajin?";
-				PorPessoas(e, pl, d.Id, SaiyajinsDeMolde(pl));
-				if (e.Escolhas.Count == 0)
-				{
-					e.Pode = false;
-					e.Motivo = "Nenhum Saiyajin vivo no mundo para servir de molde.";
-				}
-				break;
 		}
 		return e;
 	}
@@ -776,7 +767,8 @@ public sealed partial class GameServer
 			m.DePe = posso;
 			m.Estado = !emCondicoes ? "Você não está em condições de chamar coisa nenhuma."
 					 : !falo ? "As sete são suas, mas só a LÍNGUA DOS DEUSES desperta o Super Shenlong: cargos divinos a "
-					 + "conhecem, e o sangue Kai ou Demigod nasce com ela. Empreste as sete a quem fale -- o desejo "
+					 + "conhecem, e o sangue Kai ou Demigod nasce com ela. Quem a aprende por inteiro, ouvindo, também fala. "
+					 + "Empreste as sete a quem fale -- o desejo "
 					 + "continua sendo seu."
 					 : !diante ? "As sete Super Esferas são suas, e você fala a Língua dos Deuses. " + vaAteUma
 					 : "As sete Super Esferas são suas, e você fala a Língua dos Deuses. SUPER SHENLONG atende UM desejo.";
@@ -934,7 +926,7 @@ public sealed partial class GameServer
 			// SEM ENSINAR A LINGUA A NINGUEM so por aparecer numa lista: a pergunta e a do `godtongue_check`
 			// em modo quieto (`:1666`), que o `TransferirAGuarda` faz de verdade em quem for escolhido.
 			bool fala = o.Ficha.godtongue
-					 || LinguaDosDeuses.Reavaliar(false, CargoDe(o.Conta), o.Race, o.Ficha.ParentRace);
+					 || LinguaDosDeuses.Reavaliar(false, CargoDe(o.Conta), o.Race, o.Ficha.ParentRace, LinguaDosDeuses.Aprendida(o.Ficha));
 			e.Escolhas.Add(new EscolhaDoDragao
 			{
 				Pedido = "#" + o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),

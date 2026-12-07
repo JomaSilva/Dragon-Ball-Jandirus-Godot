@@ -318,7 +318,7 @@ public sealed partial class GameServer
 			Nome = "estatuas do dragao erguidas por jogador (com as sete esferas de cada)",
 			Arquivos = ["esferas.json"],
 			Unidade = "set(s) de esferas de jogador",
-			Contar = () => _sets.Count(s => !s.Eterno),
+			Contar = () => _sets.Count(s => !s.Eterno && !EhCopia(s)),   // (2026-12-06, o pedido 302) a copia de um jogador nao e outra estatua
 			Zerar = ZerarEsferas,
 		});
 
@@ -676,6 +676,7 @@ public sealed partial class GameServer
 		foreach (Jandirus.Core.Npc.EloDaSaga e in _cadeia)
 			_sagas.Elos.Add(new Jandirus.Core.Npc.EstadoDoElo { Id = e.Id });
 		_sagasPorRetomar = true;
+		AtualizarOCorteDaSaga();   // (2026-12-06, o pedido 300) a cadeia do comeco: o corte dos ganhos volta -- ver `GameServer.Ganhos.cs`
 	}
 
 	/// <summary>

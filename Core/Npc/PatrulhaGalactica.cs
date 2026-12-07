@@ -114,6 +114,14 @@ public static class PatrulhaGalactica
 	/// </summary>
 	public const double ZeniDaMissaoDeVilao = 1_000_000;
 
+	/// <summary>
+	/// (2026-12-05, o pedido 290) A PATRULHA NA ABA CARGOS (`GameServer.EscreverAPatrulhaNaAba`): quantos nomes de membro o `S2C.Cargos`
+	/// leva no maximo -- o resto o cartao conta como "e mais N"; 30 nomes de ate 96 letras (`Protocol.MaxNomeNoFio`) dao ~3 KB no pior caso
+	/// de letra simples -- e o teto do "o que falta pra entrar": o cliente le com ele, e o `GetString` do LiteNetLib devolve VAZIO acima
+	/// do teto (as frases do `PorQueNaoEntra` tem menos de 80 letras; o servidor corta nele mesmo assim). Escolha minha, a confirmar.
+	/// </summary>
+	public const int MembrosNaAba = 30, FaltaNoFio = 160;
+
 	public static string FraseDoCampoDeForca(string falta) =>
 		$"um campo de força envolve o {NomeDaPrisao}: nada sai daqui enquanto a sua pena não acabar (faltam {falta}).";
 }

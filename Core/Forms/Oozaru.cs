@@ -32,8 +32,9 @@ public enum RecusaOozaru
 ///      e o `Osetting` existe justamente pra deixar de olhar. A escada e uma decisao; isto e um
 ///      acidente que te pega.
 ///   2. **O multiplicador vem de outro campo.** O regular usa `giantFormbuff` (1,5x) e o Dourado
-///      usa `ssjBuff` (18x) -- e o Dourado ZERA o `giantFormbuff` de proposito pra o total ficar
-///      exatamente 18 e nao 27. Enfiar isso no `EscadaSaiyajin.Multiplicador` misturaria dois
+///      usa `ssjBuff` (18x) -- e o Dourado NAO SOMA NADA no `giantFormbuff`, de proposito, pra o total
+///      ficar exatamente 18 e nao 27 (ate 2026-12-06 ele o ZERAVA, e apagava junto o que a Forma Gigante
+///      tinha posto la: o pedido 301). Enfiar isso no `EscadaSaiyajin.Multiplicador` misturaria dois
 ///      sistemas que o original mantem separados.
 ///   3. **Ele CONVIVE com o SSJ.** O Dourado so existe pra quem ja esta em SSJ -- as duas coisas
 ///      sao lidas ao mesmo tempo, e um enum unico so guarda uma.

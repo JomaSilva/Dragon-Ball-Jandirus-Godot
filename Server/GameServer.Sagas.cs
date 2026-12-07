@@ -87,6 +87,7 @@ public partial class GameServer
 		if (_cadeia.Length == 0)
 		{
 			GD.Print("[server] sagas: nenhuma no npcs.json -- a cadeia de chefes esta vazia");
+			AtualizarOCorteDaSaga();   // (2026-12-06, o pedido 300) sem cadeia nao ha Vegeta pra derrotar: sem corte
 			return;
 		}
 
@@ -125,6 +126,7 @@ public partial class GameServer
 
 		GD.Print($"[server] sagas: {_cadeia.Length} elo(s) na cadeia | "
 			   + string.Join(", ", _sagas.Elos.Select(e => $"{e.Id}={e.Fase}")));
+		AtualizarOCorteDaSaga();   // (2026-12-06, o pedido 300) o corte dos ganhos segue o estado lido -- ver `GameServer.Ganhos.cs`
 	}
 
 	/// <summary>
@@ -161,6 +163,9 @@ public partial class GameServer
 
 	private void SalvarSagas()
 	{
+		// (2026-12-06, o pedido 300) TODA MUDANCA DE PRODUCAO NAS SAGAS PASSA POR AQUI (a queda do Vegeta, a vitoria do elo, os comandos de admin):
+		// o corte dos ganhos se acerta na hora, antes da volta sem disco -- ver `GameServer.Ganhos.cs`
+		AtualizarOCorteDaSaga();   // (2026-12-06, o pedido 300) na gravacao
 		if (_store == null) return;
 
 		// (2026-10-18) O QUE SO VIVE NA MEMORIA VAI JUNTO: o tempo que falta pra quem volta do alem (o relogio do mundo nao atravessa o
@@ -193,6 +198,7 @@ public partial class GameServer
 	/// </summary>
 	private void TickDasSagas()
 	{
+		AtualizarOCorteDaSaga();   // (2026-12-06, o pedido 300) a rede de quem troca o estado sem gravar (as bancadas, os palcos de robo)
 		if (_cadeia.Length == 0) return;
 
 		try

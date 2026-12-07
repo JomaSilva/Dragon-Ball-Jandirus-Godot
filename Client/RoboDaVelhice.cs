@@ -17,16 +17,24 @@ namespace Jandirus.Client;
 /// (`GameServer.VelhicePalco.cs`) so poe a idade num ponto conhecido pela juventude de producao (`PorIdade`), veste o cabelo ruivo, forja
 /// os corpos alheios e mata o robo sem a viagem. Por grupos:
 ///   V1-V2.   O JOVEM (18): a ficha (a fase, sem velhice) e o cartao da idade (o que falta em horas e minutos, e a nota).
-///   V3.      O CORPO ALHEIO: o Humano de 60 aparece de cabelo branco e o de 30 nao.
-///   V4.      O SAIYAJIN (cabelo natural, sem tinta): no auge (80) nada; aos 81, branco.
+///   V3.      O CORPO ALHEIO: o Humano de 60 aparece de cabelo grisalho e o de 30 nao.
+///   V4.      O SAIYAJIN (cabelo natural, sem tinta): no auge (80) nada; aos 81, grisalho.
 ///   V5.      O HUMANO NO AUGE EXATO (50): nada (o `>` estrito, ponta a ponta), e a ficha diz "no auge".
-///   V6-V9.   PASSOU DO AUGE (51): a tinta do cabelo vira o branco e o resto do boneco nao muda; a regua de PIXEL num palco isolado; o
+///   V6-V9.   PASSOU DO AUGE (51): a tinta do cabelo vira o cinza e o resto do boneco nao muda; a regua de PIXEL num palco isolado; o
 ///            `Copiar()` da aparencia; a posse do Neo Tuffle manda sobre a velhice.
 ///   V10-V12. A FICHA: depois do auge, no fim da vida (75), e o morto velho.
 ///   V13.     A JUVENTUDE das Esferas devolve a cor ruiva, o fio sem a marca e a foto do boneco de antes.
+///   V14-V30. (2026-12-06, o pedido 304) O CINZA NA FOTO; A SOBRANCELHA NA COR DO CABELO SO NA FORMA QUE MEXE NO CABELO -- as guardas da
+///            base (a ruiva de olho aberto e fechado, a grisalha: nada muda, e o traco e o tom da arte), o Saiyajin forjado posto em SSJ
+///            (aberta e fechada), em SSJ3 (a pele), no Lendario (o corpo musculoso por cima, aberta e fechada) e de volta a base (a arte), a
+///            matiz do Blue e a soma do SSG (a cor na foto), as mascaras do aquecimento, a pele trocada dentro da forma e a pelagem do SSJ4 sem
+///            mascara, o careca em SSJ3 (a pele) e em SSJ (a arte), o grisalho nos penteados de arte clara, a foto do corpo (a miragem) e o
+///            velho em SSJ (o cinza inteiro somado a folha dourada, como o branco era).
+///            A sobrancelha e medida por DIFERENCA: o corpo preso num quadro do piscar (`QuadroDoCorpoPresoDeTeste`), fotografado com o efeito
+///            e sem ele (`ApagarSobrancelhaDeTeste`); o que muda tem de ser EXATAMENTE os pixels escritos aqui, a mao, dos desenhos das folhas.
 /// Regua declarada e nao medida sai FALHA ("SEM MEDIDA") no veredito, e nunca verde. O veredito e a ULTIMA linha.
 ///
-/// A CONTA ESPERADA E ESCRITA AQUI, A MAO, e nao lida da producao: o branco (236, 236, 240), o cinza do Tuffle (196, 196, 204), 6 h por ano
+/// A CONTA ESPERADA E ESCRITA AQUI, A MAO, e nao lida da producao: o grisalho (165, 165, 165), o Tuffle (196, 196, 204), 6 h por ano
 /// e 36 min por mes, o ganho e o Ki 0,75, o poder de 0,90 no lifespan do Humano (desde 2026-12-03, o pedido 282) e os 10% do sorteio. Os
 /// decimais da ficha sao formatados pela MESMA interpolacao da tela (`{0.75:0.##}`): o separador depende da cultura do processo.
 ///
@@ -36,13 +44,24 @@ namespace Jandirus.Client;
 ///
 /// AS FOTOS PRO DONO (`user://dvelhice-<n>-<nome>.png`, a tela inteira, de dia, o meu corpo no meio):
 ///   1-humano-antes ............. eu (Humano de 18) de cabelo RUIVO forte;
-///   2-humano-cabelo-branco ..... eu aos 51, o MESMO penteado em branco, e o resto do corpo igual a foto 1;
+///   2-humano-cabelo-grisalho ... eu aos 51, o MESMO penteado em cinza, e o resto do corpo igual a foto 1;
 ///   3-saiyajin-antes ........... o Saiyajin de 80 a direita, cabelo PRETO (o natural);
-///   4-saiyajin-cabelo-branco ... o mesmo Saiyajin aos 81, cabelo branco;
+///   4-saiyajin-cabelo-grisalho . o mesmo Saiyajin aos 81, cabelo grisalho;
 ///   5-ficha-velhice ............ a aba Stats aos 51: a linha "Idade" com a fase do declinio, a linha "Velhice" e a pilula "0.75x idade";
 ///   6-ficha-fim-da-vida ........ a aba Stats aos 75: a linha "Fim da vida" em vermelho, com o poder 0.9x e os 10% de chance por hora;
 ///   7-mundo-sua-idade .......... a aba World, cartao Calendario: "18 anos e 3 meses", faz 19 em 4 h 12 min, e a nota das 6 horas;
-///   8-o-outro-de-cabelo-branco . o Humano de 60 a direita de cabelo branco, o de 30 a esquerda ruivo, e eu (18) ruivo no meio.
+///   8-o-outro-de-cabelo-grisalho o Humano de 60 a direita de cabelo grisalho, o de 30 a esquerda ruivo, e eu (18) ruivo no meio;
+///   9-ruivo-sobrancelha-da-arte-olho-aberto ... (o pedido 304) eu aos 18, cabelo ruivo, o corpo preso no quadro 3 do parado: a sobrancelha
+///                                               e a escura da arte (a base nao a pinta);
+///   10-ruivo-sobrancelha-da-arte-olho-fechado . o mesmo, preso no quadro 1 (o olho fechado do piscar);
+///   11-grisalho-sobrancelha-da-arte ........... eu aos 51, quadro 3: o cabelo grisalho e a sobrancelha da arte;
+///   12-ssj-sobrancelha-olho-aberto ............ o Saiyajin forjado a direita, em Super Saiyajin, quadro 3: a sobrancelha dourada;
+///   13-ssj-sobrancelha-olho-fechado ........... o mesmo, quadro 1;
+///   14-ssj3-sem-sobrancelha ................... o mesmo em Super Saiyajin 3, quadro 3: no lugar da sobrancelha, a pele da testa;
+///   15-lendario-sobrancelha-olho-aberto ....... o mesmo no Legendary (o corpo musculoso por cima), quadro 3: a sobrancelha verde do cabelo;
+///   16-lendario-sobrancelha-olho-fechado ...... o mesmo, o corpo de baixo no quadro 1 (o musculoso nao pisca: a folha dele nao tem parado);
+///   17-de-volta-a-base-sobrancelha-da-arte .... o mesmo de volta a base, quadro 3: a sobrancelha escura da arte;
+///   18-roxas-grisalho ......................... um Humano de 60 de `Hair_Roxas` (arte cinza 5f5f5f) a direita: o cabelo grisalho, e nao branco.
 ///
 ///     Godot --path . --janela --resolution 1280x720 --host --rede 13137 --campoteste 8 --horateste 0.5 --semfauna --diagvelhice --raca Human
 ///         --conta bancada_dvelhice_cn --nome Anciao
@@ -52,8 +71,24 @@ public partial class RoboDaVelhice : Node
 	private const string P = "[dvelhice] ";
 
 	// ---- A CONTA ESPERADA, A MAO (2026-12-02, o pedido 281) ----
-	/// <summary>O branco do cabelo de quem passou do auge, e o cinza do Neo Tuffle -- os do pedido, e nao as constantes da producao.</summary>
-	private static readonly Vector3 Branco = new(236 / 255f, 236 / 255f, 240 / 255f), CinzaDoTuffle = new(196 / 255f, 196 / 255f, 204 / 255f);
+	/// <summary>
+	/// O grisalho do cabelo de quem passou do auge (2026-12-06, o pedido 304; ate ali o branco 236, 236, 240, que a V14 cobra que nao volte),
+	/// e o cinza do Neo Tuffle -- os do pedido, e nao as constantes da producao.
+	/// </summary>
+	private static readonly Vector3 Cinza = new(165 / 255f, 165 / 255f, 165 / 255f), CinzaDoTuffle = new(196 / 255f, 196 / 255f, 204 / 255f),
+		BrancoAntigo = new(236 / 255f, 236 / 255f, 240 / 255f);
+
+	/// <summary>(2026-12-06, o pedido 304) O tom mais frequente da arte do `Hair_GokuSSj` (o dourado escuro do Super Saiyajin), medido no PNG.</summary>
+	private static readonly Vector3 DouradoDaArte = new(148 / 255f, 140 / 255f, 8 / 255f);
+
+	/// <summary>
+	/// (2026-12-06, o pedido 304) O `Hair_Roxas`: o tom dominante da arte (95, 95, 95, medido no PNG) e a tinta do velho, o que falta dele
+	/// ao cinza -- 165 - 95 = 70 em cada canal.
+	/// </summary>
+	private static readonly Vector3 ArteDoRoxas = new(95 / 255f, 95 / 255f, 95 / 255f), GrisalhoDoRoxas = new(70 / 255f, 70 / 255f, 70 / 255f);
+
+	/// <summary>(2026-12-06, o pedido 304) Os quadros do `default_south` do corpo (`1,1,1,30`): o 1 e o olho fechado do piscar, o 3 o aberto.</summary>
+	private const int QuadroFechado = 1, QuadroAberto = 3;
 
 	/// <summary>O cabelo de antes: um ruivo forte (a diferenca tem de se ver na foto), num penteado que o Humano e o Saiyajin vestem.</summary>
 	private static readonly Rgb Ruivo = new(200, 40, 20);
@@ -79,8 +114,11 @@ public partial class RoboDaVelhice : Node
 
 	private static readonly string[] FotosDoDono =
 	[
-		"1-humano-antes", "2-humano-cabelo-branco", "3-saiyajin-antes", "4-saiyajin-cabelo-branco", "5-ficha-velhice",
-		"6-ficha-fim-da-vida", "7-mundo-sua-idade", "8-o-outro-de-cabelo-branco",
+		"1-humano-antes", "2-humano-cabelo-grisalho", "3-saiyajin-antes", "4-saiyajin-cabelo-grisalho", "5-ficha-velhice",
+		"6-ficha-fim-da-vida", "7-mundo-sua-idade", "8-o-outro-de-cabelo-grisalho", "9-ruivo-sobrancelha-da-arte-olho-aberto",
+		"10-ruivo-sobrancelha-da-arte-olho-fechado", "11-grisalho-sobrancelha-da-arte", "12-ssj-sobrancelha-olho-aberto",
+		"13-ssj-sobrancelha-olho-fechado", "14-ssj3-sem-sobrancelha", "15-lendario-sobrancelha-olho-aberto", "16-lendario-sobrancelha-olho-fechado",
+		"17-de-volta-a-base-sobrancelha-da-arte", "18-roxas-grisalho",
 	];
 
 	/// <summary>AS REGUAS, todas declaradas aqui: a que nao rodar (a fase dela foi cortada por uma montagem que reprovou) sai FALHA no veredito.</summary>
@@ -88,17 +126,34 @@ public partial class RoboDaVelhice : Node
 	[
 		("V1", "A FICHA DO JOVEM: 'Idade' = '18 anos  ·  ainda crescendo', sem 'Velhice', sem 'Fim da vida' e sem a pilula da idade"),
 		("V2", "O CARTAO DA IDADE: 'Sua idade' aos 18 e 0 meses (6 h 00 min) e 3 meses depois (4 h 12 min), e a nota das 6 horas de relogio"),
-		("V3", "O CORPO ALHEIO: o Humano de 60 perto de mim aparece de cabelo branco, e o de 30 de cabelo ruivo"),
-		("V4", "O SAIYAJIN (cabelo natural, sem tinta) EMBRANQUECE: aos 80 tinta nenhuma e sem a marca; aos 81, o branco e a marca"),
+		("V3", "O CORPO ALHEIO: o Humano de 60 perto de mim aparece de cabelo grisalho, e o de 30 de cabelo ruivo"),
+		("V4", "O SAIYAJIN (cabelo natural, sem tinta) ENCANECE: aos 80 tinta nenhuma e sem a marca; aos 81, o cinza e a marca"),
 		("V5", "O HUMANO NO AUGE EXATO (50) NAO EMBRANQUECE: a tinta ruiva, o fio sem a marca, e a ficha diz '50 anos  ·  no auge'"),
-		("V6", "O MEU CABELO EMBRANQUECE: 50 -> 51 pelo relogio, em ate 3 s a tinta (236, 236, 240) em soma e o resto do boneco igual"),
-		("V7", "A FOTO DO BRANCO: o boneco da ficha que chegou e, pixel a pixel, o vestido a mao de cabelo (236, 236, 240) sem a marca"),
-		("V8", "O `Copiar()` DA APARENCIA LEVA A MARCA DE VELHO (ligada e desligada), e o branco da producao e (236, 236, 240)"),
-		("V9", "A POSSE MANDA: com a marca do Tuffle e a de velho o cabelo e o cinza (196, 196, 204); so com a de velho, o branco"),
+		("V6", "O MEU CABELO ENCANECE: 50 -> 51 pelo relogio, em ate 3 s a tinta (165, 165, 165) em soma e o resto do boneco igual"),
+		("V7", "A FOTO DO GRISALHO: o boneco da ficha que chegou e, pixel a pixel, o vestido a mao de cabelo (165, 165, 165) sem a marca"),
+		("V8", "O `Copiar()` DA APARENCIA LEVA A MARCA DE VELHO (ligada e desligada), e o cinza da producao e (165, 165, 165)"),
+		("V9", "A POSSE MANDA: com a marca do Tuffle e a de velho o cabelo e o cinza do Tuffle (196, 196, 204); so com a de velho, o grisalho"),
 		("V10", "A FICHA DEPOIS DO AUGE: '51 anos  ·  em declínio', 'Velhice' 0.75x e 0.75x, a pilula '0.75x idade' e a dica 'e idade'"),
 		("V11", "A FICHA NO FIM DA VIDA (75): 'Fim da vida' = 'poder 0.9x  ·  10% de chance de morrer por hora'"),
 		("V12", "A FICHA DO MORTO VELHO: 'Velhice' com 'ganho de BP 1x' e o Ki 0.75x, e sem 'Fim da vida'"),
 		("V13", "A JUVENTUDE DEVOLVE A COR: de 75 a 18 pelas Esferas, a tinta ruiva, o fio sem a marca e a foto do boneco de antes"),
+		("V14", "O CINZA NA FOTO: no palco isolado o velho tem ao menos 30 px (165, 165, 165) a mais que o jovem ruivo, e nenhum do branco antigo"),
+		("V15", "O RUIVO DA BASE NAO PINTA A SOBRANCELHA, OLHO ABERTO: o modo 0 armado, e o quadro 3 do parado nao muda nada (a da arte)"),
+		("V16", "O RUIVO DA BASE NAO PINTA A SOBRANCELHA, OLHO FECHADO: o modo 0 armado, e o quadro 1 (o piscar) nao muda nada"),
+		("V17", "O GRISALHO NAO PINTA A SOBRANCELHA: aos 51, o modo 0 armado, e o quadro 3 nao muda nada (a da arte)"),
+		("V18", "O SAIYAJIN FORJADO EM SSJ, OLHO ABERTO: a cor (148, 140, 8) no modo 1, e o quadro 3 muda SO em (13,12) (14,12) (17,12)"),
+		("V19", "O SAIYAJIN EM SSJ, OLHO FECHADO: a mesma cor no modo 1, e o quadro 1 muda SO em (13,14) e (18,14)"),
+		("V20", "O SSJ3 SEM SOBRANCELHA: modo 2; no quadro 3 os quatro da linha 12 mudam e saem como a pele de cima; no 1 nada muda (a palpebra)"),
+		("V21", "AS MASCARAS NASCEM NO AQUECIMENTO: quem leu o `sobrancelhas.json` primeiro foi a partida do processo, e ha 16 (13 + 3 musculosas)"),
+		("V22", "NA MATIZ E NA SOMA (no palco): o Blue -- a tinta x (luminancia de (148, 140, 8) x 2) -- e o SSG -- a arte preta + a tinta"),
+		("V23", "O LENDARIO, OLHO ABERTO: o corpo musculoso por cima, as duas camadas no modo 1 com a cor do cabelo; o quadro 3 muda SO no traco do SSJ"),
+		("V24", "O LENDARIO, OLHO FECHADO: o corpo de baixo no quadro 1, o musculoso parado no `walk_south` 0 (nao pisca), e muda o MESMO traco"),
+		("V25", "DE VOLTA A BASE, A SOBRANCELHA DA ARTE: o corpo musculoso sai, o modo 0 armado, e o quadro 3 nao muda nada"),
+		("V26", "A PELE TROCADA NA FORMA E A PELAGEM (palco): no Lendario, do corpo 0 ao 1 as duas mascaras seguem as folhas; no SSJ4 a pelagem fica no 0"),
+		("V27", "O CARECA NA FORMA (palco): em SSJ3 o modo 2 e os quatro da linha 12 saem como a pele de cima; em SSJ o modo 0 e a arte"),
+		("V28", "O GRISALHO NA ARTE CLARA: velho de `Hair_Roxas` na tinta (70, 70, 70) e o tom dominante a 165 na foto; `Hair_Raphtalia` sem tinta"),
+		("V29", "A FOTO DO CORPO LEVA A SOBRANCELHA (palco): a copia do corpo do `Fotografar` arma o modo, a cor e a mascara do original (SSJ)"),
+		("V30", "O VELHO NA FORMA QUE TROCA O CABELO (palco): em SSJ a folha dourada leva o cinza inteiro (165, 165, 165) somado, sem a conta da arte"),
 	];
 
 	private int _ok, _falhou, _eu, _consultasDoDado, _vezes;
@@ -225,17 +280,7 @@ public partial class RoboDaVelhice : Node
 
 		bool aquecido = await Ate(() => Aquecimento.Terminou && Aquecimento.Ensaiou, 45);
 		if (!Montagem("em 45 s o aquecimento terminou e ensaiou", aquecido, $"terminou {Aquecimento.Terminou}, ensaiou {Aquecimento.Ensaiou}")) return;
-		// O MEIO-DIA DA ZONA E O CEU LIMPO (a espera da `RoboDaPupilaDoGrade3`): dois segundos seguidos sem clima e sem noite na tela
-		srv.CravarMeioDiaDaVariedade(_eu);
-		Iluminacao? ceu = World.Instancia!.GetNodeOrNull<Iluminacao>("Iluminacao");
-		double desde = -1;
-		bool claro = await Ate(() =>
-		{
-			if (ceu is not { TempoQueFaz.Ativo: false } || Iluminacao.ForcaDaNoite() > 0.05f) desde = -1;
-			else if (desde < 0) desde = Agora;
-			return desde >= 0 && Agora - desde >= 2;
-		}, 30);
-		if (!Montagem("o ceu esta limpo e de dia na tela ha 2 s", claro, $"noite {Iluminacao.ForcaDaNoite():0.00}")) return;
+		if (!Montagem("o ceu esta limpo e de dia na tela ha 2 s", await CeuClaro(srv), $"noite {Iluminacao.ForcaDaNoite():0.00}")) return;
 		bool vazia = await Ate(() => srv.PorNascerNoPovoamentoDeTeste == 0, 40);
 		if (!Montagem("em 40 s a fila do povoamento da zona esvaziou", vazia, $"{srv.PorNascerNoPovoamentoDeTeste} corpo(s) ainda na fila")) return;
 		MontarOPalcoIsolado();
@@ -248,9 +293,11 @@ public partial class RoboDaVelhice : Node
 		await OFimDaVida(cli, srv);
 		await OMorto(cli, srv);
 		await AJuventude(cli, srv, antes, velho != null);
+		await OSaiyajinTransformado(srv);
+		await OGrisalhoNaArteClara(srv);
 
 		var faltam = FotosDoDono.Where(f => !_fotosGravadas.Contains(f)).ToList();
-		Montagem("as oito fotos pro dono foram gravadas nesta rodada", faltam.Count == 0,
+		Montagem($"as {FotosDoDono.Length} fotos pro dono foram gravadas nesta rodada", faltam.Count == 0,
 				 faltam.Count == 0 ? string.Join(", ", FotosDoDono.Select(f => $"dvelhice-{f}.png")) : "faltam: " + string.Join(", ", faltam));
 	}
 
@@ -276,6 +323,7 @@ public partial class RoboDaVelhice : Node
 		await Segundos(1.0);
 		await FotoDoDono("1-humano-antes");
 		Foto? antes = await FotoDoBoneco(_eu, "(jovem)");
+		await ASobrancelhaRuiva();
 
 		// ---- V1: a ficha do jovem ----
 		if (await AbrirAba("Stats") is { } pg)
@@ -346,13 +394,13 @@ public partial class RoboDaVelhice : Node
 		int vez0 = VezDe(sai);
 		bool escreveu = srv.PalcoVelhice_IdadeDoForjado(sai, AugeSaiyajin + 1);
 		double t0 = Agora;
-		bool branco = escreveu && await Ate(() => VezDe(sai) > vez0 && MarcaNoFio(sai) == true && TintaE(VisualDe(sai), Branco), PrazoDoCabelo);
+		bool grisalho = escreveu && await Ate(() => VezDe(sai) > vez0 && MarcaNoFio(sai) == true && TintaE(VisualDe(sai), Cinza), PrazoDoCabelo);
 		double t = Agora - t0;
-		Regua("V4", semTinta && marcaAntes == false && branco,
+		Regua("V4", semTinta && marcaAntes == false && grisalho,
 			  $"aos {AugeSaiyajin}: marca {marcaAntes}, cabelo {cabeloAntes}; aos {AugeSaiyajin + 1}: "
-			  + (branco ? $"branco em {t:0.00} s" : $"NAO em {PrazoDoCabelo:0} s: marca {MarcaNoFio(sai)}, cabelo {Cabelo(sai)}"));
+			  + (grisalho ? $"grisalho em {t:0.00} s" : $"NAO em {PrazoDoCabelo:0} s: marca {MarcaNoFio(sai)}, cabelo {Cabelo(sai)}"));
 		await Segundos(0.8);
-		await FotoDoDono("4-saiyajin-cabelo-branco");
+		await FotoDoDono("4-saiyajin-cabelo-grisalho");
 		srv.PalcoVelhice_Limpar();
 		await Segundos(0.5);
 	}
@@ -378,12 +426,12 @@ public partial class RoboDaVelhice : Node
 			srv.PalcoVelhice_Limpar();
 			return;
 		}
-		bool certo = await Ate(() => TintaE(VisualDe(velho), Branco) && TintaE(VisualDe(moco), DeRgb(Ruivo)), PrazoDoCabelo);
+		bool certo = await Ate(() => TintaE(VisualDe(velho), Cinza) && TintaE(VisualDe(moco), DeRgb(Ruivo)), PrazoDoCabelo);
 		Regua("V3", certo && MarcaNoFio(velho) == true && MarcaNoFio(moco) == false && TintaE(VisualDe(_eu), DeRgb(Ruivo)),
 			  $"o de {AlheioVelho}: marca {MarcaNoFio(velho)}, cabelo {Cabelo(velho)}; o de {AlheioMoco}: marca {MarcaNoFio(moco)}, "
 			  + $"cabelo {Cabelo(moco)}; o meu (18) {Cabelo(_eu)}");
 		await Segundos(1.5);
-		await FotoDoDono("8-o-outro-de-cabelo-branco");
+		await FotoDoDono("8-o-outro-de-cabelo-grisalho");
 		srv.PalcoVelhice_Limpar();
 		await Segundos(0.5);
 	}
@@ -393,22 +441,46 @@ public partial class RoboDaVelhice : Node
 	// =====================================================================
 	/// <summary>
 	/// A APARENCIA E O BONECO SEM O SERVIDOR. Prende o `CabeloDeVelho = CabeloDeVelho` do `Appearance.Copiar()` e o valor do
-	/// `Appearance.BrancoDaVelhice` (V8), e a ORDEM dos ramos do cabelo no `CharacterVisual.BaseDaFicha`: o do Tuffle antes do de velho (V9).
+	/// `Appearance.CinzaDaVelhice` (V8), e a ORDEM dos ramos do cabelo no `CharacterVisual.BaseDaFicha`: o do Tuffle antes do de velho (V9).
 	/// O controle da V9 e o mesmo boneco so com a marca de velho: o branco -- a regua sabe ver a diferenca.
 	/// </summary>
 	private async Tarefa OsBonecosAMao()
 	{
 		var marcada = new Appearance { Cabelo = Penteado, CorCabelo = Ruivo, CabeloDeVelho = true };
 		var limpa = new Appearance { Cabelo = Penteado, CorCabelo = Ruivo };
-		Rgb b = Appearance.BrancoDaVelhice;
-		Regua("V8", marcada.Copiar().CabeloDeVelho && !limpa.Copiar().CabeloDeVelho && b.R == 236 && b.G == 236 && b.B == 240,
-			  $"copia da marcada {marcada.Copiar().CabeloDeVelho}, da limpa {limpa.Copiar().CabeloDeVelho}; branco da producao ({b.R}, {b.G}, {b.B})");
+		Rgb b = Appearance.CinzaDaVelhice;
+		Regua("V8", marcada.Copiar().CabeloDeVelho && !limpa.Copiar().CabeloDeVelho && b.R == 165 && b.G == 165 && b.B == 165,
+			  $"copia da marcada {marcada.Copiar().CabeloDeVelho}, da limpa {limpa.Copiar().CabeloDeVelho}; cinza da producao ({b.R}, {b.G}, {b.B})");
 
 		var posse = new Appearance { Cabelo = Penteado, CorCabelo = Ruivo, CabeloDeVelho = true, CabeloDoTuffle = true };
 		(Vector3 Tinta, int Modo)? comPosse = await TintaDoBoneco(posse, "Human");
 		(Vector3 Tinta, int Modo)? soVelho = await TintaDoBoneco(marcada, "Human");
-		Regua("V9", comPosse is { Modo: 0 } p && Perto(p.Tinta, CinzaDoTuffle) && soVelho is { Modo: 0 } v && Perto(v.Tinta, Branco),
+		Regua("V9", comPosse is { Modo: 0 } p && Perto(p.Tinta, CinzaDoTuffle) && soVelho is { Modo: 0 } v && Perto(v.Tinta, Cinza),
 			  $"com as duas marcas {Texto(comPosse)}; so com a de velho {Texto(soVelho)}");
+
+		// ---- V21: as mascaras da sobrancelha nasceram no aquecimento (2026-12-06, o pedido 304) ----
+		Regua("V21", Sobrancelhas.QuemLeuPrimeiroDeTeste == "o aquecimento" && Sobrancelhas.MascarasDeTeste == 16,
+			  $"quem leu primeiro: '{Sobrancelhas.QuemLeuPrimeiroDeTeste}'; mascaras montadas: {Sobrancelhas.MascarasDeTeste}");
+
+		// ---- V22: a sobrancelha na matiz (o Blue tinge a arte dourada em matiz) e na soma (o SSG tinge o penteado preto) ----
+		(bool tintaCerta, string tinta) = await ASobrancelhaNaMatizENaSoma();
+		Regua("V22", tintaCerta, tinta);
+
+		// ---- V26: a pele trocada dentro do Lendario e a pelagem do SSJ4 ----
+		(bool trocaCerta, string troca) = await APeleTrocadaNaForma();
+		Regua("V26", trocaCerta, troca);
+
+		// ---- V27: o careca em SSJ3 (a pele) e em SSJ (a arte) ----
+		(bool carecaCerto, string careca) = await OCarecaNaForma();
+		Regua("V27", carecaCerto, careca);
+
+		// ---- V29: a foto do corpo (a miragem simples do Zanzoken) leva a sobrancelha ----
+		(bool fotoCerta, string foto) = await ASobrancelhaNaFoto();
+		Regua("V29", fotoCerta, foto);
+
+		// ---- V30: o velho na forma que troca o cabelo (o SSJ) fica com o cinza inteiro somado, e o dourado nao vira cinza ----
+		(bool velhoCerto, string velhoNaForma) = await OVelhoNaFormaQueTrocaOCabelo();
+		Regua("V30", velhoCerto, velhoNaForma);
 	}
 
 	// =====================================================================
@@ -451,21 +523,21 @@ public partial class RoboDaVelhice : Node
 		int vez1 = VezDe(_eu);
 		srv.AdiantoDaIdadeDeTeste += MsPorAno + FolgaDoRelogio;
 		double t0 = Agora;
-		bool branco = await Ate(() => VezDe(_eu) > vez1 && MarcaNoFio(_eu) == true && TintaE(VisualDe(_eu), Branco), PrazoDoCabelo);
+		bool grisalho = await Ate(() => VezDe(_eu) > vez1 && MarcaNoFio(_eu) == true && TintaE(VisualDe(_eu), Cinza), PrazoDoCabelo);
 		double t = Agora - t0;
 		string restoDepois = VisualDe(_eu) is { } v2 ? OResto(v2) : "(sem boneco)";
-		Regua("V6", branco && restoDepois == resto && srv.PalcoVelhice_Ficha(_eu) is { Idade: AugeHumano + 1 },
-			  (branco ? $"branco em {t:0.00} s" : $"NAO em {PrazoDoCabelo:0} s: marca {MarcaNoFio(_eu)}, cabelo {Cabelo(_eu)}")
+		Regua("V6", grisalho && restoDepois == resto && srv.PalcoVelhice_Ficha(_eu) is { Idade: AugeHumano + 1 },
+			  (grisalho ? $"grisalho em {t:0.00} s" : $"NAO em {PrazoDoCabelo:0} s: marca {MarcaNoFio(_eu)}, cabelo {Cabelo(_eu)}")
 			  + $"; servidor {srv.PalcoVelhice_Ficha(_eu)}; o resto antes [{resto}]" + (restoDepois == resto ? " igual depois" : $", depois [{restoDepois}]"));
 
-		// ---- V7: a foto do branco, no palco isolado ----
+		// ---- V7: a foto do grisalho, no palco isolado ----
 		Foto? velho = await FotoDoBoneco(_eu, "(velho)");
 		Foto? aMao = null;
 		if (_looks.TryGetValue(_eu, out var l))
 		{
 			Appearance vestida = l.Ap.Copiar();
 			vestida.CabeloDeVelho = false;
-			vestida.CorCabelo = new Rgb(236, 236, 240);
+			vestida.CorCabelo = new Rgb(165, 165, 165);
 			aMao = await FotografarNoPalco(vestida, l.Raca, l.Genero);
 		}
 		if (velho != null && aMao != null && antes != null)
@@ -476,8 +548,20 @@ public partial class RoboDaVelhice : Node
 		}
 		else Regua("V7", false, $"faltou foto do palco isolado: a do velho {velho != null}, a vestida a mao {aMao != null}, a de antes {antes != null}");
 
+		// ---- V14: o cinza na foto (2026-12-06, o pedido 304): pixels do grisalho a mais que no jovem, e nenhum do branco antigo ----
+		if (velho != null && antes != null)
+		{
+			int cinzaVelho = Contar(velho, Cinza), cinzaJovem = Contar(antes, Cinza), brancoVelho = Contar(velho, BrancoAntigo);
+			Regua("V14", cinzaVelho - cinzaJovem >= MinimoDoCabelo && brancoVelho == 0,
+				  $"px (165, 165, 165): o velho {cinzaVelho}, o jovem {cinzaJovem}; px do branco antigo (236, 236, 240) no velho: {brancoVelho}");
+		}
+		else Regua("V14", false, $"faltou foto do palco isolado: a do velho {velho != null}, a de antes {antes != null}");
+
+		// ---- V17: o grisalho nao pinta a sobrancelha ----
+		await ASobrancelhaGrisalha();
+
 		// ---- V10: a ficha depois do auge ----
-		await FotoDoDono("2-humano-cabelo-branco");
+		await FotoDoDono("2-humano-cabelo-grisalho");
 		bool fichaNova = await Ate(() => cli.Atributos.Idade == AugeHumano + 1 && Math.Abs(cli.Atributos.IdadeMult - 0.75f) < 0.001f, 5);
 		if (await AbrirAba("Stats") is { } ps)
 		{
@@ -580,6 +664,599 @@ public partial class RoboDaVelhice : Node
 	}
 
 	// =====================================================================
+	// V15-V20, V22-V26 -- a sobrancelha (2026-12-06, o pedido 304)
+	// =====================================================================
+	/// <summary>Um pixel do QUADRO do corpo, como a mao os escreve: coluna e linha na celula de 32 (o desenho das folhas `New*`).</summary>
+	private readonly record struct Px(int X, int Y)
+	{
+		public override string ToString() => $"({X},{Y})";
+	}
+
+	/// <summary>
+	/// A JANELA DA CARA que a medida le: colunas 12..19, linhas 10..14 -- o miolo da cabeca virada pro sul, longe do contorno que a aura da
+	/// forma pinta (so a borda da silhueta) e das linhas da franja.
+	/// </summary>
+	private static readonly Px[] Cara = [.. Enumerable.Range(10, 5).SelectMany(y => Enumerable.Range(12, 8).Select(x => new Px(x, y)))];
+
+	/// <summary>
+	/// OS PIXELS DA SOBRANCELHA, A MAO, do `default_south` das seis folhas `New*` (as mesmas colunas nas seis): o traco aberto na linha 12;
+	/// no olho fechado (quadro 1) ele desce a linha 14, e la a camada dos olhos (parada no `walk_south` 0) cobre (14,14) e (17,14); no SSJ a
+	/// franja do `Hair_GokuSSj` cobre (18,12). A pele de referencia e (15,14), entre os olhos, descoberta em todos os casos.
+	/// </summary>
+	private static readonly Px[] TracoAberto = [new(13, 12), new(14, 12), new(17, 12), new(18, 12)], TracoFechado = [new(13, 14), new(18, 14)],
+		TracoAbertoEmSsj = [new(13, 12), new(14, 12), new(17, 12)];
+
+	private static readonly Px Pele = new(15, 14);
+
+	private static Px Acima(Px p) => new(p.X, p.Y - 1);
+
+	/// <summary>As folhas de corpo de que os pixels acima foram escritos.</summary>
+	private static readonly string[] FolhasDoMolde =
+		["/NewPaleMale.tres", "/NewTanMale.tres", "/NewBlackMale.tres", "/NewPaleFemale.tres", "/NewTanFemale.tres", "/NewBlackFemale.tres"];
+
+	/// <summary>
+	/// O que a medida da sobrancelha leu: os pixels da cara que mudam com o efeito, a cor de cada um com ele e sem ele, a pose, em que
+	/// animacao e quadro estava o corpo da forma (o musculoso) enquanto o corpo de baixo estava preso ("-" sem ele), e o nome do arquivo da
+	/// folha do corpo de baixo.
+	/// </summary>
+	private sealed record Sobrancelha(HashSet<Px> Mudaram, Dictionary<Px, Color> Com, Dictionary<Px, Color> Sem, string Pose, string Forma,
+									  string Folha)
+	{
+		public string Lista() => Mudaram.Count == 0 ? "nenhum" : string.Join(" ", Mudaram.OrderBy(p => p.Y).ThenBy(p => p.X));
+	}
+
+	/// <summary>O que o material do corpo arma na sobrancelha (`CharacterVisual.SobrancelhaDeTeste`).</summary>
+	private readonly record struct Armacao(int Modo, Vector3 Cor, bool MascaraDaFolha)
+	{
+		public override string ToString() => $"modo {Modo} {De255(Cor)} mascara da folha {MascaraDaFolha}";
+	}
+
+	private static string De255(Vector3 c) => $"({c.X * 255:0.#}, {c.Y * 255:0.#}, {c.Z * 255:0.#})";
+
+	private static Armacao? Armou((int Modo, Vector3 Cor, bool MascaraDaFolha)? s) => s is { } a ? new Armacao(a.Modo, a.Cor, a.MascaraDaFolha) : null;
+
+	/// <summary>
+	/// A BASE NAO PINTA A SOBRANCELHA (o complemento do pedido 304: so a forma que mexe no cabelo pinta): o boneco do palco isolado vestido
+	/// com o pacote do meu corpo (Humano de 18, cabelo ruivo em soma) arma o modo 0, e nada muda entre a foto com o efeito e sem ele, de olho
+	/// aberto (V15) e no olho fechado do piscar (V16); e as fotos pro dono, o meu corpo no mundo preso nos dois quadros.
+	/// </summary>
+	private async Tarefa ASobrancelhaRuiva()
+	{
+		(Sobrancelha? aberto, Sobrancelha? fechado, Armacao? armada) = await SobrancelhaNoPalco("(ruiva)", fechadoTambem: true);
+		Regua("V15", NaArte(aberto, armada, TracoAberto), $"armada {armada}; " + Detalhe(aberto, TracoAberto));
+		Regua("V16", NaArte(fechado, armada, TracoFechado, fechado: true), $"armada {armada}; " + Detalhe(fechado, TracoFechado));
+		await FotoPresa(VisualDe(_eu), QuadroAberto, "9-ruivo-sobrancelha-da-arte-olho-aberto");
+		await FotoPresa(VisualDe(_eu), QuadroFechado, "10-ruivo-sobrancelha-da-arte-olho-fechado");
+	}
+
+	/// <summary>O GRISALHO NAO PINTA A SOBRANCELHA (V17): o mesmo boneco do palco, agora com o pacote do meu corpo aos 51, de olho aberto.</summary>
+	private async Tarefa ASobrancelhaGrisalha()
+	{
+		(Sobrancelha? aberto, _, Armacao? armada) = await SobrancelhaNoPalco("(grisalha)", fechadoTambem: false);
+		Regua("V17", NaArte(aberto, armada, TracoAberto), $"armada {armada}; " + Detalhe(aberto, TracoAberto));
+		await FotoPresa(VisualDe(_eu), QuadroAberto, "11-grisalho-sobrancelha-da-arte");
+	}
+
+	/// <summary>
+	/// A GUARDA DA ARTE: o modo 0 armado (com a mascara da folha, que o modo 0 nao le), nenhum pixel da cara muda entre a foto com o efeito
+	/// e sem ele, o traco da folha esta no lugar e escuro (<see cref="CaraNoLugar"/>) e, na foto COM o efeito, cada pixel dele e o TOM DA
+	/// ARTE escrito a mao (<see cref="ArteDoTraco"/>) -- a sobrancelha que se ve e a do desenho, e nao so "igual nas duas fotos".
+	/// </summary>
+	private static bool NaArte(Sobrancelha? m, Armacao? armada, Px[] traco, bool fechado = false) =>
+		m != null && armada is { Modo: 0, MascaraDaFolha: true } && m.Mudaram.Count == 0 && CaraNoLugar(m, traco)
+		&& ArteDoTraco.TryGetValue(m.Folha, out (Color Aberto, Color Fechado) arte)
+		&& traco.All(p => !Longe(m.Com[p], fechado ? arte.Fechado : arte.Aberto, FolgaDaArte));
+
+	/// <summary>
+	/// O TOM DA ARTE NO TRACO DA SOBRANCELHA, A MAO, lido nos PNGs das seis folhas `New*` (`default_south`): o aberto (quadro 3, linha 12) e
+	/// o fechado (quadro 1, linha 14). O do homem e preto; o da mulher, castanho no aberto e quase preto no fechado.
+	/// </summary>
+	private static readonly Dictionary<string, (Color Aberto, Color Fechado)> ArteDoTraco = new()
+	{
+		["NewPaleMale.tres"] = (Colors.Black, Colors.Black), ["NewTanMale.tres"] = (Colors.Black, Colors.Black),
+		["NewBlackMale.tres"] = (Colors.Black, Colors.Black),
+		["NewPaleFemale.tres"] = (Color.Color8(179, 118, 89), Color.Color8(21, 21, 21)),
+		["NewTanFemale.tres"] = (Color.Color8(149, 102, 68), Color.Color8(21, 21, 21)),
+		["NewBlackFemale.tres"] = (Color.Color8(111, 70, 51), Color.Color8(21, 21, 21)),
+	};
+
+	/// <summary>
+	/// A folga do tom da arte: 24 em 255, pela luz do dia da V25 (no mundo). O que a guarda separa fica longe disso: o dourado (148, 140, 8)
+	/// do SSJ, o grisalho (165) e o ruivo (200, 40, 20) da ficha contra o preto do homem e o castanho da mulher.
+	/// </summary>
+	private const int FolgaDaArte = 24;
+
+	/// <summary>
+	/// O SAIYAJIN FORJADO POSTO EM SSJ, EM SSJ3, NO LENDARIO E DE VOLTA A BASE PELO SERVIDOR (`PalcoVelhice_Forma`, o `EntrarNaForma` de
+	/// producao): o anuncio vai a zona e o cliente veste a forma no boneco alheio. Medido NO MUNDO, no boneco dele: o que esta armado no
+	/// material (a cor e o modo) e a diferenca na tela -- a luz do dia nao e neutra, e por isso a cor exata e cobrada pelo uniform e o lugar
+	/// pela diferenca.
+	/// </summary>
+	private async Tarefa OSaiyajinTransformado(GameServer srv)
+	{
+		const float T = ZoneCollision.TileSize;
+		int sai = srv.PalcoVelhice_Forjar(_eu, new Vec2(3 * T, 0), "Kakarotto", "Saiyan", Jovem, Penteado, null);
+		bool nasceu = sai != 0 && await Ate(() => VisualDe(sai) is { TemCabeloDeTeste: true } && MarcaNoFio(sai) != null, 10);
+		if (!Montagem("(ssj) o Saiyajin de 18 nasceu a direita, com cabelo, e o pacote de aparencia dele chegou", nasceu, $"id {sai}; cabelo {Cabelo(sai)}"))
+		{
+			srv.PalcoVelhice_Limpar();
+			return;
+		}
+		try
+		{
+			// ---- V18, V19: o Super Saiyajin ----
+			bool ssj = srv.PalcoVelhice_Forma(sai, "ssj1")
+					   && await Ate(() => VisualDe(sai)?.CabeloDeTeste.EndsWith("/Hair_GokuSSj.tres", StringComparison.Ordinal) == true, 5);
+			bool claro = await CeuClaro(srv);
+			if (!Montagem("(ssj) o servidor o pos em Super Saiyajin, o boneco dele vestiu o `Hair_GokuSSj` e o ceu esta claro", ssj && claro,
+						  $"cabelo {Cabelo(sai)}; noite {Iluminacao.ForcaDaNoite():0.00}") || VisualDe(sai) is not { } vis)
+				return;
+			await Segundos(1.0);
+			string armada = Armada(vis);
+			bool dourada = vis.SobrancelhaDeTeste is { Modo: 1, MascaraDaFolha: true } s && Perto(s.Cor, DouradoDaArte);
+			Sobrancelha? aberto = await MedirSobrancelha(vis, QuadroAberto, noPalco: false);
+			Regua("V18", dourada && aberto != null && aberto.Mudaram.SetEquals(TracoAbertoEmSsj) && CaraNoLugar(aberto, TracoAbertoEmSsj),
+				  $"armada {armada}; " + Detalhe(aberto, TracoAbertoEmSsj));
+			await FotoPresa(vis, QuadroAberto, "12-ssj-sobrancelha-olho-aberto");
+			Sobrancelha? fechado = await MedirSobrancelha(vis, QuadroFechado, noPalco: false);
+			Regua("V19", dourada && fechado != null && fechado.Mudaram.SetEquals(TracoFechado) && CaraNoLugar(fechado, TracoFechado),
+				  $"armada {armada}; " + Detalhe(fechado, TracoFechado));
+			await FotoPresa(vis, QuadroFechado, "13-ssj-sobrancelha-olho-fechado");
+
+			// ---- V20: o Super Saiyajin 3 ----
+			bool ssj3 = srv.PalcoVelhice_Forma(sai, "ssj3")
+						&& await Ate(() => VisualDe(sai)?.CabeloDeTeste.EndsWith("/Hair_GokuSSj3.tres", StringComparison.Ordinal) == true, 5);
+			claro = await CeuClaro(srv);
+			if (!Montagem("(ssj3) o servidor o pos em Super Saiyajin 3, o boneco dele vestiu o `Hair_GokuSSj3` e o ceu esta claro", ssj3 && claro,
+						  $"cabelo {Cabelo(sai)}; noite {Iluminacao.ForcaDaNoite():0.00}") || VisualDe(sai) is not { } vis3)
+				return;
+			await Segundos(1.0);
+			bool pele = vis3.SobrancelhaDeTeste is { Modo: 2, MascaraDaFolha: true };
+			Sobrancelha? aberto3 = await MedirSobrancelha(vis3, QuadroAberto, noPalco: false);
+			Sobrancelha? fechado3 = await MedirSobrancelha(vis3, QuadroFechado, noPalco: false);
+			// A PELE DE CIMA: o pixel da linha 11 na mesma coluna, menos a 13 (la a franja do SSJ3 cobre a linha 11)
+			bool comoAPele = aberto3 != null && TracoAberto.Where(p => p.X != 13).All(p => !Longe(aberto3.Com[p], aberto3.Com[Acima(p)], 8));
+			Regua("V20", pele && aberto3 != null && aberto3.Mudaram.SetEquals(TracoAberto) && CaraNoLugar(aberto3, TracoAberto) && comoAPele
+						 && fechado3 != null && fechado3.Mudaram.Count == 0 && CaraNoLugar(fechado3, TracoFechado),
+				  $"armada {Armada(vis3)}; aberto: {Detalhe(aberto3, TracoAberto)}; a pele de cima: "
+				  + (aberto3 == null ? "-" : string.Join(" ", TracoAberto.Select(p => $"{p}={Rgb8(aberto3.Com[Acima(p)])}")))
+				  + $"; fechado: {Detalhe(fechado3, TracoFechado)}");
+			await FotoPresa(vis3, QuadroAberto, "14-ssj3-sem-sobrancelha");
+
+			// ---- V23, V24: o Lendario -- o corpo musculoso por cima do de baixo ----
+			await OLendario(srv, sai);
+
+			// ---- V25: de volta a base ----
+			bool deVolta = srv.PalcoVelhice_Forma(sai, Jandirus.Core.Forms.Catalogo.IdBase)
+						   && await Ate(() => VisualDe(sai) is { CorpoDaFormaDeTeste: false } v
+											  && v.CabeloDeTeste.EndsWith($"/Hair_{Penteado}.tres", StringComparison.Ordinal), 5);
+			claro = await CeuClaro(srv);
+			if (!Montagem("(base) o servidor o devolveu a base, o boneco dele tirou o corpo da forma e vestiu o penteado, e o ceu esta claro",
+						  deVolta && claro, $"cabelo {Cabelo(sai)}; noite {Iluminacao.ForcaDaNoite():0.00}") || VisualDe(sai) is not { } visB)
+				return;
+			await Segundos(1.0);
+			Armacao? armadaB = Armou(visB.SobrancelhaDeTeste);
+			Sobrancelha? abertoB = await MedirSobrancelha(visB, QuadroAberto, noPalco: false);
+			Regua("V25", NaArte(abertoB, armadaB, TracoAberto) && abertoB!.Forma == "-", $"armada {armadaB}; " + Detalhe(abertoB, TracoAberto));
+			await FotoPresa(visB, QuadroAberto, "17-de-volta-a-base-sobrancelha-da-arte");
+		}
+		finally
+		{
+			srv.PalcoVelhice_Limpar();
+			await Segundos(0.5);
+		}
+	}
+
+	/// <summary>
+	/// O LENDARIO (o `primal_legendary`: o corpo MUSCULOSO por cima do de baixo, o `Hair_GokuSSj` em matiz verde, as coladas da linha). A
+	/// sobrancelha que se ve e a da folha musculosa, e as duas camadas armam a mesma cor -- a do cabelo, pela conta do shader refeita aqui
+	/// (<see cref="NaMatiz"/>). Medida com o corpo de baixo preso no olho aberto (V23) e no fechado (V24): a folha musculosa nao tem
+	/// `default_*`, o `Escolher` lhe da o `walk_south` emprestado e o `Aplicar` a congela no quadro 0 (o `sync` falso) -- ela nao pisca, e o
+	/// traco medido e o MESMO nos dois. Por isso o `Forma` da medida e cobrado: se um dia ela andar junto, a regua avisa.
+	/// O traco: o do SSJ (a franja do `Hair_GokuSSj` cobre o (18,12)), nas mesmas colunas e linha das tres folhas musculosas.
+	/// </summary>
+	private async Tarefa OLendario(GameServer srv, int sai)
+	{
+		bool lendario = srv.PalcoVelhice_Forma(sai, "primal_legendary")
+						&& await Ate(() => VisualDe(sai) is { } v && v.FolhaDoCorpoDaFormaDeTeste.Contains(" Male Muscular ", StringComparison.Ordinal)
+										   && v.CabeloDeTeste.EndsWith("/Hair_GokuSSj.tres", StringComparison.Ordinal), 5);
+		bool claro = await CeuClaro(srv);
+		if (!Montagem("(lendario) o servidor o pos no Legendary, o boneco dele vestiu o corpo musculoso e o `Hair_GokuSSj`, e o ceu esta claro",
+					  lendario && claro, $"corpo da forma '{VisualDe(sai)?.FolhaDoCorpoDaFormaDeTeste}'; cabelo {Cabelo(sai)}; "
+					  + $"noite {Iluminacao.ForcaDaNoite():0.00}") || VisualDe(sai) is not { } vis)
+			return;
+		await Segundos(1.0);
+		Armacao? doCorpo = Armou(vis.SobrancelhaDeTeste), daForma = Armou(vis.SobrancelhaDaFormaDeTeste);
+		Vector3? esperada = vis.TintaDoCabeloDeTeste is { Modo: 1 } t ? NaMatiz(t.Tinta) : null;
+		bool verde = esperada is { } e && doCorpo is { Modo: 1, MascaraDaFolha: true } c && Perto(c.Cor, e)
+					 && daForma is { Modo: 1, MascaraDaFolha: true } f && Perto(f.Cor, e);
+		string armada = $"folha {vis.FolhaDoCorpoDaFormaDeTeste.Split('/')[^1]}; cabelo {Cabelo(vis)}; o corpo {doCorpo}; o musculoso {daForma}";
+		Sobrancelha? aberto = await MedirSobrancelha(vis, QuadroAberto, noPalco: false);
+		Regua("V23", verde && aberto != null && aberto.Mudaram.SetEquals(TracoAbertoEmSsj) && CaraNoLugar(aberto, TracoAbertoEmSsj)
+					 && aberto.Forma == ParadoDoMusculoso,
+			  $"{armada}; " + Detalhe(aberto, TracoAbertoEmSsj));
+		await FotoPresa(vis, QuadroAberto, "15-lendario-sobrancelha-olho-aberto");
+		Sobrancelha? fechado = await MedirSobrancelha(vis, QuadroFechado, noPalco: false);
+		Regua("V24", verde && fechado != null && fechado.Mudaram.SetEquals(TracoAbertoEmSsj) && CaraNoLugar(fechado, TracoAbertoEmSsj)
+					 && fechado.Forma == ParadoDoMusculoso,
+			  $"{armada}; " + Detalhe(fechado, TracoAbertoEmSsj));
+		await FotoPresa(vis, QuadroFechado, "16-lendario-sobrancelha-olho-fechado");
+	}
+
+	/// <summary>Onde o corpo musculoso fica com o de baixo parado: o `walk_south` emprestado, congelado no quadro 0 (ver <see cref="OLendario"/>).</summary>
+	private const string ParadoDoMusculoso = "walk_south:0";
+
+	/// <summary>A cor que a tinta em MATIZ da ao dourado da arte de Super Saiyajin: a conta do shader -- a tinta x (luminancia x 2), presa em 1.</summary>
+	private static Vector3 NaMatiz(Vector3 tinta) =>
+		(tinta * (DouradoDaArte.Dot(new Vector3(0.299f, 0.587f, 0.114f)) * 2f)).Clamp(Vector3.Zero, Vector3.One);
+
+	/// <summary>
+	/// A SOBRANCELHA NA MATIZ E NA SOMA (V22), no palco e sem servidor: um Saiyajin vestido a mao, posto pela porta do cliente
+	/// (`VestirCabeloDaForma`) no Blue, que tinge a arte dourada em MATIZ (a conta do shader refeita aqui: <see cref="NaMatiz"/>), e depois no
+	/// SSG, que SOMA a tinta dele no penteado preto (a arte do `Hair_Goku` e 000000: a cor e a propria tinta). A cor e cobrada no uniform E
+	/// NA FOTO (<see cref="Certa"/>): no palco nao ha luz, e o traco aberto sai na cor esperada -- o do Blue sem o (18,12), que a franja do
+	/// `Hair_GokuSSj` cobre; o do SSG inteiro (o `Hair_Goku` nao desce a linha 12).
+	/// </summary>
+	private async Tarefas.Task<(bool Certa, string Detalhe)> ASobrancelhaNaMatizENaSoma()
+	{
+		if (_raizDoPalco == null || VistosDeGente.Catalogo is not { } cat) return (false, "(montagem) sem o palco isolado ou o catalogo");
+		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
+		var vis = new CharacterVisual { Name = "Visual" };
+		corpo.AddChild(vis);
+		_raizDoPalco.AddChild(corpo);
+		try
+		{
+			vis.Vestir(cat, new Appearance { Cabelo = Penteado }, "Saiyan", "Male");
+			vis.VestirCabeloDaForma(Jandirus.Core.Forms.Catalogo.Def("blue"));
+			if (vis.TintaDoCabeloDeTeste is not { Modo: 1 } t || !vis.CabeloDeTeste.EndsWith("/Hair_GokuSSj.tres", StringComparison.Ordinal))
+				return (false, $"(montagem) o Blue nao vestiu o `Hair_GokuSSj` em matiz: {Cabelo(vis)}");
+			Vector3 naMatiz = NaMatiz(t.Tinta);
+			Sobrancelha? doBlue = await MedirSobrancelha(vis, QuadroAberto, noPalco: true);
+			bool matiz = vis.SobrancelhaDeTeste is { Modo: 1, MascaraDaFolha: true } s && Perto(s.Cor, naMatiz) && Certa(doBlue, TracoAbertoEmSsj, naMatiz);
+			string blue = $"Blue: cabelo {Cabelo(vis)}; armada {Armada(vis)}; esperada {De255(naMatiz)}; " + Detalhe(doBlue, TracoAbertoEmSsj);
+
+			vis.VestirCabeloDaForma(Jandirus.Core.Forms.Catalogo.Def("ssg"));
+			if (vis.TintaDoCabeloDeTeste is not { Modo: 0 } t2 || !vis.CabeloDeTeste.EndsWith($"/Hair_{Penteado}.tres", StringComparison.Ordinal))
+				return (false, $"{blue} | (montagem) o SSG nao tingiu o `Hair_{Penteado}` em soma: {Cabelo(vis)}");
+			Vector3 naSoma = t2.Tinta.Clamp(Vector3.Zero, Vector3.One);
+			Sobrancelha? doSsg = await MedirSobrancelha(vis, QuadroAberto, noPalco: true);
+			bool soma = vis.SobrancelhaDeTeste is { Modo: 1, MascaraDaFolha: true } s2 && Perto(s2.Cor, naSoma) && Certa(doSsg, TracoAberto, naSoma);
+			return (matiz && soma, $"{blue} | SSG: cabelo {Cabelo(vis)}; armada {Armada(vis)}; esperada {De255(naSoma)}; " + Detalhe(doSsg, TracoAberto));
+		}
+		finally { corpo.QueueFree(); await DesenhadosNoPalco(1); }
+	}
+
+	/// <summary>
+	/// A PELE TROCADA DENTRO DA FORMA E A PELAGEM SEM MASCARA (V26), no palco: o Saiyajin vestido a mao no corpo 0 (`NewPaleMale`) e posto
+	/// no Lendario pela porta do cliente (`CorpoDaForma` e `VestirCabeloDaForma`, a ordem do `World.VestirAFormaSemCena`) veste o
+	/// `White Male Muscular 2`; a ficha nova com o corpo 1 (o `Vestir` de novo, sem forma nova) troca as duas folhas -- e as duas mascaras
+	/// armadas tem de ser as das folhas NOVAS. Depois o SSJ4: a pelagem (`SSj4_Body`) nao tem mascara, e o material dela fica no modo 0.
+	/// </summary>
+	private async Tarefas.Task<(bool Certa, string Detalhe)> APeleTrocadaNaForma()
+	{
+		if (_raizDoPalco == null || VistosDeGente.Catalogo is not { } cat) return (false, "(montagem) sem o palco isolado ou o catalogo");
+		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
+		var vis = new CharacterVisual { Name = "Visual" };
+		corpo.AddChild(vis);
+		_raizDoPalco.AddChild(corpo);
+		try
+		{
+			Jandirus.Core.Forms.FormaDef? lendario = Jandirus.Core.Forms.Catalogo.Def("primal_legendary"), ssj4 = Jandirus.Core.Forms.Catalogo.Def("ssj4");
+			vis.Vestir(cat, new Appearance { Cabelo = Penteado, Corpo = 0 }, "Saiyan", "Male");
+			vis.CorpoDaForma(lendario);
+			vis.VestirCabeloDaForma(lendario);
+			string antes = vis.FolhaDoCorpoDaFormaDeTeste;
+			vis.Vestir(cat, new Appearance { Cabelo = Penteado, Corpo = 1 }, "Saiyan", "Male");
+			string depois = vis.FolhaDoCorpoDaFormaDeTeste;
+			Armacao? doCorpo = Armou(vis.SobrancelhaDeTeste), daForma = Armou(vis.SobrancelhaDaFormaDeTeste);
+			bool trocou = antes.EndsWith("/White Male Muscular 2.tres", StringComparison.Ordinal)
+						  && depois.EndsWith("/Tan Male Muscular 3.tres", StringComparison.Ordinal)
+						  && doCorpo is { Modo: 1, MascaraDaFolha: true } && daForma is { Modo: 1, MascaraDaFolha: true };
+			string pele = $"o musculoso '{antes.Split('/')[^1]}' -> '{depois.Split('/')[^1]}'; o corpo {doCorpo}; o musculoso {daForma}";
+
+			vis.CorpoDaForma(ssj4);
+			vis.VestirCabeloDaForma(ssj4);
+			string pelagem = vis.FolhaDoCorpoDaFormaDeTeste;
+			Armacao? daPelagem = Armou(vis.SobrancelhaDaFormaDeTeste);
+			bool semMascara = pelagem.EndsWith("/SSj4_Body.tres", StringComparison.Ordinal) && daPelagem is { Modo: 0, MascaraDaFolha: false };
+			return (trocou && semMascara, $"{pele} | a pelagem '{pelagem.Split('/')[^1]}' {daPelagem}");
+		}
+		finally { corpo.QueueFree(); await DesenhadosNoPalco(1); }
+	}
+
+	/// <summary>
+	/// O CARECA NA FORMA (V27), no palco: um Saiyajin vestido a mao SEM CABELO e posto pela porta do cliente (`VestirCabeloDaForma`) no SSJ3
+	/// -- o modo 2 armado sem camada de cabelo nenhuma, e na foto os quatro pixels do traco aberto mudam e saem, cada um, como o pixel de
+	/// cima (a pele da testa; sem franja, a coluna 13 tambem conta) -- e depois no SSJ: sem cabelo de onde tirar a cor, a arte
+	/// (<see cref="NaArte"/>).
+	/// </summary>
+	private async Tarefas.Task<(bool Certa, string Detalhe)> OCarecaNaForma()
+	{
+		if (_raizDoPalco == null || VistosDeGente.Catalogo is not { } cat) return (false, "(montagem) sem o palco isolado ou o catalogo");
+		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
+		var vis = new CharacterVisual { Name = "Visual" };
+		corpo.AddChild(vis);
+		_raizDoPalco.AddChild(corpo);
+		try
+		{
+			vis.Vestir(cat, new Appearance { Cabelo = "Bald" }, "Saiyan", "Male");
+			vis.VestirCabeloDaForma(Jandirus.Core.Forms.Catalogo.Def("ssj3"));
+			if (vis.TemCabeloDeTeste) return (false, $"(montagem) o careca vestiu cabelo: {Cabelo(vis)}");
+			Armacao? noSsj3 = Armou(vis.SobrancelhaDeTeste);
+			Sobrancelha? pele = await MedirSobrancelha(vis, QuadroAberto, noPalco: true);
+			bool semSobrancelha = noSsj3 is { Modo: 2, MascaraDaFolha: true } && pele != null && pele.Mudaram.SetEquals(TracoAberto)
+								  && CaraNoLugar(pele, TracoAberto) && TracoAberto.All(p => !Longe(pele.Com[p], pele.Com[Acima(p)], 2));
+			string ssj3 = $"SSJ3: armada {noSsj3}; {Detalhe(pele, TracoAberto)}; a pele de cima "
+						  + (pele == null ? "-" : string.Join(" ", TracoAberto.Select(p => $"{p}={Rgb8(pele.Com[Acima(p)])}")));
+
+			vis.VestirCabeloDaForma(Jandirus.Core.Forms.Catalogo.Def("ssj1"));
+			Armacao? noSsj = Armou(vis.SobrancelhaDeTeste);
+			Sobrancelha? arte = await MedirSobrancelha(vis, QuadroAberto, noPalco: true);
+			return (semSobrancelha && NaArte(arte, noSsj, TracoAberto), $"{ssj3} | SSJ: armada {noSsj}; {Detalhe(arte, TracoAberto)}");
+		}
+		finally { corpo.QueueFree(); await DesenhadosNoPalco(1); }
+	}
+
+	/// <summary>
+	/// A FOTO DO CORPO LEVA A SOBRANCELHA (V29), no palco: o `Fotografar` (a miragem simples do Zanzoken) copia cada camada num material
+	/// novo, e a copia do corpo desenha a MESMA folha -- a sobrancelha armada no original (o modo, a cor e a mascara) tem de ir junto, ou a
+	/// miragem de um Super Saiyajin sai com a sobrancelha escura da arte. Um Saiyajin em SSJ, vestido a mao.
+	/// </summary>
+	private async Tarefas.Task<(bool Certa, string Detalhe)> ASobrancelhaNaFoto()
+	{
+		if (_raizDoPalco == null || VistosDeGente.Catalogo is not { } cat) return (false, "(montagem) sem o palco isolado ou o catalogo");
+		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
+		var vis = new CharacterVisual { Name = "Visual" };
+		corpo.AddChild(vis);
+		_raizDoPalco.AddChild(corpo);
+		Node2D? foto = null;
+		try
+		{
+			vis.Vestir(cat, new Appearance { Cabelo = Penteado }, "Saiyan", "Male");
+			vis.VestirCabeloDaForma(Jandirus.Core.Forms.Catalogo.Def("ssj1"));
+			if (vis.CamadasDeTeste().FirstOrDefault(c => c.Nome == "corpo").Sprite is not { Material: ShaderMaterial original } doCorpo)
+				return (false, "(montagem) o boneco nao tem a camada do corpo com material");
+			foto = vis.Fotografar();
+			int ordem = doCorpo.GetMeta("ordem", -1).AsInt32();
+			ShaderMaterial? copia = foto.GetChildren().OfType<Sprite2D>()
+				.FirstOrDefault(q => q.GetMeta("ordem", -2).AsInt32() == ordem)?.Material as ShaderMaterial;
+			string Uniformes(ShaderMaterial? m) => m == null ? "sem material" : $"modo {m.GetShaderParameter("sobrancelha_modo").AsInt32()} "
+				+ $"{De255(m.GetShaderParameter("sobrancelha_cor").AsVector3())} mascara {(Mascara(m) is { } t ? $"#{t.GetInstanceId()}" : "nenhuma")}";
+			bool igual = copia != null && copia.GetShaderParameter("sobrancelha_modo").AsInt32() == original.GetShaderParameter("sobrancelha_modo").AsInt32()
+						 && copia.GetShaderParameter("sobrancelha_cor").AsVector3() == original.GetShaderParameter("sobrancelha_cor").AsVector3()
+						 && Mascara(copia) is { } a && Mascara(original) is { } b && a.GetInstanceId() == b.GetInstanceId();
+			return (vis.SobrancelhaDeTeste is { Modo: 1, MascaraDaFolha: true } && igual,
+					$"armada {Armada(vis)}; o original {Uniformes(original)}; a copia {Uniformes(copia)}");
+		}
+		finally
+		{
+			foto?.Free();
+			corpo.QueueFree();
+			await DesenhadosNoPalco(1);
+		}
+	}
+
+	/// <summary>
+	/// O VELHO NA FORMA QUE TROCA O CABELO (V30), no palco: um Saiyajin velho de `Hair_Goku` vestido a mao (na base, a tinta e o cinza) e
+	/// posto em SSJ pela porta do cliente (`VestirCabeloDaForma`) -- a folha dourada da forma leva o cinza INTEIRO (165, 165, 165) em soma,
+	/// como levava o branco. A conta do penteado (`GrisalhoNaArte`) e so do cabelo da ficha: descontada da arte dourada (148, 140, 8) a tinta
+	/// seria (17, 25, 157), e o dourado do Super Saiyajin sairia cinza.
+	/// </summary>
+	private async Tarefas.Task<(bool Certa, string Detalhe)> OVelhoNaFormaQueTrocaOCabelo()
+	{
+		if (_raizDoPalco == null || VistosDeGente.Catalogo is not { } cat) return (false, "(montagem) sem o palco isolado ou o catalogo");
+		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
+		var vis = new CharacterVisual { Name = "Visual" };
+		corpo.AddChild(vis);
+		_raizDoPalco.AddChild(corpo);
+		try
+		{
+			vis.Vestir(cat, new Appearance { Cabelo = Penteado, CabeloDeVelho = true }, "Saiyan", "Male");
+			bool naBase = vis.TintaDoCabeloDeTeste is { Modo: 0 } b && Perto(b.Tinta, Cinza);
+			string antes = Cabelo(vis);
+			vis.VestirCabeloDaForma(Jandirus.Core.Forms.Catalogo.Def("ssj1"));
+			bool naForma = vis.CabeloDeTeste.EndsWith("/Hair_GokuSSj.tres", StringComparison.Ordinal)
+						   && vis.TintaDoCabeloDeTeste is { Modo: 0 } f && Perto(f.Tinta, Cinza);
+			return (naBase && naForma, $"na base {antes}; em SSJ {Cabelo(vis)}");
+		}
+		finally { corpo.QueueFree(); await DesenhadosNoPalco(1); }
+	}
+
+	private static Texture2D? Mascara(ShaderMaterial m) => m.GetShaderParameter("sobrancelha_mascara").AsGodotObject() as Texture2D;
+
+	/// <summary>
+	/// O GRISALHO NA ARTE CLARA (V28): a tinta do velho e o que FALTA a arte ao cinza (165), e nao o cinza somado. No palco, o Humano velho
+	/// de `Hair_Roxas` (o tom dominante da arte e 95, 95, 95) arma (70, 70, 70) e o de `Hair_Raphtalia` (169, 170, 169: ja passa do cinza)
+	/// nao arma nada; na foto, o tom dominante do Roxas -- os pixels que no jovem sao 95 -- vira 165 (com a soma inteira seria 255, branco)
+	/// e a Raphtalia velha e, pixel a pixel, a jovem. No mundo, um Humano de 60 forjado de `Hair_Roxas` chega na mesma tinta pelo fio.
+	/// </summary>
+	private async Tarefa OGrisalhoNaArteClara(GameServer srv)
+	{
+		Appearance Velho(string cabelo) => new() { Cabelo = cabelo, CabeloDeVelho = true };
+		(Vector3 Tinta, int Modo)? roxas = await TintaDoBoneco(Velho("Roxas"), "Human"), raph = await TintaDoBoneco(Velho("Raphtalia"), "Human");
+		bool tintas = roxas is { Modo: 0 } a && Perto(a.Tinta, GrisalhoDoRoxas) && raph is { Modo: 0 } b && Perto(b.Tinta, Vector3.Zero);
+		Foto? roxasVelho = await FotografarNoPalco(Velho("Roxas"), "Human", "Male");
+		Foto? roxasJovem = await FotografarNoPalco(new Appearance { Cabelo = "Roxas" }, "Human", "Male");
+		Foto? raphVelha = await FotografarNoPalco(Velho("Raphtalia"), "Human", "Male");
+		Foto? raphJovem = await FotografarNoPalco(new Appearance { Cabelo = "Raphtalia" }, "Human", "Male");
+		string fotos;
+		bool naFoto = false;
+		if (roxasVelho != null && roxasJovem != null && raphVelha != null && raphJovem != null)
+		{
+			int cinza = Contar(roxasVelho, Cinza), branco = Contar(roxasVelho, Vector3.One), arteJovem = Contar(roxasJovem, ArteDoRoxas);
+			Comparacao raphIgual = Comparar(raphVelha, raphJovem);
+			naFoto = cinza >= MinimoDoCabelo && cinza * 10 >= arteJovem * 9 && branco < cinza
+					 && raphIgual.Desenho >= MinimoDesenhado && raphIgual.Diferentes == 0;
+			fotos = $"Roxas: px (95) no jovem {arteJovem}, px (165) no velho {cinza}, px (255) no velho {branco}; Raphtalia velha contra a jovem: {raphIgual}";
+		}
+		else fotos = "faltou foto do palco isolado";
+
+		const float T = ZoneCollision.TileSize;
+		int id = srv.PalcoVelhice_Forjar(_eu, new Vec2(3 * T, 0), "Roxas", "Human", AlheioVelho, "Roxas", null);
+		bool noMundo = id != 0 && await Ate(() => MarcaNoFio(id) == true && TintaE(VisualDe(id), GrisalhoDoRoxas), PrazoDoCabelo);
+		try
+		{
+			Regua("V28", tintas && naFoto && noMundo,
+				  $"palco: Roxas {Texto(roxas)}, Raphtalia {Texto(raph)}; {fotos}; no mundo (id {id}): marca {MarcaNoFio(id)}, cabelo {Cabelo(id)}");
+			if (noMundo)
+			{
+				await Segundos(0.8);
+				await FotoDoDono("18-roxas-grisalho");
+			}
+		}
+		finally
+		{
+			srv.PalcoVelhice_Limpar();
+			await Segundos(0.5);
+		}
+	}
+
+	/// <summary>
+	/// A SOBRANCELHA DO MEU BONECO NO PALCO ISOLADO: vestido com a ultima aparencia que o fio trouxe do meu corpo, VIVO (o relogio anda, pra o
+	/// quadro preso valer), no quadro 3 do parado e, se pedido, no 1, e o que o material do corpo dele arma. Sem luz: a cor da tela e a do
+	/// shader.
+	/// </summary>
+	private async Tarefas.Task<(Sobrancelha? Aberto, Sobrancelha? Fechado, Armacao? Armada)> SobrancelhaNoPalco(string fase, bool fechadoTambem)
+	{
+		if (!_looks.TryGetValue(_eu, out var l) || _raizDoPalco == null || VistosDeGente.Catalogo is not { } cat)
+		{
+			Montagem($"{fase} o pacote de aparencia do meu corpo chegou e o palco isolado esta de pe", false, "sem pacote, palco ou catalogo");
+			return (null, null, null);
+		}
+		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
+		var vis = new CharacterVisual { Name = "Visual" };
+		corpo.AddChild(vis);
+		_raizDoPalco.AddChild(corpo);
+		try
+		{
+			vis.Vestir(cat, l.Ap, l.Raca, l.Genero);
+			string folha = vis.CamadasDeTeste().FirstOrDefault(c => c.Nome == "corpo").Sprite?.GetMeta("src", "").AsString() ?? "";
+			if (!Montagem($"{fase} o boneco do palco veste uma folha `New*` (os pixels da sobrancelha escritos aqui sao dela)",
+						  FolhasDoMolde.Any(f => folha.EndsWith(f, StringComparison.Ordinal)), folha))
+				return (null, null, null);
+			Sobrancelha? aberto = await MedirSobrancelha(vis, QuadroAberto, noPalco: true);
+			Sobrancelha? fechado = fechadoTambem ? await MedirSobrancelha(vis, QuadroFechado, noPalco: true) : null;
+			return (aberto, fechado, Armou(vis.SobrancelhaDeTeste));
+		}
+		finally { corpo.QueueFree(); await DesenhadosNoPalco(1); }
+	}
+
+	/// <summary>
+	/// A SOBRANCELHA DE UM BONECO NUM QUADRO DO PISCAR, por diferenca: o corpo preso no quadro (`QuadroDoCorpoPresoDeTeste`), virado pro sul e
+	/// parado; tres pares de fotos com o efeito e sem ele (`ApagarSobrancelhaDeTeste`). Um pixel da cara MUDOU se mudou (mais de 12 num canal)
+	/// em ao menos dois dos tres pares: os raios do SSJ3 piscam por cima do corpo, e um par sozinho os contaria. No palco isolado ou no mundo.
+	/// AS COLADAS DA FORMA SAEM DA FOTO enquanto se mede (a fagulha e a ameaca do Lendario: efeitos por cima do corpo, no relogio proprio,
+	/// que trocariam de quadro entre a foto com o efeito e a sem ele) e voltam no fim; as fotos pro dono as tem.
+	/// Nula se o corpo nao ficou de pe no quadro pedido, ou se a cara nao coube na foto.
+	/// </summary>
+	private async Tarefas.Task<Sobrancelha?> MedirSobrancelha(CharacterVisual vis, int quadro, bool noPalco)
+	{
+		vis.QuadroDoCorpoPresoDeTeste = quadro;
+		List<AnimatedSprite2D> coladas = [];
+		try
+		{
+			vis.SetMotion(Facing.South, false);
+			await Desenhar(noPalco, 3);
+			foreach ((string nome, AnimatedSprite2D s) in vis.CamadasDeTeste())
+				if (nome.StartsWith("colada", StringComparison.Ordinal) && s.Visible)
+				{
+					s.Visible = false;
+					coladas.Add(s);
+				}
+			if (vis.CamadasDeTeste().FirstOrDefault(c => c.Nome == "corpo").Sprite is not { } corpo
+				|| corpo.Animation.ToString() != "default_south" || corpo.Frame != quadro)
+				return null;
+			string forma = vis.CamadasDeTeste().FirstOrDefault(c => c.Nome == "corpodaforma").Sprite is { } f ? $"{f.Animation}:{f.Frame}" : "-";
+			var vezes = new Dictionary<Px, int>();
+			Dictionary<Px, Color> com = [], sem = [];
+			for (int par = 0; par < 3; par++)
+			{
+				com = await LerACara(corpo, noPalco);
+				vis.ApagarSobrancelhaDeTeste(true);
+				sem = await LerACara(corpo, noPalco);
+				vis.ApagarSobrancelhaDeTeste(false);
+				foreach (Px p in Cara)
+					if (com.TryGetValue(p, out Color a) && sem.TryGetValue(p, out Color b) && Longe(a, b, 12)) vezes[p] = vezes.GetValueOrDefault(p) + 1;
+			}
+			if (com.Count != Cara.Length || sem.Count != Cara.Length) return null;
+			return new Sobrancelha([.. vezes.Where(kv => kv.Value >= 2).Select(kv => kv.Key)], com, sem, PoseDoBoneco(vis), forma,
+								   corpo.GetMeta("src", "").AsString().Split('/')[^1]);
+		}
+		finally
+		{
+			vis.ApagarSobrancelhaDeTeste(false);
+			vis.QuadroDoCorpoPresoDeTeste = null;
+			foreach (AnimatedSprite2D s in coladas)
+				if (IsInstanceValid(s)) s.Visible = true;
+		}
+	}
+
+	/// <summary>A cor de cada pixel da cara na foto: o centro do pixel do quadro levado a tela pela transformacao da camada (toda camada e `Centered`).</summary>
+	private async Tarefas.Task<Dictionary<Px, Color>> LerACara(AnimatedSprite2D corpo, bool noPalco)
+	{
+		await Desenhar(noPalco, 3);
+		var cara = new Dictionary<Px, Color>();
+		Image? img = (noPalco ? _palco?.GetTexture() : GetViewport()?.GetTexture())?.GetImage();
+		if (img == null || img.IsEmpty() || corpo.SpriteFrames?.GetFrameTexture(corpo.Animation, corpo.Frame) is not { } quadro) return cara;
+		Vector2 tam = quadro.GetSize();
+		Transform2D xf = corpo.GetGlobalTransformWithCanvas();
+		foreach (Px p in Cara)
+		{
+			Vector2 tela = xf * (corpo.Offset + new Vector2(p.X + 0.5f - tam.X / 2, p.Y + 0.5f - tam.Y / 2));
+			int x = (int)tela.X, y = (int)tela.Y;
+			if (x >= 0 && y >= 0 && x < img.GetWidth() && y < img.GetHeight()) cara[p] = img.GetPixel(x, y);
+		}
+		return cara;
+	}
+
+	private Tarefa Desenhar(bool noPalco, int n) => noPalco ? DesenhadosNoPalco(n) : Desenhados(n);
+
+	/// <summary>A FOTO PRO DONO com um corpo do mundo preso num quadro do piscar.</summary>
+	private async Tarefa FotoPresa(CharacterVisual? vis, int quadro, string nome)
+	{
+		if (vis == null) { Nota($"sem a foto `dvelhice-{nome}`: o boneco nao existe"); return; }
+		vis.QuadroDoCorpoPresoDeTeste = quadro;
+		try { await FotoDoDono(nome); }
+		finally { vis.QuadroDoCorpoPresoDeTeste = null; }
+	}
+
+	/// <summary>
+	/// A MEDIDA DIZ O QUE SE PEDIU: so os pixels do traco mudaram, e cada um saiu na cor dada (folga de 2 em 255: no palco nao ha luz). E a
+	/// contraprova de que a cara esta onde a conta a pos (<see cref="CaraNoLugar"/>).
+	/// </summary>
+	private static bool Certa(Sobrancelha? m, Px[] traco, Vector3 cor) =>
+		m != null && m.Mudaram.SetEquals(traco) && CaraNoLugar(m, traco) && traco.All(p => !Longe(m.Com[p], new Color(cor.X, cor.Y, cor.Z), 2));
+
+	/// <summary>
+	/// A CONTRAPROVA DE MONTAGEM: sem o efeito, o traco e o desenho escuro da folha e a pele entre os olhos e clara -- o corpo esta na foto,
+	/// no quadro pedido, e o pixel lido e o do quadro. Corpo fora da tela, ou num quadro em que o traco esta noutra linha, reprova.
+	/// </summary>
+	private static bool CaraNoLugar(Sobrancelha m, Px[] traco) => traco.All(p => Luz(m.Sem[p]) < Luz(m.Sem[Pele]) - 0.2f);
+
+	private static float Luz(Color c) => c.R * 0.299f + c.G * 0.587f + c.B * 0.114f;
+
+	private static bool Longe(Color a, Color b, int folga) =>
+		Math.Abs(a.R8 - b.R8) > folga || Math.Abs(a.G8 - b.G8) > folga || Math.Abs(a.B8 - b.B8) > folga;
+
+	private static string Rgb8(Color c) => $"({c.R8}, {c.G8}, {c.B8})";
+
+	private static string Detalhe(Sobrancelha? m, Px[] traco) => m == null
+		? "o corpo nao ficou de pe no quadro pedido, ou a cara nao coube na foto"
+		: $"mudaram {m.Lista()} (esperado {string.Join(" ", traco)}); com o efeito {string.Join(" ", traco.Select(p => Rgb8(m.Com[p])))}; "
+		  + $"sem {string.Join(" ", traco.Select(p => Rgb8(m.Sem[p])))}; pele {Rgb8(m.Sem[Pele])}; folha {m.Folha}; pose {m.Pose}";
+
+	private static string Armada(CharacterVisual v) => Armou(v.SobrancelhaDeTeste)?.ToString() ?? "sem corpo";
+
+	/// <summary>Quantos pixels da foto tem esta cor (folga de 1 em 255).</summary>
+	private static int Contar(Foto f, Vector3 cor)
+	{
+		int r = (int)Math.Round(cor.X * 255), g = (int)Math.Round(cor.Y * 255), b = (int)Math.Round(cor.Z * 255), n = 0;
+		for (int i = 0; i + 3 < f.D.Length; i += 4)
+			if (Math.Abs(f.D[i] - r) <= 1 && Math.Abs(f.D[i + 1] - g) <= 1 && Math.Abs(f.D[i + 2] - b) <= 1) n++;
+		return n;
+	}
+
+	// =====================================================================
 	// O MENU
 	// =====================================================================
 	/// <summary>Abre o menu na aba pedida e forca o redesenho (a aba so remonta com ficha nova). Nula se a pagina nao montou.</summary>
@@ -636,10 +1313,11 @@ public partial class RoboDaVelhice : Node
 	private static string Texto((Vector3 Tinta, int Modo)? t) =>
 		t is { } x ? $"({x.Tinta.X * 255:0.#}, {x.Tinta.Y * 255:0.#}, {x.Tinta.Z * 255:0.#}) modo {x.Modo}" : "sem cabelo";
 
-	private static string Cabelo(int id) =>
-		VisualDe(id) is { } v ? $"{v.CabeloDeTeste.Split('/')[^1]} {Texto(v.TintaDoCabeloDeTeste)}" : "(sem boneco)";
+	private static string Cabelo(int id) => VisualDe(id) is { } v ? Cabelo(v) : "(sem boneco)";
 
-	/// <summary>O RESTO DO BONECO: a tinta do corpo, dos olhos, de cada roupa e do rabo, e as camadas acesas -- o que o branco nao toca.</summary>
+	private static string Cabelo(CharacterVisual v) => $"{v.CabeloDeTeste.Split('/')[^1]} {Texto(v.TintaDoCabeloDeTeste)}";
+
+	/// <summary>O RESTO DO BONECO: a tinta do corpo, dos olhos, de cada roupa e do rabo, e as camadas acesas -- o que o grisalho nao toca.</summary>
 	private static string OResto(CharacterVisual v) =>
 		$"corpo {(v.TintaDoCorpoDeTeste is { } c ? $"{c.Cor} modo {c.Modo}" : "-")}; olho {v.TintaDoOlhoDeTeste?.ToString() ?? "-"}; "
 		+ $"roupa {string.Join(" ", v.TintaDaRoupaDeTeste().Select(r => $"{r.Cor}/{r.Modo}"))}; rabo {v.TintaDoRaboDeTeste?.ToString() ?? "-"}; "
@@ -794,6 +1472,24 @@ public partial class RoboDaVelhice : Node
 	{
 		double fim = Agora + s;
 		while (Agora < fim) await Quadros(1);
+	}
+
+	/// <summary>
+	/// O MEIO-DIA DA ZONA E O CEU LIMPO (a espera da `RoboDaPupilaDoGrade3`): dois segundos seguidos sem clima e sem noite na tela. De novo
+	/// antes de medir o Saiyajin transformado (2026-12-06, o pedido 304): o anuncio da forma pode trazer clima, e a medida da sobrancelha no
+	/// mundo compara fotos da mesma luz.
+	/// </summary>
+	private async Tarefas.Task<bool> CeuClaro(GameServer srv)
+	{
+		srv.CravarMeioDiaDaVariedade(_eu);
+		Iluminacao? ceu = World.Instancia!.GetNodeOrNull<Iluminacao>("Iluminacao");
+		double desde = -1;
+		return await Ate(() =>
+		{
+			if (ceu is not { TempoQueFaz.Ativo: false } || Iluminacao.ForcaDaNoite() > 0.05f) desde = -1;
+			else if (desde < 0) desde = Agora;
+			return desde >= 0 && Agora - desde >= 2;
+		}, 30);
 	}
 
 	private async Tarefas.Task<bool> Ate(Func<bool> cond, double segundos)

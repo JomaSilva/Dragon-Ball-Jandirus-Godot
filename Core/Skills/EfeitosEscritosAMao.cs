@@ -27,9 +27,11 @@ public static class EfeitosEscritosAMao
 
 	private static readonly Dictionary<string, string> Tabela = new(StringComparer.OrdinalIgnoreCase)
 	{
-		// `heran.dm:66-80` -> `GameServer.ZenkaiEmCombateG11`
+		// `heran.dm:66-80` -> `GameServer.ZenkaiEmCombateG11`. (2026-12-07, o pedido 310) So com o poder em 90% ou mais, contra quem e mais
+		// forte que o seu 100% -- o dono: *"Sim, igual ao bonus"*. A linha do `lingua-en.json` e este texto inteiro.
 		["/datum/skill/heran/Heran_Power"] =
-			"em luta, com alguém mais forte à vista, seu poder cresce em surtos (cada surto rende poder de combate e devolve um pouco de Ki); "
+			"em luta, com o poder em 90% ou mais e alguém mais forte que o seu 100% à vista, seu poder cresce em surtos "
+			+ "(cada surto rende poder de combate e devolve um pouco de Ki); "
 			+ "ela sobe de nível lutando assim, e quanto maior o nível mais forte é o surto",
 		// `makyo.dm:71-89` -> `GameServer.AstrosDoMakyoG11`
 		["/datum/skill/makyo/Sun"] =

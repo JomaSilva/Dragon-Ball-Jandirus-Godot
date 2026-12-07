@@ -395,10 +395,12 @@ public partial class JanelaDaEstatua : CanvasLayer
 		return cartao;
 	}
 
-	/// <summary>Os portoes de QUEM PEDE (o set nao decide estes): o Kaioshin, o sangue Saiyajin. Vazio = qualquer um.</summary>
+	/// <summary>
+	/// O portao de QUEM PEDE (o set nao decide este): o sangue Saiyajin. Vazio = qualquer um. (2026-12-07, o pedido 307) O do Kaioshin
+	/// saiu: o corpo de Saiyajin, o unico desejo dele, nao esta mais no menu da estatua -- so no Super Shenron.
+	/// </summary>
 	private static string NotaDeQuemPede(DesejoDef d) =>
-		d.PedeKaioshin ? "só o Kaioshin (da classe Golden Apple) consegue pedir este."
-		: d.PedeSangueSaiyajin ? $"só quem tem {Desejos.SangueSaiyajinMinimo:0}% ou mais de sangue Saiyajin consegue pedir este."
+		d.PedeSangueSaiyajin ? $"só quem tem {Desejos.SangueSaiyajinMinimo:0}% ou mais de sangue Saiyajin consegue pedir este."
 		: "";
 
 	// =====================================================================

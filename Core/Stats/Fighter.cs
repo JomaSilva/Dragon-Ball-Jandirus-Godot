@@ -92,8 +92,8 @@ public sealed partial class Fighter
 	/// **FALA A LINGUA DOS DEUSES** -- `mob/var/godtongue` (`WishTable.dm:23`).
 	///
 	/// Booleano cru, e nao skill nem no de arvore nem campo de raca: e assim no original, e copiar a
-	/// FORMA dele e o que a tarefa pediu. Ver <see cref="Magic.LinguaDosDeuses"/> pros dois eixos que o
-	/// ligam (cargo divino e sangue Kai/Demigod).
+	/// FORMA dele e o que a tarefa pediu. Ver <see cref="Magic.LinguaDosDeuses"/> pros eixos que o ligam: cargo
+	/// divino, sangue Kai/Demigod e (2026-12-07, o pedido 306) a lingua dos Deuses aprendida inteira, ouvindo.
 	///
 	/// **ELE NUNCA VOLTA A ZERO.** `if(godtongue) return 1` e a primeira linha do `godtongue_check`
 	/// (:38): perder o cargo nao tira a lingua. Nao ha, em lugar nenhum deste port, uma linha que
@@ -709,7 +709,7 @@ public sealed partial class Fighter
 	public long pena_do_inferno_guardada_ms;
 
 	/// <summary>
-	/// (v0.3.0) ATE QUANDO ESTE MORTO VISITA OS VIVOS -- o passe do Enma (100.000 zeni, sete dias do jogo), em ms do relogio
+	/// (v0.3.0) ATE QUANDO ESTE MORTO VISITA OS VIVOS -- o passe do Enma (no padrao, 100.000 zeni e um dia do jogo; eram sete ate 2026-12-06), em ms do relogio
 	/// do servidor, como a pena do Inferno logo acima. Zero = sem passe. Quem escreve e o Enma
 	/// (`GameServer.EnmaPasse`); quem apaga e o relogio do passe, a volta a vida e o "morrer de novo". Nao existe no DM.
 	/// </summary>

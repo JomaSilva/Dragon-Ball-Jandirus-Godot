@@ -7,6 +7,15 @@ uniform vec3 tinta = vec3(0.0);
 /// Ver o bloco no `fragment` -- e `CharacterVisual.Tingir`, que escreve os dois SEMPRE juntos.
 uniform int tinta_modo = 0;
 
+// ============================ A SOBRANCELHA (2026-12-06, o pedido 304) ============================
+// A sobrancelha e um traco da folha do CORPO, e a mascara dela tem o tamanho da folha PNG: o `UV` cobre a folha inteira, entao o pixel da
+// mascara (amostra mais proxima) e o do quadro que esta na tela, o piscar incluso -- ver `Client/Sobrancelhas.cs`. R = e sobrancelha; G = some no Super Saiyajin 3;
+// B = a direcao da testa x 64. `sobrancelha_modo`: 0 nada, 1 a cor do cabelo (`sobrancelha_cor`, ja com a tinta do cabelo), 2 a pele (o
+// pixel da testa ao lado, ANTES da tinta do corpo: a pele sai com a tinta dela). Escritos so pelo `CharacterVisual.PintarSobrancelha`.
+uniform int  sobrancelha_modo = 0;
+uniform vec3 sobrancelha_cor = vec3(0.0);
+uniform sampler2D sobrancelha_mascara : filter_nearest;
+
 // --- impacto ---
 uniform float flash : hint_range(0.0, 1.0) = 0.0;
 uniform vec4  flash_cor : source_color = vec4(1.0, 0.95, 0.9, 1.0);
@@ -179,6 +188,17 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
 
+	// A SOBRANCELHA -- ver os uniforms dela, la em cima. Modo 0 nao le a mascara (a folha sem mascara tem modo 0).
+	vec4 sob = vec4(0.0);
+	if (sobrancelha_modo > 0) {
+		sob = texture(sobrancelha_mascara, UV);
+		if (sobrancelha_modo == 2 && sob.r > 0.5 && sob.g > 0.5) {
+			int testa = int(round(sob.b * 255.0 / 64.0));
+			vec2 passo = testa == 0 ? vec2(0.0, -1.0) : testa == 1 ? vec2(1.0, 0.0) : testa == 2 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
+			c.rgb = texture(TEXTURE, UV + passo * TEXTURE_PIXEL_SIZE).rgb;
+		}
+	}
+
 	// ============================ DOIS MODOS DE TINGIR ============================
 	// MODO 0 (SOMA) e o padrao e o de sempre -- o `ICON_ADD` do BYOND. Ele clareia sem apagar o
 	// desenho, que e o que corpo, cabelo e olho precisam (base escura, realce desenhado). Como e o
@@ -196,6 +216,9 @@ void fragment() {
 	} else {
 		c.rgb = clamp(c.rgb + tinta, 0.0, 1.0);
 	}
+
+	// A SOBRANCELHA NA COR DO CABELO: por cima da tinta do corpo (a cor ja vem com a do cabelo), por baixo do rubro e do contorno
+	if (sobrancelha_modo == 1 && sob.r > 0.5) c.rgb = sobrancelha_cor;
 
 	// O RUBRO DO KAIO-KEN -- ver o bloco do uniform `kaioken`, la em cima.
 	float luz_do_rubro = dot(c.rgb, vec3(0.299, 0.587, 0.114));

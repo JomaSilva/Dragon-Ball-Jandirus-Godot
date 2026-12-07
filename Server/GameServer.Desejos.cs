@@ -145,7 +145,6 @@ public sealed partial class GameServer
 	private IEnumerable<DesejoDef> MenuDaqui(ServerPlayer pl, SetDeEsferas s) =>
 		Desejos.Menu(s.Poder, s.Desejos,
 			s.Id == EsferasNegras.IdDoSet ? BlackStarComSupremoDeTeste : s.TemSupremo,
-			EhKaioshinDoCorpo(pl),
 			pl.Ficha.Genoma?.RacePercent("Saiyan") ?? 0)
 		// (2026-10-23) OS PEDIDOS SO DAS BLACK STAR (a Danca da Fusao, dono): no fim da lista delas, e de nenhum outro dragao
 		.Concat(s.Id == EsferasNegras.IdDoSet || DancaEmTodoDragaoDeTeste ? Desejos.DaBlackStar : [])
@@ -167,6 +166,8 @@ public sealed partial class GameServer
 	/// por conta (ver `GameServer.Ranks.cs`), e comparar "assinatura contra conta" nunca casaria -- que
 	/// e exatamente o defeito que a Fase 0 achou no set eterno do DM. Mesma escolha ja feita no portao
 	/// do Guardiao da Terra, em `ErguerEstatua`.
+	///
+	/// (2026-12-07, o pedido 307) So o Super Shenron pergunta por ele: o corpo de Saiyajin saiu da tabela do Shenron comum.
 	/// </summary>
 	private bool EhKaioshinDoCorpo(ServerPlayer pl) =>
 		string.Equals(pl.Race, "Kai", StringComparison.OrdinalIgnoreCase)
@@ -311,7 +312,6 @@ public sealed partial class GameServer
 			"reviver_todos" => DesejoDeReviverTodos(pl, s),
 			"matar" => DesejoDeMatar(pl, s, alvo),
 			"supremo" => DesejoSupremo(pl, s, pl),
-			"corpo_saiyajin" => DesejoDeCorpoSaiyajin(pl, s, alvo),
 			Desejos.IdDaDancaDaFusao => DesejoDaDancaDaFusao(quem, s),
 			// (2026-10-31, os pedidos 196 e 197) a chave da Sala do Tempo, e a sala mais perto (so das Black Star) -- `GameServer.ChaveDaSala.cs`
 			Desejos.IdDaChaveDaSala => DesejoDaChaveDaSala(quem, s),
@@ -328,7 +328,7 @@ public sealed partial class GameServer
 	/// realiza o pedido pra ela"* (e o Super Shenlong tambem, quando quem reuniu as sete faz o pedido: ele passa pelo mesmo `Conceder`). O
 	/// "pra quem?" do menu (`EntradaDoDesejo`) lista voce e os conhecidos online (`ConhecidosOnline`); o pedido viaja com o "#id" de quem
 	/// recebe. FICAM DE FORA, de proposito: o supremo (seria condenar alguem a morrer em um ano) e o corpo Saiyajin (a troca de corpo do
-	/// Zamasu) -- e a juventude e os desejos de alvo, que ja tem o seu.
+	/// Zamasu; desde 2026-12-07, o pedido 307, so do Super Shenron e sem procuracao) -- e a juventude e os desejos de alvo, que ja tem o seu.
 	/// </summary>
 	internal static readonly HashSet<string> DesejosPraOutro = new(StringComparer.Ordinal)
 		{ "dinheiro", "marcos", "tecnologia", "poder", "inteligencia", "super_saiyajin", Desejos.IdDaDancaDaFusao,
@@ -942,6 +942,10 @@ public sealed partial class GameServer
 	/// <summary>
 	/// "Saiyan Body" -- `WishTable.dm:181-197` + `proc/kai_take_saiyan_body` (:58-99). O desejo do Zamasu.
 	///
+	/// (2026-12-07, o pedido 307) SO O SUPER SHENRON O CONCEDE (`sdb_corpo_saiyajin`, `ProceduralSpace.dm:1619-1630`): o dono tirou a versao
+	/// do Shenron comum da tabela -- *"Pedido do corpo de saiyajin deveria ser exclusivo das super esferas"*. Por isso o dragao do anuncio e
+	/// sempre o Super, e nao ha set pra receber.
+	///
 	/// ============================ ELE E A UNICA PORTA DE UMA ESCADA INTEIRA QUE ESTAVA ORFA ============================
 	/// O port ja tinha a linha Rose completa (`rose_ssg`, `rose`, `rose2`, ...) em `Core/Forms/Formas.cs`,
 	/// toda ela gateada por `PedeClasseUmaDe = [ClasseRose]`, com `ClasseRose = "Kaio"` -- e a classe
@@ -961,7 +965,7 @@ public sealed partial class GameServer
 	/// pergunta, e o primeiro a divergir seria o que ninguem lembrasse de escrever.
 	/// ========================================================================================================
 	/// </summary>
-	private bool DesejoDeCorpoSaiyajin(ServerPlayer pl, SetDeEsferas? s, string nome)
+	private bool DesejoDeCorpoSaiyajin(ServerPlayer pl, string nome)
 	{
 		if (!EhKaioshinDoCorpo(pl))
 		{ Avisar(pl, "o dragão não reconhece em você o direito divino a este desejo."); return false; }
@@ -971,9 +975,8 @@ public sealed partial class GameServer
 
 		VestirCorpoSaiyajin(pl, molde);
 
-		string dragao = s?.NomeDoDragao ?? "SUPER SHENLONG";
 		AnunciarDesejo($"O céu range... {pl.Name} vestiu a carne de um mortal: o corpo de {molde.Name} "
-					 + $"agora é DELE. ({dragao})");
+					 + $"agora é DELE. ({SetDoSuper.NomeDoDragao})");
 		Avisar(pl, "o corpo é seu. Você é um Saiyajin de classe KAIO -- e o ki divino tinge as suas "
 				 + "formas de ROSE em vez de azul.");
 		Avisar(molde, $"um arrepio percorre a sua espinha... {pl.Name} agora veste um corpo IGUAL ao seu.");
@@ -1230,7 +1233,7 @@ public sealed partial class GameServer
 	}
 
 	// =====================================================================
-	// A LINGUA -- as duas bocas que a LIGAM
+	// A LINGUA -- as bocas que a LIGAM (2026-12-07, o pedido 306)
 	// =====================================================================
 	/// <summary>
 	/// **REAVALIA A LINGUA DOS DEUSES** e avisa quem acabou de aprender.
@@ -1242,6 +1245,10 @@ public sealed partial class GameServer
 	/// coroado teria que deslogar pra falar; com so a coroacao, ninguem de sangue Kai/Demigod aprenderia
 	/// nunca (eles nao passam por cargo nenhum).
 	///
+	/// (2026-12-07, o pedido 306) E UM TERCEIRO CHAMADOR, que o DM nao tem: a fala que COMPLETA a lingua dos Deuses de quem a aprende
+	/// ouvindo (`Mandar`, `GameServer.Chat.cs`). O eixo e o terceiro do `Reavaliar` (a lingua aprendida inteira); este chamador e pra que a
+	/// marca e a frase cheguem NA HORA, e nao so no proximo login ou no proximo chamado do dragao.
+	///
 	/// **E ELA SO LIGA.** Ver `LinguaDosDeuses.Reavaliar`: nao existe caminho que apague o campo.
 	/// ================================================================================================
 	/// </summary>
@@ -1250,7 +1257,7 @@ public sealed partial class GameServer
 		ConferirTodasAsLinguas(pl);   // (2026-10-29, o pedido 170) os cargos divinos falam TODAS as linguas -- `GameServer.Linguas.cs`
 		if (pl.Ficha.godtongue) return;
 
-		if (!LinguaDosDeuses.Reavaliar(false, CargoDe(pl.Conta), pl.Race, pl.Ficha.ParentRace)) return;
+		if (!LinguaDosDeuses.Reavaliar(false, CargoDe(pl.Conta), pl.Race, pl.Ficha.ParentRace, LinguaDosDeuses.Aprendida(pl.Ficha))) return;
 
 		pl.Ficha.godtongue = true;
 		Persistir(pl);

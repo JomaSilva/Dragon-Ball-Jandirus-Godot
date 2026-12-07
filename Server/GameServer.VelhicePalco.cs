@@ -138,6 +138,27 @@ public sealed partial class GameServer
 		return true;
 	}
 
+	/// <summary>
+	/// (2026-12-06, o pedido 304) UM CORPO FORJADO NUMA FORMA, pelo `EntrarNaForma` de producao, sem a cena (o anuncio vai a zona e o cliente
+	/// veste a forma no boneco alheio): o Saiyajin da sobrancelha na cor do cabelo (SSJ) e na da pele (SSJ3). Falso se o id nao e de um corpo
+	/// deste palco, se a forma nao existe ou se ele nao ficou nela.
+	/// </summary>
+	internal bool PalcoVelhice_Forma(int id, string forma)
+	{
+		if (!PalcoVelhice_Nascidos.Contains(id) || !_players.TryGetValue(id, out ServerPlayer? pl)
+			|| Jandirus.Core.Forms.Catalogo.Def(forma) is not { } d) return false;
+		// O TANQUE DE QUEM FICA NA FORMA: o dreno e em PONTOS de Ki (`Catalogo.PontosDeDrenoPorSegundo`, os de quem tem o BP em que a forma
+		// libera) e o tanque de fabrica do forjado (`baseKi` 100) acabava em menos de um segundo -- o servidor o devolvia a base ("o Ki acaba
+		// e a forma se desfaz") antes de a bancada medir o boneco
+		pl.Ficha.baseKi = Math.Max(pl.Ficha.baseKi, 5_000_000_000);
+		pl.Ficha.Statify();
+		pl.Ficha.Ki = pl.Ficha.MaxKi;
+		// (a volta a base pela porta de quem cai da forma -- o `Reverter` do Ki zerado e do nocaute)
+		if (d.Id == Jandirus.Core.Forms.Catalogo.IdBase) Reverter(pl, "");
+		else EntrarNaForma(pl, d, semCena: true);
+		return pl.Forma.Atual == d.Id;
+	}
+
 	/// <summary>Tira do mundo os corpos que este palco forjou.</summary>
 	internal void PalcoVelhice_Limpar()
 	{

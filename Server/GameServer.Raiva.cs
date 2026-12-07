@@ -201,7 +201,11 @@ public partial class GameServer
 	{
 		// QUEM ESTA CALMO SAI AQUI, antes de montar o perfil: isto roda no tique da forma de todo corpo.
 		if (NivelDaRaivaDe(pl) == NivelDeRaiva.Nenhuma) return null;
-		return SubidaPelaRaiva.Planejar(pl.Forma, pl.Ficha.BP, Perfil(pl));
+		// (2026-12-06, o pedido 301) O PLANO E O DO CORPO SEM A FERA: o perfil do macaco gigante recusa todo degrau (`PerfilDeFormas.EmFera`),
+		// e com ele o plano sumia dentro do macaco -- a cinematica da furia, que cede a vez a forma que a raiva vai despertar
+		// (`AFuriaVaiVirarForma`), tocava em cima dele, e a estreia da forma tocava de novo quando a fera caisse. Quem segura a ENTRADA na
+		// forma enquanto a fera esta de pe e o `DespertarPelaRaiva`, como sempre.
+		return SubidaPelaRaiva.Planejar(pl.Forma, pl.Ficha.BP, Perfil(pl) with { EmFera = false });
 	}
 
 	/// <summary>

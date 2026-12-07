@@ -751,6 +751,10 @@ public partial class GameServer
 		double bpAlvo = alvo.Ficha.BP;
 		// o `/4` e o `/8` do DM sao a conta do `absorb(M, 2, 8)`: `(downscaler/upscaler)` = 4, `downscaler` = 8
 		double ganho = GanhoDeAbsorcao(pl.Ficha, alvo.Ficha, eficacia: 1, upscaler: 2, downscaler: 8);
+		// (2026-12-06, o pedido 300) ATE A DERROTA DO VEGETA A SUCCAO TAMBEM RENDE A PORCENTAGEM DO CORTE DA SAGA (o pedido 297 a cortava ate o
+		// nivel do SSJ1 de cada um): ela soma direto no BP, por fora da base de ganho (`Fighter.BpGainBase`), e sem esta linha um nocauteado a
+		// cada cinco minutos renderia a quem esta comecando mais que horas de treino
+		ganho *= Jandirus.Core.Stats.CorteDaSaga.Fator;
 		pl.Ficha.BP += ganho;
 
 		// --- `absorbadd` -> o `AbsorbBP` do port ---------------------------
@@ -810,7 +814,8 @@ public partial class GameServer
 	/// FICOU DE FORA: o ramo `Class == "Legendary"` (supersaiyan.dm:240), onde os numeros querem
 	/// dizer outra coisa (1 = Restrained, 2 = SSJ, 3 = LSSJ) e a escada e a `lssj`. O port ainda
 	/// nao tem a escada Legendary; quando tiver, e um segundo mapa de numeros aqui dentro.
-	/// Tambem fica de fora o `Apeshit` (Oozaru), que no DM bloqueia o seletor inteiro.
+	/// (2026-12-06, o pedido 301) O `Apeshit` (Oozaru), que no DM bloqueia o seletor inteiro, passou a barrar a ENTRADA em forma
+	/// (`FeraRecusaAForma`, abaixo); o 0, que desce, continua livre.
 	/// </summary>
 	private void FormaDiretaG4(ServerPlayer pl, string arg)
 	{
@@ -851,6 +856,10 @@ public partial class GameServer
 			AnunciarForma(pl, deBase, piso, estreia: false);
 			return;
 		}
+
+		// (2026-12-06, o pedido 301) DE MACACO GIGANTE O ATALHO TAMBEM NAO ENTRA: ele chama o `est.Entrar` direto, sem o `Avaliar`, e punha a
+		// forma por cima da fera (medido em 2026-12-06).
+		if (FeraRecusaAForma(pl)) return;
 
 		FormaDef? d = FormaDoNumeroG4(n, est, Perfil(pl));
 		if (d == null)

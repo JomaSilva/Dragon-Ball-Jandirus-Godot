@@ -98,6 +98,10 @@ public partial class RoboDasAbas
 		// ---------------- 1. UM CARTAO POR CARGO, cada um dizendo a verdade da ficha ----------------
 		List<PanelContainer> cards = CartoesDeSecao(pg, "cargo").ToList();
 		Checa("N cartoes de cargo = N cargos na lista", cards.Count == cli.Cargos.Count, $"{cards.Count} cartoes, {cli.Cargos.Count} cargos");
+		// (2026-12-05, o pedido 290) A PATRULHA GALACTICA mora num cartao PROPRIO ("patrulha"), fora da conta dos tronos -- e sem Espirito
+		List<PanelContainer> patrulha = CartoesDeSecao(pg, "patrulha").ToList();
+		Checa("(o pedido 290) a aba tem UM cartao da Patrulha Galactica, fora da conta dos tronos, e nenhum texto dele diz 'reivindicar'",
+			  patrulha.Count == 1 && SemReivindicar(TextosDe(patrulha[0])), $"{patrulha.Count} cartao(oes) da Patrulha");
 
 		string? faixa = menu.ValorDesenhado("Cargos", "Cargos");
 		int vagos = cli.Cargos.Count(c => c.Dono.Length == 0);

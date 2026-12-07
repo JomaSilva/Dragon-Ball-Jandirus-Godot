@@ -29,6 +29,9 @@ namespace Jandirus.Server;
 ///      emprestado caiu, nocauteado e com a perna que o emprestado perdeu (CONTRA-EXEMPLO `PosseNaoAcabaNoNocauteDeTeste`).
 ///   S. A SAIDA DO JOGO no meio da posse, pelos dois lados: o que vai pro disco e a pessoa.
 ///   D. A MORTE do corpo possuido e a do Vegeta, pelas regras dele.
+///   O. (2026-12-06, o pedido 301) A FERA NAS TROCAS DE CORPO, com o Raditz e o Nappa (Saiyajins): o macaco gigante nao sai do corpo emprestado
+///      junto com o Tuffle (a expulsao e o hospedeiro permanente), a copia da ficha de um caido de macaco nao leva os numeros da fera (nem a
+///      forma em que o Dourado pousa), a copia gravada de macaco antes do 301 volta curada do login, e as frases novas tem ingles.
 /// </summary>
 public sealed partial class GameServer
 {
@@ -40,8 +43,10 @@ public sealed partial class GameServer
 
 	// (2026-10-29, o pedido 159) o Goku e o hospede da familia H (a morte da copia): o Vegeta e a Bulma ja morreram nas de cima
 	// (2026-10-30, o pedido 180) e a Chichi e a hospede do logout dentro da copia (familia L)
+	// (2026-12-06, o pedido 301) e o Raditz e o Nappa sao os Saiyajins da fera nas trocas de corpo (familia O)
 	private static readonly string[] ContasDaBancadaDoTuffle =
-		["bancada_tuffle_baby", "bancada_tuffle_vegeta", "bancada_tuffle_bulma", "bancada_tuffle_goku", "bancada_tuffle_chichi"];
+		["bancada_tuffle_baby", "bancada_tuffle_vegeta", "bancada_tuffle_bulma", "bancada_tuffle_goku", "bancada_tuffle_chichi",
+		 "bancada_tuffle_raditz", "bancada_tuffle_nappa"];
 
 	private void AfirmarTf(string nome, bool cond, string detalhe = "")
 	{
@@ -685,6 +690,174 @@ public sealed partial class GameServer
 				$"raca {baby3.Race}; BP {baby3.Ficha.BP:N0} de {bpDoProprio:N0}; physoff {baby3.Ficha.physoff:0.##} (era {physoffDoBaby:0.##}); "
 				+ $"buffs de pe {BuffsDe(baby3.Id).Count}; cadaveres {CadaveresDaChichi()} | {Ultimos(saiu3)}");
 			baby2 = baby3;   // a familia de baixo segue com o Baby que voltou
+
+			// ============================================================ O) A FERA NAS TROCAS DE CORPO (2026-12-06, o pedido 301)
+			// O dono: *"ao virar oozaru e virar ssj type c o personagem volta pra base e staca os buffs do oozaru ... outras formas podem fazer
+			// isso acontecer teste tb e corrija tudo"*. O macaco gigante e estado do CORPO (`ServerPlayer.Oozaru`) com os numeros na FICHA, e o
+			// Neo Tuffle troca a ficha do corpo: a fera nao atravessa a troca. A fera da bancada entra pelo funil de producao (`VirarFera`) e a
+			// cena passa. A bomba dos clientes crus nao roda o tique: a queda que o tique faria no Tuffle de volta ao proprio corpo (o
+			// Tsufurujin nao tem rabo) e um `DesfazerOozaru` da bancada -- no jogo certo ele nao acha fera nenhuma. O retrato da ficha e o do
+			// MESMO corpo, tirado antes da fera.
+			GD.Print("[tuffle] -- O) a fera nas trocas de corpo: o macaco gigante nao atravessa a troca de ficha (o pedido 301) --");
+			ServerPlayer? raditz = Entrar(5, Ficha("Raditz", "Saiyan", "Male"));
+			if (raditz == null) { AfirmarTf("(montagem) o Raditz entra pela porta", false, c[5].Recusa ?? ""); return; }
+			(double Gigante, double Ssj, double Phys, double Speed, double Tec) Retrato(Jandirus.Core.Stats.Fighter f) =>
+				(f.giantFormbuff, f.ssjBuff, f.Tphysoff, f.Tspeed, f.Ttechnique);
+			bool MesmoRetrato((double Gigante, double Ssj, double Phys, double Speed, double Tec) x,
+				(double Gigante, double Ssj, double Phys, double Speed, double Tec) y) =>
+				Math.Abs(x.Gigante - y.Gigante) < 1e-6 && Math.Abs(x.Ssj - y.Ssj) < 1e-6 && Math.Abs(x.Phys - y.Phys) < 1e-6
+				&& Math.Abs(x.Speed - y.Speed) < 1e-6 && Math.Abs(x.Tec - y.Tec) < 1e-6;
+			// a contraprova da montagem: a fera comum de pe NA FICHA QUE O CORPO TEM AGORA (o estado aceso e o `giantFormbuff` dela, 1,5)
+			bool DeFera(ServerPlayer p) => p.Oozaru == Jandirus.Core.Forms.FormaOozaru.Regular
+				&& Math.Abs(p.Ficha.giantFormbuff - Jandirus.Core.Forms.Oozaru.MultRegular) < 1e-9;
+			void ViraFera(ServerPlayer p)
+			{
+				VirarFera(p, Jandirus.Core.Forms.FormaOozaru.Regular);
+				PassarACena(p);
+			}
+
+			// ---- O1: o Tuffle vira macaco dentro do corpo emprestado e sai dele (a expulsao: o botao, o corpo que cai, o logout)
+			LadoALado(baby2, raditz);
+			raditz.Combate.Nocautear(600);
+			Jandirus.Core.Stats.Fighter fichaDoTuffle = baby2.Ficha;
+			var doTuffleAntes = Retrato(fichaDoTuffle);
+			bool noRaditz = Possuir(baby2, out _) == raditz;
+			ViraFera(baby2);
+			bool feraNaCopia = noRaditz && DeFera(baby2);
+			List<string> saiuDeMacaco = Ouvir(() => SairDoCorpo(baby2));
+			var feraLaFora = baby2.Oozaru;
+			DesfazerOozaru(baby2, "bancada: a queda que o tique faria (o Tsufurujin nao tem rabo)");
+			var doTuffleDepois = Retrato(baby2.Ficha);
+			AfirmarTf("O1. (o pedido 301) **A FERA NAO SAI DO CORPO EMPRESTADO COM O TUFFLE**: de macaco gigante dentro do Raditz (a contraprova: "
+					  + "`giantFormbuff` 1,5 na copia), o Tuffle sai do corpo -- a fera se desfaz NA COPIA, e ele volta pra propria ficha sem fera e "
+					  + "com os numeros de antes, mesmo depois da queda que o tique faria",
+				feraNaCopia && feraLaFora == Jandirus.Core.Forms.FormaOozaru.Nao && ReferenceEquals(baby2.Ficha, fichaDoTuffle)
+				&& MesmoRetrato(doTuffleDepois, doTuffleAntes),
+				$"fera na copia {feraNaCopia}; de volta ao proprio corpo: fera {feraLaFora}; ficha dele {doTuffleAntes} -> {doTuffleDepois} | "
+				+ Ultimos(saiuDeMacaco));
+
+			// ---- O2: o hospede nocauteado de macaco (o nocaute nao desfaz a fera) e possuido
+			LadoALado(baby2, raditz);
+			raditz.Combate.Nocautear(600);
+			AplicarForma(raditz);   // a base pelo funil da escada: a saida da fera reescreve o `ssjBuff` pela mesma conta
+			var doRaditzAntes = Retrato(raditz.Ficha);
+			ViraFera(raditz);
+			bool feraNoCaido = raditz.Ficha.KO && DeFera(raditz);
+			bool noRaditzDeNovo = Possuir(baby2, out List<string> entrouNoMacaco) == raditz;
+			var copiaDoRaditz = Retrato(baby2.Ficha);
+			var doRaditzDepois = Retrato(raditz.Ficha);
+			var feraDoRaditz = raditz.Oozaru;
+			SairDoCorpo(baby2);
+			AfirmarTf("O2. (o pedido 301) **A FERA DO CAIDO NAO VAI NA COPIA**: o Raditz nocauteado de macaco gigante (a contraprova: `giantFormbuff` "
+					  + "1,5 nele) e possuido -- a fera se desfaz no corpo dele antes da copia, e a ficha que o Tuffle veste tem os numeros do Raditz "
+					  + "sem fera, como a dele",
+				feraNoCaido && noRaditzDeNovo && feraDoRaditz == Jandirus.Core.Forms.FormaOozaru.Nao && MesmoRetrato(copiaDoRaditz, doRaditzAntes)
+				&& MesmoRetrato(doRaditzDepois, doRaditzAntes),
+				$"fera no caido {feraNoCaido}; dentro {noRaditzDeNovo}; Raditz {doRaditzAntes} -> {doRaditzDepois} (fera {feraDoRaditz}); "
+				+ $"copia {copiaDoRaditz}");
+
+			// ---- O2b: o caido de Oozaru DOURADO que ja liberou o Super Saiyajin 4 (a saida da fera o pousa no SSJ4) e possuido
+			Jandirus.Core.Forms.FormaDef ssj4 = Jandirus.Core.Forms.Catalogo.Def("ssj4")!;
+			double bpDoRaditz = raditz.Ficha.BP;
+			HashSet<int> liberadasDoRaditz = [.. raditz.Forma.Liberadas];
+			raditz.Ficha.BP = raditz.Forma.PortaDeBp(ssj4) * 2;   // acima da porta do SSJ4: a saida do Dourado pousa nele
+			raditz.Ficha.Statify();
+			raditz.Forma.Liberar("ssj4");
+			AplicarForma(raditz);
+			var baseDoRaditz = Retrato(raditz.Ficha);
+			// a contraprova da montagem, no mesmo corpo: o Dourado desfeito sozinho POUSA no SSJ4 -- e a bancada o devolve a base e remonta
+			VirarFera(raditz, Jandirus.Core.Forms.FormaOozaru.Dourado);
+			PassarACena(raditz);
+			DesfazerOozaru(raditz, "bancada: o Dourado desfeito sozinho");
+			string pousouEm = raditz.Forma.Atual;
+			if (!raditz.Forma.NaBase) Reverter(raditz, "bancada: de volta a base pra remontar o Dourado");
+			VirarFera(raditz, Jandirus.Core.Forms.FormaOozaru.Dourado);
+			PassarACena(raditz);
+			LadoALado(baby2, raditz);
+			raditz.Combate.Nocautear(600);
+			bool douradoNoCaido = raditz.Ficha.KO && raditz.Oozaru == Jandirus.Core.Forms.FormaOozaru.Dourado
+				&& Math.Abs(raditz.Ficha.ssjBuff - Jandirus.Core.Forms.Oozaru.Multiplicador(Jandirus.Core.Forms.FormaOozaru.Dourado, raditz.Class)) < 1e-9;
+			bool noDourado = Possuir(baby2, out _) == raditz;
+			var copiaDoDourado = Retrato(baby2.Ficha);
+			string formaDoCaido = raditz.Forma.Atual;
+			var feraDoDourado = raditz.Oozaru;
+			SairDoCorpo(baby2);
+			AfirmarTf("O2b. (o pedido 301) **O DOURADO CAIDO NAO POUSA NO SSJ4 PRA COPIA**: o Raditz nocauteado de Oozaru Dourado, com o SSJ4 "
+					  + "liberado e o BP acima da porta (a contraprova: desfeito sozinho, o mesmo Dourado pousa no SSJ4), e possuido -- ele fica na "
+					  + "BASE e sem fera, e a copia sai com o `ssjBuff` da base",
+				pousouEm == "ssj4" && douradoNoCaido && noDourado && feraDoDourado == Jandirus.Core.Forms.FormaOozaru.Nao
+				&& formaDoCaido == Jandirus.Core.Forms.Catalogo.IdBase && MesmoRetrato(copiaDoDourado, baseDoRaditz),
+				$"sozinho pousou em {pousouEm}; Dourado no caido {douradoNoCaido}; dentro {noDourado}; Raditz em {formaDoCaido} (fera {feraDoDourado}); "
+				+ $"base {baseDoRaditz}, copia {copiaDoDourado}");
+			// o Raditz volta como era (BP e formas despertadas): no jogo certo ele ja esta na base e sem fera
+			DesfazerOozaru(raditz, "bancada: o Raditz sem fera");
+			if (!raditz.Forma.NaBase) Reverter(raditz, "bancada: o Raditz na base");
+			raditz.Ficha.BP = bpDoRaditz;
+			raditz.Forma.Liberadas.Clear();
+			raditz.Forma.Liberadas.UnionWith(liberadasDoRaditz);
+			raditz.Ficha.Statify();
+			AplicarForma(raditz);
+
+			// ---- O3: o hospedeiro permanente -- o Tuffle toma o Raditz de vez, vira macaco na copia e sai dela (a copia cai morta)
+			DesfazerOozaru(raditz, "bancada: o Raditz sem fera antes de ser tomado");   // no jogo certo a posse do O2 ja a desfez
+			LadoALado(baby2, raditz);
+			raditz.Combate.Nocautear(600);
+			Jandirus.Core.Stats.Fighter fichaPropria = baby2.Ficha;
+			var propriaAntes = Retrato(fichaPropria);
+			UsarHabilidade(baby2, "tuffle_hospedar");
+			bool tomouORaditz = PosseDoTuffleDe(baby2.Id) is { Permanente: true } deVez && deVez.Hospede == raditz;
+			ViraFera(baby2);
+			bool feraNaCopiaDeVez = tomouORaditz && DeFera(baby2);
+			List<string> deixouDeMacaco = Ouvir(() => SairDoCorpo(baby2));
+			var feraForaDaCopia = baby2.Oozaru;
+			DesfazerOozaru(baby2, "bancada: a queda que o tique faria (o Tsufurujin nao tem rabo)");
+			var propriaDepois = Retrato(baby2.Ficha);
+			AfirmarTf("O3. (o pedido 301) **A FERA FICA NA COPIA QUE CAI MORTA**: no hospedeiro permanente (o Raditz, tomado de vez), o Tuffle vira "
+					  + "macaco gigante (a contraprova: `giantFormbuff` 1,5 na copia) e sai dela -- a fera se desfaz na copia, e ele volta pra "
+					  + "propria ficha sem fera e com os numeros de antes, mesmo depois da queda que o tique faria",
+				feraNaCopiaDeVez && feraForaDaCopia == Jandirus.Core.Forms.FormaOozaru.Nao && ReferenceEquals(baby2.Ficha, fichaPropria)
+				&& MesmoRetrato(propriaDepois, propriaAntes),
+				$"fera na copia {feraNaCopiaDeVez}; de volta ao proprio corpo: fera {feraForaDaCopia}; ficha dele {propriaAntes} -> {propriaDepois} | "
+				+ Ultimos(deixouDeMacaco));
+
+			// ---- O5: as tres frases novas tem ingles (o tradutor do jogo, com o dicionario do disco) -- as que o O1, o O2 e o O3 ouviram
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string emIngles = string.Join(" | ", saiuDeMacaco.Concat(entrouNoMacaco).Concat(deixouDeMacaco).Select(ingles.Traduzir));
+			AfirmarTf("O5. (o pedido 301) **AS FRASES DA FERA NAS TROCAS DE CORPO TEM INGLES**: a saida do corpo, a entrada no caido de macaco e a "
+					  + "saida da copia, traduzidas",
+				emIngles.Contains("the beast fades away when you leave Raditz's body.", StringComparison.OrdinalIgnoreCase)
+				&& emIngles.Contains("the beast fades away: a Neo Tuffle is entering your body.", StringComparison.OrdinalIgnoreCase)
+				&& emIngles.Contains("the beast fades away when you leave Raditz's copy.", StringComparison.OrdinalIgnoreCase),
+				emIngles);
+
+			// ---- O4: o save velho -- a copia do hospedeiro permanente gravada com os numeros da fera (antes do 301) volta curada do login
+			ServerPlayer? nappa = Entrar(6, Ficha("Nappa", "Saiyan", "Male"));
+			if (nappa == null) { AfirmarTf("(montagem) o Nappa entra pela porta", false, c[6].Recusa ?? ""); return; }
+			LadoALado(baby2, nappa);
+			nappa.Combate.Nocautear(600);
+			UsarHabilidade(baby2, "tuffle_hospedar");
+			bool tomouONappa = PosseDoTuffleDe(baby2.Id) is { Permanente: true } noNappa && noNappa.Hospede == nappa;
+			var copiaLimpa = Retrato(baby2.Ficha);
+			// o save velho, escrito a mao: os numeros da fera comum na copia, com a fera em `Nao` (o `FichaSemOsBuffs` grava a ficha como esta)
+			baby2.Ficha.giantFormbuff = Jandirus.Core.Forms.Oozaru.MultRegular;
+			baby2.Ficha.Tphysoff += Jandirus.Core.Forms.Oozaru.SomaPhysoff;
+			baby2.Ficha.Tspeed += Jandirus.Core.Forms.Oozaru.SomaSpeed;
+			baby2.Ficha.Ttechnique += Jandirus.Core.Forms.Oozaru.SomaTecnica;
+			bool saiuComOsNumeros = baby2.Oozaru == Jandirus.Core.Forms.FormaOozaru.Nao && mesa.SaiDoJogo(c[0], ContasDaBancadaDoTuffle[0]);
+			double giganteNoDisco = mesa.NoDisco(ContasDaBancadaDoTuffle[0])?.Hospedeiro?.Ficha.giantFormbuff ?? -1;
+			ServerPlayer? baby4 = mesa.EntraNoMundo(c[0], ContasDaBancadaDoTuffle[0], "Baby");
+			if (baby4 == null) { AfirmarTf("(montagem) o Baby volta ao jogo dentro do Nappa", false, c[0].Recusa ?? ""); return; }
+			baby2 = baby4;   // a familia do Goku segue com o Baby que voltou
+			bool voltouNaCopia = PosseDoTuffleDe(baby2.Id) is { Permanente: true };
+			var copiaDoLogin = Retrato(baby2.Ficha);
+			AfirmarTf("O4. (o pedido 301) **A COPIA GRAVADA DE MACACO VOLTA CURADA**: o Tuffle no Nappa (hospedeiro permanente) sai do jogo com os "
+					  + "numeros da fera escritos na copia (a contraprova: `giantFormbuff` 1,5 no disco) e volta -- dentro da copia, com o retrato de "
+					  + "antes dos numeros",
+				tomouONappa && saiuComOsNumeros && Math.Abs(giganteNoDisco - Jandirus.Core.Forms.Oozaru.MultRegular) < 1e-9 && voltouNaCopia
+				&& MesmoRetrato(copiaDoLogin, copiaLimpa),
+				$"tomou {tomouONappa}; saiu {saiuComOsNumeros}; no disco {giganteNoDisco:0.###}; dentro da copia {voltouNaCopia}; "
+				+ $"copia {copiaLimpa} -> {copiaDoLogin}");
+			SairDoCorpo(baby2);   // a copia do Nappa cai morta, e o Tuffle segue no proprio corpo
 
 			ServerPlayer? goku = Entrar(3, Ficha("Goku", "Saiyan", "Male"));
 			if (goku == null) { AfirmarTf("(montagem) o Goku entra pela porta", false, c[3].Recusa ?? ""); return; }

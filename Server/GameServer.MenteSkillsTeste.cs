@@ -822,9 +822,9 @@ public partial class GameServer
 				  ku.NaCompra.Contains("desperta o Ki") && ku.NaCompra.Contains("meditar passa a regenerar Ki")
 				  && ku.NaCompra.Any(l => l.StartsWith("habilidade nova:", StringComparison.Ordinal) && l.Contains("Escrever Ensinamentos")),
 				  string.Join(" | ", ku.NaCompra));
-		AfirmarMn("...e o nivel 5 CONCEDE o Sense ja no nivel 1, o 35 da a Bola de Ki (o Basic_Blast, Mind.dm:103-116)",
+		AfirmarMn("...e o nivel 5 CONCEDE o Sense ja no nivel 1, o 35 da a Esfera de Ki (o Basic_Blast, Mind.dm:103-116; o nome mudou no pedido 292)",
 				  ku.PorNivel.Any(l => l.StartsWith("nível 5:", StringComparison.Ordinal) && l.Contains("concede a skill") && l.Contains("(já no nível 1)"))
-				  && ku.PorNivel.Any(l => l.StartsWith("nível 35:", StringComparison.Ordinal) && l.Contains("Bola de Ki")),
+				  && ku.PorNivel.Any(l => l.StartsWith("nível 35:", StringComparison.Ordinal) && l.Contains("Esfera de Ki")),
 				  string.Join(" | ", ku.PorNivel.Where(l => l.StartsWith("nível 5:") || l.StartsWith("nível 35:"))));
 		AfirmarMn("...e a progressao da raiz: 'sem meditar nem voar (×1)', 'meditando (×2)', 'voando (×2)' -- tres fontes soltas, nao uma corrente",
 				  ku.Progressao.Contains("sem meditar nem voar (×1)") && ku.Progressao.Contains("meditando (×2)") && ku.Progressao.Contains("voando (×2)")

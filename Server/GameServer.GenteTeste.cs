@@ -33,7 +33,7 @@ namespace Jandirus.Server;
 ///   2. **O MARCO DE BP** (a queixa) -> reprova se um corpo sem dono de 2 bilhoes acender saga com o
 ///      jogador em 1 BP. Defeito injetado: o cidadao passa a responder "sou jogador" -- que e,
 ///      literalmente, a resposta que o crivo antigo (`Peer != null`) dava por ele. Controle: o
-///      jogador em 20.000 ACENDE. Mais o BP BASE x EXPRESSO (o `M.BP` do DM, `BossEvents.dm:375`).
+///      jogador em 10.000 ACENDE (o marco do pedido 298; eram 20.000 ate 2026-12-06). Mais o BP BASE x EXPRESSO (o `M.BP` do DM, `BossEvents.dm:375`).
 ///   3. **A CADEIA** -> reprova se, com o elo 1 FECHADO e um corpo sem dono de 3,5 bilhoes vivo, o elo
 ///      seguinte acordar. E a implicacao mais feia do relato: um NPC forte descarregaria a cadeia
 ///      inteira. Controle: o portao estava mesmo aberto (o jogador no marco 2 acende).
@@ -290,17 +290,20 @@ public partial class GameServer
 		// "Nenhuma saga acordou" e tambem o que se ve com o laco morto, com a cadeia nao carregada ou
 		// com o dia que nunca vira. O corpo de 2 bilhoes CONTINUA no mundo aqui: o que mudou foi QUEM.
 		// ==========================================================================================
-		pl.Ficha.BP = 20_000;
+		// (2026-12-06, o pedido 298) O MARCO DA SAGA 1 E 10 MIL, e nao mais 20 mil -- o dono: *"faca com q o freeza ataque o planeta vegeta
+		// com o poder mais alto sendo 10k ao inves de 20k"*. As tres reguas daqui prendem o numero, escrito a mao: 10.000 acende, 9.999 nao (nem
+		// com 1 B de expresso), e um BP a mais acende.
+		pl.Ficha.BP = 10_000;
 		bool acendeu = !NenhumaSagaAcorda();
-		Checa("CONTROLE: o JOGADOR em 20.000 BP ACENDE a saga 1 -- com o mesmo corpo de 2 B no mundo",
-			  acendeu && Elo("freeza_vegeta").Disparou);
+		Checa("CONTROLE: o JOGADOR em 10.000 BP ACENDE a saga 1 -- com o mesmo corpo de 2 B no mundo",
+			  acendeu && Elo("freeza_vegeta").Disparou && _cadeia.First(c => c.Id == "freeza_vegeta").GatilhoBp == 10_000);
 
 		// O BP BASE, E NAO O EXPRESSO -- o `M.BP` do DM (`BossEvents.dm:375`).
-		pl.Ficha.BP = 19_999;
+		pl.Ficha.BP = 9_999;
 		pl.Ficha.expressedBP = 1_000_000_000;
-		Checa("transformar-se NAO dispara marco que o BP BASE nao alcanca (base 19.999, expresso 1 B)",
+		Checa("transformar-se NAO dispara marco que o BP BASE nao alcanca (base 9.999, expresso 1 B)",
 			  NenhumaSagaAcorda());
-		pl.Ficha.BP = 20_000;
+		pl.Ficha.BP = 10_000;
 		Checa("...e UM BP a mais no BASE dispara -- o corte e no numero, e nao 'nada dispara nunca'",
 			  !NenhumaSagaAcorda());
 

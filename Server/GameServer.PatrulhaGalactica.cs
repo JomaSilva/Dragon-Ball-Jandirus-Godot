@@ -184,7 +184,12 @@ public sealed partial class GameServer
 	private void EsquecerNaPatrulha(string assinatura)
 	{
 		GarantirAPatrulha();
-		if (_patrulha.Remove(assinatura)) SalvarAPatrulha();
+		if (!_patrulha.Remove(assinatura, out FichaDaPatrulha? f)) return;
+		SalvarAPatrulha();
+		// (2026-12-06, a revisao do pedido 290) O MEMBRO APAGADO SOME DA ABA CARGOS de quem esta no jogo: sem isto o nome dele ficava na lista
+		// aberta ate outra entrada ou saida (o cliente so pede a lista com a aba vazia). A ficha de quem NAO era membro nao estava na lista:
+		// nada a empurrar. (A limpeza total, `ZerarAPatrulha`, derruba todo mundo -- ninguem fica com a aba aberta.)
+		if (f.Membro) AvisarAsAbasDaPatrulha();
 	}
 
 	private FichaDaPatrulha FichaDe(ServerPlayer pl)

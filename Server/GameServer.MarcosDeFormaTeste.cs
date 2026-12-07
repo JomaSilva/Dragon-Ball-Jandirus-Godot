@@ -279,6 +279,8 @@ public partial class GameServer
 			c.Forma.Entrar(d.Id);
 			List<string> falas = Ouvir(() => Treinar(c));
 			double valor = Milestones.Valor(d.Marco);
+			// (2026-12-06, o pedido 300) A RAZAO E O VALOR DO MARCO: o corte do pedido 297 (ate o nivel do SSJ1 de cada um, e esta regua pedia x100)
+			// virou o corte da saga, que num processo de bancada nasce desligado -- quem o mede e a `--ganhoteste`, familia 11
 			AfirmarMf($"{d.Nome} (`{d.Id}`): a estreia poe o ganho em x{valor:0.##} (`{d.Marco}`), a base de ganho multiplica junto e o corpo ouve o marco",
 					  c.Ficha.bp_milestone_mult == valor && c.Ficha.bp_milestones_done.Contains(d.Marco)
 					  && Math.Abs(c.Ficha.BpGainBase() / antes - valor) < 1e-9 && Disse(falas, "MARCO DE PODER") && Disse(falas, "rompeu um novo patamar"),
@@ -606,6 +608,12 @@ public partial class GameServer
 
 		// O `admin_forma`, pelo despacho de producao: a forma forcada tambem e uma forma em que o corpo esteve.
 		MfZerarOHost(pl);
+		// (2026-12-06, o pedido 300) O `Assess Target` DO HOST ZERADO: num processo de bancada o corte da saga nasce desligado (o x0,01 com ele
+		// ligado e a 11r da `--ganhoteste`), e o tique de fichas nao poe mais etiqueta nenhuma (a do nivel do SSJ1, do pedido 297, saiu)
+		List<string> zerado = Ouvir(() => Verbo(pl, "admin_ficha", "0"));
+		AfirmarMf("o `Assess Target` do host zerado mostra o ganho inteiro (o corte da saga nasce desligado na bancada) e nenhum patamar rompido",
+				  Disse(zerado, $"ganho de poder x{1:0.###} ") && Disse(zerado, "nenhum patamar rompido"),
+				  string.Join(" | ", zerado.Where(x => x.Contains("ganho de poder", StringComparison.Ordinal))));
 		Ouvir(() => Verbo(pl, "admin_forma", "ssj3"));
 		pl.CenaSegundos = 0;
 		falas = Ouvir(() => Treinar(pl));

@@ -26,8 +26,14 @@ public partial class GameServer
 	/// <summary>Os custos deste processo ja foram lidos do arquivo? Antes disso, gravar o modo das racas nao pode escrever o padrao por cima deles.</summary>
 	private static bool _custosDoAlemLidos;
 
-	/// <summary>Os custos gravados neste `servidor.json` (os padroes, sem o arquivo ou sem os campos -- o arquivo de antes do pedido 213).</summary>
-	private static void CarregarCustosDoAlem(string caminho)
+	/// <summary>(2026-12-06, o pedido 299) O padrao dos dias do passe ATE esta data: o numero que o arquivo de antes guarda sem ninguem ter escolhido.</summary>
+	private const int PadraoAntigoDosDiasDoPasse = 7;
+
+	/// <summary>
+	/// Os custos gravados neste `servidor.json` (os padroes, sem o arquivo ou sem os campos -- o arquivo de antes do pedido 213). Devolve se o
+	/// arquivo guardava o PADRAO VELHO do passe (os 7 dias sem a marca): o boot regrava esse arquivo, pra a troca ir pro disco.
+	/// </summary>
+	private static bool CarregarCustosDoAlem(string caminho)
 	{
 		ConfiguracaoDoServidor c = new();
 		try
@@ -35,9 +41,20 @@ public partial class GameServer
 			if (File.Exists(caminho)) c = JsonSerializer.Deserialize<ConfiguracaoDoServidor>(File.ReadAllText(caminho)) ?? new();
 		}
 		catch (Exception e) { GD.PushWarning($"[server] {NomeDoArquivoDoServidor} ilegivel ({e.Message}) -- os custos do Outro Mundo ficam no padrao"); }
-		CustosDoAlem.Por(c.PrecoDaVoltaNoEnma, c.MultiplicadorDoHakaiNoEnma, c.PrecoDoPasseDoEnma, c.DiasDoPasseDoEnma);
+		// (2026-12-06, o pedido 299) O PADRAO DO PASSE PASSOU DE 7 DIAS PRA 1 -- o dono: *"mude q a config padrao do tempo q vc pode visitar um
+		// planeta como morto seja 1 dia (24 mins)"*. O arquivo vai INTEIRO a cada gravacao (o modo das racas e os quatro custos), entao todo
+		// `servidor.json` gravado antes desta data guarda "7" sem ninguem ter escolhido: sem a marca do padrao novo
+		// (`ConfiguracaoDoServidor.PasseComOPadraoDeUmDia`), os 7 dele sao o padrao velho e viram o novo, UMA vez -- o boot que faz a troca
+		// regrava o arquivo com o 1 e a marca (`CarregarConfiguracaoDoServidor`). Outro numero foi escolha do admin e fica; os 7 gravados
+		// depois desta data (com a marca) tambem, inclusive os que o admin escrever a mao no arquivo ja regravado.
+		bool padraoVelho = !c.PasseComOPadraoDeUmDia && c.DiasDoPasseDoEnma == PadraoAntigoDosDiasDoPasse;
+		int dias = padraoVelho
+			? Jandirus.Core.World.Alem.DiasDoPasseDoEnma
+			: c.DiasDoPasseDoEnma;
+		CustosDoAlem.Por(c.PrecoDaVoltaNoEnma, c.MultiplicadorDoHakaiNoEnma, c.PrecoDoPasseDoEnma, dias);
 		_custosDoAlemLidos = true;
 		GD.Print($"[server] custos do Outro Mundo: {CustosDoAlem.Resumo()}");
+		return padraoVelho;
 	}
 
 	/// <summary>O `admin_custos_alem` -- ver o cabecalho deste arquivo.</summary>

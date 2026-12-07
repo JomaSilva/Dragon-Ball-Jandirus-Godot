@@ -123,6 +123,7 @@ public partial class MenuJogo : CanvasLayer
 			cli.ContasMudaram += AoContas;
 			cli.ModoDeRacasMudou += AoContas;   // (v0.3.0) o cartao do modo das racas mora na aba Admin, como o das contas
 			cli.CustosDoAlemMudou += AoContas;   // (2026-11-01, o pedido 213) e o dos custos do Outro Mundo tambem
+			cli.EscolhasChegaram += AoEscolhasDoGanhoDaSaga;   // (2026-12-06, o pedido 300) a resposta do cartao dos ganhos, guardada quando chega
 			cli.OnlineMudou += AoOnline;
 			cli.LimpezaMudou += AoLimpeza;
 			cli.TechMudou += AoTech;
@@ -163,6 +164,7 @@ public partial class MenuJogo : CanvasLayer
 			cli.ContasMudaram -= AoContas;
 			cli.ModoDeRacasMudou -= AoContas;
 			cli.CustosDoAlemMudou -= AoContas;
+			cli.EscolhasChegaram -= AoEscolhasDoGanhoDaSaga;
 			cli.OnlineMudou -= AoOnline;
 			cli.LimpezaMudou -= AoLimpeza;
 			cli.TechMudou -= AoTech;

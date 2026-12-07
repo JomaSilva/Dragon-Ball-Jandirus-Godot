@@ -52,11 +52,9 @@ public sealed partial class GameServer
 		double segundos = Math.Max((NowMs() - pl.SessaoDesdeMs) / 1000.0, 1);
 		// (2026-10-18) o numero so dentro do teto do scouter, e nunca de ki divino -- ver `ScouterMostra`
 		if (ScouterMostra(pl, pl, pl.BpDaSessao, pl.Ficha.BP))
-			Avisar(pl, $"nesta sessao voce ganhou {ganho:N0} de poder base ({pl.BpDaSessao:N0} -> {pl.Ficha.BP:N0})"
-					   + MediaDaSessao(ganho / segundos, "", " em", segundos) + ".");
+			Avisar(pl, FraseDaSessaoComScouter(ganho, pl.BpDaSessao, pl.Ficha.BP, segundos));
 		else if (pl.BpDaSessao > 0)
-			Avisar(pl, $"voce esta cerca de {ganho / pl.BpDaSessao * 100:0.#}% mais forte do que quando comecou"
-					   + MediaDaSessao(ganho / pl.BpDaSessao * 100 / segundos, "%", ", ha", segundos) + ".");
+			Avisar(pl, FraseDaSessaoSemScouter(ganho, pl.BpDaSessao, segundos));
 		else
 			Avisar(pl, "voce sente que evoluiu nesta sessao, mas nao tem como medir o quanto.");
 	}
@@ -68,6 +66,20 @@ public sealed partial class GameServer
 	/// </summary>
 	internal static string MediaDaSessao(double porSegundo, string unidade, string conector, double segundos) =>
 		SessaoSemMediaDeTeste ? "" : $"{conector} {TempoDaSessao(segundos)}: em media {NumeroDaMedia(porSegundo)}{unidade} por segundo";
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) AS DUAS FRASES DO "VIEW SESSION", montadas num lugar so. O dono: *"Tem varios textos q mesmo botando o jogo
+	/// em ingles ainda fica em portugues, tipo ... e tb em view session"*: o dicionario tinha a frase e a media como dois moldes, e o "em"/"ha"
+	/// que os cola saia cru pra quem joga em ingles. Agora cada frase INTEIRA (o tempo e a media dentro dela) tem o seu molde. O texto
+	/// portugues e o de antes; a bancada `--traducaoteste` le as duas.
+	/// </summary>
+	internal static string FraseDaSessaoComScouter(double ganho, double bpAntes, double bpAgora, double segundos) =>
+		$"nesta sessao voce ganhou {ganho:N0} de poder base ({bpAntes:N0} -> {bpAgora:N0})" + MediaDaSessao(ganho / segundos, "", " em", segundos) + ".";
+
+	/// <summary>(2026-12-06, o pedido 303) A irma da <see cref="FraseDaSessaoComScouter"/> sem o scouter: a porcentagem (o sigilo).</summary>
+	internal static string FraseDaSessaoSemScouter(double ganho, double bpAntes, double segundos) =>
+		$"voce esta cerca de {ganho / bpAntes * 100:0.#}% mais forte do que quando comecou"
+		+ MediaDaSessao(ganho / bpAntes * 100 / segundos, "%", ", ha", segundos) + ".";
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--ganhoteste`, familia 8): o "View Session" volta a dizer so o ganho, sem o tempo e a media -- o jogo de
@@ -107,8 +119,14 @@ public sealed partial class GameServer
 		var gente = Jogadores.ToList();
 		Avisar(pl, $"-- {gente.Count} no mundo --");
 		foreach (ServerPlayer o in gente)
-			Avisar(pl, $"  {o.Name} ({Jandirus.Core.Races.NomeDaRaca.Bonito(o.Race)}) em {o.Zone.Name}");
+			Avisar(pl, LinhaDoQuem(o.Name, Jandirus.Core.Races.NomeDaRaca.Bonito(o.Race), o.Zone.Name));
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) UMA LINHA DO WHO. O "  Goku (Saiyan) em Earth" de antes nao tinha palavra de 3 letras pro tradutor achar o
+	/// molde (`Tradutor.PesoMinimo`) e saia em portugues pra quem joga em ingles; o "esta em" e a ancora. A bancada `--traducaoteste` le.
+	/// </summary>
+	internal static string LinhaDoQuem(string nome, string raca, string zona) => $"  {nome} ({raca}) está em {zona}";
 
 	/// <summary>
 	/// O canal unico. Comando + argumento.

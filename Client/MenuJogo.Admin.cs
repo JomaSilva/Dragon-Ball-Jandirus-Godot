@@ -56,6 +56,16 @@ public partial class MenuJogo
 	/// <summary>(v0.3.0) Ja perguntei o modo das racas nesta sessao? O mesmo desenho do <see cref="_pediContas"/>.</summary>
 	private bool _pediModoDeRacas;
 
+	/// <summary>
+	/// (2026-12-06, o pedido 300) Os ganhos ate a derrota do Vegeta como o servidor respondeu ("porcento|1"), se ja perguntei nesta sessao, e o que
+	/// o admin digitou e ainda nao salvou. Guardados aqui porque a lista das escolhas do cliente e uma so: a das sagas toma o lugar da resposta
+	/// (e a resposta, o da lista das sagas: depois de um "Salvar" ou de um "Atualizar" a lista so volta pelo "Ver as sagas"). A resposta e
+	/// guardada quando CHEGA (<see cref="AoEscolhasDoGanhoDaSaga"/>), e cada uma que chega conta uma vez pra assinatura da aba.
+	/// </summary>
+	private string? _ganhoDaSagaVisto, _ganhoDaSagaDigitado;
+	private bool _pediGanhoDaSaga;
+	private int _ganhoDaSagaVez;
+
 	/// <summary>O clima escolhido no painel de admin, e a forca dele. Sobrevivem ao redesenho.</summary>
 	// Nasce em `Limpo`: quem abre esta aba quase sempre quer TIRAR o clima (ver o Oozaru, que so
 	// aparece com a lua livre), nao por chuva. Por chuva e a excecao, e a excecao pode dar um clique.
@@ -552,6 +562,9 @@ public partial class MenuJogo
 		// ------------------------------------------------- (2026-11-01, o pedido 213) os custos do Outro Mundo
 		PainelDosCustosDoAlem(cli);
 
+		// ------------------------------------------------- (2026-12-06, o pedido 300) os ganhos ate a derrota do Vegeta
+		PainelDoGanhoDaSaga(cli);
+
 		// ------------------------------------------------- os planetas destruidos
 		PainelDosPlanetasDestruidos(cli);
 
@@ -685,6 +698,76 @@ public partial class MenuJogo
 
 	/// <summary>(2026-11-01, o pedido 213) O que o admin digitou nos campos dos custos e ainda nao salvou -- sobrevive ao redesenho da aba.</summary>
 	private readonly Dictionary<string, string> _custosDigitados = [];
+
+	/// <summary>
+	/// (2026-12-06, o pedido 300) OS GANHOS ATE A DERROTA DO VEGETA -- o dono: *"adicione a opcao do adm pode mudar tb o valor do corte (vai ter
+	/// como ele escolher a % dos ganhos ate derrota de vegeta, o padrao sendo 1%)"*. O numero de agora vem do servidor pelas escolhas (o verb
+	/// `admin_ganho_da_saga` sem argumento responde "porcento|1" com o corte valendo agora), SEM pacote novo -- a impressao digital do protocolo
+	/// fica como esta. O campo e o "Salvar" mandam o verb com o numero; quem confere, grava o `servidor.json` e avisa os admins e o servidor.
+	/// Ver `Server/GameServer.GanhoDaSaga.cs`.
+	/// </summary>
+	private void PainelDoGanhoDaSaga(GameClient cli)
+	{
+		VBoxContainer corpo = Cartao("Ganhos até a derrota do Vegeta");
+		Nota("Ganhos de poder até a derrota do Vegeta na Terra, em % (de 0,01 a 100; o padrão é 1).", corpo);
+		if (_ganhoDaSagaVisto is not { } visto)
+		{
+			Nota("perguntando ao servidor...", corpo);
+			if (!_pediGanhoDaSaga) { _pediGanhoDaSaga = true; cli.SendVerbo(Jandirus.Server.GameServer.VerboDoGanhoDaSaga); }
+			return;
+		}
+
+		string[] partes = visto.Split('|');
+		double porcento = double.TryParse(partes[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture,
+										  out double lido) ? lido : Jandirus.Core.Stats.CorteDaSaga.PorcentoPadrao;
+		Nota(LinhaDoGanhoDaSaga(porcento, partes.Length > 1 && partes[1] == "1"), corpo);
+
+		var linha = new HBoxContainer();
+		linha.AddThemeConstantOverride("separation", 6);
+		linha.AddChild(new Label { Text = "Porcentagem dos ganhos", CustomMinimumSize = new Vector2(210, 0) });
+		// O QUE FOI DIGITADO SOBREVIVE AO REDESENHO, como nos campos dos custos.
+		var campo = new LineEdit
+		{
+			Text = _ganhoDaSagaDigitado ?? Jandirus.Server.GameServer.PorcentoEscrito(porcento),
+			MaxLength = 24,
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+		};
+		campo.TextChanged += t => _ganhoDaSagaDigitado = t;
+		void Salvar()
+		{
+			cli.SendVerbo(Jandirus.Server.GameServer.VerboDoGanhoDaSaga, campo.Text.Trim());
+			_ganhoDaSagaDigitado = null;
+		}
+		campo.TextSubmitted += _ => Salvar();
+		var salvar = new Button { Text = "Salvar", TooltipText = "grava no servidor e vale na hora, pra todo mundo" };
+		salvar.Pressed += Salvar;
+		// os outros admins leem a mudanca no chat; o cartao deles pergunta de novo por aqui
+		var atualizar = new Button { Text = "Atualizar", TooltipText = "pergunta ao servidor a porcentagem de agora" };
+		atualizar.Pressed += () => cli.SendVerbo(Jandirus.Server.GameServer.VerboDoGanhoDaSaga);
+		linha.AddChild(campo);
+		linha.AddChild(salvar);
+		linha.AddChild(atualizar);
+		corpo.AddChild(linha);
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 300) A RESPOSTA DOS GANHOS E GUARDADA QUANDO CHEGA, e nao quando o cartao e desenhado: a lista das escolhas do
+	/// cliente e uma so, e a que chega depois (a das sagas, o menu de um NPC) toma o lugar dela. Lida so no desenho, a resposta que chegasse
+	/// com o menu fechado e fosse coberta antes de a aba abrir se perdia, e o cartao ficava em "perguntando ao servidor..." ate o relog (a
+	/// pergunta sai uma vez so). Assinado no `_Ready` do menu (`MenuJogo.cs`).
+	/// </summary>
+	private void AoEscolhasDoGanhoDaSaga(string verbo)
+	{
+		if (verbo != Jandirus.Server.GameServer.VerboDoGanhoDaSaga || GameClient.Instance?.Escolhas is not { Itens.Count: > 0 } resposta) return;
+		_ganhoDaSagaVisto = resposta.Itens[0];
+		_ganhoDaSagaVez++;
+		AoContas();
+	}
+
+	/// <summary>(2026-12-06, o pedido 300) A linha do numero no cartao -- o robo `--diagipecustos` a compara com o numero do servidor.</summary>
+	internal static string LinhaDoGanhoDaSaga(double porcento, bool valendo) =>
+		$"Hoje: {Jandirus.Server.GameServer.PorcentoEscrito(porcento)}% -- "
+		+ (valendo ? "o corte está valendo agora (o Vegeta ainda não foi derrotado)." : "o corte não está valendo agora: os ganhos estão inteiros.");
 
 	/// <summary>Um verb de admin que age sobre alguem precisa escolher na lista? Sem marca, ou com a marca em mim.</summary>
 	public static bool PrecisaEscolherAlvo(int alvoId, int meuId) => alvoId == 0 || alvoId == meuId;
@@ -1271,6 +1354,9 @@ public partial class MenuJogo
 		+ $"|{Jandirus.Core.World.CustosDoAlem.Resumo()}"
 		// (2026-10-18) E A LISTA DAS SAGAS, pela mesma razao: ela chega pelas escolhas sem mexer em mais nada desta assinatura.
 		+ $"|{(GameClient.Instance?.Escolhas is { Verbo: "admin_sagas" } sagas ? sagas.ChegouEm : 0)}"
+		// (2026-12-06, o pedido 300) E A RESPOSTA DOS GANHOS ATE A DERROTA DO VEGETA, pela mesma razao: ela chega pelas escolhas -- cada uma
+		// que chega (`AoEscolhasDoGanhoDaSaga`), e nao a que esta na lista agora: a das sagas pode ja ter tomado o lugar dela.
+		+ $"|{_ganhoDaSagaVez}"
 		// (2026-10-20) E O BOTAO DE SAGA ARMADO (o Resetar e o Pular de dois cliques): sem isto ele seguiria dizendo "Confirmar" depois de desarmar.
 		+ $"|{(Time.GetTicksMsec() < _gestoArmadoAteMs ? _gestoArmado : "")}"
 		// (2026-11-24, o pedido 246) E OS ARQUIVOS DE CONTA QUE NAO ABREM, pela mesma razao: a lista deles chega no `S2C.Contas` sem

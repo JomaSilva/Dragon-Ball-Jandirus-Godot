@@ -21,13 +21,20 @@ namespace Jandirus.Server;
 ///     dragao -- que so ele ve.
 ///   * O SET DO SERVIDOR DORME POR BAIXO: ninguem o ve nem o toca, e as estatuas continuam no chao (sao dele). Quem carregava esferas do
 ///     servidor quando o modo ligou as larga ali mesmo, e o dragao do servidor de pe vai embora.
+///     (2026-12-06, o pedido 302) Nem o soldado de saga o toca: com o modo ligado ele nao cata esfera do chao -- a do servidor ninguem ve, e
+///     a de uma copia e de um jogador so (`GameServer.TropaDaSaga.cs`). Ele continua indo em quem carrega esfera.
 ///   * REFAZER O SET (o `db_refazer`: reconfigurar a estatua e espalhar as sete de novo -- o "forcar as esferas a reativarem" do dono) FICA
 ///     DESLIGADO: cada um tem as proprias sete, e refazer o set do servidor nao mexeria em nenhuma delas. O resto da estatua continua --
-///     reviver (as copias seguem a inercia dela) e derrubar (as copias caem junto).
+///     reviver (as copias seguem a inercia e o criador dela) e derrubar (as copias caem junto, na hora).
 ///   * AS BLACK STAR E AS SUPER ESFERAS NUNCA: sao sistemas a parte (`_setNegro`, `_supers`), fora do `_sets`, e nada aqui as copia.
 /// Desligado (o padrao): as copias somem todas -- com as esferas e o dragao de pe delas -- e o set do servidor volta a ser o de todo mundo.
+///
+/// (2026-12-06, o pedido 302) A COPIA E DEFINIDA PELO DONO DELA (<see cref="EhCopia"/>: o `SoDe`), E NAO PELO `Base`. O set eterno tem o
+/// id 0, e a copia do Porunga nasce com `Base == 0` -- o que todo canto lia como "set do servidor": ninguem a via, ela ganhava copia de
+/// copia no tique seguinte, e cada jogador de Namek via tantos sets quantas eram as assinaturas no planeta. Sete esferas catadas, uma de
+/// cada estrela, eram de sets diferentes (o dono: *"o jogsdor pega 7 mas o jogo diz q ele so pegou 3 e n consegue invocar o dragao"*).
 /// ===============================================================================================================================
-/// Bancada: `--esferateste`, familia 15.
+/// Bancada: `--esferateste`, familias 15 (o set de jogador), 16 (o Porunga) e 17 (a estatua de jogador com as copias).
 /// </summary>
 public sealed partial class GameServer
 {
@@ -51,11 +58,23 @@ public sealed partial class GameServer
 	/// <summary>(bancada) A copia nasce tambem pra corpo sem tela -- os corpos forjados da `--esferateste`. Falso em jogo, sempre.</summary>
 	internal static bool CopiaAteDeCorpoSemTelaDeTeste;
 
+	/// <summary>
+	/// (2026-12-06, o pedido 302) O SET E A COPIA DE UM JOGADOR? Quem diz e o DONO dela (`SoDe`), e nao o `Base`: o set eterno de Namek tem
+	/// o id 0, e a copia do Porunga nasce com `Base == 0`.
+	/// </summary>
+	internal static bool EhCopia(SetDeEsferas s) => s.SoDe.Length > 0;
+
+	/// <summary>(2026-12-06, o pedido 302) O set do servidor de que esta e copia (nulo: ele caiu, ou ela era copia de outra copia).</summary>
+	private SetDeEsferas? BaseDe(SetDeEsferas c) => _sets.Find(b => !EhCopia(b) && b.Id == c.Base);
+
+	/// <summary>(2026-12-06, o pedido 302) A copia que nao tem lugar no mundo: o modo esta desligado, ou o set dela nao existe mais.</summary>
+	private bool CopiaSemLugar(SetDeEsferas s) => EhCopia(s) && (!_esferasPorJogador || BaseDe(s) == null);
+
 	/// <summary>O SET QUE ESTE JOGADOR ENXERGA E TOCA: sem o modo, os do servidor; com ele, so as copias DELE.</summary>
 	internal bool VeOSet(ServerPlayer pl, SetDeEsferas s) =>
 		!_esferasPorJogador
-			? s.Base == 0
-			: s.Base != 0 && (CopiasVisiveisATodosDeTeste || string.Equals(s.SoDe, pl.Assinatura, StringComparison.Ordinal));
+			? !EhCopia(s)
+			: EhCopia(s) && (CopiasVisiveisATodosDeTeste || string.Equals(s.SoDe, pl.Assinatura, StringComparison.Ordinal));
 
 	/// <summary>A esfera e de um set que este jogador enxerga (a de set desconhecido, como sempre, aparece).</summary>
 	internal bool VeAEsfera(ServerPlayer pl, Esfera e) => SetPorId(e.Set) is not { } s || VeOSet(pl, s);
@@ -70,22 +89,35 @@ public sealed partial class GameServer
 	private int ProximoIdDeCopia() => Math.Max(PrimeiroIdDeCopia, _sets.Count == 0 ? 0 : _sets.Max(s => s.Id) + 1);
 
 	/// <summary>
-	/// AS COPIAS NASCEM E SEGUEM O SET DO SERVIDOR -- chamado do tique das esferas. A copia sem o set dela (derrubado, enterrado com o mundo)
-	/// some; a que sobra acompanha a inercia dele (o reviver e a morte do criador sao da estatua); e, com o modo ligado, quem esta num planeta
-	/// com estatua ganha a sua.
+	/// AS COPIAS NASCEM E SEGUEM O SET DO SERVIDOR -- chamado do tique das esferas. A copia sem lugar (o modo desligado, ou o set dela
+	/// derrubado ou enterrado com o mundo) some, e some da tela de quem a via; a que sobra acompanha a inercia e o criador dele (o reviver,
+	/// a adocao e a morte do criador sao da estatua); e, com o modo ligado, quem esta num planeta com estatua ganha a sua.
 	/// </summary>
 	private void ManterAsCopiasDasEsferas()
 	{
-		foreach (SetDeEsferas orfa in _sets.Where(s => s.Base != 0 && !_sets.Any(b => b.Id == s.Base && b.Base == 0)).ToList())
-			ApagarACopia(orfa);
-		foreach (SetDeEsferas c in _sets.Where(s => s.Base != 0))
-			if (_sets.Find(b => b.Id == c.Base) is { } dela) c.Inerte = dela.Inerte;
+		// (2026-12-06, o pedido 302) o pacote da copia que some sai daqui: o tique so avisa as zonas em que ele mesmo mexeu
+		var semCopia = new HashSet<ulong>();
+		foreach (SetDeEsferas c in _sets.Where(EhCopia).ToList())
+		{
+			if (CopiaSemLugar(c))
+			{
+				semCopia.Add(c.Zona.Hash);
+				ApagarACopia(c);
+			}
+			else if (BaseDe(c) is { } dela)
+			{
+				c.Inerte = dela.Inerte;
+				// (2026-12-06, o pedido 302) ...e o criador: a estatua que troca de criador (`AdotarAEstatua`) leva as copias junto
+				(c.CriadorSig, c.CriadorConta, c.CriadorNome) = (dela.CriadorSig, dela.CriadorConta, dela.CriadorNome);
+			}
+		}
+		foreach (ulong zona in semCopia) MandarEsferasPorHash(zona);
 
 		if (!_esferasPorJogador) return;
 		foreach (ServerPlayer pl in _players.Values.ToList())
 		{
 			if ((pl.Peer == null && !CopiaAteDeCorpoSemTelaDeTeste) || !EhPessoa(pl) || pl.Assinatura.Length == 0) continue;
-			foreach (SetDeEsferas b in _sets.Where(s => s.Base == 0 && s.Zona.Hash == pl.Zone.Hash).ToList())
+			foreach (SetDeEsferas b in _sets.Where(s => !EhCopia(s) && s.Zona.Hash == pl.Zone.Hash).ToList())
 				if (CopiaDe(pl, b) == null) CriarACopia(pl, b);
 		}
 	}
@@ -147,9 +179,8 @@ public sealed partial class GameServer
 				if (SetPorId(i.Set) is { Base: 0 } s && s.Id != EsferasNegras.IdDoSet)
 					FecharAInvocacao(s.Id, $"{s.NomeDoDragao} some no céu: as Esferas do Dragão agora são de cada um.");
 		}
-		else
-			foreach (SetDeEsferas c in _sets.Where(s => s.Base != 0).ToList()) ApagarACopia(c);
 
+		// (2026-12-06, o pedido 302) desligando, as copias somem todas aqui: sem o modo nenhuma copia tem lugar (`CopiaSemLugar`)
 		ManterAsCopiasDasEsferas();
 		SalvarEsferas();
 		AnunciarEsferas(ligar
@@ -161,7 +192,7 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>(robo `--diagesferaslocais`) O modo de agora, e quantas copias de jogador ha no mundo.</summary>
-	internal (bool Ligado, int Copias) EsferasPorJogadorDeTeste => (_esferasPorJogador, _sets.Count(s => s.Base != 0));
+	internal (bool Ligado, int Copias) EsferasPorJogadorDeTeste => (_esferasPorJogador, _sets.Count(EhCopia));
 
 	/// <summary>
 	/// O VERBO DO CARTAO, num lugar so (o botao, o `switch` do admin e a bancada leem daqui). CABE NAS 24 LETRAS do fio: o servidor le o nome

@@ -84,7 +84,9 @@ public partial class CenaDaChegada : CanvasLayer
 		textos.AddChild(Ignorar(Tema.Legenda("UM INIMIGO PODEROSO CHEGOU", Tema.TextoFraco, 15)));
 		_nome = Ignorar(Tema.Legenda(Chegada.Nome.ToUpperInvariant(), Tema.Vida, 46));
 		textos.AddChild(_nome);
-		_onde = Ignorar(Tema.Legenda($"em {Chegada.Planeta}", Tema.Destaque, 20));
+		_onde = Ignorar(Tema.Legenda(LinhaDoLugar(Chegada.Planeta), Tema.Destaque, 20));
+		// (2026-12-06, o pedido 303) a linha ja nasce na lingua de quem joga (`LinhaDoLugar`): o rotulo nao passa pelo tradutor de novo
+		_onde.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
 		textos.AddChild(_onde);
 		_frase = Ignorar(Tema.Legenda(Chegada.Frase, Tema.Texto, 16));
 		_frase.AutowrapMode = TextServer.AutowrapMode.Word;
@@ -108,6 +110,19 @@ public partial class CenaDaChegada : CanvasLayer
 		if (_t < Duracao) return;
 		if (NaTelaDeTeste == this) NaTelaDeTeste = null;
 		QueueFree();
+	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) A LINHA DO LUGAR, embaixo do nome do chefe. O dono: *"quando um boss aparece q o jogo fala "vegeta em
+	/// earth""* -- o "em {0}" nao tem palavra fixa que o tradutor ancore, e a linha ficava em portugues com o jogo em ingles. Ela nasce
+	/// aqui inteira: em ingles "in" pros tres lugares do alem (o vilao que volta no Inferno) e "on" pro planeta, com o nome pelo
+	/// dicionario ("Terra" vira "Earth"; um nome batizado volta igual).
+	/// </summary>
+	internal static string LinhaDoLugar(string planeta)
+	{
+		if (!Idioma.EmIngles) return $"em {planeta}";
+		string preposicao = Jandirus.Core.World.Alem.EhOAlem(planeta) ? "in" : "on";
+		return $"{preposicao} {Idioma.T(planeta)}";
 	}
 
 	/// <summary>

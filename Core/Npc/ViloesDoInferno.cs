@@ -42,9 +42,9 @@ public static class ViloesDoInferno
 	/// A FORCA: o degrau mais forte da ficha vale este tanto vezes a MEDIA de BP base de quem esta no OUTRO MUNDO (as tres zonas, os
 	/// mortos de pe inclusive -- `GameServer.MediaDoOutroMundo`; dono, 2026-10-23: *"Pela media do Outro Mundo"* -- ate entao era a do
 	/// servidor inteiro, a que pina todo chefe de saga). 25 e a razao TIPICA dos chefes do `npcs.json` contra o marco de BP que acorda
-	/// a saga deles -- o Freeza de Vegeta 26,5x os 20 mil, o Boo 20x, os androides 40x (20x no DM: o dono os dobrou em 2026-10-19), o Freeza
-	/// de Namek 80x (40x no DM: o dono dobrou a forma final em 2026-10-18) --: o vilao volta tao
-	/// dificil quanto foi na saga dele, so que contra quem esta no Outro Mundo hoje.
+	/// a saga deles -- o Freeza de Vegeta 26,5x os 20 mil do DM (o marco dele aqui e 10 mil desde 2026-12-06, o pedido 298: 53x), o Boo 20x,
+	/// os androides 40x (20x no DM: o dono os dobrou em 2026-10-19), o Freeza de Namek 80x (40x no DM: o dono dobrou a forma final em
+	/// 2026-10-18) --: o vilao volta tao dificil quanto foi na saga dele, so que contra quem esta no Outro Mundo hoje.
 	/// </summary>
 	public const double FatorDaMedia = 25;
 

@@ -399,7 +399,7 @@ public sealed partial class GameServer
 			BaseDano = pl.Ficha.Ekioff * Math.Log(Math.Max(pl.Ficha.blastskill, 10)) / Math.Log(10),
 			Velocidade = 1,
 			AlcanceTiles = 30,
-			Nome = "Bola de Ki",
+			Nome = "Esfera de Ki",   // o mesmo nome da ficha (pedido 292, 2026-12-05)
 		}, verbo: "Basic_Blast");
 	}
 

@@ -231,9 +231,14 @@ public partial class GameServer
 		AfirmarPw("a IA de um NPC le o MESMO poder contido (`target.expressedBP`, NPCAI.dm:382/517): a razao de poder cai junto",
 				  PertoPw(p.PoderDoAlvo, eu.Ficha.expressedBP, 1e-6) && PertoPw(p.RazaoDePoder, eu.Ficha.expressedBP / vidente.Ficha.expressedBP, 1e-6),
 				  $"PoderDoAlvo {p.PoderDoAlvo:0}, razao {p.RazaoDePoder:0.###}");
+		// (2026-12-07, o pedido 309) ESTA REGUA VIROU. Ate aqui ela afirmava a regra do DM -- "TREINAR CONTIDO RENDE MAIS": o `fight_gain_mult`
+		// le o expresso (combatgains.dm:93-95) e, contido a 40%, o bonus de luta contra o mesmo vizinho subia de 1x pro teto de 2x. O dono mudou
+		// a regra: *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* e, em seguida, *"Deixa ate 90% contar
+		// so por precaucao"*. Com a barra abaixo de 90% nao ha bonus de inimigo mais forte (`PoderEmUso.ComOPoderInteiro`), e a comparacao e com
+		// o 100% de quem ganha (`Fighter.FightGainMult`): contra o mesmo vizinho o bonus fica em 1x.
 		double ganhoDepois = eu.Ficha.FightGainMult(vidente.Ficha);
-		AfirmarPw("TREINAR CONTIDO RENDE MAIS: contra o mesmo vizinho o bonus de luta sobe de 1x pro teto de 2x (`fight_gain_mult` le o expresso, combatgains.dm:93-95)",
-				  PertoPw(ganhoDepois, GainKnobs.FightGainCap, 1e-9), $"{ganhoAntes:0.##}x -> {ganhoDepois:0.##}x");
+		AfirmarPw("(o pedido 309) TREINAR CONTIDO NAO RENDE MAIS: a 40% contra o mesmo vizinho o bonus de luta continua em 1x (no DM subia pro teto de 2x)",
+				  PertoPw(ganhoDepois, 1, 1e-9), $"{ganhoAntes:0.##}x -> {ganhoDepois:0.##}x");
 
 		f = ApertarEOuvir(eu, "Power_Control:80");
 		AfirmarPw("pedir MAIS do que se expressa nao levanta nada, e a recusa diz como subir",

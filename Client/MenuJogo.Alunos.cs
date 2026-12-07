@@ -165,7 +165,7 @@ public partial class MenuJogo
 
 		// A FAIXA: o numero desta aba, e a frase que diz o que ela mostra.
 		if (guio)
-			Faixa("Alunos", $"{painel.Alunos.Count} de {Discipulado.MaxAlunos}",
+			Faixa("Alunos", DeQuantos(painel.Alunos.Count, Discipulado.MaxAlunos),
 				  "quem você guia  ·  o progresso de cada um no que VOCÊ ensinou");
 		else if (painel.Mestre is { } so)
 			Faixa("Mestre", so.Quem.Nome, "o que ele te ensinou  ·  e como você vai perto dos outros alunos dele");
@@ -585,10 +585,30 @@ public partial class MenuJogo
 		var partes = new List<string>(3);
 		if (q.Raca.Length > 0) partes.Add(Jandirus.Core.Races.NomeDaRaca.Bonito(q.Raca));
 		// "NAO SEI" NAO SE ESCREVE: o vinculo de antes de o diario existir nao tem data.
-		partes.Add(q.DesdeHaSegundos > 0 ? $"{papel} {HaQuantoTempo(q.DesdeHaSegundos + passou)}" : papel);
+		partes.Add(q.DesdeHaSegundos > 0 ? DesdeQuando(papel, HaQuantoTempo(q.DesdeHaSegundos + passou)) : papel);
 		if (!q.Online && q.VistoHaSegundos > 0) partes.Add($"visto por último {HaQuantoTempo(q.VistoHaSegundos + passou)}");
 		return string.Join("  ·  ", partes);
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) "seu aluno ha 12 dias", e com o jogo em ingles "your student (joined 12 days ago)". A linha nasce aqui
+	/// inteira: o molde "seu aluno {0}" que o dicionario pediria engole o resto da linha quando a raca nao vem na frente.
+	/// </summary>
+	internal static string DesdeQuando(string papel, string haQuanto) =>
+		Idioma.EmIngles ? $"{Idioma.T(papel)} (joined {haQuanto})" : $"{papel} {haQuanto}";
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) A PILULA DA POSICAO ENTRE OS COLEGAS, e com o jogo em ingles "#2 of 4" (e o empate, "tie"): o
+	/// "{0}o de {1}" nao tem palavra fixa que o tradutor ancore, e a pilula ficava em portugues.
+	/// </summary>
+	internal static string PosicaoNoRanking(int posicao, int de, bool empate) =>
+		Idioma.EmIngles ? $"#{posicao} of {de}{(empate ? " · tie" : "")}" : $"{posicao}º de {de}{(empate ? " · empate" : "")}";
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) "4 de 5" (o contador de alunos) e "2 de 3" (o nivel de uma licao), e com o jogo em ingles "4 of 5": o
+	/// "{0} de {1}" nao tem palavra fixa que o tradutor ancore, e o numero ficava em portugues.
+	/// </summary>
+	internal static string DeQuantos(int n, int de) => Idioma.EmIngles ? $"{n} of {de}" : $"{n} de {de}";
 
 	/// <summary>
 	/// A LEITURA DE FORCA DE UM CARTAO: a linha "poder relativo" da aba Sense, se o meu sentido de Ki esta lendo esta
@@ -704,7 +724,7 @@ public partial class MenuJogo
 		{
 			EtapaDoEnsinamento.AindaNao => ("nível", "esqueceu a lição", razao, Tema.Ki),
 			_ when p.Teto == 0 => ("lição", "aprendida (não tem níveis)", razao, Tema.Ki),
-			_ => ("nível", $"{p.Nivel} de {p.Teto}", razao, Tema.Ki),
+			_ => ("nível", DeQuantos(p.Nivel, p.Teto), razao, Tema.Ki),
 		};
 	}
 
@@ -753,7 +773,7 @@ public partial class MenuJogo
 		bloco.AddThemeConstantOverride("separation", 2);
 
 		(string Texto, Color Cor) doLugar = lugar is { } l
-			? ($"{l.Posicao}º de {l.De}{(l.Empate ? " · empate" : "")}", l.Posicao == 1 ? Tema.Destaque : Tema.Texto)
+			? (PosicaoNoRanking(l.Posicao, l.De, l.Empate), l.Posicao == 1 ? Tema.Destaque : Tema.Texto)
 			: ("", Tema.Texto);
 		if (lugar is { } posto) bloco.SetMeta("lugar", $"{posto.Posicao}/{posto.De}");
 

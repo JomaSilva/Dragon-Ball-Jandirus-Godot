@@ -197,17 +197,14 @@ public sealed partial class GameServer
 			Ate = agora + (retomado?.RestanteMs ?? (long)(ViloesDoInferno.DuracaoS * 1000)),
 		};
 
-		string frase = retomado != null
-			? $"{npc.Name.ToUpperInvariant()} CONTINUA NO INFERNO -- a ameaça não passou."
-			: $"{npc.Name.ToUpperInvariant()} ESCAPOU DAS PROFUNDEZAS DO INFERNO!";
+		string frase = FraseDoVilaoDoInferno(npc.Name, retomado != null);
 		foreach (ServerPlayer p in _players.Values)
 		{
 			if (p.Peer == null || !Alem.EhOAlem(p.Zone)) continue;
 			string onde2 = p.Zone.Equals(zona) ? RumoDe(p.Pos, onde) : "no Inferno";
 			bool ela = _vilaoDoInferno.Ela;
-			Avisar(p, $"{frase} {(ela ? "Ela" : "Ele")} está {onde2}, à procura de briga. Quem {(ela ? "a" : "o")} derrotar ganha "
-						+ $"{npc.Ficha.Zeni:N0} zeni e karma (+{Jandirus.Core.Social.Karma.PorDerrotarChefe}). Em {Math.Max(1, Math.Round((_vilaoDoInferno.Ate - agora) / 60_000.0)):0} minutos "
-						+ $"{(ela ? "ela" : "ele")} afunda de volta.");
+			Avisar(p, AvisoDoVilaoDoInferno(frase, ela, onde2, npc.Ficha.Zeni, Jandirus.Core.Social.Karma.PorDerrotarChefe,
+											Math.Max(1, Math.Round((_vilaoDoInferno.Ate - agora) / 60_000.0))));
 		}
 		// A CENA DE CHEGADA DE CHEFE, so pra quem esta no Outro Mundo: e la que a luta e.
 		// Quem RETOMA nao chegou: ele ja estava la antes do reinicio (a mesma regra do chefe de saga).
@@ -218,6 +215,23 @@ public sealed partial class GameServer
 			   + $"premio {npc.Ficha.Zeni:N0} zeni");
 		return npc;
 	}
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) O GRITO DO VILAO QUE VOLTA AO INFERNO -- o da cena de chegada e o comeco do aviso de quem esta no Outro
+	/// Mundo (ver <see cref="AvisoDoVilaoDoInferno"/>).
+	/// </summary>
+	internal static string FraseDoVilaoDoInferno(string nome, bool retomado) => retomado
+		? $"{nome.ToUpperInvariant()} CONTINUA NO INFERNO -- a ameaça não passou."
+		: $"{nome.ToUpperInvariant()} ESCAPOU DAS PROFUNDEZAS DO INFERNO!";
+
+	/// <summary>
+	/// (2026-12-06, o pedido 303) O AVISO DO VILAO DO INFERNO, inteiro. O dono: *"Tem varios textos q mesmo botando o jogo em ingles ainda fica
+	/// em portugues"* -- este saia meio a meio: o molde generico do dicionario casava o nome de uma palavra so com o `{0}` e deixava o grito em
+	/// portugues. Agora cada grito e cada genero tem o seu molde inteiro. O texto portugues e o de antes; a bancada `--traducaoteste` le.
+	/// </summary>
+	internal static string AvisoDoVilaoDoInferno(string frase, bool ela, string onde, double zeni, int karma, double minutos) =>
+		$"{frase} {(ela ? "Ela" : "Ele")} está {onde}, à procura de briga. Quem {(ela ? "a" : "o")} derrotar ganha "
+		+ $"{zeni:N0} zeni e karma (+{karma}). Em {minutos:0} minutos {(ela ? "ela" : "ele")} afunda de volta.";
 
 	/// <summary>
 	/// (2026-10-18) O VILAO DE AGORA, pro `sagas.json` -- nulo sem vilao, ou com ele ja derrotado (o premio foi pago; so falta tirar o corpo),

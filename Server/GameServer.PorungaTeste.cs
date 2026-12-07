@@ -320,6 +320,10 @@ public partial class GameServer
 
 					Checa("(montagem) Namek esta VIVA antes do tiro", !ZonaMorta(namek));
 
+					// (2026-12-06, o pedido 302) UMA COPIA DE JOGADOR DO PORUNGA de pe (as esferas por jogador): ela cai com o planeta, e o
+					// mundo ouve o fim das esferas de Namek UMA vez -- e nao uma vez por copia. A regua esta depois do pavio.
+					SetDeEsferas copiaDoHost = CriarACopia(pl, eterno);
+
 					bool comecou = ComecarDestruicao(namek, 1, "bancada-porunga");
 					Checa("(montagem) a destruicao de Namek comecou pelo verbo de producao", comecou);
 
@@ -328,6 +332,10 @@ public partial class GameServer
 					int voltas = 0;
 					while (!ZonaMorta(namek) && voltas < 4000) { TickDaDestruicao(1); voltas++; }
 					Checa("Namek esta DESTRUIDA depois do pavio inteiro", ZonaMorta(namek), $"{voltas} voltas");
+					int finsDeNamek = anunciou.Count(a => a.Contains("não atende mais a ninguém", StringComparison.Ordinal));
+					Checa("(o pedido 302) **O MUNDO OUVE O FIM DAS ESFERAS DE NAMEK UMA VEZ SO**: com uma copia de jogador do Porunga de pe, um "
+						  + "anuncio -- e a copia cai junto com o planeta", finsDeNamek == 1 && !_sets.Contains(copiaDoHost),
+						  $"{finsDeNamek} anuncio(s); copia de pe: {_sets.Contains(copiaDoHost)}");
 
 					Checa("**O SET ETERNO NAO EXISTE MAIS** (o Porunga morreu com o planeta)",
 						  !_sets.Any(s => s.Eterno), "ainda ha um set eterno em pe");

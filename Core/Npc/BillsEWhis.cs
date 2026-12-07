@@ -700,7 +700,8 @@ public static class BillsEWhis
 	/// <summary>
 	/// (2026-10-24) QUANTO O TREINO COM ELES RENDE -- o dono: *"faça o treino deles render bastante bp igual no anime"*. O fator da luta
 	/// (`GameServer.FatorDaLuta`) dos dois lados de todo golpe entre o mestre e o aluno, enquanto a aula durar: cinco vezes o de uma luta
-	/// comum, por cima do ganho de encarar alguem mais forte (`Fighter.FightGainMult`, que ja da o teto de 2x contra eles).
+	/// comum, por cima do ganho de encarar alguem mais forte (`Fighter.FightGainMult`, que ja da o teto de 2x contra eles -- com o poder
+	/// inteiro, a barra em 90% ou mais, desde o pedido 309).
 	/// </summary>
 	public const double GanhoDoTreino = 5;
 

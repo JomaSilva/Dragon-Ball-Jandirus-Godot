@@ -1,0 +1,45 @@
+# Dragon Ball Jandirus — Update v0.6.1
+
+## Power gains and sagas
+- **Power gains tied to the server's saga:** from the start of the server until **Vegeta is defeated on Earth**, everyone gains power at a reduced rate (by default, **1%** of the normal gain). Once Vegeta is defeated on Earth, gains go back to normal for everyone.
+- **The percentage is up to the admin:** the admin picks the percentage of the gains until Vegeta's defeat, from 0.01% to 100%, on a card in the Admin tab or with the /sagagain command. The default is 1%.
+- **Frieza on Planet Vegeta:** Frieza now attacks Planet Vegeta when the highest power reaches **10,000** (it used to be 20,000).
+- **A much weaker enemy pays less:** the power gain from fighting now takes the enemy's strength into account, player or NPC. With the enemy between 90% and 100% of your power the gain is full; below that it drops in a straight line down to a floor of **10%** of the gain, reached when the enemy has 10% of your power or less (an enemy with half your power pays 55%). This applies to hits you land, hits you take, ki attacks and the fight reserve. Against a stronger enemy the bonus still grows up to 2x. The comparison uses the power each fighter is using in the fight.
+- **Stronger-enemy bonus only at high power:** the bonus for fighting someone stronger (up to 2x) now only applies while your power bar is at 90% or more. Below 90%, relaxed or with your power hidden, the bonus doesn't apply, even if the enemy is stronger than you. The comparison is against your power at 100%: lowering the bar a little doesn't turn an equal enemy into a stronger one. This fixes the case where lowering your power to half the enemy's power paid more than fighting at 100%. At 100% the bonus is unchanged, and the master and fellow-student bonuses didn't change.
+- **Heran Power only at high power:** Heran Power's power surges now only charge while your power bar is at 90% or more, and only someone using more power than your power at 100% counts as stronger. Below 90%, relaxed or with your power hidden, the surge doesn't charge. At 100% it works as before.
+- **Life-or-death fights:** against an enemy in lethal mode the fight gain **doubles**, on hits, on ki and on the reserve. Saga bosses and villains that fight in lethal mode now give the biggest PvE gain, and a player with lethal mode on the biggest PvP gain. What counts is the enemy's lethal mode, not yours.
+
+## Oozaru and transformations
+- **The giant ape can't transform:** fixed the bug where a character in Oozaru who transformed (the Legendary in Type C, the Legendary Primal and the regular Super Saiyan too) went back to the base look and stacked the Oozaru bonuses on top of the form's. Now the beast has to wear off first. This applies to the double C, the form key, the DirectSSJ shortcut and the Super Saiyan God ritual.
+- **Other Oozaru fixes:** leaving the game as a giant ape no longer leaves the beast's bonuses saved on the character (anyone saved that way as a regular giant ape is fixed at login); using Giant Form together with Oozaru no longer leaves your power reduced afterwards; and a Neo Tuffle entering or leaving a body in Oozaru no longer carries the beast's bonuses along.
+
+## Combat and NPCs
+- **Fight reserve against NPCs:** the fight reserve (the invisible BP that builds up and is released on a hit) now exists against NPCs too. It fills at half the PvP rate, during the 3 seconds after each hit you land on an NPC that fought back, and it is paid out on your next hit. If the fight stops for 10 seconds, the reserve is lost. Animals don't count.
+- **NPCs fire more blasts:** NPCs now fire three Ki Blasts before each beam, and every NPC that knows the beam also knows the blast.
+- **Ki Blast:** Ki Ball was renamed **Ki Blast**.
+- **Throw trail:** the groove, the crater and the smoke left by someone who gets thrown no longer show up ahead of the body while it's still flying; the mark waits for the body to get there. This applies to animals, NPCs and players.
+- **C key while walking:** pressing C while walking or running no longer pulls your character backwards. The character stops exactly where C was pressed.
+- **An animal's last meat:** taking the last piece of meat closes the loot screen right away, instead of still showing meat that's no longer there.
+
+## Dragon Balls per player
+- **Namek fixed:** fixed the bug in the Dragon Balls per player mode where planet Namek ended up with too many Dragon Balls: a player gathered seven and the game said only 3 of the 7 were gathered, so Porunga couldn't be summoned. Now each player sees only their own seven Dragon Balls and a single statue, and gathering the seven brings the dragon.
+- **Turning the mode on and off:** turning Dragon Balls per player off no longer leaves extra Dragon Balls on Namek for everyone, and a world that was saved with the bug fixes itself when the server starts (anyone who had already spent their wishes doesn't get them back).
+- **Player-made statues with the mode on:** tearing down the statue now removes each player's Dragon Balls right away, the dragon's window offers the option to tear down the statue again, and each player's Dragon Balls go along with whoever awakens the statue.
+- **Saga soldiers:** with Dragon Balls per player on, saga soldiers no longer go after Dragon Balls on the ground that no player can see; they still go after anyone carrying Dragon Balls.
+
+## Super Dragon Balls
+- **Gods' language learned by listening:** anyone who learned the Gods' language to 100% by listening to those who speak it can now awaken Super Shenron too. Before, only a divine rank or Kai or Demigod blood counted, so a player who had learned the language was refused even with all seven Super Dragon Balls. The mark is given on the very line of speech that completes the language (or at login, or when calling the dragon, for anyone who was already at 100%), and the refusal, the Super Dragon Balls status and the dragon's window now say that the language can also be learned by listening.
+- **"A Saiyan's body" wish:** the wish for a Saiyan's body (the one for the Kaioshin of the Golden Apple class) is now exclusive to the Super Dragon Balls. The other dragons no longer offer or grant it: not Earth's, not Namek's, not the Black Star Dragon Balls', not the ones from player-made statues. It also left the options of whoever sets up a statue (a statue that was already standing keeps working as it was, just without it). On the Super Dragon Balls nothing changes: the Kaioshin still asks for it in person, without lending the seven to someone else.
+
+## Looks: old age, eyebrows, capes and clothes
+- **Old-age hair:** the hair of anyone past their race's prime now turns **gray** instead of white, on any hairstyle.
+- **Eyebrows:** in transformations the eyebrows take the color of the form's hair (golden as a Super Saiyan, for example) and follow the blinking of the eyes; as a Super Saiyan 3 they take the color of the skin, as if they weren't there.
+- **Capes:** every cape now flutters while the character is standing with the charging aura on (charging with Ki Control). Sitting (meditating) or knocked out, a cape no longer flaps at an absurd speed.
+- **Clothes on a side punch:** armor and other pieces that have no punch drawing no longer face the wrong way when the character punches or fires a ki attack sideways.
+
+## Ranks and Other World
+- **Galactic Patrol in the Ranks tab:** the tab got a Galactic Patrol card, with the button to join or leave and the list of the players who are members. Joining takes no Spirit trial; the requirements are the same as before.
+- **Visiting the living:** King Yemma's pass to visit a planet while dead now lasts **1 in-game day** (24 minutes) by default. It used to be 7 days.
+
+## Game in English
+- **More text translated:** several texts that stayed in Portuguese with the game set to English now come out translated: the boss arrival notice, View Session, the Who list, the villains that escape from Hell, the medical scanner, the notice about a ship or a building that belongs to someone else, the tournament schedule, the [E] prompt (like the Ore Rock one), the skin tones and the parents in character creation, and the People and Students tabs.

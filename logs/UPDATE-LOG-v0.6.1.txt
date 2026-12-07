@@ -1,0 +1,45 @@
+# Dragon Ball Jandirus — Update v0.6.1
+
+## Ganhos de poder e sagas
+- **Ganhos de poder ligados à saga do servidor:** do começo do servidor até a **derrota do Vegeta na Terra**, todos ganham poder com um corte (por padrão, **1%** do ganho normal). Quando o Vegeta é derrotado na Terra, os ganhos voltam ao normal para todos.
+- **Porcentagem na mão do admin:** o admin escolhe a porcentagem dos ganhos até a derrota do Vegeta, de 0,01% a 100%, num cartão da aba Admin ou pelo comando /sagagain. O padrão é 1%.
+- **Freeza no Planeta Vegeta:** o Freeza agora ataca o Planeta Vegeta quando o poder mais alto chega a **10.000** (antes eram 20.000).
+- **Inimigo muito mais fraco rende menos:** o ganho de poder da luta agora leva em conta a força do inimigo, seja jogador ou NPC. Com o inimigo entre 90% e 100% do seu poder o ganho é inteiro; abaixo disso ele cai em linha reta até o piso de **10%** do ganho, que chega quando o inimigo tem 10% do seu poder ou menos (um inimigo com metade do seu poder rende 55%). Vale para o golpe dado, o golpe levado, os ataques de ki e a reserva da luta. Contra inimigo mais forte o bônus continua crescendo até 2x. A comparação usa o poder que cada um está usando na luta.
+- **Bônus de inimigo mais forte só com o poder alto:** o bônus de lutar com alguém mais forte (até 2x) agora só vale quando você está com a barra de poder em 90% ou mais. Abaixo de 90%, relaxado ou com o poder escondido, o bônus não entra, mesmo que o inimigo seja mais forte que você. A comparação é com o seu poder em 100%: baixar um pouco a barra não faz um inimigo igual virar mais forte. Isso corrige o caso em que baixar o poder até a metade do poder do inimigo rendia mais do que lutar em 100%. Em 100% o bônus continua igual, e o bônus de mestre e de colega de mestre não mudou.
+- **Heran Power só com o poder alto:** os surtos de poder da Heran Power agora só carregam com a barra de poder em 90% ou mais, e só conta como mais forte quem estiver usando mais poder do que o seu poder em 100%. Abaixo de 90%, relaxado ou com o poder escondido, o surto não carrega. Em 100% ela funciona como antes.
+- **Luta de vida ou morte:** contra um inimigo no modo letal o ganho da luta **dobra**, no golpe, no ki e na reserva. Chefes de saga e vilões que lutam no letal passam a dar o maior ganho do PvE, e um jogador com o letal ligado o maior ganho do PvP. Conta o letal do inimigo, não o seu.
+
+## Oozaru e transformações
+- **O macaco gigante não se transforma:** corrigido o bug em que o personagem em Oozaru que se transformava (o Lendário no Type C, o Lendário Primal e também o Super Saiyajin comum) voltava ao visual de base e somava os bônus do Oozaru com os da forma. Agora a fera precisa se desfazer primeiro. Vale para o C duplo, a tecla de forma, o atalho DirectSSJ e o ritual do Super Saiyajin God.
+- **Outros acertos do Oozaru:** sair do jogo como macaco gigante não deixa mais os bônus da fera gravados no personagem (quem foi salvo assim como macaco gigante comum é corrigido no login); usar a Forma Gigante junto com o Oozaru não deixa mais o poder reduzido depois; e o Neo Tuffle que entra ou sai de um corpo em Oozaru não leva mais os bônus da fera.
+
+## Combate e NPCs
+- **Reserva da luta contra NPCs:** a reserva da luta (o BP invisível que vai acumulando e é liberado no golpe) agora também existe contra NPCs. Ela enche na metade do ritmo do PvP, nos 3 segundos depois de cada golpe seu num NPC que revidou, e é paga no seu golpe seguinte. Se a luta parar por 10 segundos, a reserva se perde. Animais não contam.
+- **NPCs atiram mais esferas:** os NPCs agora soltam três Esferas de Ki antes de cada raio, e todo NPC que sabe o raio também sabe a esfera.
+- **Esfera de Ki:** a Bola de Ki mudou de nome pra **Esfera de Ki**.
+- **Trilha do arremesso:** o sulco, a cratera e a fumaça de quem é arremessado não aparecem mais na frente do corpo que ainda está voando; a marca espera o corpo chegar. Vale pra animais, NPCs e jogadores.
+- **Tecla C andando:** apertar C andando ou correndo não puxa mais o personagem pra trás. Ele para exatamente onde o C foi apertado.
+- **Última carne do animal:** ao pegar a última carne a tela de saque fecha na hora, sem continuar mostrando carne que não existe mais.
+
+## Esferas do Dragão por jogador
+- **Namek consertada:** corrigido o bug do modo de esferas por jogador em que o planeta Namek ficava com esferas demais: o jogador juntava sete e o jogo dizia que só 3 das 7 estavam reunidas, sem deixar invocar o Porunga. Agora cada jogador vê só as sete esferas dele e uma estátua só, e juntando as sete o dragão vem.
+- **Ligar e desligar o modo:** desligar as esferas por jogador não deixa mais esferas sobrando em Namek para todo mundo, e o mundo que foi salvo com o bug é corrigido sozinho quando o servidor liga (quem já tinha gasto os pedidos não os ganha de volta).
+- **Estátuas de jogador com o modo ligado:** derrubar a estátua agora some na hora com as esferas de cada jogador, a janela do dragão volta a oferecer a opção de derrubar a estátua, e as esferas de cada um acompanham quem desperta a estátua.
+- **Soldados de saga:** com as esferas por jogador ligadas, os soldados de saga não vão mais atrás de esferas no chão que nenhum jogador vê; continuam indo atrás de quem carrega esferas.
+
+## Super Esferas do Dragão
+- **Língua dos Deuses aprendida ouvindo:** quem aprendeu a língua dos Deuses até 100%, ouvindo quem a fala, agora também desperta o Super Shenlong. Antes só valiam o cargo divino e o sangue Kai ou Demigod, e quem tinha aprendido a língua levava a recusa mesmo com as sete Super Esferas. A marca chega na própria fala que completa a língua (ou ao entrar no jogo, ou ao chamar o dragão, para quem já estava com os 100%), e a recusa, o placar das Super Esferas e a janela do dragão agora dizem que a língua também se aprende ouvindo.
+- **Desejo do corpo de um Saiyajin:** o desejo do corpo de um Saiyajin (o do Kaioshin da classe Golden Apple) agora é exclusivo das Super Esferas do Dragão. Os outros dragões não oferecem nem concedem mais esse desejo: nem o da Terra, nem o de Namek, nem o das Esferas da Estrela Negra, nem os das estátuas feitas por jogadores. Ele também saiu das opções de quem configura a estátua (a estátua que já estava de pé continua valendo como estava, só sem ele). Nas Super Esferas nada muda: continua sendo o próprio Kaioshin quem pede, sem emprestar as sete a outra pessoa.
+
+## Visual: velhice, sobrancelhas, capas e roupas
+- **Cabelo da velhice:** o cabelo de quem passou do auge da raça agora fica **grisalho** (cinza), e não mais branco, em qualquer penteado.
+- **Sobrancelhas:** nas transformações a sobrancelha fica da cor do cabelo da forma (dourada no Super Saiyajin, por exemplo) e acompanha o piscar dos olhos; no Super Saiyajin 3 ela fica da cor da pele, como se não existisse.
+- **Capas:** todas as capas agora balançam quando o personagem está em pé com a aura de carga ligada (carregando com Ki Control). Sentado (meditando) ou nocauteado, a capa não balança mais em velocidade absurda.
+- **Roupa no soco de lado:** armaduras e outras peças que não têm desenho de soco não ficam mais viradas pro lado errado quando o personagem soca ou solta um ataque de ki de lado.
+
+## Cargos e Outro Mundo
+- **Patrulha Galáctica na aba Cargos:** a aba ganhou um cartão da Patrulha, com o botão de entrar ou sair e a lista dos jogadores que são membros. Entrar não pede luta contra Espírito nenhum; os requisitos continuam os mesmos.
+- **Visita aos vivos:** o passe do Enma para visitar um planeta como morto agora vale **1 dia do jogo** (24 minutos) por padrão. Antes eram 7 dias.
+
+## Jogo em inglês
+- **Mais textos traduzidos:** vários textos que continuavam em português com o jogo em inglês agora saem traduzidos: o aviso de chegada de chefe, o view session, a lista do Who, os vilões que escapam do Inferno, o scanner médico, o aviso de nave ou construção de outro dono, a agenda do torneio, a dica do [E] (como a da rocha de minério), os tons de pele e os pais na criação do personagem, e as abas People e Alunos.

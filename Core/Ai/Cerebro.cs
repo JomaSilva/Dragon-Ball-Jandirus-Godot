@@ -1645,6 +1645,7 @@ public sealed partial class Cerebro
 		// linhas que declaram o proprio descanso (as que se seguram, as de recarga longa): essas esperam de verdade.
 		// ===========================================================================
 		double melhorNota = 0, maisAntiga = double.PositiveInfinity;
+		int esfera = -1;   // (pedido 291) a esfera que cabe agora -- ver o fim desta funcao
 		for (int i = 0; i < Poderes.DeLonge.Quantas; i++)
 		{
 			Tiro t = Poderes.DeLonge[i];
@@ -1655,6 +1656,7 @@ public sealed partial class Cerebro
 			if (p.Ki - t.CustoDeKi < ReservaDeKi(p)) continue;
 			// A SEGUNDA MOEDA e o que a tecnica pede da cena (o Spirit Gun cobra folego; o Kikoho, sangue).
 			if (!PagaOFolego(p, t) || !ACenaServe(p, t)) continue;
+			if (esfera < 0 && string.Equals(t.Id, VerboDaEsfera, StringComparison.Ordinal) && !Descansando(t, 0)) esfera = i;
 
 			// o risco medido ONDE ele vai atirar: dentro da janela, e nao onde ele esta agora
 			float daJanela = Math.Clamp(p.Distancia, t.AlcanceMin, t.AlcanceMax);
@@ -1670,6 +1672,15 @@ public sealed partial class Cerebro
 			melhorNota = nota;
 			qual = i;
 		}
+
+		// ============================ O RAIO ESPERA AS ESFERAS (dono, 2026-12-05, o pedido 291) ============================
+		// Ganhou o raio comum e a esfera cabe agora: sai a esfera, ate o NPC ter soltado `EsferasPorRaio` delas desde o ultimo
+		// raio. A esfera entra aqui SEM a pergunta do risco: quem chega aqui ja decidiu atirar (o raio passou no risco dele),
+		// e o que muda e so QUAL tiro sai -- com a pergunta, contra quem anda, o NPC de inteligencia 0,8 recusaria a esfera
+		// alem de ~9 tiles e o de inteligencia 1 alem de ~6, e ficariam so no raio. A esfera que nao cabe (alem de 14 tiles, parede, Ki)
+		// nao segura nada: o raio sai como antes.
+		// ===================================================================================================================
+		if (qual >= 0 && esfera >= 0 && RaioEsperaAsEsferas(Poderes.DeLonge[qual].Id)) qual = esfera;
 		return qual >= 0;
 	}
 

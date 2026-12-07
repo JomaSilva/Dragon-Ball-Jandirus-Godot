@@ -561,9 +561,11 @@ public sealed partial class GameServer
 		if (ms <= 0) return "sem data";
 		double s = (ms - NowMs()) / 1000.0;
 		if (s <= 0) return "agora";
-		if (s < 120) return $"em {s:0} s";
+		// (2026-12-06, o pedido 303) "seg" e "horas", e nao "s" e "h": o "em 45 s" nao tinha palavra de 3 letras pro tradutor achar o molde
+		// (`Tradutor.PesoMinimo`), e a agenda saia em portugues pra quem joga em ingles
+		if (s < 120) return $"em {s:0} seg";
 		if (s < 7200) return $"em {s / 60:0} min";
-		if (s < 172_800) return $"em {s / 3600:0.#} h";
+		if (s < 172_800) return $"em {s / 3600:0.#} horas";
 		return $"em {s / 86_400:0.#} dias";
 	}
 

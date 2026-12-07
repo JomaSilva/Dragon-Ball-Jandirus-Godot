@@ -242,6 +242,14 @@ public partial class GameServer
 			{
 				double antes = m;
 				double depois = Jandirus.Core.Races.Linguas.Ouvir(para.Ficha, lingua);
+				// (2026-12-07, o pedido 306) A LINGUA DOS DEUSES QUE SE COMPLETA OUVINDO liga a marca do Super Shenron NESTA fala, com a frase
+				// e a ficha gravada (`ConferirALingua`). So na passagem de menos de 1 pra 1 (aqui `m < 1`): e o caminho quente de toda fala.
+				// As duas guardas nao mudam a ficha (o conferidor e idempotente); o `_conferidasPeloOuvido` e o que as mede.
+				if (lingua == Jandirus.Core.Races.Linguas.DosDeuses && depois >= 1)
+				{
+					_conferidasPeloOuvido++;
+					ConferirALingua(para);
+				}
 				// o cartao da aba Stats anda a cada ponto inteiro de maestria, e nao a cada frase
 				if (Math.Floor(depois * 100) > Math.Floor(antes * 100)) MandarLinguas(para);
 			}
@@ -262,6 +270,13 @@ public partial class GameServer
 		// um golpe faltando vira lag, uma frase faltando vira "ele me ignorou".
 		para.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
+
+	/// <summary>
+	/// (2026-12-07, o pedido 306) Gancho de bancada: quantas vezes o `Mandar` chamou o `ConferirALingua` de um ouvinte (a fala
+	/// que completa a lingua dos Deuses). O conferidor e idempotente, entao chama-lo a mais nao muda a ficha: e este numero que da dente as
+	/// duas guardas de caminho quente do `Mandar` (`lingua == DosDeuses` e `depois >= 1`) -- L11a e L11b da `--linguasteste`.
+	/// </summary>
+	private int _conferidasPeloOuvido;
 
 	/// <summary>Gancho de bancada: o TOM de cada aviso (`Avisar`), na ordem. Nulo fora de teste.</summary>
 	internal static List<(Protocol.Fala Tom, string Texto)>? EscutaDeTons;

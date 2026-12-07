@@ -56,6 +56,9 @@ public partial class MenuJogo
 			  $"de {cli.Cargos.Count} no mundo  ·  você cumpre os requisitos de {aptos}"
 			  + (seus > 0 ? $"  ·  {seus} {(seus == 1 ? "é seu" : "são seus")}" : ""));
 
+		// (2026-12-05, o pedido 290) A PATRULHA GALACTICA, logo abaixo da faixa e fora da conta dela (nao e trono): ver `CartaoDaPatrulha`.
+		if (cli.PatrulhaNaAba.Veio && !CartaoDaPatrulhaForaDeTeste) CartaoDaPatrulha(cli, cli.PatrulhaNaAba);
+
 		// DUAS COLUNAS, como a lista de arvores da Learning: sao ~30 cartoes, e em coluna unica a aba
 		// vira um rolo de tres telas. Os textos longos ("dá:") quebram linha dentro da metade.
 		GridContainer grade = Colunas();
@@ -121,6 +124,61 @@ public partial class MenuJogo
 	private static string NomeDoCargo(string chave) =>
 		Jandirus.Core.Ranks.Cargos.Get(chave)?.Nome ?? chave;
 
+	// =====================================================================
+	// A PATRULHA GALACTICA NA ABA (2026-12-05, o pedido 290)
+	// =====================================================================
+	/// <summary>DEFEITO INJETADO (`--diagrankpg`): a aba Cargos nao desenha o cartao da Patrulha (a aba de antes do pedido 290). Falso em jogo, sempre.</summary>
+	public static bool CartaoDaPatrulhaForaDeTeste;
+
+	/// <summary>DEFEITO INJETADO (`--diagrankpg`): os botoes Entrar/Sair do cartao da Patrulha nao mandam o verbo. Falso em jogo, sempre.</summary>
+	public static bool BotaoDaPatrulhaMudoDeTeste;
+
+	/// <summary>
+	/// O CARTAO DA PATRULHA GALACTICA. O dono: *"deveria aparecer na aba de ranks pra entrar e os jogadores q sao desse rank (...) mas n tem q
+	/// luta com nenhum espirito pra entrar"*. Largura inteira, logo abaixo da faixa (o "entrar" se acha sem rolar trinta cartoes de trono), e
+	/// fora da conta da faixa: ela conta TRONOS vagos, e a Patrulha nao tem trono nem vaga. Marcado "patrulha" (e nao "cargo": a `--diagabas`
+	/// conta um cartao "cargo" por trono da lista).
+	///   - o cabecalho: a pilula de membro ou a aptidao (as pilulas dos tronos), e quantos membros ha;
+	///   - a nota: o que ela e, e que nao ha prova de Espirito;
+	///   - "membros": TODOS os gravados, online ou nao (como o dono de um trono), e o "e mais N" quando o servidor cortou a lista;
+	///   - "exige": o texto do servidor (`PorQueNaoEntra`), quando nao da pra entrar;
+	///   - o botao: entrar (apto e de fora) ou sair (membro) -- os MESMOS verbos dos botoes da aba Other, que
+	///     continuam la. O servidor confere tudo de novo no clique e empurra a lista nova pra todo mundo (`AvisarAsAbasDaPatrulha`).
+	/// </summary>
+	private void CartaoDaPatrulha(GameClient cli, GameClient.PatrulhaNaAbaVista p)
+	{
+		bool apto = p.Falta.Length == 0;
+		VBoxContainer corpo = Cartao("");
+		MarcarCartaoDeItem(corpo, "patrulha", "Patrulha Galáctica");
+		corpo.AddChild(Cabecalho("Patrulha Galáctica", p.Membro ? Tema.Destaque : Tema.Texto,
+			p.Membro ? ("você é membro", Tema.Destaque) : apto ? ("você cumpre os requisitos", Tema.Bom) : ("requisitos em falta", Tema.TextoFraco),
+			(p.Total == 0 ? "nenhum membro" : p.Total == 1 ? "1 membro" : $"{p.Total} membros", Tema.Texto)));
+		Nota("A polícia da galáxia. Não tem trono nem prova de Espírito: quem cumpre os requisitos entra na hora, e cabem quantos vierem. "
+			 + "Quem entra ganha um scouter (o rádio da Patrulha) e missões contra procurados e foragidos.", corpo);
+
+		string[] nomes = p.Nomes ?? [];
+		if (nomes.Length > 0)
+		{
+			LinhaDeTextoLongo("membros", string.Join(", ", nomes), Tema.Texto, corpo);
+			// NOME DE GENTE NAO SE TRADUZ (um jogador chamado "Lobo" continua "Lobo"), e a bancada acha a lista pelo metadado
+			if (corpo.GetChild(corpo.GetChildCount() - 1) is HBoxContainer linha && linha.GetChild(1) is Label lista)
+			{
+				lista.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
+				lista.SetMeta("membros", true);
+			}
+		}
+		int resto = p.Total - nomes.Length;
+		if (resto > 0) Nota(resto == 1 ? "e mais 1 membro" : $"e mais {resto} membros", corpo);
+		if (!p.Membro && !apto) LinhaDeTextoLongo("exige", p.Falta, Tema.Perigo, corpo);
+
+		string? verbo = p.Membro ? Jandirus.Server.GameServer.VerboSair : apto ? Jandirus.Server.GameServer.VerboEntrar : null;
+		if (verbo == null) return;
+		var b = new Button { Text = p.Membro ? "Sair da Patrulha" : "Entrar na Patrulha", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		b.Pressed += () => { if (!BotaoDaPatrulhaMudoDeTeste) cli.SendVerbo(verbo); };
+		corpo.AddChild(BotaoComDescricao(b, p.Membro ? "o scouter fica com você"
+			: "sem prova de Espírito: o servidor confere os requisitos e você entra na hora"));
+	}
+
 	/// <summary>
 	/// O PEDACO DESTA ABA NA ASSINATURA DE CACHE (ver `MenuJogo.Assinatura`): tudo que ESTA aba
 	/// desenha e que a assinatura basica (em MenuJogo.cs) nao cobre entra aqui, nos mesmos
@@ -137,6 +195,7 @@ public partial class MenuJogo
 		if (GameClient.Instance is not { } c) return "";
 		int letras = 0;
 		foreach (GameClient.CargoInfo k in c.Cargos) letras += k.Desc.Length + k.Da.Length;
-		return $"{letras}|{c.LocalName}";
+		// (2026-12-05, o pedido 290) o cartao da Patrulha: sem isto, a lista que o servidor empurra chega e a pagina velha e reaproveitada
+		return $"{letras}|{c.LocalName}|{c.PatrulhaNaAba.Assinatura}";
 	}
 }

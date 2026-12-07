@@ -907,6 +907,20 @@ public sealed class ServerPlayer
 	public long TrocouEm, ReservaPagaEm, GolpeNaTrocaEm;
 
 	/// <summary>
+	/// (2026-12-06, o pedido 296) A MESMA RESERVA NA LUTA CONTRA NPC, com os relogios dela: a reserva (golpes de NPC guardados), o ultimo golpe
+	/// deste jogador num NPC que o atacou (a troca do PvE) e a ultima vez que ela foi paga (ms) -- ver `GameServer.Ganhos.cs`.
+	/// </summary>
+	public double ReservaDoPve;
+	public long TrocouComNpcEm, ReservaDoPvePagaEm;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 308) O FATOR DO INIMIGO DA ULTIMA TROCA de cada reserva (`GameServer.FatorDoInimigo`: o muito mais fraco rende
+	/// menos, o letal o dobro), gravado onde a troca e marcada -- o da do PvP pelo outro jogador, o da do PvE pelo NPC que revidou -- e lido no
+	/// ENCHER dela. Nascem 1.
+	/// </summary>
+	public double FatorDoInimigoNoPvp = 1, FatorDoInimigoNoPve = 1;
+
+	/// <summary>
 	/// (2026-10-15) ESTE NPC SUMIU DENTRO DE UM MAJIN: sai do mundo sem deixar cadaver -- ver
 	/// `GameServer.DevorarPeloMajin`. Lido no dreno dos NPCs mortos (`GameServer.TirarOsNpcsMortos`).
 	/// </summary>

@@ -55,7 +55,7 @@ namespace Jandirus.Server;
 ///   E. A BEIRADA DO PLANETA -- a volta so na ultima celula (a porta do castelo de Vegeta se alcanca), e quem voa alto
 ///      nao sai do mapa (itens 6a e 6b).
 ///   N. O SR. KAIOH E O KORIN -- no lugar do DM (o Sr. Kaioh na ilha do norte), com a conversa e as licoes dele (item 18).
-///   J. O PASSE DO ENMA -- 100.000 zeni, sete dias do jogo entre os vivos: morto, de aureola e DE PE; de volta a mesa do Enma
+///   J. O PASSE DO ENMA -- 100.000 zeni, UM dia do jogo entre os vivos (eram sete ate 2026-12-06, o pedido 299): morto, de aureola e DE PE; de volta a mesa do Enma
 ///      no fim (item 11).
 ///   L. A REENCARNACAO -- o personagem acaba pra sempre, a conta guarda o eco, e o proximo nasce com o BP da raca mais 10% do BP
 ///      do anterior e com o banco do potencial dele (item 7; 2026-10-26, como no DU). E o banco que nao mexe no Ki nem na raiva
@@ -425,8 +425,8 @@ public sealed partial class GameServer
 		string mistico = Jandirus.Core.Forms.Catalogo.IdMistico, orange = Jandirus.Core.Forms.Catalogo.IdOrange;
 
 		// (2026-10-29) O "LIBERAR O MEU POTENCIAL" ENTROU NO "PODER" (o pedido 156): a linha de toda raca e a do poder, e a do potencial saiu
-		bool naTabela = Jandirus.Core.Magic.Desejos.Menu(1e12, 1, false, false, 0).Any(d => d.Id == "poder")
-						&& Jandirus.Core.Magic.Desejos.Menu(1e12, 3, false, false, 100).Any(d => d.Id == "poder")
+		bool naTabela = Jandirus.Core.Magic.Desejos.Menu(1e12, 1, false, 0).Any(d => d.Id == "poder")
+						&& Jandirus.Core.Magic.Desejos.Menu(1e12, 3, false, 100).Any(d => d.Id == "poder")
 						&& !Jandirus.Core.Magic.Desejos.Todos.Any(d => d.Id == "potencial");
 		AfirmarV30("**O DESEJO E DE TODA RACA**: a tabela do dragao oferece o 'Poder' sem olhar a raca (o Shenlong de um pedido e o Porunga de tres) -- e o 'Liberar o meu potencial' entrou nele (2026-10-29)", naTabela);
 
@@ -614,7 +614,7 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void OPasseDoEnmaV30()
 	{
-		GD.Print("[v030] --- J) o passe do Enma: 100.000 zeni, sete dias entre os vivos, morto e de pe (item 11) ---");
+		GD.Print("[v030] --- J) o passe do Enma: 100.000 zeni, um dia entre os vivos, morto e de pe (item 11) ---");
 		LimparTudoDaBancada();
 		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo), terra = ZoneKey.Premade("Earth");
 		Obra? enma = _noChao.Find(o => o.Tipo == Alem.TipoDoEnma && o.Zona.Equals(alem));
@@ -666,7 +666,7 @@ public sealed partial class GameServer
 					   && Alem.EhOAlem(pl.Zone) && pl.Ficha.passe_do_enma_ate == 0 && pl.Ficha.Zeni == Alem.PrecoDoPasseDoEnma - 1,
 					   $"{Ultimos(livro)} / {Ultimos(pobre)} / {Ultimos(ninguem)}");
 
-			// O PASSE: pago, desce na Terra MORTO e DE PE, com a aureola, por sete dias do jogo
+			// O PASSE: pago, desce na Terra MORTO e DE PE, com a aureola, por um dia do jogo (2026-12-06, o pedido 299: eram sete)
 			NaMesa(Alem.PrecoDoPasseDoEnma + 5);
 			long antes = NowMs();
 			List<string> desce = Ouvir(() => EnmaPasse(pl, "terra"));
@@ -675,8 +675,11 @@ public sealed partial class GameServer
 					   pl.Zone.Equals(terra) && pl.Ficha.dead && pl.MortoDePe && !EhCadaver(pl) && PodeMexerOCorpo(pl) && !pl.Deitado
 					   && Alem.TemAureola(pl.Ficha.dead, pl.MorteJaViajou) && pl.Sheet().EmVisita && Math.Abs(pl.Ficha.Zeni - 5) < 1e-6,
 					   $"zona {pl.Zone.Name}; morto {pl.Ficha.dead}; de pe {pl.MortoDePe}; cadaver {EhCadaver(pl)}; anda {PodeMexerOCorpo(pl)}; zeni {pl.Ficha.Zeni} | {Ultimos(desce)}");
-			AfirmarV30("...por SETE DIAS DO JOGO (7 x 24 min de relogio) -- e quem reloga no meio volta de auréola e de pe (o palpite do login le o passe)",
-					   Math.Abs(prazo - Alem.MsDoPasseDoEnma) < 2000 && Alem.MsDoPasseDoEnma == (long)(7 * Espaco.SegundosPorDiaInGame * 1000) && JaViajouAoEntrar(pl),
+			// (2026-12-06, o pedido 299) UM DIA, e nao mais sete -- o dono: *"seja 1 dia (24 mins)"*. O 1 vai escrito a mao, como ia o 7.
+			AfirmarV30("...por UM DIA DO JOGO (24 min de relogio; eram 7 dias ate 2026-12-06, o pedido 299) -- e quem reloga no meio volta de auréola e "
+					   + "de pe (o palpite do login le o passe)",
+					   Math.Abs(prazo - Alem.MsDoPasseDoEnma) < 2000 && Alem.MsDoPasseDoEnma == (long)(1 * Espaco.SegundosPorDiaInGame * 1000)
+					   && JaViajouAoEntrar(pl),
 					   $"prazo {prazo} ms (esperado {Alem.MsDoPasseDoEnma})");
 
 			PasseDeitaDeTeste = true;

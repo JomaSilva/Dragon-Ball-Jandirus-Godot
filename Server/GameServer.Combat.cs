@@ -793,7 +793,8 @@ public partial class GameServer
 		// e o mais forte). E o desenho do DM -- o bonus e de quem esta aprendendo.
 		// ==============================================================================================
 		// E ENTRE DOIS JOGADORES, SO NUMA TROCA (dono, 2026-10-14): `FatorDaLuta` da 2x se o outro te atacou nos
-		// ultimos 10 s e nada se nao -- pros dois lados do golpe. Contra NPC continua 1. Ver `GameServer.Ganhos.cs`.
+		// ultimos 10 s e nada se nao -- pros dois lados do golpe. Contra NPC, 1. E por cima, a barra de quem ganha (o pedido 162) e o inimigo
+		// dele (2026-12-07, o pedido 308: o muito mais fraco rende menos, o letal o dobro). Ver `GameServer.Ganhos.cs`.
 		double luta = FatorDaLuta(a, alvo);
 		if (luta > 0) a.Ficha.AttackGain(_rng, luta * a.Ficha.FightGainMult(alvo.Ficha, EhMeuMestre(a, alvo), EhColegaDeMestre(a, alvo)));
 		// (MENOS QUEM APANHA DE BICHO: um lobo que nao cansa nao e parceiro de treino -- ver `GolpeDeBichoNaoTreina`.)

@@ -387,7 +387,7 @@ public sealed partial class GameServer
 				// O menu ja o removeu se houver procuracao (`Desejos.MenuDoSuper`), entao quando ele chega
 				// aqui o falante E o pedinte. Nao ha alvo a proteger: o molde continua inteiro.
 				AnunciarInvocacaoDoSuper(pl);
-				return DesejoDeCorpoSaiyajin(pl, null, nome);
+				return DesejoDeCorpoSaiyajin(pl, nome);
 
 			// -------------------------------------------------- (2026-10-31, o pedido 197) revelar a Sala do Tempo escolhida
 			// A escolha (anos por dia) vem no argumento, da segunda etapa da janela; a resposta e do PEDINTE. Ver `GameServer.ChaveDaSala.cs`.

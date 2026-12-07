@@ -197,7 +197,7 @@ public sealed partial class GameServer
 		int livres = _supers.Count(s => s.Dono.Length == 0);
 		GD.Print($"[server] super esferas: ciclo {_cicloDasSupers}, {livres}/{SuperEsferas.Total} livres"
 			   + $" | lingua dos deuses: {LinguaDosDeuses.ChavesDivinas.Count()} cargos + sangue "
-			   + string.Join("/", LinguaDosDeuses.RacasDivinas));
+			   + string.Join("/", LinguaDosDeuses.RacasDivinas) + " + quem a aprende inteira");
 		foreach (SuperEsfera s in _supers.OrderBy(s => s.Numero))
 		{
 			(int sx, int sy) = SuperEsferas.CelulaDa(SeedDoUniverso, s.Numero, _cicloDasSupers);
@@ -789,7 +789,7 @@ public sealed partial class GameServer
 		Avisar(pl, pl.Ficha.godtongue
 			? "  você FALA a língua dos deuses."
 			: "  você NÃO fala a língua dos deuses (cargos divinos falam, e o sangue Kai ou Demigod "
-			+ "nasce com ela) -- ou empreste as sete a quem fale, com sdb_transferir.");
+			+ "nasce com ela; quem a aprende por inteiro, ouvindo, também fala) -- ou empreste as sete a quem fale, com sdb_transferir.");
 
 		if (HaProcuracao)
 			Avisar(pl, $"  guarda emprestada: o desejo será de {_benefNome}"

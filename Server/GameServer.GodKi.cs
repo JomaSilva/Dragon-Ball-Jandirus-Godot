@@ -686,6 +686,9 @@ public partial class GameServer
 	private void ConferirORitualDosCinco(ServerPlayer alvo)
 	{
 		if (alvo.RitualDeusAte > 0 || !SaiyajinDoRitual(alvo) || EhCadaver(alvo) || alvo.Ficha.KO) return;
+		// (2026-12-06, o pedido 301) O MACACO GIGANTE ESPERA: o ritual entra no Super Saiyajin God pelo `EntrarNaForma` direto, e entrava por
+		// cima da fera (medido em 2026-12-06). As doses continuam chegando; desfeita a fera, a dose seguinte faz o ritual.
+		if (alvo.Oozaru != FormaOozaru.Nao) return;
 		if (EhLendarioDoRitual(alvo)) return;
 		if (alvo.Ficha.godki is { awakened: true }) return;   // quem ja despertou o ki divino vira sozinho
 		if (alvo.Ficha.BP < RequisitoDeGodKi(alvo)) return;

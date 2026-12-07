@@ -24,9 +24,11 @@ namespace Jandirus.Server;
 ///   6. **O "MAIS FORTE DO UNIVERSO" E UM BUFF?** Nao: o BP dobra, a divida nasce, e adiantado o
 ///      relogio o **tique de producao** MATA e marca `aged_out`. Sem a terceira, o desejo mais caro
 ///      do jogo seria um presente.
-///   7. **A LINGUA TEM OS DOIS EIXOS?** Cargo divino liga, cargo NAO divino nao liga; sangue Kai liga,
+///   7. **A LINGUA TEM OS EIXOS?** Cargo divino liga, cargo NAO divino nao liga; sangue Kai liga,
 ///      sangue comum nao liga. E os onze globais do DM resolvem pra um cargo deste port -- um global
-///      orfao faria o cargo sair da lingua **calado**.
+///      orfao faria o cargo sair da lingua **calado**. (2026-12-07, o pedido 306) E o terceiro, a lingua
+///      aprendida ouvindo: inteira liga, a 0,99 nao -- na conta, no `ConferirALingua`, no Super Shenron e
+///      no recebedor da guarda; e a recusa e o placar de quem nao fala ensinam que ela se aprende.
 ///   8. **A LINGUA ESQUECE?** Nao: destituido, ela fica. E o `if(godtongue) return 1` do original.
 ///   9. **O PORTAO DO SUPER SHENRON MORDE?** Sem lingua, com as sete: recusa **e o ciclo nao anda**
 ///      (nada foi consumido). Com lingua: concede **e o ciclo anda**.
@@ -41,6 +43,9 @@ namespace Jandirus.Server;
 ///  14. **O PEDINTE FORA DO MUNDO?** Recusa, e **nada e consumido** (buraco B da Fase 0).
 ///  15. **O CORPO SAIYAJIN ABRE A ESCADA ROSE?** Medido no `Avaliar` de producao: antes a linha esta
 ///      fechada pra ele, depois nao esta -- e um Saiyajin de OUTRA classe continua fechado.
+///      (2026-12-07, o pedido 307) E ele so se pede ao SUPER SHENRON: o pedido ao dragao comum e recusado
+///      como desejo desconhecido, sem gastar nada nem tocar no Kaioshin, e o Super o concede pelo verbo
+///      dele. O menu da estatua nao o oferece, e o set gravado com ele desligado ainda se refaz.
 /// ================================================================================
 ///
 /// ============================ AS TRES FAMILIAS COM DEFEITO INJETADO ============================
@@ -125,8 +130,8 @@ public partial class GameServer
 			// 2. O MENU -- a diferenca SHENRON x PORUNGA, as duas metades
 			// =====================================================================
 			const double poderAlto = 2_000_000;
-			string[] shenron = [.. Desejos.Menu(poderAlto, 1, false, false, 100).Select(d => d.Id)];
-			string[] porunga = [.. Desejos.Menu(poderAlto, 3, false, false, 100).Select(d => d.Id)];
+			string[] shenron = [.. Desejos.Menu(poderAlto, 1, false, 100).Select(d => d.Id)];
+			string[] porunga = [.. Desejos.Menu(poderAlto, 3, false, 100).Select(d => d.Id)];
 
 			Checa("um set de 1 pedido OFERECE 'Revive-All' e 'Kill Somebody' (WishTable.dm:142)",
 				  shenron.Contains("reviver_todos") && shenron.Contains("matar"),
@@ -140,10 +145,10 @@ public partial class GameServer
 
 			Checa("o desejo supremo so aparece se o criador o COMPROU (WishTable.dm:147-148)",
 				  !shenron.Contains("supremo")
-				  && Desejos.Menu(poderAlto, 1, true, false, 100).Any(d => d.Id == "supremo"));
+				  && Desejos.Menu(poderAlto, 1, true, 100).Any(d => d.Id == "supremo"));
 
 			Checa("o Super Saiyajin so aparece com 25%+ de genoma Saiyajin (WishTable.dm:141)",
-				  !Desejos.Menu(poderAlto, 1, false, false, 10).Any(d => d.Id == "super_saiyajin")
+				  !Desejos.Menu(poderAlto, 1, false, 10).Any(d => d.Id == "super_saiyajin")
 				  && shenron.Contains("super_saiyajin"));
 
 			Checa("o 'Corpo de um Saiyajin' some do menu do Super quando ha PROCURACAO (:1598)",
@@ -406,7 +411,7 @@ public partial class GameServer
 				  TrazOPoder(comDefeito, rodadas[2].Depois), Ultimos(comDefeito));
 
 			// =====================================================================
-			// 9. A LINGUA DOS DEUSES -- os DOIS eixos, cada um com as duas metades
+			// 9. A LINGUA DOS DEUSES -- os TRES eixos, cada um com as duas metades
 			// =====================================================================
 			GD.Print("  -- a lingua dos deuses --");
 
@@ -461,6 +466,27 @@ public partial class GameServer
 			ConferirALingua(meio);
 			Checa("...e o `Parent_Race` conta tambem (metade do teste do DM, e a que se esquece)",
 				  meio.Ficha.godtongue);
+
+			// (e) (2026-12-07, o pedido 306) EIXO DA LINGUA APRENDIDA -- o dono: *"mesmo aprendendo a lingua dos deuses nao da pra usar as super
+			// esferas, somente quem nasce ta conseguindo, corrija"*. O limiar e o do `Linguas.PodeFalar` (>= 1): a conta pura, sem cargo nem
+			// sangue, e depois a porta de producao (o `ConferirALingua` do login e da coroacao) num Humano forjado, com as duas metades.
+			Checa("(306) A CONTA PURA DO PORTAO, sem cargo nem sangue -- a lingua aprendida a 0,99 nao liga, e a 1,0 liga",
+				  !LinguaDosDeuses.Reavaliar(false, "", "Human", "", 0.99) && LinguaDosDeuses.Reavaliar(false, "", "Human", "", 1.0),
+				  $"0,99 -> {LinguaDosDeuses.Reavaliar(false, "", "Human", "", 0.99)}, 1,0 -> {LinguaDosDeuses.Reavaliar(false, "", "Human", "", 1.0)}");
+			ServerPlayer aprendiz = Forjar("bancada: o aprendiz", pl.Pos, terra, "bancada_desejo_306a");
+			forjados.Add(aprendiz);
+			aprendiz.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 0.99;
+			List<string> comQuase = Ouvir(() => ConferirALingua(aprendiz));
+			bool quaseFala = aprendiz.Ficha.godtongue;
+			aprendiz.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 1;
+			List<string> comInteira = Ouvir(() => ConferirALingua(aprendiz));
+			Checa("(306) QUEM APRENDEU A LINGUA INTEIRA OUVINDO PASSA A FALA-LA pelo `ConferirALingua` (o do login e da coroacao), com a frase "
+				+ "de quem aprende -- e a 0,99 continua sem ela",
+				  !quaseFala && !comQuase.Contains(LinguaDosDeuses.FraseAoAprender)
+				  && aprendiz.Ficha.godtongue && comInteira.Contains(LinguaDosDeuses.FraseAoAprender),
+				  $"0,99: fala {quaseFala} ({Ultimos(comQuase)}) | 1,0: fala {aprendiz.Ficha.godtongue} ({Ultimos(comInteira)})");
+			_players.Remove(aprendiz.Id);
+			ZoneList(aprendiz.Zone.Hash).Remove(aprendiz);
 
 			// =====================================================================
 			// 10. O PORTAO DO SUPER SHENRON
@@ -537,6 +563,64 @@ public partial class GameServer
 				  falante.Ficha.Zeni > zeniFalanteAntes && _cicloDasSupers == cicloAntesDoDesejo + 1,
 				  $"zeni {zeniFalanteAntes:N0} -> {falante.Ficha.Zeni:N0}, "
 				  + $"ciclo {cicloAntesDoDesejo} -> {_cicloDasSupers}");
+
+			// (2026-12-07, o pedido 306) O HUMANO QUE APRENDEU OUVINDO, COM AS SETE: a 0,99 o dragao recusa, e a recusa e o placar ensinam que a
+			// lingua tambem se aprende (em portugues e em ingles); a 1,0 ele ACORDA o Super Shenron. Depois o RECEBEDOR da guarda que aprendeu
+			// vale como quem fala. Os corpos saem do mundo no fim: as secoes de baixo leem o mundo de antes.
+			ServerPlayer ouvinte = Forjar("bancada: o ouvinte", pl.Pos, terra, "bancada_desejo_306b");
+			forjados.Add(ouvinte);
+			ouvinte.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 0.99;
+			DarSupers(ouvinte, SuperEsferas.Total);
+			int cicloDoQuase = _cicloDasSupers;
+			List<string> recusaDoQuase = Ouvir(() => ChamarOSuperShenron(ouvinte, "sdb_riqueza"));
+			Checa("(306) A 0,99 DA LINGUA O SUPER SHENRON RECUSA, com a frase que ensina que ela tambem se aprende ouvindo -- e nada e consumido",
+				  !ouvinte.Ficha.godtongue && _cicloDasSupers == cicloDoQuase && QuantasSupersTem(ouvinte.Assinatura) == SuperEsferas.Total
+				  && recusaDoQuase.Contains(LinguaDosDeuses.FraseDaRecusa) && Disse(recusaDoQuase, "aprende por inteiro, ouvindo")
+				  && Disse(recusaDoQuase, "TRANSFIRA"),
+				  $"fala {ouvinte.Ficha.godtongue}, ciclo {cicloDoQuase} -> {_cicloDasSupers} | {Ultimos(recusaDoQuase)}");
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			Checa("(306) EM INGLES a recusa nova sai inteira",
+				  ingles.Traduzir(LinguaDosDeuses.FraseDaRecusa) == "You shout to the heavens... and NOTHING happens. Only the LANGUAGE OF THE GODS awakens Super "
+					  + "Shenron -- divine ranks (current or former) know it, and those of Kai or Demigod blood are born "
+					  + "with it. Whoever learns it fully, by listening, speaks it too. Or TRANSFER all seven to someone "
+					  + "who speaks it (the Transfer Super Dragon Balls verb).",
+				  ingles.Traduzir(LinguaDosDeuses.FraseDaRecusa));
+			List<string> placarDoQuase = Ouvir(() => StatusDasSupers(ouvinte));
+			string linhaDoPlacar = placarDoQuase.Find(t => t.StartsWith("  você NÃO fala", StringComparison.Ordinal)) ?? "";
+			Checa("(306) O PLACAR DAS SUPER ESFERAS DE QUEM NAO FALA ensina que a lingua tambem se aprende ouvindo",
+				  linhaDoPlacar.Contains("aprende por inteiro, ouvindo", StringComparison.Ordinal), Ultimos(placarDoQuase));
+			Checa("(306) EM INGLES a linha nova do placar sai inteira",
+				  ingles.Traduzir(linhaDoPlacar) == "  you do NOT speak the Language of the Gods (divine ranks do, and Kai or Demigod blood is born "
+					  + "with it; whoever learns it fully, by listening, speaks it too) -- or lend all seven to someone "
+					  + "who does, with sdb_transferir.",
+				  ingles.Traduzir(linhaDoPlacar));
+
+			ouvinte.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 1;
+			double zeniDoOuvinte = ouvinte.Ficha.Zeni;
+			int cicloDoOuvinte = _cicloDasSupers;
+			ChamarOSuperShenron(ouvinte, "sdb_riqueza");
+			Checa("(306) **O HUMANO QUE APRENDEU A LINGUA OUVINDO ACORDA O SUPER SHENRON** com as sete -- a riqueza chega e o ciclo ANDA",
+				  ouvinte.Ficha.godtongue && ouvinte.Ficha.Zeni > zeniDoOuvinte && _cicloDasSupers == cicloDoOuvinte + 1,
+				  $"fala {ouvinte.Ficha.godtongue}, zeni {zeniDoOuvinte:N0} -> {ouvinte.Ficha.Zeni:N0}, ciclo {cicloDoOuvinte} -> {_cicloDasSupers}");
+
+			ServerPlayer recebedor = Forjar("bancada: o recebedor", pl.Pos, terra, "bancada_desejo_306c");
+			ServerPlayer recebedorQuase = Forjar("bancada: o quase", pl.Pos, terra, "bancada_desejo_306d");
+			forjados.AddRange([recebedor, recebedorQuase]);
+			recebedor.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 1;
+			recebedorQuase.Ficha.Linguas[Jandirus.Core.Races.Linguas.DosDeuses] = 0.99;
+			DarSupers(falante, SuperEsferas.Total);
+			List<string> aoRecebedor = Ouvir(() => TransferirAGuarda(falante, "#" + recebedor.Id));
+			List<string> aoQuase = Ouvir(() => TransferirAGuarda(falante, "#" + recebedorQuase.Id));
+			bool ofertasNasceram = _ofertasDeGuarda.ContainsKey(recebedor.Conta) && _ofertasDeGuarda.ContainsKey(recebedorQuase.Conta);
+			_ofertasDeGuarda.Clear();
+			Checa("(306) O RECEBEDOR DA GUARDA QUE APRENDEU A LINGUA OUVINDO VALE COMO QUEM FALA -- o doador nao leva o AVISO, e a 0,99 leva",
+				  ofertasNasceram && recebedor.Ficha.godtongue && !Disse(aoRecebedor, "também NÃO fala") && Disse(aoQuase, "também NÃO fala"),
+				  $"ofertas {ofertasNasceram} | {Ultimos(aoRecebedor)} || {Ultimos(aoQuase)}");
+			foreach (ServerPlayer corpo306 in new[] { ouvinte, recebedor, recebedorQuase })
+			{
+				_players.Remove(corpo306.Id);
+				ZoneList(corpo306.Zone.Hash).Remove(corpo306);
+			}
 
 			// =====================================================================
 			// 10b. (2026-10-29, o pedido 169) O SUPER RESTAURA TODOS OS PLANETAS -- no lugar do "Curar um planeta"
@@ -777,13 +861,39 @@ public partial class GameServer
 			Checa("o portao do desejo do Zamasu e TRIPLO: raca Kai + Golden Apple + Kaioshin atual",
 				  EhKaioshinDoCorpo(zamasu) && !EhKaioshinDoCorpo(molde));
 
+			// (2026-12-07, o pedido 307) O DRAGAO COMUM NAO CONHECE O CORPO DE SAIYAJIN -- o dono: *"Pedido do corpo de saiyajin deveria ser
+			// exclusivo das super esferas , outros sets nem deveriam ter esse pedido"*. O Kaioshin de verdade (o portao triplo de cima), diante
+			// do Shenron da estatua da bancada, manda o id pelo verbo de producao (o cliente antigo, ou mexido): e a recusa de desejo
+			// desconhecido, o dragao continua de pe, nenhum pedido e gasto, e ele continua Kai da classe Golden Apple.
+			if (!SetAtivo(set)) _adiantoDoCeu += Math.Max(0, set.AtivoEm - TempoDoMundo) + 5;
+			PorODragaoDePe(zamasu, set);
+			int pedidosDoComum = set.Pedidos;
+			bool dePeAntes = _invocacoes.ContainsKey(set.Id);
+			List<string> aoComum = Ouvir(() => PedirDesejo(zamasu, "corpo_saiyajin " + molde.Name));
+			Checa("(307) O PEDIDO DO CORPO DE SAIYAJIN AO DRAGAO COMUM E RECUSADO como desejo desconhecido -- nada e gasto e o Kaioshin continua Kai",
+				  dePeAntes && Disse(aoComum, "não conhece esse desejo") && set.Pedidos == pedidosDoComum && _invocacoes.ContainsKey(set.Id)
+				  && zamasu.Race == "Kai" && zamasu.Class == "Golden Apple" && MenuDaqui(zamasu, set).Any(d => d.Id == "dinheiro")
+				  && !MenuDaqui(zamasu, set).Any(d => d.Alvo == AlvoDoDesejo.Saiyajin),
+				  $"de pe {dePeAntes}; pedidos {pedidosDoComum} -> {set.Pedidos}; {zamasu.Race}/{zamasu.Class} | {Ultimos(aoComum)}");
+			FecharAInvocacao(set.Id, "");
+
 			// A ESCADA ROSE ANTES: fechada por IDENTIDADE, com o ki divino ja desperto -- entao o que
 			// esta fechado e a linha do Kaio, e nao "ele nao tem ki divino".
 			RecusaForma antes = zamasu.Forma.Avaliar("rose_ssg", zamasu.Ficha.BP, 1, false, Perfil(zamasu));
 			Checa("ANTES do desejo a escada ROSE esta fechada pra ele (com o ki divino JA desperto)",
 				  antes is RecusaForma.LinhaFechada or RecusaForma.SemClasse, $"recusa: {antes}");
 
-			DesejoDeCorpoSaiyajin(zamasu, null, molde.Name);
+			// (2026-12-07, o pedido 307) ...E O SUPER SHENRON O CONCEDE, pelo verbo de producao: o Kaioshin com as sete, sem procuracao (a de
+			// cima foi quebrada a forca). As reguas de baixo medem a troca de corpo que ele fez.
+			DarSupers(zamasu, SuperEsferas.Total);
+			int cicloDoCorpo = _cicloDasSupers;
+			EscutaDosDesejos!.Clear();
+			ChamarOSuperShenron(zamasu, "sdb_corpo_saiyajin " + molde.Name);
+			Checa("(307) O SUPER SHENRON CONCEDE O CORPO DE UM SAIYAJIN AO KAIOSHIN sem procuracao -- ele vira Saiyajin, as sete se consomem e o "
+				+ "anuncio e do Super",
+				  !HaProcuracao && zamasu.Race == "Saiyan" && _cicloDasSupers == cicloDoCorpo + 1
+				  && EscutaDosDesejos!.Exists(t => t.Contains("vestiu a carne", StringComparison.Ordinal) && t.Contains("(SUPER SHENLONG)", StringComparison.Ordinal)),
+				  $"procuracao {HaProcuracao}; raca {zamasu.Race}; ciclo {cicloDoCorpo} -> {_cicloDasSupers} | {string.Join(" | ", EscutaDosDesejos!)}");
 
 			Checa("o desejo troca a RACA e a CLASSE (`Class = \"Kaio\"`, WishTable.dm:65)",
 				  string.Equals(zamasu.Race, "Saiyan", StringComparison.Ordinal)
@@ -881,7 +991,7 @@ public partial class GameServer
 			Checa("**O 'AUMENTAR O MEU POTENCIAL' SAIU DO JOGO** (o dono, 2026-10-26): nem na tabela do Shenron, nem na do Super Shenlong -- e o 'Liberar o meu potencial' entrou no 'Poder' (2026-10-29)",
 				  !Desejos.Todos.Any(d => d.Id == "aumentar_potencial") && !Desejos.DoSuper.Any(d => d.Id == "sdb_aumentar_potencial")
 				  && !Desejos.Todos.Any(d => d.Id == "potencial") && Desejos.Todos.Any(d => d.Id == "poder")
-				  && !Desejos.Menu(Esferas.PoderDoEterno, 1, false, false, 0).Any(d => d.Id.Contains("aumentar")),
+				  && !Desejos.Menu(Esferas.PoderDoEterno, 1, false, 0).Any(d => d.Id.Contains("aumentar")),
 				  string.Join(",", Desejos.Todos.Select(d => d.Id).Concat(Desejos.DoSuper.Select(d => d.Id)).Where(i => i.Contains("potencial"))));
 			// o set FRACO das reguas do Super, logo abaixo (o poder do set mais fraco de um Shenron de jogador)
 			var fraco = new SetDeEsferas { Id = 990, Poder = 1e4, Desejos = 1, NomeDoDragao = "SHENRON" };
@@ -1151,6 +1261,41 @@ public partial class GameServer
 					  doDisco is { NomeDoDragao: "SHENRON DOURADO", Desejos: 3 } && doDisco.Desligados.SequenceEqual(["tecnologia"]),
 					  $"{doDisco?.NomeDoDragao}/{doDisco?.Desejos}/{string.Join(",", doDisco?.Desligados ?? [])}");
 
+				// ---- (2026-12-07, o pedido 307) O CORPO DE SAIYAJIN SAIU DO MENU DA ESTATUA -- o dono: *"nem os sets feitos por jogadores
+				// poderiam ter essa opcao"*. O set gravado ANTES com ele desligado volta do disco SEM ele, pela mesma leitura da carga do mundo
+				// (`LerOLivroDasEsferas`): senao a linha "desligados por quem ergueu" o citaria pra sempre (a copia por jogador nao se refaz).
+				doMenu.Desligados = ["corpo_saiyajin", "tecnologia"];   // o set como o disco o guardou antes do pedido 307
+				SalvarEsferas();
+				bool discoComOCorpo = System.IO.File.ReadAllText(CaminhoDasEsferas).Contains("\"corpo_saiyajin\"", StringComparison.Ordinal);
+				SetDeEsferas? daCarga = LerOLivroDasEsferas()?.Sets.Find(s => s.Id == doMenu.Id);
+				Checa("(307) O SET DO DISCO COM O CORPO DE SAIYAJIN DESLIGADO CARREGA SEM ELE -- o nome, os pedidos e o outro desligado ficam",
+					  discoComOCorpo && daCarga is { NomeDoDragao: "SHENRON DOURADO", Desejos: 3 } && daCarga.Desligados.SequenceEqual(["tecnologia"]),
+					  $"no disco {discoComOCorpo}; {daCarga?.NomeDoDragao}/{daCarga?.Desejos}/{string.Join(",", daCarga?.Desligados ?? [])}");
+
+				// Os ajustaveis nao o trazem; o texto de configuracao que ainda o cita (o `db_refazer` de uma janela aberta antes do pedido 307)
+				// refaz o set e regrava sem ele; e um desejo que nunca existiu continua recusado.
+				string[] ajustaveis307 = [.. ConfigDaEstatua.Ajustaveis.Select(d => d.Id)];
+				Checa("(307) O MENU DA ESTATUA NAO OFERECE O CORPO DE SAIYAJIN pra ligar ou desligar -- e oferece o resto (a Riqueza, os Marcos)",
+					  !ajustaveis307.Contains("corpo_saiyajin") && ajustaveis307.Contains("dinheiro") && ajustaveis307.Contains("marcos"),
+					  string.Join(",", ajustaveis307));
+				doMenu.Desligados = ["corpo_saiyajin", "tecnologia"];   // a configuracao que a janela de antes do pedido 307 mostrava
+				ConfigDaEstatua velha307 = ConfigDoSet(doMenu);
+				velha307.Pedidos = 2;
+				string daJanela307 = velha307.Codificar();
+				List<string> refezVelha = Ouvir(() => RefazerOSet(pl, daJanela307));
+				Checa("(307) O SET GRAVADO COM O CORPO DE SAIYAJIN DESLIGADO SE REFAZ PELO MENU e regrava sem ele -- o resto da configuracao vale",
+					  daJanela307.Contains("corpo_saiyajin", StringComparison.Ordinal) && doMenu.Desejos == 2 && doMenu.NomeDoDragao == "SHENRON DOURADO"
+					  && doMenu.Desligados.SequenceEqual(["tecnologia"]) && !Disse(refezVelha, "para desligar"),
+					  $"{daJanela307} -> {doMenu.Desejos}/{doMenu.NomeDoDragao}/{string.Join(",", doMenu.Desligados)} | {Ultimos(refezVelha)}");
+				int pedidosAntesDoInventado = doMenu.Desejos;
+				string desligadosAntesDoInventado = string.Join(",", doMenu.Desligados);
+				List<string> refezInventado = Ouvir(() => RefazerOSet(pl, "cfg|nome=Shenron Dourado|pedidos=1|sem=desejo_inventado"));
+				Checa("(307) ...E UM DESEJO QUE NUNCA EXISTIU CONTINUA RECUSADO no menu da estatua -- o set fica como estava",
+					  Disse(refezInventado, "desejo_inventado") && Disse(refezInventado, "para desligar") && pedidosAntesDoInventado != 1
+					  && doMenu.Desejos == pedidosAntesDoInventado && string.Join(",", doMenu.Desligados) == desligadosAntesDoInventado,
+					  $"{pedidosAntesDoInventado} -> {doMenu.Desejos}; {desligadosAntesDoInventado} -> {string.Join(",", doMenu.Desligados)} | "
+					  + Ultimos(refezInventado));
+
 				Checa("...e o nome so e livre fora da Terra e de Namek: o Shenlong e o Porunga nao mudam pelo menu",
 					  ConfigDaEstatua.NomeNoPlaneta("Earth", "Outro") == Esferas.NomeDoShenlong && ConfigDaEstatua.NomeNoPlaneta("Namek", "Outro") == "PORUNGA");
 			}
@@ -1172,7 +1317,7 @@ public partial class GameServer
 			try
 			{
 				// D1. a chave em todo dragao
-				bool emTodos = Desejos.Menu(Esferas.PoderDoEterno, 1, false, false, 0).Any(d => d.Id == Desejos.IdDaChaveDaSala)
+				bool emTodos = Desejos.Menu(Esferas.PoderDoEterno, 1, false, 0).Any(d => d.Id == Desejos.IdDaChaveDaSala)
 							   && MenuDaqui(pl, _setNegro).Any(d => d.Id == Desejos.IdDaChaveDaSala)
 							   && Desejos.MenuDoSuper(false, false, 0).Any(d => d.Id == Desejos.IdDaChaveDaSala);
 				Checa("(o pedido 196) D1. **A CHAVE DA SALA DO TEMPO E UM DESEJO DE TODO DRAGAO**: o Shenron, as Black Star e o Super Shenlong a oferecem", emTodos);

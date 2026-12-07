@@ -64,6 +64,16 @@ public sealed class ConfigDaEstatua
 	/// </summary>
 	public static IEnumerable<DesejoDef> Ajustaveis => Desejos.Todos.Where(d => d.Portado && d.Id != "cancelar" && !d.PedeSupremo);
 
+	/// <summary>
+	/// (2026-12-07, o pedido 307) OS IDS APOSENTADOS: desejos que sairam da tabela (<see cref="Desejos.Todos"/>) e que um set gravado antes
+	/// ainda pode ter desligado (o `Desligados` do esferas.json). Eles saem CALADOS em duas leituras: na carga do disco
+	/// (`GameServer.LerOLivroDasEsferas`, que cura o set e as copias por jogador; o proximo `SalvarEsferas` regrava sem eles) e no texto
+	/// do verbo (<see cref="Ler"/>, o `db_refazer` de uma janela aberta antes) -- senao a configuracao inteira seria recusada
+	/// (`PorQueNaoServe`) e o criador nunca mais refaria o set. Um id que nunca existiu continua recusado.
+	/// O "corpo_saiyajin": o dono, *"nem os sets feitos por jogadores poderiam ter essa opcao"* -- o corpo de Saiyajin e so do Super Shenron.
+	/// </summary>
+	public static readonly HashSet<string> Aposentados = new(StringComparer.Ordinal) { "corpo_saiyajin" };
+
 	/// <summary>Este desejo existe num dragao com <paramref name="pedidos"/> pedidos? O "Ressuscitar TODOS" e o "Matar" so ate dois.</summary>
 	public static bool CabeNosPedidos(DesejoDef d, int pedidos) => !(d.SoAteDoisPedidos && pedidos > 2);
 
@@ -137,8 +147,9 @@ public sealed class ConfigDaEstatua
 	/// A configuracao no argumento do verbo. Os desejos em ordem, pra o mesmo set dar sempre o mesmo texto.
 	///
 	/// O ARGUMENTO TEM TETO (`Protocol.MaxArgDeVerbo`, 256): acima dele o servidor le uma linha VAZIA -- e ergueria a estatua de sempre, sem
-	/// nada do que o criador escolheu. Os dezesseis desejos desligados por nome passariam do teto; por isso vai a lista MENOR: os desligados
-	/// (`sem=`) ou os que ficam ligados (`com=`). No pior caso (oito de cada lado, o nome mais longo, o supremo) o texto fica abaixo de 210.
+	/// nada do que o criador escolheu. Todos os ajustaveis (<see cref="Ajustaveis"/>) desligados por nome passariam do teto; por isso vai a
+	/// lista MENOR: os desligados (`sem=`) ou os que ficam ligados (`com=`). No pior caso (metade de cada lado -- sete desde 2026-12-07, o
+	/// pedido 307, que tirou o corpo de Saiyajin --, o nome mais longo, o supremo) o texto fica abaixo de 210.
 	/// </summary>
 	public string Codificar()
 	{
@@ -175,8 +186,9 @@ public sealed class ConfigDaEstatua
 			{
 				case "nome": c.Nome = v; break;
 				case "pedidos": c.Pedidos = int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0; break;
-				case "sem":
-					foreach (string id in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) c.Desligados.Add(id);
+				case "sem":   // (2026-12-07, o pedido 307) o id aposentado sai calado; o desconhecido fica, e o `PorQueNaoServe` o recusa
+					foreach (string id in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+						if (!Aposentados.Contains(id)) c.Desligados.Add(id);
 					break;
 				case "com":   // a lista dos LIGADOS -- ver `Codificar`: desligado e todo ajustavel que nao esta nela
 					var ligados = new HashSet<string>(v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.Ordinal);

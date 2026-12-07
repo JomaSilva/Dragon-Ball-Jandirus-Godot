@@ -99,6 +99,11 @@ public partial class LocalPlayer : Node2D
 	private Facing _facing = Facing.South;
 	private Vec2 _pos;
 	private double _sendAccumulator;
+	/// <summary>Quanto tempo de passo ainda nao saiu pro servidor (o relogio do envio de 30 Hz). A `--diagcparado` aperta o C no quadro
+	/// em que o envio NAO sai e ja ha passo pendente, pra o contra-exemplo do pedido 288 ter o que perder.</summary>
+	internal double DesdeOUltimoEnvioDeTeste => _sendAccumulator;
+	/// <summary>O corpo saiu do lugar NESTE quadro (o `andando` do `_Process`, o mesmo bit do envio de 30 Hz).</summary>
+	private bool _saiuDoLugarNoQuadro;
 	// `internal` e nao `private`: o robo da `--diagki` anda nesta MESMA cadencia pra ser um cliente honesto.
 	internal const double SendInterval = 1.0 / 30.0; // manda estado na mesma taxa do tick do servidor
 
@@ -1474,6 +1479,7 @@ public partial class LocalPlayer : Node2D
 		// (a medida e contra o passo que ESTE corpo daria neste quadro, e nao um decimo de pixel fixo: o corpo no
 		// piso da velocidade ficava abaixo do corte em taxa de quadros alta e deslizava -- `MoveRules.SaiuDoLugar`.)
 		bool andando = MoveRules.SaiuDoLugar(antes, _pos, dtDoPasso, SpeedStat, _correndo);
+		_saiuDoLugarNoQuadro = andando;   // (2026-12-05, o pedido 288) o bit da DESCARGA da tecla C -- ver `LerTeclaC`
 
 		// ============================ A CINEMATICA MANDA NA POSE, E MANDA TODO QUADRO ============================
 		// Durante a cena de estreia o corpo fica PARADO e virado pra frente -- o `move = 0;
@@ -1561,6 +1567,8 @@ public partial class LocalPlayer : Node2D
 		bool descer = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Godot.Input.IsActionPressed(Teclas.NomeNoMotor("descer"));
 		// (v0.2.1) O PILOTO QUE DECOLA SEGURA A SUBIDA: o mesmo bit da tecla, e quem responde e o servidor.
 		if (PilotoSegurandoASubida()) { subir = true; descer = false; }
+		// (2026-12-06, a revisao do pedido 288) ...e a descarga da tecla C repete os dois pedidos -- ver `LerTeclaC`
+		(_querSubir, _querDescer) = DescargaSemAlturaDeTeste ? (false, false) : (subir, descer);
 
 		// V ALTERNA O VOO. Vai pelo canal de habilidade -- e o MESMO caminho do verb do menu, pra
 		// que a tecla e o botao nao virem duas regras que precisam concordar.
@@ -2304,6 +2312,18 @@ public partial class LocalPlayer : Node2D
 	/// </summary>
 	private const double JanelaDoDuplo = 1.0;
 
+	/// <summary>DEFEITO INJETADO (bancada --diagcparado): o C pede a carga SEM mandar antes o passo andado (a descarga do `LerTeclaC`), como
+	/// ate 2026-12-05 -- o servidor recusa o ultimo passo e o corpo volta pra tras. Desligado no jogo.</summary>
+	public static bool CSemDescargaDeTeste;
+
+	/// <summary>Os pedidos de subir e de descer do quadro anterior (as teclas de altura e o piloto que decola): a descarga da tecla C os
+	/// repete, pra nao apagar no servidor o pedido que o envio de 30 Hz ja tinha levado (2026-12-06, a revisao do pedido 288).</summary>
+	private bool _querSubir, _querDescer;
+
+	/// <summary>DEFEITO INJETADO (bancada --diagcparado): a descarga do C sai SEM os pedidos de altura, como na primeira versao do pedido 288
+	/// (2026-12-05) -- o servidor le "nem sobe nem desce" e o corpo que subia ou descia voando para por um tique. Desligado no jogo.</summary>
+	public static bool DescargaSemAlturaDeTeste;
+
 	/// <summary>
 	/// C FAZ TRES COISAS, e era isso que faltava: o dono avisou que "o C não é só pra transformar".
 	///
@@ -2320,15 +2340,28 @@ public partial class LocalPlayer : Node2D
 	{
 		if (_duploAte > 0) _duploAte -= delta;
 
+		// SEGURAR. Caido nao carrega -- o servidor recusa de qualquer jeito, e mandar mesmo assim
+		// seria um pacote por quadro pra ouvir nao.
+		bool quer = !_caido && Godot.Input.IsActionPressed(Teclas.NomeNoMotor("transformar"));
+
+		// ============================ A DESCARGA: O PASSO ANDADO SAI ANTES DA CARGA (2026-12-05, o pedido 288) ============================
+		// O dono: *"ao apertar C enquanto anda o personagem ao parar ele leva um leve teleporte pra tras... deveria ficar no exato local onde
+		// apertou o c"*. O passo deste quadro (e os andados desde o ultimo envio de 30 Hz, ate 33 ms) so sairia no PROXIMO envio sequenciado;
+		// o `SendCarregar` (e o `SendTransformar` do toque duplo) vai na hora pelo canal confiavel e chegava ANTES. O servidor ja carregando
+		// recusava aquele passo (`PodeMexerOCorpo`, `GameServer.AplicarInput`) e corrigia o corpo pro ultimo ponto que tinha -- o teleporte
+		// pra tras, de ate 1 envio de 30 Hz (conta: ~5 px na base de 160 px/s do `MoveRules`, ~12 px correndo). O estado de AGORA vai antes, no canal
+		// confiavel e ordenado da carga. (2026-12-06, a revisao) COM OS PEDIDOS DE ALTURA DO QUADRO ANTERIOR: o servidor grava subir/descer de
+		// TODO pacote, antes de qualquer recusa (`GameServer.AplicarInput`), e a carga nao prende a altura -- a descarga com os dois falsos
+		// fazia o corpo que descia voando parar (ou subir pro andar de pairar) ate o envio seguinte, ate 33 ms depois.
+		if (quer && !_carregando && !CSemDescargaDeTeste)
+			GameClient.Instance?.SendState(_pos, _facing, _saiuDoLugarNoQuadro || Debatendo, _correndo, _querSubir, _querDescer, confiavel: true);
+
 		if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("transformar")))
 		{
 			if (_duploAte > 0) { _duploAte = 0; GameClient.Instance?.SendTransformar(true); }
 			else _duploAte = JanelaDoDuplo;
 		}
 
-		// SEGURAR. Caido nao carrega -- o servidor recusa de qualquer jeito, e mandar mesmo assim
-		// seria um pacote por quadro pra ouvir nao.
-		bool quer = !_caido && Godot.Input.IsActionPressed(Teclas.NomeNoMotor("transformar"));
 		if (quer == _carregando) return;
 
 		_carregando = quer;

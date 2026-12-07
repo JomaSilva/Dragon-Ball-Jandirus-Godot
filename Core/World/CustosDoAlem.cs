@@ -42,6 +42,13 @@ public static class CustosDoAlem
 	/// <summary>O prazo do passe em ms de relogio: os dias do jogo, o dia do ceu (`Espaco.SegundosPorDiaInGame`).</summary>
 	public static long MsDoPasse => (long)(DiasDoPasse * Espaco.SegundosPorDiaInGame * 1000);
 
+	/// <summary>
+	/// (2026-12-06, o pedido 299) O PRAZO POR EXTENSO, pras falas do Enma, o botao da mesa dele e o resumo dos custos: "1 dia", no singular
+	/// -- o padrao passou a ser um dia, e "1 dias" seria erro de portugues na boca do Enma --, e "N dias" pros outros numeros.
+	/// </summary>
+	public static string PrazoDoPasse =>
+		DiasDoPasse == 1 ? "1 dia" : $"{DiasDoPasse} dias";
+
 	/// <summary>Os quatro de uma vez, aparados nos limites -- o que vem do arquivo, do fio ou da bancada. Numero que nao e numero vira o padrao.</summary>
 	public static void Por(double revive, double hakai, double passe, int dias)
 	{
@@ -95,5 +102,5 @@ public static class CustosDoAlem
 	/// <summary>Os quatro de agora, numa linha -- o que o admin le no chat e o que o servidor escreve no log.</summary>
 	public static string Resumo() =>
 		$"volta {Zeni(PrecoDoRevive)} zeni (quem levou Hakai paga {MultiplicadorDoHakai.ToString("0.##", PtBr)}x); "
-		+ $"passe {Zeni(PrecoDoPasse)} zeni por {DiasDoPasse} dias";
+		+ $"passe {Zeni(PrecoDoPasse)} zeni por {PrazoDoPasse}";
 }

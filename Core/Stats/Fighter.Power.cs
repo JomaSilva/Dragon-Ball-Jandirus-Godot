@@ -421,8 +421,16 @@ public sealed partial class Fighter
 
 	public static double GainsRate = 1;
 
-	/// <summary>A base de ganho da vez: fixa x raca/classe x marcos. Nada de BP proprio aqui.</summary>
-	public double BpGainBase() => GainKnobs.LinearGainBase * Math.Max(BPMod, 0.1) * bp_milestone_mult;
+	/// <summary>
+	/// A base de ganho da vez: fixa x raca/classe x marcos. Nada de BP proprio aqui.
+	/// (2026-12-06, o pedido 300) ...x O CORTE DA SAGA (<see cref="CorteDaSaga.Fator"/>): ate a derrota do Vegeta na Terra, a porcentagem que o
+	/// admin escolhe (o padrao do dono, 1%), pra todo corpo -- jogador ou NPC, de qualquer raca, transformado ou nao. E por aqui que treino,
+	/// luta, meditacao, ki, voo, as passivas e os bancos do potencial e do Zenkai (que guardam uma fatia de cada ganho) ficam menores juntos.
+	/// O lugar e o do pedido 297; o criterio dele (ate o nivel do SSJ1 de cada personagem) saiu.
+	/// </summary>
+	public double BpGainBase() =>
+		GainKnobs.LinearGainBase * Math.Max(BPMod, 0.1) * bp_milestone_mult
+		* CorteDaSaga.Fator;
 
 	/// <summary>
 	/// `capcheck()` -- quanto de um ganho bruto vira BP de verdade, dado o teto pessoal.

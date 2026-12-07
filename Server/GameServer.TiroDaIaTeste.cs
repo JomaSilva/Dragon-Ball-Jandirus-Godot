@@ -42,6 +42,9 @@ namespace Jandirus.Server;
 ///  5. DOIS NPCs: os feixes de dois corpos dirigidos se encontram e a disputa roda sozinha, sem
 ///     teclado nenhum, e ela ACABA.
 ///  6. O CUSTO, MEDIDO: uma zona de NPCs armados contra a mesma zona de NPCs sem arsenal.
+///  8. A ESFERA E O TIRO DE TODO DIA (pedido 291): todo molde que atira o raio atira a esfera, e na luta de longe
+///     saem pelo menos duas esferas por raio -- com o dado e o relogio da bancada fixos.
+///  9. O NOME DA ESFERA (pedido 292): o `Basic_Blast` se chama "Esfera de Ki" ("Ki Blast" em ingles) na ficha e no projetil.
 /// =========================================================================
 /// </summary>
 public partial class GameServer
@@ -63,17 +66,28 @@ public partial class GameServer
 		GD.Print("[tiroia] ================ O TIRO DA IA ================");
 		AfirmarTi("a zona da bancada tem colisao carregada", _pjMapa != null);
 
+		long relogioDeAntes = AdiantoDoRelogioDeTeste;   // (2026-12-06) a familia 6 adianta o relogio da bancada; o fim dela o devolve
 		try
 		{
 			QuemAtiraPorMolde();
 			DePontaAPonta();
 			QuandoEleAtira();
 			OCanalDoRaio();
-			DoisNpcsSeCruzando();
+			// (2026-12-06, o pedido 291) na familia 5 o raio nao espera as esferas -- o porque esta no cabecalho dela
+			Cerebro.SemPreferenciaPelaEsferaDeTeste = true;
+			try { DoisNpcsSeCruzando(); }
+			finally { Cerebro.SemPreferenciaPelaEsferaDeTeste = false; }
 			ACalibragem();
 			OCustoDoArsenal();
+			AEsferaEOTiroDeTodoDia();
+			ONomeDaEsfera();
 		}
-		finally { LimparEmbatesDaBancada(); }
+		finally
+		{
+			EscutaDeTecnicasDaIa = null;
+			AdiantoDoRelogioDeTeste = relogioDeAntes;
+			LimparEmbatesDaBancada();
+		}
 
 		GD.Print($"[tiroia] ================ {_tiOk} passaram, {_tiFalhou} falharam ================");
 	}
@@ -229,6 +243,10 @@ public partial class GameServer
 		{
 			Id = 0, Peer = null, Name = s.Nome, Race = s.Raca, Class = s.Classe,
 			Zone = ZonaDaBancadaDeProjetil, Ficha = s.Ficha, Livro = s.Livro, Niveis = s.Niveis,
+			// (2026-12-05, o pedido 291) O PAPEL, como o `NascerNpc`: e ele que faz o corpo ser um NPC do mundo, e o NPC do
+			// mundo que sabe o raio sabe a esfera (`SabeTecnica`). Sem ele a tabela desta familia mostraria o kit de um corpo
+			// que nenhum molde produz em jogo.
+			Papel = s.Papel,
 		};
 	}
 
@@ -420,7 +438,9 @@ public partial class GameServer
 		GD.Print("[tiroia] -- 4) O CANAL: O PULSO ABRE, O RELOGIO FECHA");
 
 		(ServerPlayer npc, ServerPlayer _) = DuelistasDeBancada(tiles: 9);
-		Projetil? tiro = AteAlguemAtirar(npc, 12);
+		// (2026-12-05, o pedido 291) ESPERA O RAIO, e nao o primeiro tiro: o NPC do mundo abre a luta com esferas
+		// (`Cerebro.EsferasPorRaio`), entao o primeiro tiro dele quase nunca e o raio. Antes eram 12 s pelo primeiro tiro qualquer.
+		Projetil? tiro = AteAlguemAtirar(npc, SegundosAteORaio, TipoDeProjetil.Beam);
 		AfirmarTi("(preparo) ele atirou", tiro != null);
 
 		if (tiro is { Tipo: TipoDeProjetil.Beam })
@@ -456,6 +476,16 @@ public partial class GameServer
 	/// pela inteligencia (`BeamClash.dm:138`), e o desfecho sai do mesmo `Resolver`. O que a bancada
 	/// afirma e que a disputa COMECA sem jogador nenhum e que ela ACABA -- um encontro de NPCs que
 	/// nao termina seria dois corpos plantados pra sempre no meio do mapa.
+	///
+	/// ============================ NESTA FAMILIA O RAIO NAO ESPERA AS ESFERAS (2026-12-06, o pedido 291) ============================
+	/// A disputa so nasce de um raio que vem DE LONGE: o reflexo do contra-feixe precisa do tempo de aviso pra carregar a resposta
+	/// (`VemFeixeContraMim`). Desde o pedido 291 os dois NPCs abrem a luta com esferas e o raio sai mais tarde (na fita da familia 6:
+	/// aos 8 s, a 4 tiles do alvo). MEDIDO na calibragem, com a preferencia ligada: em 20 s a disputa comecou no primeiro par e nao
+	/// no segundo (igual a ele), e na `tiroiaantes` foi o contrario -- a cena passou a depender de qual esfera acerta quem.
+	/// Quem chama esta familia (`RodarBancadaDoTiroDaIa`) liga o `Cerebro.SemPreferenciaPelaEsferaDeTeste`: os dois voltam a atirar
+	/// o raio de longe, como antes do pedido, e as reguas daqui medem o que sempre mediram -- a DISPUTA. A escolha do tiro e da
+	/// familia 8; em jogo, dois NPCs que se cruzam agora trocam esferas antes, e a disputa de raios entre eles ficou mais rara.
+	/// ===============================================================================================================================
 	/// </summary>
 	private void DoisNpcsSeCruzando()
 	{
@@ -635,6 +665,9 @@ public partial class GameServer
 	///
 	/// O que se faz com o numero, se ele incomodar, e DADO e nao regra: a `Precisao` e o
 	/// `TempoDeConjuracao` da linha do raio em `TecnicasDeLonge`. Nada disso e codigo de IA.
+	///
+	/// (2026-12-05, o pedido 291) O DONO DECIDIU: o NPC do mundo poe o raio atras de tres esferas (`Cerebro.EsferasPorRaio`),
+	/// e a precisao da bola ja nao e 0,55 (e 0,70). A proporcao medida com o dado e o relogio fixos e a da familia 8.
 	/// ==============================================================================================
 	/// </summary>
 	private void ACalibragem()
@@ -650,8 +683,24 @@ public partial class GameServer
 		var porTecnica = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var vistos = new HashSet<Projetil>();
 
+		// ============================ O MINUTO E UM MINUTO TAMBEM NO RELOGIO DE PAREDE (2026-12-06, o pedido 291) ============================
+		// A recarga da esfera e de parede (`_blastPronto`, lida pelo `NowMs`), e o `TiqueDeMundo` nao espera relogio nenhum: os 1.800
+		// tiques daqui rodavam com a parede quase parada. MEDIDO, antes e depois do pedido: `Blast 1` no minuto inteiro -- a linha de
+		// baixo contava a recarga, e nao a escolha do cerebro. Agora cada tique adianta o relogio da bancada no passo dele (como o
+		// duelo semeado da familia 8), e a linha ganhou a fita dos tiros (segundo, tipo, distancia) e os apertos do cerebro por verb.
+		// O adianto so e devolvido no fim da bancada: no meio dela o relogio so anda pra frente, como o de parede.
+		// =====================================================================================================================================
+		var fita = new List<string>();
+		double resto = 0;
+		EscutaDeTecnicasDaIa = [];
+
 		for (int i = 0; i < tiques; i++)
 		{
+			resto += Protocol.TickSeconds * 1000;
+			long ms = (long)resto;
+			resto -= ms;
+			AdiantoDoRelogioDeTeste += ms;
+
 			alvo.Ficha.Ki = alvo.Ficha.MaxKi;
 			foreach (BodyPart bp in alvo.Combate.Corpo.Partes) bp.Vida = bp.VidaMax;
 			alvo.Ficha.KO = false;
@@ -665,14 +714,22 @@ public partial class GameServer
 				if (p.Dono != npc.Id || !vistos.Add(p)) continue;
 				string k = p.Tipo.ToString();
 				porTecnica[k] = porTecnica.GetValueOrDefault(k) + 1;
+				fita.Add($"{i * Protocol.TickSeconds:0}s {k} {(alvo.Pos - npc.Pos).Length / ZoneCollision.TileSize:0}t");
 			}
 		}
+
+		var apertos = new Dictionary<string, int>(StringComparer.Ordinal);
+		foreach ((int quem, string tecnica) in EscutaDeTecnicasDaIa)
+			if (quem == npc.Id) apertos[tecnica] = apertos.GetValueOrDefault(tecnica) + 1;
+		EscutaDeTecnicasDaIa = null;
 
 		int total = 0;
 		foreach (int n in porTecnica.Values) total += n;
 		GD.Print($"[tiroia]     60 s de luta a 9 tiles: {total} tiros "
 			   + $"[{string.Join(", ", porTecnica.Select(kv => $"{kv.Key} {kv.Value}"))}]  |  "
 			   + $"plantado {100.0 * plantado / tiques:0}% do tempo, plano=Atirar em {100.0 * atirando / tiques:0}%");
+		GD.Print($"[tiroia]     ...os apertos do cerebro: {string.Join(", ", apertos.Select(kv => $"{kv.Key} {kv.Value}"))}");
+		GD.Print($"[tiroia]     ...a fita (segundo, tipo, distancia em tiles): {string.Join(" | ", fita)}");
 
 		AfirmarTi("ele atirou mais de uma vez no minuto (a rotacao nao trava depois do primeiro)", total > 1,
 				  $"{total} tiros");
@@ -831,15 +888,300 @@ public partial class GameServer
 	/// RODA O MUNDO ATE ESTE CORPO POR UM TIRO NA ZONA. Devolve o projetil, ou nulo se o prazo
 	/// venceu -- e o nulo e uma resposta de verdade: e ele que a familia 3 usa pra medir recusa.
 	/// </summary>
-	private Projetil? AteAlguemAtirar(ServerPlayer quem, double segundos)
+	private Projetil? AteAlguemAtirar(ServerPlayer quem, double segundos, TipoDeProjetil? tipo = null)
 	{
 		int tiques = (int)(segundos / Protocol.TickSeconds);
 		for (int i = 0; i < tiques; i++)
 		{
 			TiqueDeMundo();
 			foreach (Projetil p in ProjeteisDaZona(quem.Zone.Hash))
-				if (p.Dono == quem.Id && p.Vivo) return p;
+				if (p.Dono == quem.Id && p.Vivo && (tipo == null || p.Tipo == tipo)) return p;
 		}
 		return null;
+	}
+
+	/// <summary>
+	/// Quanto a familia 4 espera pelo primeiro RAIO. Desde o pedido 291 o NPC solta antes a teleguiada e as tres esferas
+	/// (uma pausa de tiro de 1 s cada, mais a conjuracao: uns 5 a 8 s, NAO MEDIDO); o prazo tem folga, e o laco sai no raio.
+	/// </summary>
+	private const double SegundosAteORaio = 20;
+
+	// =====================================================================
+	// 8) A ESFERA E O TIRO DE TODO DIA (dono, 2026-12-05, o pedido 291)
+	// =====================================================================
+	/// <summary>A distancia do duelo semeado, a mesma da calibragem (familia 6): dentro da janela do raio (4..18) e da esfera (3..14).</summary>
+	private const int TilesDoDueloDeEsferas = 9;
+
+	/// <summary>Um minuto de luta, como na calibragem: da quatro ou cinco raios de doze segundos.</summary>
+	private const double SegundosDoDueloDeEsferas = 60;
+
+	/// <summary>O dado do cerebro no duelo. Fixo: a mesma semente da a mesma luta, e a mesma luta com o defeito ligado e a comparacao.</summary>
+	private const int SementeDoDueloDeEsferas = 291;
+
+	/// <summary>O que o dono pediu, em numero: pelo menos DUAS esferas por raio (o cerebro solta `Cerebro.EsferasPorRaio`, tres).</summary>
+	private const int EsferasPorRaioNoMinimo = 2;
+
+	/// <summary>
+	/// *"npcs deveriam usar mais ki blast (bolas de ki/esferas de ki) do q o beam"*. Tres perguntas, cada uma com o seu defeito:
+	///
+	///   (i)   O CENSO: todo molde do `npcs.json` que sai do sorteio de producao com o raio no arsenal sai tambem com a esfera.
+	///         Defeito: `NpcSoComORaioDeTeste` (o `SabeTecnica` de antes).
+	///   (ii)  O DUELO: um NPC de molde que so APRENDEU o raio luta um minuto a 9 tiles, com o dado do cerebro e o relogio da
+	///         bancada fixos -- e solta pelo menos duas esferas por raio, sem deixar de soltar o raio. Defeitos: os dois.
+	///         (2026-12-06) E TODO raio espera as tres esferas dele, nao so o primeiro: sem a linha que zera a conta no raio
+	///         (`Cerebro.Apertou`) o minuto dava 14 esferas e 6 raios -- tres antes do primeiro, e depois o um a um de antes -- e
+	///         passava na conta das duas por raio. A regua nova le a ORDEM dos apertos: quantas esferas antes de cada raio.
+	///   (iii) O QUE NAO MUDOU: o jogador (corpo sem `Papel`) que sabe so o raio continua sem a esfera, o possuido nao poe o
+	///         raio atras dela, e a esfera na mao do jogador custa, voa e se chama como a ficha diz.
+	///
+	/// POR QUE O DUELO NAO USA O `TiqueDeMundo`: o tique de producao passa o `_rng` do servidor (sem semente) pro cerebro, e a
+	/// recarga da esfera corre no relogio de PAREDE (`_blastPronto`, `NowMs`) -- a bancada roda um minuto de luta em um ou dois
+	/// segundos reais, e a esfera apertada de novo era recusada ("sua mao ainda esta juntando energia"). A medida antiga da
+	/// calibragem (`Beam 4, Blast 1`) era em boa parte isso. Aqui o tique e o do `TicarUmCorpo` depois da presa escolhida (o
+	/// molde e o da `--iaraciaisteste`, `TiqueIr`), com `new Random(291)` e o `AdiantoDoRelogioDeTeste` andando junto.
+	/// </summary>
+	private void AEsferaEOTiroDeTodoDia()
+	{
+		GD.Print("[tiroia] -- 8) A ESFERA E O TIRO DE TODO DIA (pedido 291)");
+
+		// ---- (i) o censo dos moldes ----
+		(int comRaio, List<string> semEsfera) = CensoDaEsfera(imprimir: true);
+		AfirmarTi($"**TODO MOLDE QUE ATIRA O RAIO ATIRA A ESFERA**: {comRaio} molde(s) com o raio, nenhum sem a esfera",
+				  comRaio > 0 && semEsfera.Count == 0, $"sem a esfera: {string.Join(", ", semEsfera)}");
+		NpcSoComORaioDeTeste = true;
+		try
+		{
+			(int comRaioAntes, List<string> semEsferaAntes) = CensoDaEsfera(imprimir: false);
+			AfirmarTi($"(defeito injetado: o NPC que sabe o raio nao sabe a esfera) a mesma regua REPROVA: {semEsferaAntes.Count} de "
+					  + $"{comRaioAntes} molde(s) com o raio ficam sem a esfera",
+					  !(comRaioAntes > 0 && semEsferaAntes.Count == 0), $"sem a esfera: {string.Join(", ", semEsferaAntes)}");
+		}
+		finally { NpcSoComORaioDeTeste = false; }
+
+		// ---- (ii) o duelo semeado ----
+		long relogioDeAntes = AdiantoDoRelogioDeTeste;
+		EscutaDeTecnicasDaIa = [];
+		try
+		{
+			DueloDeEsferas agora = DueloSemeado();
+			Cerebro.SemPreferenciaPelaEsferaDeTeste = true;
+			DueloDeEsferas semPreferencia;
+			try { semPreferencia = DueloSemeado(); }
+			finally { Cerebro.SemPreferenciaPelaEsferaDeTeste = false; }
+			NpcSoComORaioDeTeste = true;
+			DueloDeEsferas soORaio;
+			try { soORaio = DueloSemeado(); }
+			finally { NpcSoComORaioDeTeste = false; }
+
+			GD.Print($"[tiroia]     {SegundosDoDueloDeEsferas:0} s a {TilesDoDueloDeEsferas} tiles, semente {SementeDoDueloDeEsferas}: agora {agora}");
+			GD.Print($"[tiroia]     ...sem a preferencia (o rodizio de antes): {semPreferencia}");
+			GD.Print($"[tiroia]     ...sem a esfera no kit do NPC (o `SabeTecnica` de antes): {soORaio}");
+
+			AfirmarTi($"**PELO MENOS {EsferasPorRaioNoMinimo} ESFERAS POR RAIO** no aperto do cerebro: {agora.ApertosDeEsfera} esfera(s) e "
+					  + $"{agora.ApertosDeRaio} raio(s)", agora.PassaNoAperto, agora.ToString());
+			AfirmarTi($"...e no que VOOU (os projeteis do NPC na zona): {agora.Esferas} esfera(s) e {agora.Raios} raio(s)",
+					  agora.PassaNoQueVoou, agora.ToString());
+			AfirmarTi($"**TODO RAIO ESPERA AS ESFERAS DELE, E NAO SO O PRIMEIRO**: antes de cada raio do duelo o cerebro apertou pelo menos "
+					  + $"{Cerebro.EsferasPorRaio} esferas (antes de cada um: {agora.AntesDeCadaRaio})", agora.TodoRaioEsperou, agora.ToString());
+			AfirmarTi("(defeito injetado: o raio nao espera as esferas) a mesma regua REPROVA: esferas antes de cada raio "
+					  + semPreferencia.AntesDeCadaRaio, !semPreferencia.TodoRaioEsperou, semPreferencia.ToString());
+			AfirmarTi($"...e ele nao fica parado: atirou {agora.Esferas + agora.Raios} vez(es), nao menos que as "
+					  + $"{semPreferencia.Esferas + semPreferencia.Raios} do rodizio de antes",
+					  agora.Esferas + agora.Raios >= semPreferencia.Esferas + semPreferencia.Raios && agora.Esferas + agora.Raios > 0);
+			AfirmarTi($"(defeito injetado: o raio nao espera as esferas) a mesma regua REPROVA: {semPreferencia.ApertosDeEsfera} esfera(s) e "
+					  + $"{semPreferencia.ApertosDeRaio} raio(s) no aperto", !semPreferencia.PassaNoAperto, semPreferencia.ToString());
+			AfirmarTi($"(defeito injetado: o NPC que sabe o raio nao sabe a esfera) a mesma regua REPROVA: {soORaio.ApertosDeEsfera} esfera(s) e "
+					  + $"{soORaio.ApertosDeRaio} raio(s) no aperto", !soORaio.PassaNoAperto, soORaio.ToString());
+		}
+		finally
+		{
+			EscutaDeTecnicasDaIa = null;
+			AdiantoDoRelogioDeTeste = relogioDeAntes;
+			LimparEmbatesDaBancada();
+		}
+
+		// ---- (iii) o que nao mudou ----
+		ServerPlayer jogador = Forjar("SoORaio", CorredorLivre(4), bp: 50_000);
+		jogador.Livro.Dar("/datum/skill/mind/Basic_Ki_Effusion");
+		jogador.Niveis.Por("/datum/skill/mind/Basic_Ki_Effusion", 25);
+		AfirmarTi("o corpo SEM `Papel` (o jogador) que sabe so o raio continua sem a esfera -- a regra e do NPC do mundo",
+				  SabeTecnica(jogador, Cerebro.VerboDoRaio) && !SabeTecnica(jogador, Cerebro.VerboDaEsfera) && !EhNpcDoMundo(jogador));
+		jogador.Cerebro = Temperamento.Montar(_moldes?.Get("rival_do_mundo") ?? new MoldeDeNpc(), 0);
+		AfirmarTi("...e com um cerebro em cima (o corpo possuido) o raio dele nao espera esfera nenhuma",
+				  !LerCapacidades(jogador).PrefereAEsfera);
+		(ServerPlayer deMolde, ServerPlayer _) = DuelistasDeBancada(tiles: 9);
+		AfirmarTi("(controle) o NPC de molde ESPERA: as capacidades dele pedem a esfera antes do raio",
+				  LerCapacidades(deMolde).PrefereAEsfera);
+		LimparEmbatesDaBancada();
+
+		// A ESFERA DO JOGADOR: o mesmo verb, o mesmo preco (`10*BaseDrain`, `blasts.dm:44`) e o mesmo tipo de antes do pedido.
+		ServerPlayer atirador = Forjar("EsferaDoJogador", CorredorLivre(6), bp: 50_000);
+		atirador.Facing = Facing.East;
+		atirador.Livro.Dar("/datum/skill/mind/Ki_Unlocked");
+		atirador.Niveis.Por("/datum/skill/mind/Ki_Unlocked", 35);
+		double kiAntes = atirador.Ficha.Ki;
+		UsarTecnica(atirador, Cerebro.VerboDaEsfera);
+		Projetil? esfera = ProjeteisDaZona(atirador.Zone.Hash).Find(x => x.Dono == atirador.Id && x.Vivo);
+		double pagou = kiAntes - atirador.Ficha.Ki, preco = 10 * atirador.Ficha.BaseDrain();
+		AfirmarTi($"a esfera na mao do jogador sai como antes: uma bola (`Blast`) e o preco da ficha ({pagou:0.#} de {preco:0.#} de Ki)",
+				  esfera is { Tipo: TipoDeProjetil.Blast } && Math.Abs(pagou - preco) < preco * 0.02,
+				  $"tipo {esfera?.Tipo}, pagou {pagou:0.###}");
+		LimparEmbatesDaBancada();
+	}
+
+	/// <summary>
+	/// O CENSO: por molde, 24 corpos do sorteio de producao (o mesmo da familia 1). Devolve quantos moldes tem o raio no arsenal
+	/// e quais deles tem algum corpo com o raio e sem a esfera.
+	/// </summary>
+	private (int ComRaio, List<string> SemEsfera) CensoDaEsfera(bool imprimir)
+	{
+		int comRaio = 0;
+		var semEsfera = new List<string>();
+		if (_moldes == null || _racas == null || _skills == null) return (0, semEsfera);
+		foreach (MoldeDeNpc molde in _moldes.Todos)
+		{
+			int raio = 0, osDois = 0;
+			for (ulong i = 0; i < 24; i++)
+			{
+				ServerPlayer corpo = CorpoDeMolde(molde, i);
+				if (!ArsenalTem(corpo, Cerebro.VerboDoRaio)) continue;
+				raio++;
+				if (ArsenalTem(corpo, Cerebro.VerboDaEsfera)) osDois++;
+			}
+			if (raio == 0) continue;
+			comRaio++;
+			if (osDois < raio) semEsfera.Add($"{molde.Id} ({raio - osDois}/{raio})");
+			if (imprimir) GD.Print($"[tiroia]     {molde.Id,-24} {raio,2}/24 com o raio, {osDois,2} deles com a esfera");
+		}
+		return (comRaio, semEsfera);
+	}
+
+	/// <summary>
+	/// O que um duelo semeado contou: os apertos do cerebro (a escuta de producao), os projeteis do NPC na zona e, pela ORDEM dos apertos,
+	/// quantas esferas ele apertou antes de cada raio (desde o raio anterior) -- a lista e a menor delas.
+	/// </summary>
+	private readonly record struct DueloDeEsferas(int ApertosDeEsfera, int ApertosDeRaio, int Esferas, int Raios, string AntesDeCadaRaio, int MenorEspera)
+	{
+		public bool PassaNoAperto => ApertosDeRaio >= 1 && ApertosDeEsfera >= EsferasPorRaioNoMinimo * ApertosDeRaio;
+
+		public bool PassaNoQueVoou => Raios >= 1 && Esferas >= EsferasPorRaioNoMinimo * Raios;
+
+		/// <summary>Todo raio saiu depois de `Cerebro.EsferasPorRaio` esferas ou mais -- com dois raios pelo menos, pra medir o que vem depois do primeiro.</summary>
+		public bool TodoRaioEsperou => ApertosDeRaio >= 2 && MenorEspera >= Cerebro.EsferasPorRaio;
+
+		public override string ToString() =>
+			$"apertos [esfera {ApertosDeEsfera}, raio {ApertosDeRaio}], projeteis [esfera {Esferas}, raio {Raios}], esferas antes de cada raio [{AntesDeCadaRaio}]";
+	}
+
+	/// <summary>
+	/// UM MINUTO DE LUTA SEMEADO. O NPC e de molde (o `Papel` do `rival_do_mundo`, a presa imposta) e APRENDEU so o raio (o degrau
+	/// 25 de `Basic_Ki_Effusion`): a esfera, se ele a tem, e a do pedido 291. O alvo nao luta: e curado, tem o Ki reposto e volta
+	/// pro lugar a cada tique (o empurrao do raio o levaria pra fora da janela). O Ki do NPC tambem e reposto -- o que se mede e
+	/// QUAL tiro ele escolhe, e nao a economia de Ki (a recusa por tanque baixo e outra regra, medida na `--iateste`).
+	/// </summary>
+	private DueloDeEsferas DueloSemeado()
+	{
+		const double dt = Protocol.TickSeconds;
+		MoldeDeNpc molde = _moldes?.Get("rival_do_mundo") ?? new MoldeDeNpc();
+		Vec2 chao = CorredorLivre(TilesDoDueloDeEsferas + 6);
+		ServerPlayer npc = Forjar("Esferas", chao, bp: 50_000);
+		ServerPlayer alvo = Forjar("AlvoDasEsferas", new Vec2(chao.X + TilesDoDueloDeEsferas * ZoneCollision.TileSize, chao.Y), bp: 50_000);
+		Vec2 ondeOAlvo = alvo.Pos;
+		npc.Facing = Facing.East;
+		alvo.Facing = Facing.West;
+		npc.Livro.Dar("/datum/skill/mind/Basic_Ki_Effusion");
+		npc.Niveis.Por("/datum/skill/mind/Basic_Ki_Effusion", 25);
+		npc.Cerebro = Temperamento.Montar(molde, 0);
+		npc.Papel = new PapelDeNpc(molde, (ulong)npc.Id) { PresaDoRoteiro = alvo.Id };
+		npc.Combate.EmCombate = 90;
+
+		var sorte = new Random(SementeDoDueloDeEsferas);
+		int daEscuta = EscutaDeTecnicasDaIa?.Count ?? 0;
+		var vistos = new HashSet<Projetil>();
+		int esferas = 0, raios = 0;
+		double resto = 0;
+		for (int i = 0; i < (int)(SegundosDoDueloDeEsferas / dt); i++)
+		{
+			resto += dt * 1000;
+			long ms = (long)resto;
+			resto -= ms;
+			AdiantoDoRelogioDeTeste += ms;
+			MontarAsGrades();
+
+			npc.Ficha.Ki = npc.Ficha.MaxKi;
+			alvo.Ficha.Ki = alvo.Ficha.MaxKi;
+			foreach (BodyPart bp in alvo.Combate.Corpo.Partes) bp.Vida = bp.VidaMax;
+			alvo.Ficha.KO = false;
+			alvo.TiquesDeVoo = 0;
+			alvo.Pos = ondeOAlvo;
+
+			Cerebro cerebro = npc.Cerebro!;
+			if (cerebro.PrecisaLerCapacidades(dt)) cerebro.Poderes = npc.Perfil.Filtrar(LerCapacidades(npc));
+			Percepcao p = LerPercepcao(npc, alvo, alvo.Pos, cerebro.Poderes.PedeLinha);
+			AplicarComando(npc, cerebro.Pensar(p, dt, sorte), dt);
+			TickDosCanaisDeKi(dt);
+			TickDosProjeteis(dt);
+			TickDosEmbatesDeKi(dt);
+			TickDoPrazoDeRaioDaIa(dt);
+
+			foreach (Projetil tiro in ProjeteisDaZona(npc.Zone.Hash))
+			{
+				tiro.Deflectivel = false;   // o dado da deflexao fora, pelo motivo da familia 2
+				if (tiro.Dono != npc.Id || !vistos.Add(tiro)) continue;
+				if (tiro.Tipo == TipoDeProjetil.Beam) raios++;
+				else if (tiro.Tipo == TipoDeProjetil.Blast) esferas++;
+			}
+		}
+
+		int apertosDeEsfera = 0, apertosDeRaio = 0, desdeORaio = 0;
+		var antesDeCadaRaio = new List<int>();   // (2026-12-06) pela ordem dos apertos: as esferas desde o raio anterior, uma conta por raio
+		if (EscutaDeTecnicasDaIa != null)
+			for (int i = daEscuta; i < EscutaDeTecnicasDaIa.Count; i++)
+			{
+				(int quem, string tecnica) = EscutaDeTecnicasDaIa[i];
+				if (quem != npc.Id) continue;
+				if (tecnica == Cerebro.VerboDaEsfera) { apertosDeEsfera++; desdeORaio++; }
+				else if (tecnica == Cerebro.VerboDoRaio) { apertosDeRaio++; antesDeCadaRaio.Add(desdeORaio); desdeORaio = 0; }
+			}
+		LimparEmbatesDaBancada();
+		return new DueloDeEsferas(apertosDeEsfera, apertosDeRaio, esferas, raios, string.Join(" ", antesDeCadaRaio),
+								  antesDeCadaRaio.Count > 0 ? antesDeCadaRaio.Min() : 0);
+	}
+
+	// =====================================================================
+	// 9) O NOME DA ESFERA (dono, 2026-12-05, o pedido 292)
+	// =====================================================================
+	/// <summary>
+	/// *"mudar o nome do ataque de ki ball/ bola de ki pra esfera de ki/ki blast"*. O id fica `Basic_Blast` (e a chave do save, do
+	/// menu e da tabela da IA); o que muda e o que o jogador le: a ficha, o projetil que nasce e o ingles. O defeito desta familia
+	/// e o mutante de bytes das linhas do nome (o catalogo do pedido 292): sem a troca, cada linha abaixo REPROVA.
+	/// </summary>
+	private void ONomeDaEsfera()
+	{
+		GD.Print("[tiroia] -- 9) O NOME DA ESFERA (pedido 292)");
+
+		Tecnicas.Tecnica? ficha = Tecnicas.Get(Cerebro.VerboDaEsfera);
+		AfirmarTi($"a ficha do `Basic_Blast` se chama \"Esfera de Ki\" (\"{ficha?.Nome}\")", ficha?.Nome == "Esfera de Ki");
+		List<string> comONomeVelho = [.. Tecnicas.Todas.Where(t => t.Nome.Contains("Bola de Ki", StringComparison.OrdinalIgnoreCase)
+																 || t.Desc.Contains("Bola de Ki", StringComparison.OrdinalIgnoreCase)).Select(t => t.Id)];
+		AfirmarTi($"...e NENHUMA tecnica do catalogo ainda diz \"Bola de Ki\" no nome ou na descricao ({comONomeVelho.Count})",
+				  comONomeVelho.Count == 0, string.Join(", ", comONomeVelho));
+
+		var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+		string nomeEmIngles = ingles.Traduzir("Esfera de Ki");
+		string? tiroCarregado = Tecnicas.Get("Charged_Shot")?.Desc;
+		string tiroCarregadoEmIngles = tiroCarregado == null ? "" : ingles.Traduzir(tiroCarregado);
+		AfirmarTi($"...e em ingles ela e \"Ki Blast\" (\"{nomeEmIngles}\"), e a descricao do Tiro Carregado tambem",
+				  nomeEmIngles == "Ki Blast" && tiroCarregadoEmIngles.Contains("Ki Blast", StringComparison.Ordinal),
+				  tiroCarregadoEmIngles);
+
+		ServerPlayer atirador = Forjar("NomeDaEsfera", CorredorLivre(6), bp: 50_000);
+		atirador.Facing = Facing.East;
+		atirador.Livro.Dar("/datum/skill/mind/Ki_Unlocked");
+		atirador.Niveis.Por("/datum/skill/mind/Ki_Unlocked", 35);
+		UsarTecnica(atirador, Cerebro.VerboDaEsfera);
+		Projetil? esfera = ProjeteisDaZona(atirador.Zone.Hash).Find(x => x.Dono == atirador.Id && x.Vivo);
+		AfirmarTi($"...e o projetil nasce com o mesmo nome (\"{esfera?.Nome}\")", esfera?.Nome == "Esfera de Ki");
+		LimparEmbatesDaBancada();
 	}
 }

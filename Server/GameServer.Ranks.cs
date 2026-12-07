@@ -508,6 +508,10 @@ public partial class GameServer
 	/// <summary>A lista de cargos e quem os ocupa -- e o que a aba mostra.</summary>
 	private void MandarCargos(ServerPlayer pl)
 	{
+		// (2026-12-06, a revisao do pedido 290) O CORPO SEM CONEXAO NAO MONTA PACOTE: o `AnunciarCargo` e a vaga do trono chamam isto pra TODO
+		// corpo do mundo, NPC junto, e desde a lista da Patrulha cada chamada varre o `_players` inteiro (`NomesDosMembros`) -- com mil corpos,
+		// um milhao de voltas e mil listas na thread unica por troca de trono, pra pacotes que nem saem. (A bancada que escuta continua ouvindo.)
+		if (pl.Peer == null && EscutaDeCargos == null && !CargosPraCorpoSemConexaoDeTeste) return;
 		var w = Protocol.Begin(Protocol.S2C.Cargos);
 		w.Put((byte)Cargos.Todos.Length);
 		FichaDeRank f = Ficha(pl);
@@ -540,6 +544,8 @@ public partial class GameServer
 			w.Put((byte)vagas);
 			w.Put((byte)Math.Max(0, vagas - donos.Count));
 		}
+		// (2026-12-05, o pedido 290) A PATRULHA GALACTICA NO FIM, depois dos tronos (ela nao e um deles): ver `EscreverAPatrulhaNaAba`.
+		if (!PatrulhaForaDoPacoteDeTeste) EscreverAPatrulhaNaAba(w, pl);
 
 		// A BANCADA ESCUTA AQUI, e o lugar e o ponto todo: e ESTE writer que vira os bytes do fio.
 		// Uma bancada que chamasse `OQueOCargoEntrega` direto leria a TABELA -- e a pergunta do dono

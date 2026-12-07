@@ -880,6 +880,14 @@ public partial class MenuJogo
 		return nome.Length > 34 ? nome[..33].TrimEnd() + "…" : nome;
 	}
 
+	/// <summary>
+	/// (2026-12-06, o pedido 303) O PRE-REQUISITO QUE FALTA, embaixo do nome do card: "depois de Ki Blast", e com o jogo em ingles
+	/// "after Ki Blast". A linha nasce aqui inteira, com cada nome pelo dicionario: o molde "depois de {0}" e fraco, e o nome que ja e
+	/// ingles ("Ki Blast") ou que tem palavra portuguesa sem linha derrubava a frase inteira de volta pro portugues.
+	/// </summary>
+	internal static string DepoisDe(IEnumerable<string> nomes) =>
+		Idioma.EmIngles ? "after " + string.Join(", ", nomes.Select(Idioma.T)) : "depois de " + string.Join(", ", nomes);
+
 	/// <summary>O que o card diz embaixo do nome, e em que cor. E o veredito do Core traduzido.</summary>
 	private (string Texto, Color Cor) EstadoDoCartao(SkillCatalog cat, Skill s, Veredito v)
 	{
@@ -891,7 +899,7 @@ public partial class MenuJogo
 			Recusa.Pode => (marcos, Tema.Destaque),
 			Recusa.SemMarcos => ($"{marcos}  ·  faltam {v.FaltamMarcos}", Tema.Perigo),
 			Recusa.TierTrancado => ("tier trancado", Tema.TextoFraco),
-			Recusa.FaltaPreRequisito => ("depois de " + string.Join(", ", v.PreReqsFaltando.Select(p => cat.Get(p)?.Nome ?? p)), Tema.TextoFraco),
+			Recusa.FaltaPreRequisito => (DepoisDe(v.PreReqsFaltando.Select(p => cat.Get(p)?.Nome ?? p)), Tema.TextoFraco),
 			Recusa.AguardaAcendedor => ("abre quando " + NomesLegiveis.Condicao(v.Acendedor), Tema.TextoFraco),
 			Recusa.Apagada => ("apagada: " + NomesLegiveis.Condicao(v.Acendedor), Tema.TextoFraco),
 			Recusa.Desligada => (s.Ensinavel ? "só com um mestre" : "sem acendedor", Tema.TextoFraco),

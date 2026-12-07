@@ -226,6 +226,15 @@ public static class GainKnobs
 	// --- lutar com alguem mais forte ------------------------------------------
 	/// <summary>Teto do bonus por encarar um oponente mais forte.</summary>
 	public static double FightGainCap = 2;
+	/// <summary>
+	/// (2026-12-07, o pedido 309) A BARRA QUE AINDA CONTA COMO O PODER INTEIRO pro bonus de encarar alguem mais forte (`PoderEmUso.ComOPoderInteiro`,
+	/// lido pelo `Fighter.FightGainMult`). O dono: *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* -- e,
+	/// depois: *"Deixa ate 90% contar so por precaucao"*. Abaixo dela o bonus e 1; relaxado ou com tecnica de sumir tambem (nao sao barra). Na
+	/// faixa que conta, o inimigo e comparado com o 100% de quem ganha (`PoderEmUso.SemABarra`), e nao com o que a barra deixa passar.
+	/// (2026-12-07, o pedido 310) Tambem e o piso do surto da Heran Power (`GameServer.ZenkaiEmCombateG11`, pelo mesmo predicado) -- o
+	/// dono: *"Sim, igual ao bonus"*.
+	/// </summary>
+	public static double BarraQueContaComoInteira = 0.9;
 	/// <summary>Teto do bonus treinando com o PROPRIO mestre (o geral e 2x).</summary>
 	public static double MasterGainCap = 3;
 
@@ -273,6 +282,38 @@ public static class GainKnobs
 	/// </summary>
 	public static bool ColegaSemBonusDeTeste;
 
+	// --- lutar com alguem muito mais fraco, e o inimigo no letal (dono, 2026-12-07, o pedido 308) ---------------
+	/// <summary>
+	/// O INIMIGO QUE RENDE O GANHO INTEIRO: com o poder expresso dele a partir desta fracao do de quem ganha, o golpe rende 1x. O dono: *"entre
+	/// 90% e 100% da sua forcar os ganhos podem se manter em 1x"*. Abaixo, a reta ate <see cref="InimigoNoPiso"/> (`PoderEmUso.FatorDoInimigoFraco`).
+	/// </summary>
+	public static double InimigoQueRendeInteiro = 0.9;
+
+	/// <summary>
+	/// O INIMIGO NO PISO: com o poder expresso dele nesta fracao do de quem ganha, ou abaixo, o golpe rende <see cref="PisoContraInimigoFraco"/>.
+	/// Escolha minha, a confirmar: o mesmo 10% do piso (a reta vai de 10% do poder, 10% do ganho, a 90% do poder, o ganho inteiro).
+	/// </summary>
+	public static double InimigoNoPiso = 0.1;
+
+	/// <summary>
+	/// O PISO DO GANHO CONTRA O INIMIGO MUITO MAIS FRACO, em vezes do de sempre. O dono: *"ate chegar em 10% de ganhos sendo o piso de perda de
+	/// ganhos quando o inimigo e mt mais fraco"*.
+	/// </summary>
+	public static double PisoContraInimigoFraco = 0.1;
+
+	/// <summary>
+	/// O INIMIGO NO MODO LETAL (`CombatState.Letal`) multiplica o ganho por isto -- o golpe dado, o levado, o ki e as reservas da luta. O dono:
+	/// *"caso o inimigo estaja no modo lethal de combate ou seja uma batalha de vida ou morte, os ganhos devem aumentar bastante"*. Escolha minha,
+	/// a confirmar: o dobro. So o letal do INIMIGO conta (o de quem ganha, nao). As regras estao em `GameServer.Ganhos.cs`.
+	/// </summary>
+	public static double GanhoContraInimigoLetal = 2;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--ganhoteste`): o inimigo volta a nao contar -- nem o muito mais fraco nem o letal, o jogo de antes do pedido
+	/// 308. Lido pelo `GameServer.FatorDoInimigo`. Falso em jogo, sempre.
+	/// </summary>
+	public static bool InimigoNaoContaDeTeste;
+
 	// --- de onde o ganho da luta vem (dono, 2026-10-14) -------------------------
 	/// <summary>
 	/// SOCAR UM OBJETO (parede, arvore, pedra, construcao, nave, bloco) rende isto, em vezes do ganho de socar um NPC:
@@ -311,6 +352,27 @@ public static class GainKnobs
 	/// reserva enche. Sem esta trava, dois jogadores trocando um soco a cada 9 s encheriam a reserva quase inteira.
 	/// </summary>
 	public static double SegundosDeLutaQuente = 3;
+
+	// --- a reserva da luta tambem contra NPC, mais devagar (dono, 2026-12-06, o pedido 296) -------------
+	/// <summary>
+	/// A RESERVA DA LUTA NO PvE enche a esta fracao da do PvP (<see cref="ReservaPorSegundo"/>). O dono: *"e faça o pve tb ter aquilo do pvp q
+	/// um bp invisivel vai acumulando e libera no soco, so q ele sobe mais devagar etc ja q pve é pra dar menos poder q o pvp"*. Escolha minha,
+	/// a confirmar: a METADE -- a mesma proporcao do golpe (o da troca entre jogadores vale <see cref="GanhoDaTrocaPvp"/> de NPC). Com o poder
+	/// inteiro e o knockback ligado sao 1,75 golpe de NPC por segundo de luta quente. As regras estao em `GameServer.Ganhos.cs`.
+	/// </summary>
+	public static double ReservaNoPve = 0.5;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--ganhoteste`): a luta contra NPC volta a nao guardar reserva nenhuma -- o jogo de antes do pedido 296.
+	/// Lido pelo `GameServer.CuidarDaReservaDoPve`. Falso em jogo, sempre.
+	/// </summary>
+	public static bool PveSemReservaDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--ganhoteste`): a reserva do PvE enche no ritmo da do PvP, sem a fracao. Lido pelo
+	/// `GameServer.CuidarDaReservaDoPve`. Falso em jogo, sempre.
+	/// </summary>
+	public static bool ReservaDoPveNoRitmoDoPvpDeTeste;
 
 	/// <summary>DEFEITO INJETADO (bancada `--ganhoteste`): socar o ar volta a render como um soco, a regra de antes. Falso em jogo, sempre.</summary>
 	public static bool SocoNoArRendeDeTeste;
@@ -386,6 +448,7 @@ public static class GainKnobs
 	/// pelo `GameServer.AbsorverNamekuseijin`. Falso em jogo, sempre.
 	/// </summary>
 	public static bool RecargaFixaDeTeste;
+
 	/// <summary>
 	/// APOSENTADORIA do Zenkai: teto = `ssj3at` x isto, pra quem nunca rolou o requisito
 	/// pessoal. 0,25 e o ponto medio da formula que sorteia esse requisito.

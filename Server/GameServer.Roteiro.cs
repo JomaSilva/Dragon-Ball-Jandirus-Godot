@@ -234,6 +234,10 @@ public partial class GameServer
 		// um chefe transformado sente exatamente o que um jogador transformado sente.
 		if (novo.Forma.Length > 0 && Catalogo.Def(novo.Forma) != null)
 		{
+			// (2026-12-06, o pedido 301) A FERA SAI ANTES DA FORMA DO DEGRAU: o chefe Saiyajin que a lua cheia virou macaco (o Guardiao, que
+			// tem o degrau do Super Saiyajin) entrava na forma por cima da fera, com os dois multiplicadores (medido em 2026-12-06). Aqui quem
+			// cede e a fera, e nao a forma: o degrau ja foi contado, e o chefe que o pulasse nunca mais chegaria nele.
+			if (npc.Oozaru != FormaOozaru.Nao) DesfazerOozaru(npc, "a fera se desfaz pra dar lugar a outra forma.");
 			string antes = npc.Forma.Atual;
 			npc.Forma.Entrar(novo.Forma);
 			AplicarForma(npc);

@@ -4,6 +4,7 @@ using Jandirus.Core.Npc;
 using Jandirus.Core.World;
 using Jandirus.Net;
 using LiteNetLib;
+using LiteNetLib.Utils;
 
 namespace Jandirus.Server;
 
@@ -85,6 +86,7 @@ public sealed partial class GameServer
 			Avisar(pl, "a Patrulha te entrega um SCOUTER -- mas a sua mochila está cheia, e ele caiu aos seus pés.");
 		}
 		AnunciarNoMundo($"{pl.Name} entrou para a Patrulha Galáctica.");
+		AvisarAsAbasDaPatrulha();   // (2026-12-05, o pedido 290) o nome dele entra na lista de membros da aba Cargos aberta de todo mundo
 		GD.Print($"[patrulha] {pl.Name} entrou para a Patrulha");
 		DarMissao(pl, f);
 	}
@@ -103,6 +105,7 @@ public sealed partial class GameServer
 		SalvarAPatrulha();
 		Avisar(pl, frase);
 		MandarAMissao(pl);
+		AvisarAsAbasDaPatrulha();   // (2026-12-05, o pedido 290) quem sai (ou e expulso) some da lista da aba Cargos de todo mundo
 	}
 
 	// =====================================================================
@@ -420,5 +423,82 @@ public sealed partial class GameServer
 		}
 		EscutaDaMissao?.Add((pl.Id, w.CopyData()));
 		pl.Peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+	}
+
+	// =====================================================================
+	// A PATRULHA NA ABA CARGOS (2026-12-05, o pedido 290)
+	// =====================================================================
+	// O dono: *"entrar na patrulha etc, deveria aparecer na aba de ranks pra entrar e os jogadores q sao desse rank, ser membro da patrulha
+	// galatica conta como um rank, mas n tem q luta com nenhum espirito pra entrar."* A Patrulha NAO entra em `Cargos.Todos`: trono tem vaga,
+	// Espirito, prova e kit, e ela nao tem nenhum dos quatro. Ela vai no FIM do `S2C.Cargos` (depois dos tronos, que ficam byte a byte como
+	// antes) -- o pacote ja sai no login, no pedido da aba e na troca de trono, e o cliente le o rabo so se sobrarem bytes (servidor velho).
+	// O botao do cartao manda o verbo que ja existe (`patrulha_entrar`): o requisito continua o `PorQueNaoEntra`, sem Espirito nenhum.
+
+	/// <summary>
+	/// DEFEITO INJETADO (`--cargopgteste` K10, `--diagrankpg`): o `S2C.Cargos` sai sem o rabo da Patrulha (o pacote de antes do pedido 290).
+	/// Lido pela linha do `MandarCargos`. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool PatrulhaForaDoPacoteDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (`--cargopgteste` K10, `--diagrankpg`): entrar/sair nao empurra a lista nova pra aba de ninguem. Lido pelo
+	/// <see cref="AvisarAsAbasDaPatrulha"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool PatrulhaNaoAvisaAAbaDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (`--cargopgteste` K10j): o `MandarCargos` monta o pacote (e a lista da Patrulha) ate pro corpo sem conexao, como ate
+	/// 2026-12-06. Lido pela primeira linha do `MandarCargos`. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool CargosPraCorpoSemConexaoDeTeste;
+
+	/// <summary>Quantas vezes a lista de membros foi montada (<see cref="NomesDosMembros"/>). SO PRA BANCADA: a K10j cobra zero pro corpo sem conexao.</summary>
+	internal static int ListasDaPatrulhaMontadasDeTeste;
+
+	/// <summary>
+	/// O RABO DA PATRULHA no `S2C.Cargos`: `bool` sou membro, `string` o que me falta pra entrar ("" = entro; ate
+	/// `PatrulhaGalactica.FaltaNoFio`), `byte` quantos nomes vem (ate `PatrulhaGalactica.MembrosNaAba`), os nomes (cada um pelo
+	/// `Protocol.NomeNoFio`) e `ushort` o total de membros. Quem le e o `GameClient.LerAPatrulhaDaAba`, com os mesmos tetos.
+	/// </summary>
+	internal void EscreverAPatrulhaNaAba(NetDataWriter w, ServerPlayer pl)
+	{
+		bool membro = MembroDaPatrulha(pl);
+		string falta = membro ? "" : PorQueNaoEntra(pl);
+		w.Put(membro);
+		w.Put(falta.Length <= PatrulhaGalactica.FaltaNoFio ? falta : falta[..PatrulhaGalactica.FaltaNoFio]);
+		List<string> nomes = NomesDosMembros();
+		int mandados = Math.Min(nomes.Count, PatrulhaGalactica.MembrosNaAba);
+		w.Put((byte)mandados);
+		for (int i = 0; i < mandados; i++) w.Put(Protocol.NomeNoFio(nomes[i]));
+		w.Put((ushort)Math.Min(nomes.Count, ushort.MaxValue));
+	}
+
+	/// <summary>
+	/// OS MEMBROS GRAVADOS, em ordem alfabetica: TODOS os da ficha da Patrulha (`patrulha.json`), e nao so quem esta no jogo -- como o cartao
+	/// de um trono, que mostra o dono offline pelo nome que ele tinha ao sentar. O nome e o do corpo no jogo (o de agora) e, fora dele, o da
+	/// ficha (`FichaDaPatrulha.Nome`, escrito a cada `FichaDe`).
+	/// </summary>
+	private List<string> NomesDosMembros()
+	{
+		ListasDaPatrulhaMontadasDeTeste++;
+		GarantirAPatrulha();
+		var vivos = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (ServerPlayer p in _players.Values)
+			if (p.Peer != null && p.Assinatura.Length > 0) vivos.TryAdd(p.Assinatura, p.Name);
+		return [.. _patrulha.Values.Where(f => f.Membro)
+			.Select(f => vivos.TryGetValue(f.Assinatura, out string? vivo) ? vivo : f.Nome)
+			.Where(n => n.Length > 0)
+			.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ThenBy(n => n, StringComparer.Ordinal)];
+	}
+
+	/// <summary>
+	/// A LISTA MUDOU (alguem entrou, saiu ou foi expulso): o `S2C.Cargos` novo vai pra todo mundo no jogo, como o `AnunciarCargo` faz na troca
+	/// de trono -- o cliente so PEDE a lista com a aba vazia, entao quem esta com a aba aberta leria a lista velha ate relogar.
+	/// </summary>
+	private void AvisarAsAbasDaPatrulha()
+	{
+		if (PatrulhaNaoAvisaAAbaDeTeste) return;
+		foreach (ServerPlayer o in _players.Values)
+			if (o.Peer != null) MandarCargos(o);
 	}
 }
