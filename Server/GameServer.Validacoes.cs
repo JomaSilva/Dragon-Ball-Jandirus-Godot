@@ -422,28 +422,26 @@ public sealed partial class GameServer
 	// =====================================================================
 
 	/// <summary>
-	/// **ESTA SKILL DEVOLVE MARCO SE FOR ESQUECIDA?** A pergunta do `skill_esquecer`, feita num lugar so pra que o
-	/// verbo e a tela (a cauda do `S2C.Skills`, <see cref="SkillsSemReembolso"/>) nunca respondam diferente: foi
-	/// COMPRADA com marcos (`SkillBook.FoiComprada`), ninguem a ensinou, e nao e do kit do cargo de agora. E a
-	/// mesma conta do `SkillBook.EsquecerEReembolsar` com o predicado que o verbo lhe passa.
+	/// **O RESET DAS SKILLS DEVOLVE OS MARCOS DESTA?** (2026-12-09, o pedido 357: ate entao era a pergunta do `skill_esquecer`, que parou
+	/// de devolver.) Foi COMPRADA com marcos (`SkillBook.FoiComprada`), ninguem a ensinou, e nao e do kit do cargo de agora. E a mesma
+	/// conta do `SkillBook.EsquecerEReembolsar` com o predicado que o reset lhe passa (<see cref="ResetarAsSkills"/>); o verbo so a usa
+	/// pra dizer ao jogador por que a skill comprada nao devolveu.
 	/// </summary>
-	private bool DevolveMarcoAoEsquecer(ServerPlayer pl, string path) =>
+	private bool OResetDevolve(ServerPlayer pl, string path) =>
 		DevolveMarco(pl.Livro, KitQueNaoSeVende(pl), path);
 
 	private static bool DevolveMarco(Jandirus.Core.Skills.SkillBook livro, string[] kit, string path) =>
 		livro.FoiComprada(path) && !livro.FoiEnsinada(path) && !EstaNoKit(kit, path);
 
 	/// <summary>
-	/// AS APRENDIDAS QUE NAO DEVOLVEM MARCO, em ordem -- o que o pacote de skills leva pro botao de esquecer nao
-	/// prometer o que o servidor nao paga: a herdada pela absorcao Namekuseijin, a que um admin deu, a que um
-	/// degrau concedeu, a ensinada, a do cargo, a emprestada pela fusao.
+	/// AS APRENDIDAS QUE NAO DEVOLVEM MARCO AO SER ESQUECIDAS, em ordem -- o que o pacote de skills leva pro botao de esquecer nao prometer
+	/// o que o servidor nao paga. (2026-12-09, o pedido 357) TODAS: o `skill_esquecer` nao devolve mais marco nenhum, e a ficha de toda
+	/// skill diz "nao devolve marco" -- tambem no cliente de antes desta versao, que le a mesma lista. Ate entao eram so as que ninguem
+	/// comprou (a herdada, a dada, a ensinada, a do cargo, a emprestada pela fusao).
 	/// </summary>
 	private List<string> SkillsSemReembolso(ServerPlayer pl)
 	{
-		string[] kit = KitQueNaoSeVende(pl);
-		var sem = new List<string>();
-		foreach (string p in pl.Livro.Aprendidas)
-			if (!DevolveMarco(pl.Livro, kit, p)) sem.Add(p);
+		var sem = new List<string>(pl.Livro.Aprendidas);
 		sem.Sort(StringComparer.Ordinal);
 		return sem;
 	}
@@ -455,14 +453,13 @@ public sealed partial class GameServer
 	/// </summary>
 	private (int Quantas, int Soma) ResumoDasSemReembolso(ServerPlayer pl)
 	{
-		string[] kit = KitQueNaoSeVende(pl);
+		// (2026-12-09, o pedido 357) a lista e a de todas as aprendidas -- ver `SkillsSemReembolso`
 		int quantas = 0, soma = 0;
 		foreach (string p in pl.Livro.Aprendidas)
-			if (!DevolveMarco(pl.Livro, kit, p))
-			{
-				quantas++;
-				soma = unchecked(soma + StringComparer.OrdinalIgnoreCase.GetHashCode(p));
-			}
+		{
+			quantas++;
+			soma = unchecked(soma + StringComparer.OrdinalIgnoreCase.GetHashCode(p));
+		}
 		return (quantas, soma);
 	}
 

@@ -23,6 +23,9 @@ namespace Jandirus.Core.World;
 /// </summary>
 public sealed class CidadeProcedural
 {
+	// (2026-12-15, o pedido 393) Os bairros desenhados tem plantas diferentes no mesmo lote. A cidade gerada continua retangular.
+	public enum Planta : byte { Retangular, EmL, AlaLateral, EmT, Chanfrada, Sobrado, Cruz }
+
 	/// <summary>Uma casa: o canto de cima (em celulas), o tamanho (a ultima fileira e a fachada) e a coluna da porta.</summary>
 	public readonly record struct Casa(int X, int Y, int Largura, int Altura, int PortaX)
 	{
@@ -32,7 +35,31 @@ public sealed class CidadeProcedural
 		/// <summary>A SOLEIRA: a celula de chao logo ao sul da porta, onde a estrada chega.</summary>
 		public (int X, int Y) Soleira => (PortaX, Y + Altura);
 
-		public bool Contem(int x, int y) => x >= X && x < X + Largura && y >= Y && y < Y + Altura;
+		public Planta Formato { get; init; }
+		public int Material { get; init; }
+		public string Tema { get; init; } = "";
+
+		// (2026-12-15, o pedido 393) So o contorno e parede. A porta pertence ao contorno e abre como as outras do mapa.
+		public bool Interior(int x, int y) => !string.IsNullOrEmpty(Tema) && Contem(x, y)
+			&& Contem(x - 1, y) && Contem(x + 1, y) && Contem(x, y - 1) && Contem(x, y + 1);
+
+		// (2026-12-15, o pedido 393) O mesmo contorno vale para desenho, colisao, vista e demolicao.
+		// A coluna central sempre vai ate a calcada. Cada ponta conserva pelo menos duas fileiras onde ha altura.
+		public bool Contem(int x, int y)
+		{
+			if (x < X || x >= X + Largura || y < Y || y >= Y + Altura) return false;
+			int coluna = x - PortaX, linha = y - Y, lado = Math.Abs(coluna);
+			return Formato switch
+			{
+				Planta.EmL => coluna <= 1 || linha >= Altura / 2,
+				Planta.AlaLateral => coluna >= -1 || linha < Altura - Altura / 2,
+				Planta.EmT => lado <= 1 || linha < Altura - Altura / 2,
+				Planta.Chanfrada => lado < Largura / 2 || (linha > 0 && (Altura == 3 || linha < Altura - 1)),
+				Planta.Sobrado => lado <= 1 || linha >= Altura / 2,
+				Planta.Cruz => lado <= 1 || (linha >= 1 && linha < Altura - 1),
+				_ => true,
+			};
+		}
 	}
 
 	/// <summary>O desenho de uma cidade: o telhado, a parede da fachada, a janela, a porta e a estrada.</summary>
@@ -76,6 +103,7 @@ public sealed class CidadeProcedural
 	public required int CentroX { get; init; }
 	public required int CentroY { get; init; }
 	public required Estilo Desenho { get; init; }
+	public IReadOnlyList<Estilo>? Fachadas { get; init; }
 	public required int Largura { get; init; }
 
 	/// <summary>A estrada chegou ate o pouso?</summary>
@@ -89,6 +117,14 @@ public sealed class CidadeProcedural
 		foreach (Casa c in Casas)
 		{
 			if (!c.Contem(x, y)) continue;
+			// (2026-12-15, o pedido 393) A parede fica no fim de cada ala, inclusive na parte recuada.
+			if (Fachadas is { } opcoes)
+			{
+				Estilo frente = opcoes[c.Material];
+				if (c.Contem(x, y + 1)) return frente.Telhado;
+				if (x == c.PortaX) return frente.Porta;
+				return Math.Abs(x - c.PortaX) == c.Largura / 2 - 1 ? frente.Janela : frente.Parede;
+			}
 			if (y < c.Y + c.Altura - 1) return Desenho.Telhado;
 			if (x == c.PortaX) return Desenho.Porta;
 			// as janelas: duas casas pra cada lado da porta, se couberem dentro da fachada (nunca no canto)
@@ -105,7 +141,7 @@ public sealed class CidadeProcedural
 		foreach (Casa c in Casas)
 			for (int y = c.Y; y < c.Y + c.Altura; y++)
 				for (int x = c.X; x < c.X + c.Largura; x++)
-					if (vistas.Add(y * Largura + x) && TileEm(x, y) is { } t) yield return (x, y, t);
+					if (c.Contem(x, y) && vistas.Add(y * Largura + x) && TileEm(x, y) is { } t) yield return (x, y, t);
 		foreach (int i in Estradas)
 			if (vistas.Add(i)) yield return (i % Largura, i / Largura, Desenho.Estrada);
 	}

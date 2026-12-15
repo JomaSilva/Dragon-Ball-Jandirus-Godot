@@ -120,6 +120,13 @@ public sealed partial class GameServer
 			// pra outra celula do planeta a cada reinicio do servidor.
 			foreach (EsferaNegra e in _negras)
 				if (e.PrecisaAssentar || ReassentarTudoNoBootDeTeste) TentarAssentarNegra(e);
+			// (2026-12-10, o pedido 360) O TETO DA PEDRA DE ANTES: o prazo gravado pela regra velha (um ano do jogo, 112 h depois do
+			// desejo) vira "a hora do desejo + 24 h reais" -- se isso ja passou, a pedra acorda agora -- e nenhuma pedra passa de 24 h a
+			// partir do boot. O prazo que ja faltava 24 h ou menos fica como esta: nao da pra saber de que regra ele veio, e ele nao passa
+			// das 24 h de todo jeito. Nada a gravar: a conta da o mesmo resultado em todo boot ate a proxima gravacao.
+			double tetoDaPedra = PrazoEmSegundos(EsferasNegras.SegundosDePedra);
+			if (_setNegro.AtivoEm > tetoDaPedra)
+				_setNegro.AtivoEm = Math.Min(tetoDaPedra, _setNegro.AtivoEm - (Esferas.SegundosPorAno - EsferasNegras.SegundosDePedra));
 			GD.Print($"[server] black star: ciclo {_setNegro.Ciclo}, sal {_setNegro.SalHex}, "
 				   + $"{_negras.Count(e => !e.PrecisaAssentar)}/{Esferas.Total} assentadas");
 		}
@@ -419,7 +426,7 @@ public sealed partial class GameServer
 		MandarMochila(pl);
 		Avisar(pl, $"você pega a {EsferasNegras.NomeDaEsfera(e.Numero)} e a guarda na mochila. "
 				 + "Esta sai do planeta com você."
-				 + (SetNegroAtivo() ? "" : " Ela está apagada (pedra) até o ano do dragão passar."));
+				 + (SetNegroAtivo() ? "" : " Ela está apagada (pedra) até 24 h reais depois do desejo."));   // (2026-12-10, o pedido 360)
 		return true;
 	}
 
@@ -615,13 +622,13 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// O desejo unico acabou: pedra por um ano, O PLANETA DO DESEJO COMECA A SE PARTIR, e elas se espalham de novo. Nao passa pelo
+	/// O desejo unico acabou: pedra por 24 h reais (o pedido 360), O PLANETA DO DESEJO COMECA A SE PARTIR, e elas se espalham de novo. Nao passa pelo
 	/// <c>EspalharOSet</c> (aquele prega as sete no planeta do set).
 	/// </summary>
 	private void DepoisDoDesejoNegro()
 	{
 		_setNegro.Pedidos = EsferasNegras.Desejos;
-		_setNegro.AtivoEm = PrazoEmSegundos(Esferas.SegundosDe(EsferasNegras.OffTimeEmAnos));
+		_setNegro.AtivoEm = PrazoEmSegundos(EsferasNegras.SegundosDePedra);   // (2026-12-10, o pedido 360) 24 h reais, nao mais um ano do jogo
 		ZoneKey zona = _zonaDoDragaoNegro;
 		FecharAInvocacao(EsferasNegras.IdDoSet,
 			$"{EsferasNegras.NomeDoDragao} some no céu. As Esferas de Estrela Negra viram pedra e se espalham pelos planetas.");

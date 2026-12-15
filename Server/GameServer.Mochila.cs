@@ -121,6 +121,8 @@ public sealed partial class GameServer
 			case "equipar" when PesoDeTreino.EhPeso(def.Id): VestirOsPesos(pl, def.Id); break;
 			case "equipar": Equipar(pl, def); break;
 			case "ajustar": AjustarPeso(pl, def.Id, arg2); break;
+			// (2026-12-11, o pedido 361) O GANHO AUTOMATICO: liga, troca ou desliga (o zero) -- ver `EscolherOAlvoDoPeso`.
+			case PesoDeTreino.AcaoAuto: EscolherOAlvoDoPeso(pl, def.Id, arg2); break;
 			case "melhorar": MelhorarOsPesos(pl, def.Id, arg2); break;
 			case PesoDeTreino.AcaoAteOLimite: LevarOsPesosAoLimite(pl, def.Id, arg2); break;
 			// OS PESOS GANHAM A FOLHA que o jogador escolheu na grade (dono, 2026-10-13). Ver `EscolherAArteDosPesos`.
@@ -462,11 +464,18 @@ public sealed partial class GameServer
 	{
 		// (2026-10-29, o pedido 175) "ideal" no lugar do numero: o peso ideal desta gravidade -- ver `PorcentagemIdealDoPeso`
 		bool ideal = string.Equals(valor, PesoDeTreino.ArgumentoDoIdeal, StringComparison.Ordinal);
+		// (2026-12-11, o pedido 361) "auto" no lugar do numero: a porcentagem que da o ganho guardado na ficha, nesta gravidade -- ver
+		// `PorcentagemDoGanhoAutomatico`. So com o ganho automatico ligado; sem ele, "auto" continua sendo um numero invalido.
+		bool auto = string.Equals(valor, PesoDeTreino.ArgumentoDoAuto, StringComparison.Ordinal) && pl.Ficha.pesoAlvo > 0;
 		double pct;
 		if (ideal) pct = PorcentagemIdealDoPeso(pl.Ficha, pesos);
+		else if (auto) pct = PorcentagemDoGanhoAutomatico(pl.Ficha, pesos);
 		else if (!double.TryParse(valor, out pct) || !NumeroFinito(pct)) { Avisar(pl, "número inválido."); return; }
 		bool leveDemais = ideal && pct > PesoMaximoPct;
 		pct = Math.Clamp(pct, 0, PesoMaximoPct);
+		// (2026-12-11, o pedido 361) A MAO DESLIGA O AUTOMATICO: a porcentagem escolhida (um numero ou o peso ideal) volta a mandar. Tirar (o
+		// zero) nao desliga: o "equipar" veste de novo no ganho escolhido.
+		if (!auto && pct > 0) pl.Ficha.pesoAlvo = 0;
 
 		// `Weighted` E O QUANTO SE VESTE (em kg, na escala do `weight_cap_hw` -- ver `TetoDePeso`) e
 		// `weight` e o multiplicador que sai disso. Sao dois campos porque o segundo entra na conta de
@@ -484,7 +493,8 @@ public sealed partial class GameServer
 
 		// (v0.3.0) A PORCENTAGEM ESCOLHIDA FICA GUARDADA -- e e com ela que o "equipar" veste (`VestirOsPesos`). Tirar (o zero) nao
 		// a apaga: e justamente o que se quer de volta da proxima vez.
-		if (pct > 0 && !Jandirus.Core.Items.PesoDeTreino.PorcentagemEsquecidaDeTeste) pl.Ficha.pesoPct = pct;
+		// (2026-12-11, o pedido 361) A do ganho automatico NAO fica: ela muda com a gravidade, e a guardada e a que o jogador escolheu a mao.
+		if (pct > 0 && !auto && !Jandirus.Core.Items.PesoDeTreino.PorcentagemEsquecidaDeTeste) pl.Ficha.pesoPct = pct;
 
 		// (2026-10-13) VESTIR E TIRAR APARECEM NO CORPO -- `usr.overlayList += icon` / `-= icon` (`Tier 1.dm:124` e
 		// `:132`). So quando o corpo passa de sem peso pra com peso (ou o contrario): mudar a porcentagem nao muda o desenho.
@@ -503,6 +513,11 @@ public sealed partial class GameServer
 		// 4x a cada ajuste e o peso novo virava metade do anterior -- vestir mais peso pesava MENOS. A
 		// bancada pegou isso na segunda troca (50% e depois 100%), que e o gesto mais comum que existe.
 		// ====================================================================================================
+		// (2026-12-11, o pedido 361) O DESMAIO DESLIGA O GANHO AUTOMATICO TAMBEM AQUI, antes do tique: o funil do desmaio ja desligou o
+		// de antes, mas o corpo caido pode religa-lo na mochila, e o tique dele e este -- o nocaute sobe o limite do corpo, e se ele levantasse
+		// antes do proximo passe, o primeiro passe de pe vestiria o ganho nesse limite. De pe nada muda: o ajuste acabou de vestir o que ele
+		// vestiria. Ver `ManterOPesoNoAlvo`.
+		ManterOPesoNoAlvo(pl);   // o desmaio, antes do tique do ajuste
 		pl.Ficha.Tick(agoraMs: NowMs());
 		// (2026-10-29, o pedido 175) O IDEAL E CONFERIDO DEPOIS DO TIQUE: o limite do corpo (`weight_cap_hw`) e um recorde que o tique pode ter
 		// subido com o peso novo -- a segunda conta, com ele, acerta o alvo
@@ -570,12 +585,85 @@ public sealed partial class GameServer
 	/// </summary>
 	private void VestirOsPesos(ServerPlayer pl, string pesos)
 	{
+		// (2026-12-11, o pedido 361) COM O GANHO AUTOMATICO LIGADO, veste no ganho escolhido (nesta gravidade), e nao na porcentagem guardada.
+		if (pl.Ficha.pesoAlvo > 0) { AjustarPeso(pl, pesos, PesoDeTreino.ArgumentoDoAuto); return; }
 		if (pl.Ficha.pesoPct <= 0)
 		{
 			Avisar(pl, "escolha antes quanto vestir (\"Ajustar o peso\", na mochila): a porcentagem fica guardada pro Equipar.");
 			return;
 		}
 		AjustarPeso(pl, pesos, pl.Ficha.pesoPct.ToString(System.Globalization.CultureInfo.CurrentCulture));
+	}
+
+	// =====================================================================
+	// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS
+	// =====================================================================
+	// O dono: *"uma opcao pro peso automaticamente acompanhar o multiplicador q vc quer, sem vc toda hora ter q colocar uma % do peso pra ter
+	// os ganhos"*. O "auto" da mochila guarda o ganho na ficha (`Fighter.pesoAlvo`) e veste a porcentagem que o da (o `AjustarPeso` com
+	// "auto"); o `ManterOPesoNoAlvo` a refaz quando a gravidade muda (*"entrar e sair da gravidade o jogo tem q recalcular"*, *"o mesmo pra
+	// se eu mudar o nivel de gravidade"*) e quando o corpo cresce (*"se eu me adaptar ao peso"*). Ver `PesoDeTreino.AcaoAuto`.
+
+	/// <summary>(2026-12-11, o pedido 361) A porcentagem do peso maximo que da o ganho guardado, nesta gravidade (no maximo 100).</summary>
+	private static double PorcentagemDoGanhoAutomatico(Jandirus.Core.Stats.Fighter f, string pesos) =>
+		PesoDeTreino.PorcentagemDoAlvo(f.pesoAlvo, TetoDePeso(f, pesos), Jandirus.Core.Stats.Esmagamento.Gravidade(f), f.weight_cap_hw);
+
+	/// <summary>(2026-12-11, o pedido 361) O ganho que ESTE peso da no 100%, nesta gravidade e com este corpo, em decimos (3,56x = 35).</summary>
+	private static int DecimosDoPeso(Jandirus.Core.Stats.Fighter f, string pesos) =>
+		PesoDeTreino.DecimosDe(PesoDeTreino.MultiplicadorNoMaximo(TetoDePeso(f, pesos), Jandirus.Core.Stats.Esmagamento.Gravidade(f), f.weight_cap_hw));
+
+	/// <summary>(2026-12-11, o pedido 361) O mesmo do peso VESTIDO (zero sem peso no corpo) -- a ficha lenta o leva.</summary>
+	private static int DecimosDoPesoNoMaximo(Jandirus.Core.Stats.Fighter f) => f.pesoVestido.Length == 0 ? 0 : DecimosDoPeso(f, f.pesoVestido);
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O "AUTO" DA MOCHILA: liga (com o ganho, uma casa), troca ou desliga (o zero) o ganho automatico, com este
+	/// peso. O ganho que ele nao alcanca nesta gravidade nem no 100% e recusado, com o maximo dele (*"se eu por um peso q n tem como chegar
+	/// nesses ganhos, ele n vai ter essa opcao"*). Ligado, veste na hora. Desligado, o peso fica vestido como esta.
+	/// </summary>
+	private void EscolherOAlvoDoPeso(ServerPlayer pl, string pesos, string valor)
+	{
+		if (PesoDeTreino.NormalizarAlvo(valor) is not { } alvo) { Avisar(pl, "número inválido."); return; }
+		if (alvo == 0)
+		{
+			pl.Ficha.pesoAlvo = 0;
+			Avisar(pl, PesoDeTreino.FraseDoAutoDesligado);
+			return;
+		}
+		if (alvo < PesoDeTreino.AlvoMinimo || alvo > Jandirus.Core.Stats.GainKnobs.WeightGainMax) { Avisar(pl, "número inválido."); return; }
+		int decimos = DecimosDoPeso(pl.Ficha, pesos);
+		if ((int)Math.Round(alvo * 10) > decimos) { Avisar(pl, PesoDeTreino.FraseDoAlvoAlemDoPeso(decimos)); return; }
+		pl.Ficha.pesoAlvo = alvo;
+		Avisar(pl, PesoDeTreino.FraseDoAutoLigado(alvo));
+		AjustarPeso(pl, pesos, PesoDeTreino.ArgumentoDoAuto);
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O PESO ACOMPANHA O GANHO ESCOLHIDO: com o automatico ligado e os pesos no corpo, os kg vestidos voltam a
+	/// porcentagem que da o ganho nesta gravidade e com este corpo -- no maximo o peso inteiro (*"o peso fica em 100%"*), e de volta ao ganho
+	/// quando ele volta a caber (*"ao entrar na gravidade novamente, ele vai checar q eu quero 8x e vai recalcular o peso"*). Roda a cada
+	/// passe do `Treinar` (a maquina de gravidade, o corpo que cresce), na troca de zona (`AplicarGravidade`) e no ajuste da mochila
+	/// (`AjustarPeso`) -- nos tres, antes do tique -- e no funil do desmaio (`AoDesmaiarNaGravidade`, na hora). SO OS KG: a porcentagem
+	/// guardada nao muda, e com ela nada do que a mochila redesenha -- a ficha lenta leva o ganho e o maximo, que a tela escreve no lugar.
+	/// Folga de 0,1%, pra nao reescrever a cada passe o que o arredondamento mexe. O DESMAIO DESLIGA o automatico (o primeiro `if`, abaixo).
+	/// </summary>
+	private void ManterOPesoNoAlvo(ServerPlayer pl)
+	{
+		Jandirus.Core.Stats.Fighter f = pl.Ficha;
+		// (2026-12-11, o pedido 361) O DESMAIO DESLIGA O GANHO AUTOMATICO -- o dono, perguntado se depois de um desmaio ele devia desligar
+		// sozinho: *"Sim, desliga"*. Qualquer desmaio (o soco, o esmagamento, o admin), com o peso no corpo ou fora dele: uma vez (desligado,
+		// a pergunta nao volta) e com uma linha no chat; o peso fica vestido como esta, e religar e na mochila. O funil do desmaio o chama na
+		// hora (`AoDesmaiarNaGravidade`); aqui, ANTES da volta de baixo e antes do tique de quem chama, ele vale tambem pro corpo que caiu
+		// fora do funil e pro que religou no chao: o nocaute sobe o limite do corpo (o caido vale 10% do BP base sem o peso dividindo, `Fighter.PowerLevel`,
+		// e o `WeightTick` o multiplica pelo peso e pela restricao: no 8x, 64 vezes), e o automatico ligado vestiria nesse limite o peso que o
+		// desmaio aliviou -- o desmaio pelo peso viraria morte onde o peso a mao salva.
+		if (f.KO && f.pesoAlvo > 0)
+		{
+			f.pesoAlvo = 0;
+			Avisar(pl, PesoDeTreino.FraseDoAutoDesligadoPeloDesmaio);
+		}
+		if (f.pesoAlvo <= 0 || f.Weighted <= 0 || f.pesoVestido.Length == 0) return;
+		double kgDoAlvo = PorcentagemDoGanhoAutomatico(f, f.pesoVestido) / 100 * TetoDePeso(f, f.pesoVestido);
+		if (Math.Abs(kgDoAlvo - f.Weighted) <= kgDoAlvo * 0.001) return;
+		f.Weighted = kgDoAlvo;
 	}
 
 	/// <summary>

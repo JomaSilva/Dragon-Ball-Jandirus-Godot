@@ -70,6 +70,8 @@ public partial class RoboDoLaboratorioDaAura : Node
 		new("Rose-antes", "rose", new Rgb(255, 110, 190), false, Antes: true),
 		new("Rose2", "rose2", new Rgb(255, 80, 170), false),
 		new("Kaioken", Catalogo.IdBase, new Rgb(20, 20, 24), true),
+		// (2026-12-14, o pedido 384) O lugar que sobrava no fim da terceira fila. A mesma luz do Blue, mas vermelha.
+		new("MAX", "bio_max", new Rgb(0, 0, 0), false),
 	];
 
 	/// <summary>(o pedido 223f) Os corpos na luz nova que ganham a regua de pixel (o Blue e o Blue Kaio-ken tem a deles, do 223).</summary>
@@ -93,6 +95,7 @@ public partial class RoboDoLaboratorioDaAura : Node
 			return;
 		}
 		_cat = cat;
+		bool chegouAoFim = false;
 
 		try
 		{
@@ -145,12 +148,15 @@ public partial class RoboDoLaboratorioDaAura : Node
 					await Foto($"aura-lab-perto-{Corpos[qual].Nome.Replace('+', '_')}-instante-{k}.png");
 				}
 			}
+			await SeguirACrista(lugares[0]);
+			chegouAoFim = true;
 		}
 		catch (Exception e)
 		{
 			Nota("excecao: " + e);
 		}
 
+		Conferir(chegouAoFim, "A5. chegou ao fim das medidas da aura sem excecao");
 		// (r2) O VEREDITO QUE O CICLO LE (`===== TUDO OK` / `===== N FALHA`), e o FIM que a bancada espera
 		Nota(_falhas == 0 ? "===== TUDO OK =====" : $"===== {_falhas} FALHA(S) =====");
 		Nota("===== FIM =====");
@@ -175,6 +181,17 @@ public partial class RoboDoLaboratorioDaAura : Node
 		Color Pixel(float x, float alturaNoCorpo) =>
 			PixelNoMundo(img, onde + new Vector2(x, SpriteDeAura.LinhaDosPes - alturaNoCorpo));
 		static string Cor(Color c) => $"#{c.ToHtml(false)}";
+		if (quem.Nome is "MAX" or "BlueEvolution")
+		{
+			int naCor = 0;
+			foreach (int lado in new[] { -1, 1 })
+				for (int y = 17; y <= 26; y++)
+				{
+					Color c = Pixel(12 * lado, y);
+					if (quem.Nome == "MAX" ? c.R > c.B + 0.15f : c.B > c.R + 0.15f) naCor++;
+				}
+			Conferir(naCor >= 10, $"A4. MAX vermelha e Evolution azul na mesma luz, {quem.Nome} acertou {naCor} de 20 pixels");
+		}
 		if (quem.Nome != "Blue" && quem.Nome != "Kaioken+Blue")
 		{
 			MedirAsOutrasDivinas(quem, Pixel, Cor);
@@ -251,6 +268,70 @@ public partial class RoboDoLaboratorioDaAura : Node
 				 + "saturado dela e " + (rosa ? "violeta" : ouro ? "dourado" : "quente") + $" ({cor(forte)})");
 	}
 
+	// (2026-12-14, o pedido 384) A BORDA QUE SOBE. Contar quanta luz ha em cada linha e procurar a mesma onda
+	// tres pixels acima no proximo quadro. Os oito instantes nao mudam com o computador ocupado.
+	private async Task SeguirACrista(Vector2 onde)
+	{
+		_camera.Position = onde + new Vector2(0, -30);
+		var chama = _chamas["Blue"];
+		var mat = (ShaderMaterial)chama.GetNode<Sprite2D>("Quad").Material;
+		mat.SetShaderParameter("semente", 0f);
+		Vector2 pe = onde + new Vector2(0, SpriteDeAura.LinhaDosPes);
+		var linhas = new int[8, 45, 2];
+		int dobras = 0, aros = 0;
+		for (int k = 0; k < 8; k++)
+		{
+			mat.SetShaderParameter("instante_de_teste", k * 0.12f);
+			await Quadros(3);
+			using Image img = _tela.GetTexture().GetImage();
+			string arq = ProjectSettings.GlobalizePath($"user://aura-lab-onda-{k}.png");
+			if (img.SavePng(arq) != Error.Ok) throw new InvalidOperationException(arq);
+			Nota("foto " + arq);
+			for (int j = 0; j < 45; j++)
+				for (int lado = 0; lado < 2; lado++)
+				{
+					// Uma ponta dobrada sobre si deixa passar o fundo entre ela e o corpo da chama.
+					bool dobrou = false, aro = false;
+					int escuros = 0;
+					for (int x = 0; x <= 56; x++)
+					{
+						var p = pe + new Vector2((11 + x * 0.25f) * (lado == 0 ? 1 : -1), -12 - j * 0.5f);
+						Color cor = PixelNoMundo(img, p);
+						if (cor.Luminance <= 0.29f) { escuros++; continue; }
+						if (cor.R > cor.B) aro = true;
+						linhas[k, j, lado]++;
+						if (escuros >= 2) dobrou = true;
+						escuros = 0;
+					}
+					if (dobrou) dobras++;
+					if (aro) aros++;
+				}
+		}
+
+		int Diferenca(int salto)
+		{
+			int soma = 0;
+			for (int k = 1; k < 8; k++)
+				for (int j = 6; j < 39; j++)
+					for (int lado = 0; lado < 2; lado++)
+						soma += Math.Abs(linhas[k, j + salto, lado] - linhas[k - 1, j, lado]);
+			return soma;
+		}
+		int sobe = Diferenca(6), para = Diferenca(0), desce = Diferenca(-6);
+		Conferir(sobe < 0.8f * para && sobe < 0.8f * desce, $"A1. a crista viaja para cima, diferencas {sobe} contra {para} e {desce}");
+		Conferir(dobras >= 48, $"A2. a borda se dobra e abre espacos escuros, {dobras} em 720 cortes");
+		Conferir(aros >= 400, $"A6. o aro amarelado continua na borda da luz do Blue, {aros} em 720 cortes");
+
+		// So depois das fotos tirar o corpo da frente para enxergar a parte da luz que toca as pernas.
+		chama.GetNode<CharacterVisual>("../../Visual").Visible = false;
+		await Quadros(3);
+		using Image luz = _tela.GetTexture().GetImage();
+		float brilho = 0;
+		for (int i = 0; i < 10; i++)
+			brilho += PixelNoMundo(luz, pe + new Vector2(5, -9 + i * 0.5f)).Luminance;
+		Conferir(brilho > 7.3f, $"A3. a luz clara acompanha as pernas ate os pes, media {brilho / 10:0.00}");
+	}
+
 	/// <summary>(o pedido 223) A cor do pixel da foto no ponto do MUNDO dado, pela camera de agora.</summary>
 	private Color PixelNoMundo(Image img, Vector2 mundo)
 	{
@@ -316,7 +397,13 @@ public partial class RoboDoLaboratorioDaAura : Node
 
 		var vis = new CharacterVisual { Name = "Visual" };
 		corpo.AddChild(vis);
-		vis.Vestir(_cat, new Appearance { Cabelo = "Goku", CorCabelo = c.Cabelo }, "Saiyan", "Male");
+		if (c.Nome == "MAX")
+		{
+			vis.Vestir(_cat, new Appearance { Corpo = 3 }, "BioAndroid", "Male");
+			vis.CorpoDaForma(CorpoDeForma.BioMax);
+		}
+		else
+			vis.Vestir(_cat, new Appearance { Cabelo = "Goku", CorCabelo = c.Cabelo }, "Saiyan", "Male");
 		vis.SetMotion(Facing.South, false);
 
 		var rotulo = new Label { Text = c.Nome, Position = new Vector2(-50, 22), Size = new Vector2(100, 10), HorizontalAlignment = HorizontalAlignment.Center };

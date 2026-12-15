@@ -36,8 +36,13 @@ public partial class MenuJogo
 		// arredondamentos da assinatura (`AssinaturaDoCeu`: decimo de hora) -- e a igualdade dos dois
 		// que faz a pagina se refazer quando (e so quando) o texto muda.
 		// ==========================================================================
+		// (2026-12-09, o pedido 358 do dono: "tira o poente no espaco") NO ESPACO A LEGENDA FICA VAZIA, como o canto da hora do HUD: o vacuo
+		// nao tem ceu, e o relogio dele (`Ceu.SemCeu`) e o crepusculo parado -- a hora que o `NomeDaHora` chama de "poente", e o ciclo que
+		// o `NomeDoCiclo` chama de "crepusculo eterno". Fica o nome do lugar. Ver o robo `--diagespacovoo`, H3 e H4.
+		bool lugarNoEspaco = cli != null && Jandirus.Core.World.Espaco.EhEspaco(cli.Zone);
 		Faixa("Lugar", cli?.NomeDoLugar ?? "",
-			  ceu is { } c
+			  lugarNoEspaco ? ""
+			  : ceu is { } c
 				  ? $"{Jandirus.Core.World.Ceu.NomeDaHora(c.Hora)} ({c.Hora * 24:00.0}h)  ·  {Jandirus.Core.World.Ceu.NomeDoCiclo(r)}"
 				  : Jandirus.Core.World.Ceu.NomeDoCiclo(r));
 
@@ -483,8 +488,12 @@ public partial class MenuJogo
 		if (!cli.RefugioPrecisa) return;
 
 		VBoxContainer corpo = Cartao("Refúgio", destaque: true);
+		// (2026-12-08, o pedido 317) quem esta VIVO no mundo que o jogo sorteou vai pra Terra na hora em que a escolhe -- o dono:
+		// *"Mesmo botando pra spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta aleatorio,
+		// resolva pf"*. Ver `GameServer.Refugio.cs`, `VivoNoMundoSorteado`.
 		Nota($"{cli.RefugioNatal} foi destruída. Da próxima vez que você morrer, o seu corpo "
-			 + "precisa de outro lugar para voltar.", corpo);
+			 + "precisa de outro lugar para voltar. Se você escolher a Terra estando no mundo que o jogo sorteou pra você, vai pra "
+			 + "ela na hora.", corpo);
 
 		var refugio = new Button
 		{

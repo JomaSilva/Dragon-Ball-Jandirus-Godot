@@ -653,8 +653,9 @@ public partial class MapaEstelar : Control
 
 		var achados = new List<PlanetaNoEspaco>();
 		if (DaCelula(seed, bx, by) is { } s)
-			foreach (PlanetaNoEspaco p in s.Planetas())
-				if (!p.Premade && p.Nome != Yardrat.Nome) achados.Add(p);   // os pre-feitos ja entram por fora, sempre; o Yardrat e secreto (o pedido 109)
+			// (2026-12-15, o pedido 394) O mesmo filtro da tela do sistema. O pre-feito ja entra por fora.
+			for (int k = 0; k < s.CorposNoEspaco; k++)
+				if (k != s.OrbitaPreFeita && s.NaCarta(k)) achados.Add(s.Planeta(k));
 
 		_cache[(bx, by)] = achados;
 		return achados;

@@ -185,6 +185,16 @@ public sealed partial class GameServer
 		/// runtime em branco. Comparar a referencia e o que diz "este mapa e novo, assente tudo de novo".
 		/// </summary>
 		public ZoneCollision? Assentado;
+
+		/// <summary>
+		/// (2026-12-11, o pedido 365) A VERSAO DA LISTA: sobe a cada bloco que entra (`GuardarBloco`) ou sai (`EsquecerBloco`) -- as duas
+		/// unicas portas que mexem nas `Celulas`. As caixas da base (`Caixas`, as do `VilaoAvulso.CaixasDasBases`, que o nascimento do
+		/// vilao pergunta) so sao refeitas quando ela mudou desde a ultima conta (`VersaoDasCaixas`): o servidor e de thread unica (o
+		/// pedido 243).
+		/// </summary>
+		public int Versao;
+		public List<(int X0, int Y0, int X1, int Y1)>? Caixas;
+		public int VersaoDasCaixas = -1;
 	}
 
 	private CatalogoDeBlocos? _blocos;
@@ -229,6 +239,9 @@ public sealed partial class GameServer
 			GD.Print($"[server] blocos de construir: {_blocos.Total} no catalogo");
 
 		CarregarBasesDeDisco(CaminhoDasBases);
+		// (2026-12-15, o pedido 393) Tambem pode haver uma obra avulsa no save sem um unico bloco na zona.
+		foreach (var zona in _noChao.Where(o => !o.DoMapa).Select(o => o.Zona).Distinct())
+			if (!_bases.ContainsKey(zona.Hash)) PreservarBaseNosBairros(new BaseDaZona { Zona = zona });
 	}
 
 	/// <summary>
@@ -261,12 +274,45 @@ public sealed partial class GameServer
 				postos++;
 			}
 
-			foreach (BaseDaZona z in _bases.Values) AssentarBase(z);
+			foreach (BaseDaZona z in _bases.Values)
+			{
+				AssentarBase(z);
+				PreservarBaseNosBairros(z);
+			}
 			if (postos > 0) GD.Print($"[server] bases: {postos} bloco(s) de pe em {_bases.Count} zona(s)");
 			if (semTipo > 0)
 				GD.PushWarning($"[server] bases: {semTipo} bloco(s) do disco tem um tipo que o catalogo nao conhece mais -- ficaram de fora");
 		}
 		catch (Exception e) { GD.PushWarning($"[server] bases.json ilegivel: {e.Message}"); }
+	}
+
+	// (2026-12-15, o pedido 393) Uma base anterior pode ocupar o lote inteiro sem ter piso no centro.
+	// A antiga construcao continua de pe. Abrir so as casas que a sobrepoem ou lhe tapariam uma porta.
+	private void PreservarBaseNosBairros(BaseDaZona z)
+	{
+		ZoneKey zona = z.Zona;
+		if (zona.Kind != ZoneKey.KindPremade || Bairros.De(zona.Name).Count == 0) return;
+		var ocupadas = _noChao.Where(o => !o.DoMapa && o.Zona.Equals(zona)).Select(o => CatalogoDeObras.Celula(o.X, o.Y));
+		var caixas = Jandirus.Core.Npc.VilaoAvulso.CaixasDasBases(z.Celulas.Keys.Union(ocupadas));
+		foreach (var bairro in Bairros.De(zona.Name))
+			foreach (var c in bairro.Casas)
+			{
+				// (2026-12-15, o pedido 393) Reservar as duas entradas. Uma obra ao lado da fachada nao toma o lote ao reiniciar.
+				bool tapaPorta = z.Portas.Any(p => c.Contem(p.X, p.Y - 1) || c.Contem(p.X, p.Y + 1) || c.Contem(p.X - 1, p.Y) || c.Contem(p.X + 1, p.Y));
+				if (!tapaPorta && !caixas.Any(b =>
+				{
+					if (c.Soleira.X >= b.X0 && c.Soleira.X <= b.X1 && c.Soleira.Y >= b.Y0 && c.Soleira.Y <= b.Y1) return true;
+					for (int y = Math.Max(b.Y0, c.Y); y <= Math.Min(b.Y1, c.Y + c.Altura - 1); y++)
+						for (int x = Math.Max(b.X0, c.X); x <= Math.Min(b.X1, c.X + c.Largura - 1); x++)
+							if (c.Contem(x, y)) return true;
+					return false;
+				})) continue;
+				string chave = ChaveDeEstado(zona);
+				if (!_cenarioCaido.TryGetValue(chave, out var livres)) _cenarioCaido[chave] = livres = [];
+				for (int y = c.Y; y < c.Y + c.Altura; y++)
+					for (int x = c.X; x < c.X + c.Largura; x++)
+						if (c.Contem(x, y) && livres.Add((x, y))) AbrirACelulaCaida(zona, x, y);
+			}
 	}
 
 	private void GravarBases() => GravarBasesEm(CaminhoDasBases);
@@ -335,6 +381,24 @@ public sealed partial class GameServer
 	private BlocoDePe? BlocoQueBarra(ZoneKey zona, int cx, int cy) =>
 		BlocoEm(zona, cx, cy) is { Barra: true } b ? b : null;
 
+	/// <summary>
+	/// (2026-12-11, o pedido 365) ESTE PONTO CAI DENTRO DE UMA BASE DE JOGADOR? A caixa dos blocos que se tocam (de QUALQUER conta) com
+	/// a folga de `VilaoAvulso.MargemDaBaseTiles` em volta -- ver o `VilaoAvulso.CaixasDasBases`. Zona que nunca teve bloco: falso de
+	/// cara; a que ficou sem nenhum responde pela lista de caixas vazia. As caixas ficam guardadas na base e so se refazem quando a
+	/// `Versao` dela mudou. Quem pergunta e o `LugarDeVilao`, e so pelos pontos sorteados (nunca pelas milhares de vagas do habitat).
+	/// </summary>
+	private bool DentroDeBase(ZoneKey zona, Vec2 ponto)
+	{
+		if (!_bases.TryGetValue(zona.Hash, out BaseDaZona? z)) return false;
+		if (z.Caixas == null || z.VersaoDasCaixas != z.Versao)
+		{
+			z.Caixas = Jandirus.Core.Npc.VilaoAvulso.CaixasDasBases(z.Celulas.Keys);
+			z.VersaoDasCaixas = z.Versao;
+		}
+		return Jandirus.Core.Npc.VilaoAvulso.DentroDeBase(z.Caixas, (int)MathF.Floor(ponto.X / ZoneCollision.TileSize),
+			(int)MathF.Floor(ponto.Y / ZoneCollision.TileSize), Jandirus.Core.Npc.VilaoAvulso.MargemDaBaseTiles);
+	}
+
 	/// <summary>Poe o bloco na lista (so na lista). Quem estava na celula sai da conta do dono dele.</summary>
 	private void GuardarBloco(BlocoDePe b)
 	{
@@ -342,6 +406,8 @@ public sealed partial class GameServer
 		if (z.Celulas.TryGetValue((b.X, b.Y), out BlocoDePe? velho)) EsquecerBloco(z, velho);
 
 		z.Celulas[(b.X, b.Y)] = b;
+		// (2026-12-11, o pedido 365) a lista mudou: as caixas da base (as do `DentroDeBase`) se refazem na proxima pergunta
+		z.Versao++;
 		if (b.Def.Classe == ClasseDeBloco.Porta) z.Portas.Add(b);
 		_blocosPorConta[b.DonoConta] = _blocosPorConta.GetValueOrDefault(b.DonoConta) + 1;
 	}
@@ -350,6 +416,8 @@ public sealed partial class GameServer
 	private void EsquecerBloco(BaseDaZona z, BlocoDePe b)
 	{
 		z.Celulas.Remove((b.X, b.Y));
+		// (2026-12-11, o pedido 365) a lista mudou -- ver o `GuardarBloco`
+		z.Versao += 1;
 		z.Portas.Remove(b);
 		int n = _blocosPorConta.GetValueOrDefault(b.DonoConta) - 1;
 		if (n > 0) _blocosPorConta[b.DonoConta] = n;
@@ -561,7 +629,7 @@ public sealed partial class GameServer
 		}
 		if (_rng.NextDouble() >= ChanceDoSocoDerrubar) return;
 
-		DerrubarBloco(b, a);
+		if (!DerrubarBloco(b, a)) return;
 		Avisar(a, b.Def.Classe == ClasseDeBloco.Porta ? "a porta vem abaixo." : "a parede cede sob o seu punho.");
 	}
 
@@ -573,17 +641,18 @@ public sealed partial class GameServer
 	private bool DerrubarBlocoSeAguenta(BlocoDePe b, double forca, ServerPlayer? autor)
 	{
 		if (forca < b.Resistencia) return false;
-		DerrubarBloco(b, autor);
-		return true;
+		return DerrubarBloco(b, autor);
 	}
 
 	/// <summary>
 	/// O BLOCO CAI. Sai da lista e do mapa, a celula vira terra batida nas duas pontas (o `Ground8` do
 	/// `turf/proc/Destroy()`, `NewTurfs.dm:2-17`) e o dono fica sabendo.
 	/// </summary>
-	private void DerrubarBloco(BlocoDePe b, ServerPlayer? autor)
+	private bool DerrubarBloco(BlocoDePe b, ServerPlayer? autor)
 	{
-		if (!_bases.TryGetValue(b.Zona.Hash, out BaseDaZona? z) || !z.Celulas.ContainsKey((b.X, b.Y))) return;
+		// (2026-12-15, o pedido 391) Um golpe que errou o morador nao pode comecar o ataque a base antes da hora.
+		if (autor != null && _cercosDosViloes.TryGetValue(autor, out var cerco) && !cerco.Povo.Caiu) return false;
+		if (!_bases.TryGetValue(b.Zona.Hash, out BaseDaZona? z) || !z.Celulas.ContainsKey((b.X, b.Y))) return false;
 
 		TirarBloco(z, b);
 		AnunciarBlocoTirado(z, b.X, b.Y, derrubado: true);
@@ -592,6 +661,12 @@ public sealed partial class GameServer
 		GD.Print($"[server] bloco {b.Tipo} de {b.DonoNome} foi ao chao em {b.Zona} ({b.X},{b.Y})"
 				 + (autor != null ? $" -- {autor.Name}" : ""));
 
+		AvisarDonoDaQueda(b, autor);
+		return true;
+	}
+
+	private void AvisarDonoDaQueda(BlocoDePe b, ServerPlayer? autor)
+	{
 		// O DONO FICA SABENDO, e nao a cada bloco: uma parede inteira caindo seriam vinte linhas no chat.
 		long agora = NowMs();
 		if (autor != null && EDonoDoBloco(b, autor)) return;

@@ -125,6 +125,7 @@ public partial class GameServer
 			EnterrarErgueALapide(pl, cadaver, forjados);
 			OTetoDaZonaLevaOMaisAntigo(pl, forjados);
 			OBonecoTambemFoiConsertado(pl, forjados);
+			OChefeMortoNoAlemNaoViraFantasma(forjados);   // (2026-12-10, o pedido 374)
 
 			AfirmarCad("a bancada chegou ao fim (sem esta linha, abortar no meio reportaria '0 falhas')",
 					   true);
@@ -744,5 +745,297 @@ public partial class GameServer
 
 		Soltar(pl, MotivoDaSoltura.Tecla);
 		ZoneList(boneco.Zone.Hash).Remove(boneco);
+	}
+
+	// =====================================================================
+	// 10) O CHEFE MORTO NO ALEM NAO VIRA FANTASMA -- e nenhum corpo morto de Majin se desfaz (2026-12-10, o pedido 374)
+	// =====================================================================
+	/// <summary>
+	/// ============================ O KID BOO INVENCIVEL DO CEU ============================
+	/// (2026-12-10, o pedido 374) Um jogador matou o Kid Boo no Ceu, e o corpo ficou de pe e de aureola: *"Hes literally invincible
+	/// since he has a halo"* (o print do Discord). Eram tres defeitos juntos: o chefe morto no alem ficava de pe (o `MortoDePe` le so o
+	/// lugar) e o golpe letal seguinte o curava inteiro (o `MorrerDeNovoNoAlem` do fantasma); o CADAVER dele nascia de aureola (o
+	/// `JaViajouAoEntrar`, tambem pelo lugar); e o cadaver Majin, no soco, se desfazia em pedacos que nunca se refazem -- como o corpo
+	/// morto deitado dos 2 s antes do dreno, que tambem apanha.
+	///
+	/// O dono: *"n digo pra n poder ter boss morto no outro mundo ou ceu, digo de vc matar um boss nesses locais e o jogo n reviver eles
+	/// automaticamente"*, e *"Todo corpo Majin"* (nenhum corpo morto se desfaz no soco: o cadaver deixado e o corpo deitado dos 2 s) --
+	/// *"Fantasma pode manter, me referi ao corpo quando falei morto"*. As reguas:
+	///   C10a. o chefe morto no Ceu cai DEITADO, sem aureola, e o golpe letal de ki seguinte nao o cura nem o leva pro Enma;
+	///   C10b/c. o cadaver dele nasce deitado e sem aureola (com o relogio de cadaver, e nao o trancado de quem ja viajou);
+	///   C10d/e. o soco letal nao o desfaz, e soco e ki o moem ate o `TickDosCadaveres` o tirar;
+	///   C10f. o mesmo com o cadaver de um chefe que nao refaz membro (o Raditz): e nele que a cura do Enma apareceria;
+	///   C10g. o cadaver de um Majin que NAO e chefe, na Terra: o soco nao o desfaz, e ele se destroi;
+	///   C10k. o corpo morto DEITADO dos 2 s, antes do dreno ou da viagem (um Majin morto na Terra): ele apanha, e o soco letal nao o
+	///   desfaz -- no Ceu e o mesmo corte que pega o Kid Boo recem-morto, o que a C10a deita;
+	///   C10l. o cadaver DE PE de um Majin que nao e chefe, no Ceu (a checagem do alem segue pra ele): o soco letal nao o desfaz;
+	///   C10h/i/j. os controles: o cidadao morto no Ceu segue de pe, o vilao que ja nasce morto no Inferno segue de pe e de aureola,
+	///   e o fantasma Majin segue se desfazendo no soco e se refazendo no relogio de 30 s.
+	///
+	/// PELOS CAMINHOS DE PRODUCAO: o `NascerNpc` com os moldes de verdade (`majin_boo` e `raditz`, com estagios; `supremo_kaioh`,
+	/// cidadao), a morte pelo `CombatState.Morrer`, o prazo e o dreno de todo NPC morto (`VenceuOPrazoDaMorte` + `TirarOsNpcsMortos`,
+	/// que chamam o `DeixarOCadaver`), o dano pronto do soco e do ki (`MeleeResolver.AplicarDanoPronto`, o par da `--infernoteste`), o
+	/// `CombatState.Tick` do relogio do Majin desfeito e o `TickDosCadaveres`. A morte passa por cima do seguro (`ignorarSeguro`): o
+	/// chefe com forma por vir nao morre (o golpe vira a transformacao, `NegarMorteDoChefe`), e a regra medida le so o `Papel` -- o
+	/// degrau nao entra nela. Os Majins que nao sao chefe (o da Terra, o recem-morto, o do Ceu e o fantasma) sao forjados (o unico molde
+	/// de raca Majin e o do chefe); o recem-morto morre pelo `CombatState.Morrer`, e o fantasma pelo `FazerMortoDoAlem` de producao, o
+	/// mesmo das almas e dos viloes do Inferno.
+	///
+	/// OS CAMPOS NOVOS ENTRAM NAS REGUAS SO COMO CONDICAO A MAIS (o `CadaverDeChefe` nas C10b/c/f, o `ChefeQueNaoViraFantasma` nas
+	/// C10h/i): o que elas medem e a pose, a aureola, a cura, o desfazer e o corpo que sai -- e a falha diz qual metade do conserto
+	/// caiu. Os mutantes de cada linha moram no `pedido/374/mutantes_374.py`.
+	/// ====================================================================================
+	/// </summary>
+	private void OChefeMortoNoAlemNaoViraFantasma(List<ServerPlayer> forjados)
+	{
+		GD.Print("[cadaver] -- 10) o chefe morto no alem nao vira fantasma, e nenhum corpo morto de Majin se desfaz (o pedido 374) --");
+
+		ZoneKey ceu = ZoneKey.Premade(Alem.ZonaDoCeu), inferno = ZoneKey.Premade(Alem.ZonaDoInferno), terra = ZoneKey.Premade("Earth");
+		var sorte = new Random(374);
+		var nascidos = new List<ServerPlayer>();
+		ulong lugar = 0;
+
+		ServerPlayer? NascerDaBancada(string molde, ZoneKey z)
+		{
+			lugar++;
+			ServerPlayer? npc = NascerNpc(molde, z, PontoDeHabitante(z, lugar), 0x7374_0000UL + lugar);
+			if (npc != null) { forjados.Add(npc); nascidos.Add(npc); }
+			return npc;
+		}
+
+		ServerPlayer ForjarMajin(string nome, ZoneKey z)
+		{
+			var f = new ServerPlayer
+			{
+				Id = _nextId++, Peer = null, Name = nome, Race = "Majin", Genero = "Male", Idade = 25,
+				Zone = z, Pos = PontoDeNascimento(z), LastInputMs = NowMs(), Conta = "bancada_cadaver_majin", Slot = 0,
+				Ficha = new Jandirus.Core.Stats.Fighter { Race = "Majin", BP = 1000 }, Livro = new Jandirus.Core.Skills.SkillBook(),
+			};
+			f.Ficha.Class = "Normal";
+			PorNoMundo(f);
+			forjados.Add(f);
+			return f;
+		}
+
+		// O GOLPE LETAL NUM NUCLEO, pelo dano pronto de producao. So durante o golpe, os membros de fora do nucleo saem do sorteio:
+		// marcados `Aninhado`, que o `Body.Sortear` pula e que o resto do golpe so pergunta do membro ATINGIDO (a propagacao segue o
+		// `Dono`) -- e voltam no `finally`. Com a chance zerada (o jeito da `--infernoteste`) sobrava o piso de 0,01 no sorteio: um
+		// golpe em ~1.400 caia num braco, e o binario de mutantes que caisse nele deixaria de ser exato.
+		GolpeResultado GolpeNoNucleo(ServerPlayer v, bool porKi)
+		{
+			var fora = new List<BodyPart>();
+			foreach (BodyPart parte in v.Combate.Corpo.Partes)
+				if (parte.Papel != Vitalidade.Nucleo && !parte.Aninhado) { parte.Aninhado = true; fora.Add(parte); }
+			try { return MeleeResolver.AplicarDanoPronto(v.Combate, 1e9, letal: true, sorte, "cabeca", porKi); }
+			finally { foreach (BodyPart membro in fora) membro.Aninhado = false; }
+		}
+
+		// O PRAZO DOS 2 s ADIANTADO E O DRENO DO FIM DO TIQUE (a linha do `TickCombate` e o `TirarOsNpcsMortos`, como na
+		// `--infernoteste`): devolve o cadaver que o `DeixarOCadaver` deixou deste morto, ou nulo
+		ServerPlayer? Drenar(ServerPlayer morto)
+		{
+			int idAntes = _nextId;
+			morto.RelogioDaMorte = NowMs() - 1;
+			if (morto.Ficha.dead && NowMs() >= morto.RelogioDaMorte) VenceuOPrazoDaMorte(morto);
+			TirarOsNpcsMortos();
+			ServerPlayer? deixado = null;
+			foreach (ServerPlayer o in ZoneList(morto.Zone.Hash))
+				if (o.ECadaver && o.Id >= idAntes && o.NomeDeQuemMorreu == morto.Name) deixado = o;
+			if (deixado != null) forjados.Add(deixado);
+			return deixado;
+		}
+
+		// O MOEDOR: golpes letais (soco e ki alternados, o membro sorteado como em jogo) ate o corpo inteiro chegar a zero, e depois o
+		// `TickDosCadaveres` de producao. Conta o que um cadaver nao pode fazer: SARAR (a soma dos membros subir) e SE DESFAZER
+		(bool Curou, bool Desfez, bool Destrocado, bool Saiu) Moer(ServerPlayer corpo)
+		{
+			bool curou = false, desfez = false;
+			double antes = corpo.Combate.Corpo.Partes.Sum(p => p.Vida);
+			for (int i = 0; i < 400 && !EstaDestrocado(corpo); i++)
+			{
+				GolpeResultado r = MeleeResolver.AplicarDanoPronto(corpo.Combate, 1e9, letal: true, sorte, null, porKi: i % 2 == 1);
+				double agora = corpo.Combate.Corpo.Partes.Sum(p => p.Vida);
+				if (agora > antes + 1e-6) curou = true;
+				antes = agora;
+				if (r.Desfez || corpo.Combate.Desfeito || corpo.Combate.Intocavel) desfez = true;
+			}
+			bool destrocado = EstaDestrocado(corpo);
+			TickDosCadaveres();
+			return (curou, desfez, destrocado, !ZoneList(corpo.Zone.Hash).Contains(corpo));
+		}
+
+		try
+		{
+			// ---------------- C10a: o chefe morto no Ceu cai deitado, e o golpe letal seguinte nao o cura ----------------
+			ServerPlayer? vivo = NascerDaBancada("majin_boo", ceu);
+			AfirmarCad("C10. (374) (montagem) um Majin Boo de producao nasceu VIVO no Ceu, e e chefe (o molde tem estagios)",
+					   vivo != null && vivo.Papel is { EhChefe: true } && !vivo.Ficha.dead && vivo.Zone.Equals(ceu), vivo?.Name ?? "ninguem");
+			if (vivo != null)
+			{
+				bool morreu = vivo.Combate.Morrer(ignorarSeguro: true);
+				bool deitado = morreu && vivo.Ficha.dead && vivo.Deitado && !vivo.MortoDePe && EhCadaver(vivo)
+							   && vivo.Pose(NowMs(), false) == Protocol.Pose.Nocauteado && !Alem.TemAureola(vivo.Ficha.dead, vivo.MorteJaViajou);
+				string antesDoRaio = $"morreu {morreu}; deitado {vivo.Deitado}; de pe {vivo.MortoDePe}; pose {vivo.Pose(NowMs(), false)}; "
+								   + $"aureola {Alem.TemAureola(vivo.Ficha.dead, vivo.MorteJaViajou)}";
+				GolpeResultado raio = GolpeNoNucleo(vivo, porKi: true);
+				bool naoCurou = raio.Dano > 0 && vivo.Ficha.dead && vivo.Combate.Corpo.DeveMorrer() && vivo.Zone.Equals(ceu);
+				AfirmarCad("C10a. (374) **O CHEFE MORTO NO CEU CAI DEITADO**, sem aureola, e o golpe letal de ki seguinte NAO o cura nem o "
+						 + "leva pra mesa do Enma (o dono: 'de vc matar um boss nesses locais e o jogo n reviver eles automaticamente')",
+						   deitado && naoCurou,
+						   $"{antesDoRaio}; raio {raio.Dano:0} ({raio.Membro}); nucleo cedido {vivo.Combate.Corpo.DeveMorrer()}; "
+						 + $"zona {vivo.Zone.Name}");
+				RemoverNpc(vivo);
+			}
+
+			// ---------------- C10b a C10e: o cadaver do chefe, no Ceu ----------------
+			ServerPlayer? boo = NascerDaBancada("majin_boo", ceu);
+			ServerPlayer? cadaver = boo != null && boo.Combate.Morrer(ignorarSeguro: true) ? Drenar(boo) : null;
+			AfirmarCad("C10. (374) (montagem) um segundo Majin Boo morreu no Ceu, saiu do mundo pelo dreno de todo NPC morto e deixou ali o "
+					 + "CADAVER (o `DeixarOCadaver` de producao)",
+					   boo != null && cadaver != null && !_players.ContainsKey(boo.Id) && cadaver.Zone.Equals(ceu), boo?.Name ?? "ninguem");
+			if (cadaver != null)
+			{
+				AfirmarCad("C10b. (374) **O CADAVER DO CHEFE NASCE DEITADO** no Ceu: ele guarda que era de chefe (`CadaverDeChefe`, a foto "
+						 + "do `Papel` do morto) e nao fica de pe",
+						   cadaver.CadaverDeChefe && cadaver.Deitado && !cadaver.MortoDePe && EhCadaver(cadaver)
+						   && cadaver.Pose(NowMs(), false) == Protocol.Pose.Nocauteado,
+						   $"de chefe {cadaver.CadaverDeChefe}; deitado {cadaver.Deitado}; de pe {cadaver.MortoDePe}; "
+						 + $"pose {cadaver.Pose(NowMs(), false)}");
+				AfirmarCad("C10c. (374) **...E SEM AUREOLA**: o login do morto (`JaViajouAoEntrar`) nao o trata como quem ja viajou -- nem "
+						 + "a aureola, nem a que vai pro fio, nem o relogio trancado",
+						   cadaver.CadaverDeChefe && !cadaver.MorteJaViajou && !Alem.TemAureola(cadaver.Ficha.dead, cadaver.MorteJaViajou)
+						   && !cadaver.EnvAureola && cadaver.RelogioDaMorte != long.MaxValue,
+						   $"de chefe {cadaver.CadaverDeChefe}; ja viajou {cadaver.MorteJaViajou}; no fio {cadaver.EnvAureola}; "
+						 + $"relogio trancado {cadaver.RelogioDaMorte == long.MaxValue}");
+
+				GolpeResultado soco = GolpeNoNucleo(cadaver, porKi: false);
+				AfirmarCad("C10d. (374) **O SOCO LETAL NAO DESFAZ O CADAVER MAJIN** (o dono: 'Todo corpo Majin'): o nucleo cede e ele nao "
+						 + "vira pedacos intocaveis",
+						   soco.Dano > 0 && !soco.Desfez && !cadaver.Combate.Desfeito && !cadaver.Combate.Intocavel,
+						   $"dano {soco.Dano:0} ({soco.Membro}); desfez {soco.Desfez}; desfeito {cadaver.Combate.Desfeito}; "
+						 + $"intocavel {cadaver.Combate.Intocavel}");
+
+				var moido = Moer(cadaver);
+				AfirmarCad("C10e. (374) **...E SOCO E KI O MOEM ATE O FIM**: sem sarar e sem se desfazer, o corpo inteiro chega a zero e o "
+						 + "`TickDosCadaveres` o tira do Ceu",
+						   !moido.Curou && !moido.Desfez && moido.Destrocado && moido.Saiu,
+						   $"sarou {moido.Curou}; desfez {moido.Desfez}; destrocado {moido.Destrocado}; saiu {moido.Saiu}");
+			}
+
+			// ---------------- C10f: o cadaver de um chefe que NAO refaz membro (e nele que a cura do Enma apareceria) ----------------
+			ServerPlayer? raditz = NascerDaBancada("raditz", ceu);
+			ServerPlayer? doRaditz = raditz != null && raditz.Combate.Morrer(ignorarSeguro: true) ? Drenar(raditz) : null;
+			AfirmarCad("C10. (374) (montagem) um Raditz (chefe Saiyajin, que nao refaz membro) morreu no Ceu e deixou o cadaver ali",
+					   doRaditz != null && doRaditz.Zone.Equals(ceu) && !doRaditz.Combate.Corpo.RegeneraDecepado, raditz?.Name ?? "ninguem");
+			if (doRaditz != null)
+			{
+				bool dePe = doRaditz.MortoDePe;
+				var moidoR = Moer(doRaditz);
+				AfirmarCad("C10f. (374) **O CADAVER DE UM CHEFE QUE NAO REFAZ MEMBRO TAMBEM SE DESTROI** no Ceu: deitado, e o golpe que "
+						 + "zera o nucleo nao chama a 'morte de novo' do fantasma, que o curava inteiro",
+						   doRaditz.CadaverDeChefe && !dePe && !moidoR.Curou && !moidoR.Desfez && moidoR.Destrocado && moidoR.Saiu,
+						   $"de chefe {doRaditz.CadaverDeChefe}; de pe {dePe}; sarou {moidoR.Curou}; desfez {moidoR.Desfez}; "
+						 + $"destrocado {moidoR.Destrocado}; saiu {moidoR.Saiu}");
+			}
+
+			// ---------------- C10g: o cadaver do Majin que NAO e chefe, na Terra ----------------
+			ServerPlayer daTerra = ForjarMajin("bancada: Majin da Terra", terra);
+			ServerPlayer doMajin = DeixarOCadaver(daTerra);
+			forjados.Add(doMajin);
+			AfirmarCad("C10. (374) (montagem) o cadaver de um Majin que NAO e chefe nasceu na Terra: corpo de Majin, que refaz membro",
+					   doMajin.ECadaver && doMajin.Zone.Equals(terra) && CorpoDeMajin(doMajin) && doMajin.Combate.Corpo.RegeneraDecepado
+					   && !doMajin.CadaverDeChefe);
+			var moidoM = Moer(doMajin);
+			AfirmarCad("C10g. (374) **O CADAVER DO MAJIN QUE NAO E CHEFE, NA TERRA, NAO SE DESFAZ** (o dono: 'Todo corpo Majin'): soco e ki "
+					 + "o moem ate o `TickDosCadaveres` o tirar, sem pedacos intocaveis",
+					   !moidoM.Curou && !moidoM.Desfez && moidoM.Destrocado && moidoM.Saiu,
+					   $"sarou {moidoM.Curou}; desfez {moidoM.Desfez}; destrocado {moidoM.Destrocado}; saiu {moidoM.Saiu}");
+
+			// ---------------- C10k: o corpo morto DEITADO dos 2 s, antes do dreno -- na Terra ----------------
+			// E o corpo que o `AlvoNaFrente` devolve depois da morte (o marcado, ou o corpo quando nao ha vivo no cone). NA TERRA a pose nao
+			// depende da guarda do chefe (ali o `MortoDePe` deste morto e falso com ou sem ela), entao a regua mede so o corte do corpo
+			// deitado no `SeDesfazAoMorrer` -- no Ceu os mutantes do `MortoDePe` a derrubariam junto. E o mesmo corte que pega o Kid Boo
+			// recem-morto no Ceu (o da C10a).
+			ServerPlayer recemMorto = ForjarMajin("bancada: Majin morto", terra);
+			bool morreuNaTerra = recemMorto.Combate.Morrer(ignorarSeguro: true);
+			AfirmarCad("C10. (374) (montagem) um Majin morreu na Terra e esta no chao dos 2 s: morto, DEITADO, e nao e o cadaver deixado "
+					 + "(`ECadaver`) -- corpo de Majin, que refaz membro",
+					   morreuNaTerra && EhCadaver(recemMorto) && !recemMorto.ECadaver && CorpoDeMajin(recemMorto)
+					   && recemMorto.Combate.Corpo.RegeneraDecepado && !recemMorto.Combate.Desfeito);
+			GolpeResultado socoNoMorto = GolpeNoNucleo(recemMorto, porKi: false);
+			AfirmarCad("C10k. (374) **O CORPO MORTO DOS 2 s NAO SE DESFAZ NO SOCO** (o dono: 'me referi ao corpo quando falei morto'): o Majin "
+					 + "recem-morto, deitado antes do dreno, leva o soco letal no nucleo e continua corpo, sem pedacos intocaveis",
+					   socoNoMorto.Dano > 0 && !socoNoMorto.Desfez && !recemMorto.Combate.Desfeito && !recemMorto.Combate.Intocavel
+					   && EhCadaver(recemMorto),
+					   $"dano {socoNoMorto.Dano:0} ({socoNoMorto.Membro}); desfez {socoNoMorto.Desfez}; desfeito {recemMorto.Combate.Desfeito}; "
+					 + $"intocavel {recemMorto.Combate.Intocavel}; morto deitado {EhCadaver(recemMorto)}");
+
+			// ---------------- C10l: o cadaver DE PE de um Majin que NAO e chefe, no Ceu ----------------
+			// O cadaver de quem nao e chefe nasce de pe no alem (a checagem do alem segue pra ele): o corte do corpo deitado nao o pega,
+			// so o do cadaver deixado (`ECadaver`).
+			ServerPlayer doCeu = ForjarMajin("bancada: Majin do Ceu", ceu);
+			ServerPlayer cadaverDePe = DeixarOCadaver(doCeu);
+			forjados.Add(cadaverDePe);
+			AfirmarCad("C10. (374) (montagem) o cadaver de um Majin que NAO e chefe nasceu no Ceu DE PE (a checagem do alem vale pra ele): corpo "
+					 + "de Majin, que refaz membro",
+					   cadaverDePe.ECadaver && cadaverDePe.Zone.Equals(ceu) && !cadaverDePe.CadaverDeChefe && cadaverDePe.MortoDePe
+					   && !EhCadaver(cadaverDePe) && CorpoDeMajin(cadaverDePe) && cadaverDePe.Combate.Corpo.RegeneraDecepado);
+			GolpeResultado socoDePe = GolpeNoNucleo(cadaverDePe, porKi: false);
+			AfirmarCad("C10l. (374) **O CADAVER DE PE TAMBEM NAO SE DESFAZ** (o dono: 'Todo corpo Majin'): o cadaver do Majin que nao e chefe, "
+					 + "de pe no Ceu, leva o soco letal no nucleo e nao vira pedacos intocaveis",
+					   socoDePe.Dano > 0 && !socoDePe.Desfez && !cadaverDePe.Combate.Desfeito && !cadaverDePe.Combate.Intocavel,
+					   $"dano {socoDePe.Dano:0} ({socoDePe.Membro}); desfez {socoDePe.Desfez}; desfeito {cadaverDePe.Combate.Desfeito}; "
+					 + $"intocavel {cadaverDePe.Combate.Intocavel}; de pe {cadaverDePe.MortoDePe}");
+
+			// ---------------- C10h, C10i, C10j: os controles (o que NAO mudou) ----------------
+			ServerPlayer? kaioh = NascerDaBancada("supremo_kaioh", ceu);
+			AfirmarCad("C10. (374) (montagem) um Supremo Kaioh (cidadao, nao chefe) nasceu vivo no Ceu",
+					   kaioh != null && kaioh.Papel is { EhChefe: false } && !kaioh.Ficha.dead, kaioh?.Name ?? "ninguem");
+			if (kaioh != null)
+			{
+				bool kaiohMorreu = kaioh.Combate.Morrer(ignorarSeguro: true);
+				AfirmarCad("C10h. (374) (controle) **QUEM NAO E CHEFE SEGUE COMO ANTES**: o Supremo Kaioh morto no Ceu fica DE PE -- a "
+						 + "checagem do alem vale pra ele (o `ChefeQueNaoViraFantasma` nao o pega)",
+						   kaiohMorreu && kaioh.Ficha.dead && !kaioh.ChefeQueNaoViraFantasma && kaioh.MortoDePe && !kaioh.Deitado
+						   && !EhCadaver(kaioh),
+						   $"morreu {kaiohMorreu}; chefe sem fantasma {kaioh.ChefeQueNaoViraFantasma}; de pe {kaioh.MortoDePe}; "
+						 + $"deitado {kaioh.Deitado}");
+			}
+
+			ServerPlayer? vilao = NascerDaBancada("majin_boo", inferno);
+			if (vilao != null) FazerMortoDoAlem(vilao);
+			AfirmarCad("C10. (374) (montagem) um Majin Boo nasceu no Inferno e virou morto do alem pelo `FazerMortoDoAlem` (o vilao que "
+					 + "volta no Inferno): chefe, morto e com a viagem feita",
+					   vilao != null && vilao.Papel is { EhChefe: true } && vilao.Ficha.dead && vilao.MorteJaViajou, vilao?.Name ?? "ninguem");
+			if (vilao != null)
+				AfirmarCad("C10i. (374) (controle) **O CHEFE QUE JA NASCE MORTO LA SEGUE COMO E**: o vilao do Inferno continua de pe e "
+						 + "de aureola (o `MorteJaViajou` aceso o separa do chefe que acabou de morrer)",
+						   !vilao.ChefeQueNaoViraFantasma && vilao.MortoDePe && !vilao.Deitado
+						   && Alem.TemAureola(vilao.Ficha.dead, vilao.MorteJaViajou) && !EhCadaver(vilao),
+						   $"chefe sem fantasma {vilao.ChefeQueNaoViraFantasma}; de pe {vilao.MortoDePe}; deitado {vilao.Deitado}");
+
+			ServerPlayer fantasma = ForjarMajin("bancada: fantasma Majin", ceu);
+			FazerMortoDoAlem(fantasma);
+			bool fantasmaDePe = !fantasma.ECadaver && fantasma.MortoDePe && Alem.TemAureola(fantasma.Ficha.dead, fantasma.MorteJaViajou);
+			GolpeResultado socoNoFantasma = GolpeNoNucleo(fantasma, porKi: false);
+			bool desfeito = fantasma.Combate.Desfeito, intocavel = fantasma.Combate.Intocavel;
+			// ...E SE REFAZ: o relogio dos 30 s (`CombatState.SegundosDesfeito`) anda no `CombatState.Tick`, o que o `TickCombate` roda em
+			// todo corpo do `_players` -- e o fantasma esta la; o cadaver nao (era por isso que ele ficava em pedacos pra sempre)
+			int segundos = 0;
+			for (; segundos < 600 && fantasma.Combate.Desfeito; segundos++) fantasma.Combate.Tick(1.0);
+			bool refez = !fantasma.Combate.Desfeito && !fantasma.Ficha.KO && !fantasma.Combate.Corpo.DeveMorrer() && fantasma.MortoDePe;
+			AfirmarCad("C10j. (374) (controle) **O FANTASMA MAJIN SEGUE SE DESFAZENDO, E SE REFAZ** (o dono: 'Fantasma pode manter, me "
+					 + "referi ao corpo quando falei morto'): de pe e de aureola no Ceu, o soco letal o desfaz em pedacos e o relogio de "
+					 + "30 s o refaz inteiro -- so o CORPO MORTO (o cadaver e o deitado dos 2 s) deixou de se desfazer",
+					   fantasmaDePe && socoNoFantasma.Desfez && desfeito && intocavel && refez,
+					   $"de pe e de aureola {fantasmaDePe}; desfez {socoNoFantasma.Desfez}; desfeito {desfeito}; intocavel {intocavel}; "
+					 + $"refez {refez} ({segundos} s)");
+		}
+		finally
+		{
+			// OS NPCS QUE AINDA ESTAO NO MUNDO SAEM PELA PORTA DE PRODUCAO (com o `PeerLeft` pra zona); o resto sai no `finally` da bancada
+			foreach (ServerPlayer nascido in nascidos)
+				if (_players.ContainsKey(nascido.Id)) RemoverNpc(nascido);
+		}
 	}
 }

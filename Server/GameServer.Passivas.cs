@@ -110,7 +110,8 @@ public sealed partial class GameServer
 		f.racialGanhoDeTreino = o.GanhoDeTreino;
 
 		// O TETO DE KI: quem DESCE preserva a razao (o que passa do teto novo se perde -- e o "lowering their ki" da Disrupcao); quem
-		// SOBE guarda o Ki que tinha (o tanque cresce, e enche com o tempo). O Demonic enche de uma vez (`EncherReservas`).
+		// SOBE guarda o Ki que tinha (o tanque cresce, e enche com o tempo). (2026-12-10, o pedido 378) O Demonic nao mexe mais no tanque: o
+		// Ki dele vai a 300% em RESERVA, logo abaixo, e enche de uma vez (`EncherReservas`).
 		if (Math.Abs(o.MaxKi - est.KiAplicado) > 1e-9)
 		{
 			double maxAntes = f.MaxKi;
@@ -124,9 +125,22 @@ public sealed partial class GameServer
 			if (o.MaxVigor < est.VigorAplicado) f.stamina *= o.MaxVigor / est.VigorAplicado;
 			est.VigorAplicado = o.MaxVigor;
 		}
+		// (2026-12-10, o pedido 378) A RESERVA DE KI (o Demonic Saiyan): quem SOBE guarda o Ki que tinha (a reserva enche no `EncherReservas`,
+		// logo abaixo); quem DESCE CORTA o Ki na reserva nova -- o que sobrou da reserva some, e o Ki que ja estava abaixo dela fica. O vigor,
+		// logo acima, DIVIDE, como era (o relato: o vigor ja ia a 300% -- "It does it for stam tho"); o Ki nao: varios caminhos ja cortam
+		// o Ki a 100% dentro da janela -- o nocaute (`CombatState.Nocautear`), o primeiro X (que libera o excesso), as somas
+		// `Math.Min(Ki + x, MaxKi)` e os `Ki = MaxKi` --, e a divisao por 3 depois deles deixava o Ki em 33% quando a reserva descia (a
+		// janela que fecha, o fim do combate, a forma Lendaria que o nocaute desfaz). O tanque (`MaxKi`) nao se mexe -- ver
+		// `Fighter.racialReservaDeKi`.
+		if (Math.Abs(o.ReservaDeKi - f.racialReservaDeKi) > 1e-9)
+		{
+			if (o.ReservaDeKi < f.racialReservaDeKi) f.Ki = Math.Min(f.Ki, f.MaxKi * o.ReservaDeKi);
+			f.racialReservaDeKi = o.ReservaDeKi;
+		}
 		if (o.EncherReservas)
 		{
-			f.Ki = f.MaxKi;
+			// (2026-12-10, o pedido 378) o Ki ate a RESERVA (3 tanques) e o vigor ate o teto -- era `f.Ki = f.MaxKi`, com o tanque 3x
+			f.Ki = f.MaxKi * o.ReservaDeKi;
 			f.stamina = f.maxstamina * o.MaxVigor;
 		}
 
@@ -140,7 +154,8 @@ public sealed partial class GameServer
 		c.FatorDosMembros = o.FatorDosMembros;
 		c.FatorDoNocaute = o.FatorDoNocaute;
 
-		if (o.BarraCheia && (f.powerMod < 1 || f.relaxado))
+		// (2026-12-15, o pedido 387) A Ferocidade nao desfaz o limite de BP combinado no treino com pesos. O jogador nao e a chave.
+		if (o.BarraCheia && (f.powerMod < 1 || f.relaxado) && !(_treinosDeAmizade.TryGetValue(pl.Id, out var treino) && treino.Alvo > 0))
 		{
 			f.powerMod = 1;
 			f.relaxado = false;

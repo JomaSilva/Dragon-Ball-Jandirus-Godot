@@ -46,6 +46,7 @@ public sealed partial class GameServer
 		ZoneKey terra = ZoneKey.Premade("Earth");
 		ZoneKey prisao = ZoneKey.Premade(PatrulhaGalactica.ZonaDaPrisao);
 		long adiantoAntes = AdiantoDoRelogioDeTeste;
+		var poderesAntes = pl.Poderes;   // (2026-12-09, os pedidos 337 e 338) a familia G10 faz o host admin
 		void Avancar(double segundos) => AdiantoDoRelogioDeTeste += (long)(segundos * 1000);
 		bool Ouviu(string trecho) => EscutaDeAvisos?.Any(a => a.Contains(trecho, StringComparison.Ordinal)) ?? false;
 		string Ultimos() => string.Join(" | ", (EscutaDeAvisos ?? []).TakeLast(3));
@@ -134,6 +135,7 @@ public sealed partial class GameServer
 			int craterasAntes = CraterasDePodDeTeste;
 			Avancar(3);
 			TickDaPatrulha();
+			long pousoDaG3 = NowMs();   // (2026-12-09, o pedido 346) a onda conta do pouso
 			c = _cacadas.GetValueOrDefault(pl.Id);
 			// (2026-10-31, o pedido 202) no instante da chegada so a PRIMEIRA nave esta no chao; as outras descem uma a uma, pelo pulso
 			int noPrimeiroInstante = c?.Naves.Count ?? 0, aindaNoCeu = c?.NoCeu.Count ?? 0;
@@ -187,8 +189,35 @@ public sealed partial class GameServer
 			Checa("(o pedido 198) G4. **NO MUNDO SORTEADO QUE A PATRULHA NUNCA VIU, ELE SE ESCONDE**: a nave da Terra decolou com o esquadrao, e "
 				  + "la nada pousa nem a caminho", encerrou && escondido, $"encerrou={encerrou} escondido={escondido}");
 			pl.Zone = zonaDeVerdade;
-			EscutaDeAvisos.Clear();
 			long agora = NowMs();
+			TickDaPatrulha();
+			c = _cacadas.GetValueOrDefault(pl.Id);
+
+			// ============================ G11. (2026-12-09, o pedido 346) a onda: de volta a Terra pouco depois do pouso da G3
+			FichaDaPatrulha? daOnda = FichaOuNulo(pl);
+			long onda = (long)(PatrulhaGalactica.SegundosEntreOndas(NivelDeProcurado(pl)) * 1000);
+			Checa("(o pedido 346) G11a. **SAIR E VOLTAR NAO CHAMA OUTRA ONDA ANTES DA HORA**: de volta a Terra pouco depois do pouso, a nave so "
+				  + "vem quando a onda do nivel vence (e nao em 10 s)", c != null && daOnda != null
+				  && Math.Abs(daOnda.ProximaOndaEm - (pousoDaG3 + onda)) < 2000 && c.ChegaEm == daOnda.ProximaOndaEm
+				  && c.ChegaEm - agora > (long)(PatrulhaGalactica.SegundosNoPlanetaConhecido * 1000) + 50,
+				  $"onda de {onda / 1000} s: vence em {((daOnda?.ProximaOndaEm ?? 0) - agora) / 1000.0:0.0} s, "
+				  + $"a nave chega em {(c == null ? -1 : (c.ChegaEm - agora) / 1000.0):0.0} s");
+			Checa("(o pedido 346) G11b. **QUANTO MAIS PROCURADO, MAIS SEGUIDA A ONDA**: 10 min no nivel 1, 8, 6, 4, e 2 min no maximo",
+				  Enumerable.Range(1, PatrulhaGalactica.NivelMaximo).Select(n => PatrulhaGalactica.SegundosEntreOndas(n)).SequenceEqual([600.0, 480, 360, 240, 120]),
+				  string.Join(", ", Enumerable.Range(1, PatrulhaGalactica.NivelMaximo).Select(n => PatrulhaGalactica.SegundosEntreOndas(n))));
+			var comoNoArquivo = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };   // as opcoes do `SalvarAPatrulha`
+			FichaDaPatrulha? lida = daOnda == null ? null : System.Text.Json.JsonSerializer.Deserialize<FichaDaPatrulha>(
+				System.Text.Json.JsonSerializer.Serialize(daOnda, comoNoArquivo), comoNoArquivo);
+			Checa("(o pedido 346) G11d. **A ONDA FICA NA FICHA** (e vai pro `patrulha.json`): sair do jogo, ou o servidor reiniciar, nao a zera",
+				  daOnda != null && daOnda.ProximaOndaEm > agora && lida?.ProximaOndaEm == daOnda.ProximaOndaEm,
+				  $"{daOnda?.ProximaOndaEm} -> {lida?.ProximaOndaEm}");
+			// ...e com a onda vencida, a memoria da Patrulha (10 s): a G4b de sempre
+			pl.Zone = sorteado;
+			TickDaPatrulha();
+			Avancar(Math.Max(0, (daOnda?.ProximaOndaEm ?? 0) - NowMs()) / 1000.0 + 1);
+			pl.Zone = zonaDeVerdade;
+			EscutaDeAvisos.Clear();
+			agora = NowMs();
 			TickDaPatrulha();
 			c = _cacadas.GetValueOrDefault(pl.Id);
 			Checa("(o pedido 198) G4b. **DE VOLTA A TERRA, ONDE JA FOI VISTO, A NAVE VEM EM 10 s**",
@@ -218,6 +247,8 @@ public sealed partial class GameServer
 				  $"zona {pl.Zone.Name}, KO {pl.Ficha.KO}, pena {(f == null ? 0 : (f.PresoAte - NowMs()) / 60000.0):0.0} min (nivel {nivel}); {Ultimos()}");
 			Checa("(o pedido 198) G5b. ...e a nave e o esquadrao vao embora", !_cacadas.ContainsKey(pl.Id)
 				  && esquadrao.TrueForAll(o => !_players.ContainsKey(o.Id)) && navesDaPrisao.Count > 0 && !_noChao.Any(o => navesDaPrisao.Contains(o.Id)));
+			Checa("(o pedido 346) G11c. **A PRISAO ZERA A ONDA** (com a ficha): solto e procurado de novo, ele nao espera a onda de antes",
+				  FichaOuNulo(pl) is { ProximaOndaEm: 0 }, $"{FichaOuNulo(pl)?.ProximaOndaEm}");
 			string recusa = PorQueAsEsferasPrendem(pl);
 			Checa("(o pedido 198) G5c. **O CAMPO DE FORCA**: a porta de toda saida do planeta (decolar, nave, teleporte) recusa, e diz quanto falta",
 				  recusa.Contains("campo de força", StringComparison.Ordinal) && recusa.Contains("faltam", StringComparison.Ordinal), recusa);
@@ -255,13 +286,16 @@ public sealed partial class GameServer
 			TickDaPatrulha();
 			c = _cacadas.GetValueOrDefault(pl.Id);
 			bool recolheu = c is { Pousou: false, Naves.Count: 0 } && esquadrao.TrueForAll(o => !_players.ContainsKey(o.Id)) && Ouviu("o esquadrão caiu");
-			Avancar(PatrulhaGalactica.SegundosEntreEsquadroes - 2);
+			double ondaDaG6 = PatrulhaGalactica.SegundosEntreOndas(NivelDeProcurado(pl));   // (2026-12-09, o pedido 346) e nao 2 min pra todos
+			Avancar(ondaDaG6 - 2);
 			TickDaPatrulha();
-			bool antesDosDois = c is { Pousou: false };
+			bool antesDaOnda = c is { Pousou: false };
 			Avancar(3);
 			TickDaPatrulha();
-			Checa("(o pedido 198) G6b. **O ESQUADRAO DERRUBADO: A NAVE DECOLA, E A PROXIMA SO EM 2 MIN**",
-				  recolheu && antesDosDois && c is { Pousou: true }, $"recolheu={recolheu} esperou={antesDosDois} pousou={c?.Pousou}");
+			Checa("(os pedidos 198 e 346) G6b. **O ESQUADRAO DERRUBADO: A NAVE DECOLA, E A PROXIMA SO QUANDO A ONDA DO NIVEL VENCE** "
+				  + "(abaixo do nivel maximo, mais que os 2 min de antes)",
+				  recolheu && antesDaOnda && c is { Pousou: true } && ondaDaG6 > PatrulhaGalactica.SegundosEntreEsquadroes,
+				  $"onda de {ondaDaG6} s (nivel {NivelDeProcurado(pl)}): recolheu={recolheu} esperou={antesDaOnda} pousou={c?.Pousou}");
 
 			// ============================ G7. a denuncia e a entrega
 			ServerPlayer delator = Forjar("bancada: o delator", pl.Pos + new Vec2(2 * T, 0));
@@ -269,6 +303,8 @@ public sealed partial class GameServer
 			delator.Zone = sorteado;
 			TickDaPatrulha();
 			bool escondidoDeNovo = !_cacadas.ContainsKey(pl.Id);
+			// (2026-12-09, o pedido 346) a onda do esquadrao da G6b vence antes da denuncia: a G7 mede a denuncia (a onda e da G11)
+			Avancar(Math.Max(0, (FichaOuNulo(pl)?.ProximaOndaEm ?? 0) - NowMs()) / 1000.0 + 1);
 			EscutaDeAvisos.Clear();
 			Verbo(delator, VerboDenunciar, "");
 			agora = NowMs();
@@ -388,6 +424,64 @@ public sealed partial class GameServer
 				  EscutaDoJornal.Any(x => x.Para == pl.Id) && !fio.aviso && fio.primeira == FraseDoDiaCalmo, $"aviso={fio.aviso} '{fio.primeira}'");
 			Checa("(o pedido 198) G9e. **OS VERBOS CABEM NO FIO** (ate 24 letras: o servidor le o nome com `GetString(24)`)",
 				  new[] { VerboDenunciar, VerboChamar, VerboFicha, VerboJornal }.All(v => v.Length <= 24));
+
+			// ============================ G10. (os pedidos 337 e 338) o admin solta o preso, ou muda a pena dele
+			MoveToZone(pl.Id, terra, MapaDaZonaOuCatalogo(terra)?.PontoLivrePerto(longe) ?? longe);
+			if (FichaOuNulo(pl) is { } doHost) ZerarOsCrimes(doHost);
+			pl.Poderes |= Protocol.Poder.Admin;
+			ServerPlayer preso = Forjar("Preso da Bancada", MapaDaZonaOuCatalogo(terra)?.PontoLivrePerto(longe + new Vec2(6 * T, 0)) ?? longe);
+			FichaDe(preso).PresoAte = NowMs() + 10 * 60_000;
+			TickDaPatrulha();
+			Checa("(os pedidos 337 e 338) G10. (premissa) O PRESO FORJADO CUMPRE 10 MIN no planeta prisao, atras do campo de forca",
+				  preso.Zone.Equals(prisao) && PorQueAsEsferasPrendem(preso).Contains("campo de força", StringComparison.Ordinal), $"zona {preso.Zone.Name}");
+			EscutaDeAvisos.Clear();
+			long penaAntes = FichaDe(preso).PresoAte;
+			Verbo(pl, "admin_pena_do_preso", preso.Name);
+			Checa("(o pedido 338) G10a. **SEM MINUTOS, O ADMIN LE QUANTO FALTA** -- e a pena fica como estava",
+				  Ouviu($"[admin] {preso.Name}: faltam ") && FichaDe(preso).PresoAte == penaAntes, Ultimos());
+			Verbo(pl, "admin_pena_do_preso", preso.Name + "|-5");
+			Checa("(o pedido 338) G10b. **MINUTOS FORA DA CONTA SAO RECUSADOS** (-5): o admin le o porque, e a pena fica",
+				  Ouviu("[admin] minutos inválidos: '-5'") && FichaDe(preso).PresoAte == penaAntes, Ultimos());
+			Verbo(pl, "admin_pena_do_preso", preso.Name + "|30");
+			Checa("(o pedido 338) G10c. **O ADMIN POE A PENA EM 30 MINUTOS CONTADOS DE AGORA**, e o preso le a pena nova na hora",
+				  Math.Abs(FichaDe(preso).PresoAte - NowMs() - 30 * 60_000) < 2000
+				  && Ouviu("PATRULHA GALÁCTICA: a sua pena foi revista -- faltam 30min00s.")
+				  && Ouviu($"[admin] a pena de {preso.Name} agora termina daqui a 30min00s."), Ultimos());
+			Verbo(pl, "admin_soltar_preso", preso.Name);
+			bool venceu = FichaDe(preso).PresoAte <= NowMs() && Ouviu($"[admin] {preso.Name} sai livre do {PatrulhaGalactica.NomeDaPrisao} agora.");
+			TickDaPatrulha();
+			Checa("(o pedido 337) G10d. **O ADMIN SOLTA O PRESO**: a pena vence na hora, e o tique solta com o recado de sempre e abre o campo de forca",
+				  venceu && FichaOuNulo(preso) is { PresoAte: 0 } && Ouviu("a sua pena acabou") && PorQueAsEsferasPrendem(preso).Length == 0, Ultimos());
+			List<string> doPreso = [.. EscutaDeAvisos.Where(a => a.StartsWith("PATRULHA GALÁCTICA:", StringComparison.Ordinal))];
+			Checa("(o pedido 337) G10e. ...E O PRESO NAO LE QUE FOI UM ADMIN (a regra do pedido 258): nem na pena nova nem na soltura",
+				  doPreso.Count >= 2 && !doPreso.Any(a => a.Contains("admin", StringComparison.OrdinalIgnoreCase)), string.Join(" | ", doPreso));
+			ServerPlayer fora = Forjar("Preso Fora da Bancada", MapaDaZonaOuCatalogo(terra)?.PontoLivrePerto(longe + new Vec2(-6 * T, 0)) ?? longe);
+			FichaDe(fora).PresoAte = NowMs() + 10 * 60_000;
+			RemoverNpc(fora);   // sai do jogo: a ficha fica
+			forjados.Remove(fora);
+			Verbo(pl, "admin_soltar_preso", "Preso Fora da Bancada");
+			Checa("(o pedido 337) G10f. **O PRESO FORA DO JOGO E SOLTO PELA FICHA**: a pena vence agora, e ele sai livre no proximo login",
+				  !_players.ContainsKey(fora.Id) && _patrulha.Values.Any(x => x.Nome == "Preso Fora da Bancada" && x.PresoAte > 0 && x.PresoAte <= NowMs())
+				  && Ouviu("[admin] Preso Fora da Bancada está fora do jogo: sai livre do "), Ultimos());
+			Verbo(pl, "admin_soltar_preso", pl.Name);
+			Checa("(o pedido 337) G10g. **QUEM NAO ESTA PRESO NAO E SOLTO NEM PRESO**: o admin le que ele nao esta preso",
+				  Ouviu($"[admin] {pl.Name} não está preso no ") && (FichaOuNulo(pl)?.PresoAte ?? 0) <= NowMs(), Ultimos());
+			var tradutor = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string EmIngles(string trecho) =>
+				tradutor.Traduzir((EscutaDeAvisos ?? []).FirstOrDefault(a => a.Contains(trecho, StringComparison.Ordinal)) ?? "");
+			string DescricaoEmIngles(string nome) =>
+				tradutor.Traduzir(Jandirus.Core.Verbos.ComandosDeAdmin.Todos.FirstOrDefault(c => c.Nome == nome)?.Descricao ?? "");
+			Checa("(os pedidos 337 e 338) G10h. **AS FRASES NOVAS SAEM EM INGLES** (as do admin, a do preso e as descricoes dos dois comandos)",
+				  EmIngles("a sua pena foi revista").Contains("your sentence was revised", StringComparison.Ordinal)
+				  && EmIngles(": faltam ").Contains("of sentence left", StringComparison.Ordinal)
+				  && EmIngles("minutos inválidos").Contains("invalid minutes", StringComparison.Ordinal)
+				  && EmIngles("agora termina daqui a").Contains("sentence now ends in", StringComparison.Ordinal)
+				  && EmIngles($"sai livre do {PatrulhaGalactica.NomeDaPrisao} agora").Contains("free now", StringComparison.Ordinal)
+				  && EmIngles("está fora do jogo").Contains("is offline", StringComparison.Ordinal)
+				  && EmIngles("não está preso").Contains("is not imprisoned", StringComparison.Ordinal)
+				  && DescricaoEmIngles("release").Contains("Galactic Patrol prison", StringComparison.Ordinal)
+				  && DescricaoEmIngles("prisontime").Contains("minutes from now", StringComparison.Ordinal),
+				  $"{EmIngles("a sua pena foi revista")} | {EmIngles("não está preso")} | {DescricaoEmIngles("prisontime")}");
 		}
 		catch (Exception e)
 		{
@@ -397,6 +491,7 @@ public sealed partial class GameServer
 		{
 			foreach (int alvo in _cacadas.Keys.ToList()) EncerrarACacada(alvo);
 			foreach (ServerPlayer o in forjados) RemoverNpc(o);
+			pl.Poderes = poderesAntes;
 			pl.Ficha.KO = false;
 			if (FichaOuNulo(pl) is { } fim) { ZerarOsCrimes(fim); fim.PresoAte = 0; }
 			MoveToZone(pl.Id, terra, PontoDeNascimento(terra));

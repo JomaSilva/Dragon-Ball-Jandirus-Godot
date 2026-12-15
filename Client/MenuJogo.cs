@@ -124,6 +124,8 @@ public partial class MenuJogo : CanvasLayer
 			cli.ModoDeRacasMudou += AoContas;   // (v0.3.0) o cartao do modo das racas mora na aba Admin, como o das contas
 			cli.CustosDoAlemMudou += AoContas;   // (2026-11-01, o pedido 213) e o dos custos do Outro Mundo tambem
 			cli.EscolhasChegaram += AoEscolhasDoGanhoDaSaga;   // (2026-12-06, o pedido 300) a resposta do cartao dos ganhos, guardada quando chega
+			cli.EscolhasChegaram += AoEscolhasDoBpInicial;   // (2026-12-08, o pedido 323) e a do cartao do BP inicial de raca e classe
+			cli.EscolhasChegaram += AoEscolhasDoProximoMundo;   // (2026-12-11, o pedido 369) e a do cartao do proximo mundo, na Zona de Perigo
 			cli.OnlineMudou += AoOnline;
 			cli.LimpezaMudou += AoLimpeza;
 			cli.TechMudou += AoTech;
@@ -165,6 +167,8 @@ public partial class MenuJogo : CanvasLayer
 			cli.ModoDeRacasMudou -= AoContas;
 			cli.CustosDoAlemMudou -= AoContas;
 			cli.EscolhasChegaram -= AoEscolhasDoGanhoDaSaga;
+			cli.EscolhasChegaram -= AoEscolhasDoBpInicial;
+			cli.EscolhasChegaram -= AoEscolhasDoProximoMundo;   // (2026-12-11, o pedido 369)
 			cli.OnlineMudou -= AoOnline;
 			cli.LimpezaMudou -= AoLimpeza;
 			cli.TechMudou -= AoTech;
@@ -356,6 +360,14 @@ public partial class MenuJogo : CanvasLayer
 			return;
 		}
 
+		if (Teclas.Bate("ui_guia", k))
+		{
+			if (Foco.AtalhosMudos || PauseMenu.Instancia?.Aberto == true) return;   // (2026-12-14, o pedido 376) O guia tambem se cala na pausa.
+			AlternarOGuia();
+			GetViewport().SetInputAsHandled();
+			return;
+		}
+
 		// ESC fecha o menu ANTES de o menu de pause ouvir a tecla (ele escuta em
 		// _UnhandledInput, que roda depois daqui)
 		// DESTACADO, o ESC que cai na tela do JOGO nao e do menu (ele mora noutra janela, e nao tapa nada): segue
@@ -375,8 +387,10 @@ public partial class MenuJogo : CanvasLayer
 	private void DesfazerUmaCamada()
 	{
 		if (FecharFicha()) { }
+		else if (_aba == AbaDoGuia && _busca.Text.Length > 0) AbrirNoGuia(_secaoDoGuia);
 		else if (_busca.HasFocus() && _busca.Text.Length > 0) { _busca.Text = ""; Redesenhar(); }
 		else if (_aba == "Learning" && _arvoreAberta.Length > 0) { FecharArvore(); Redesenhar(); }
+		else if (_aba == AbaDoGuia && _secaoDoGuia.Length > 0) AbrirSecaoDoGuia("");
 		else Fechar();
 	}
 
@@ -530,6 +544,8 @@ public partial class MenuJogo : CanvasLayer
 
 		if (_atributos.Tem(Protocol.Poder.Nav)) abas.Add("Nav");
 		if (_atributos.Tem(Protocol.Poder.Admin)) abas.Add(Verbos.Admin);
+		// (2026-12-14, o pedido 376) A aba e uma porta nova. No DM, o guia era um verb da Other.
+		abas.Add(AbaDoGuia);
 
 		return abas;
 	}
@@ -613,6 +629,7 @@ public partial class MenuJogo : CanvasLayer
 		"Sense" or "Scan" => ExtraDaAssinaturaDeSentidos(f),
 		Verbos.Outros => ExtraDaAssinaturaDeOutros(f),
 		Verbos.Admin => ExtraDaAssinaturaDeAdmin(f),
+		AbaDoGuia => ExtraDaAssinaturaDoGuia(),
 		_ => "",
 	};
 
@@ -930,7 +947,14 @@ public partial class MenuJogo : CanvasLayer
 				// TROCAR DE ABA FECHA A ARVORE. O original tambem nao guardava a arvore aberta entre
 				// visitas: `TreeWindowClose()` zera o CurrentTree (SkillTreesWindow.dm:287). Voltar pra
 				// Learning e cair na lista de arvores, que e a casa da aba.
-				b.Pressed += () => { if (qual != _aba) FecharArvore(); _aba = qual; Redesenhar(); };
+				b.Pressed += () =>
+				{
+					// (2026-12-14, o pedido 376) A aba abre o livro como F1, mesmo se havia uma consulta em outra aba.
+					if (qual == AbaDoGuia) { AbrirNoGuia(); return; }
+					if (qual != _aba) FecharArvore();
+					_aba = qual;
+					Redesenhar();
+				};
 				_barraAbas.AddChild(b);
 				_botoes[qual] = b;
 			}
@@ -958,7 +982,7 @@ public partial class MenuJogo : CanvasLayer
 		// remontagens por segundo que o pacote de ficha provocava com o menu aberto.
 		string sig = Assinatura(_aba, f);
 		if (sig.Length > 0 && _assinaturas.TryGetValue(_aba, out string? antiga)
-			&& antiga == sig && _conteudo.GetChildCount() > 0)
+			&& antiga == sig && _conteudo.GetChildCount() > 0 && BuscaDoGuiaEmDia())
 		{
 			_reaproveitadas++;
 			// ...MAS O QUE E VIVO SE REESCREVE -- o Ki, o zeni, o xp. Ver `_vivas`.
@@ -977,6 +1001,7 @@ public partial class MenuJogo : CanvasLayer
 		// O CAMPO EM QUE SE ESCREVE ATRAVESSA A REMONTAGEM -- ver `CampoQueAtravessa`.
 		CampoQueAtravessa? escrevendo = FocoMorreNaRemontagemDeTeste ? null : CampoQueAtravessa.De(CampoComOFoco(), _conteudo);
 		foreach (Node n in _conteudo.GetChildren()) { _conteudo.RemoveChild(n); n.QueueFree(); }
+		_buscasDoGuiaPorAba.Remove(_aba);   // (2026-12-14, o pedido 376) Apenas os achados novos voltam a marcar a aba.
 		Montar(f);
 		escrevendo?.Devolver(_conteudo);
 		double ms = (Time.GetTicksUsec() - t0) / 1000.0;
@@ -1061,6 +1086,7 @@ public partial class MenuJogo : CanvasLayer
 			case "Tech": AbaTech(); break;
 			case "Equip": AbaEquip(f); break;
 			case "Sense" or "Scan": AbaSentidos(f); break;
+			case AbaDoGuia: AbaGuia(); break;
 			default: AindaNao(_aba); break;
 		}
 	}
@@ -1216,7 +1242,8 @@ public partial class MenuJogo : CanvasLayer
 		// AS SKILLS ENTRAM NA BUSCA. O comentario da classe prometia "a busca vale pro jogo inteiro"
 		// e ela so varria os verbs: quem digitava "Afterimage" achava nada. Ver `AchadosDeSkills`.
 		int skills = AchadosDeSkills(termo);
-		if (lista.Count == 0 && skills == 0) Aviso("Nenhuma acao nem habilidade com esse nome.");
+		int guia = AchadosDoGuia(termo);
+		if (lista.Count == 0 && skills == 0 && guia == 0) Aviso("Nenhuma acao nem habilidade com esse nome.");
 	}
 
 	private void Botao(Verbo v, bool mostrarCategoria = false) => _conteudo.AddChild(BotaoDe(v, mostrarCategoria));

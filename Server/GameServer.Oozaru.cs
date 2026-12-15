@@ -101,7 +101,8 @@ public partial class GameServer
 			{
 				RecusaOozaru.SemMaestriaSsj =>
 					$"a lua ferve o seu sangue, e o Super Saiyajin ainda nao e SEU o bastante pra "
-					+ $"aguentar isso (maestria {pl.Forma.Maestria.De("ssj1"):0.#}% de 100%).",
+					// (2026-12-10, o pedido 375) o numero que o portao le (`Oozaru.MaestriaDoSsj`): no Lendario Primal, o do LSSJ1
+					+ $"aguentar isso (maestria {Oozaru.MaestriaDoSsj(pl.Forma.Maestria, Catalogo.IdSsj1):0.#}% de 100%).",
 
 				// A PORTA DE PODER DIZ QUANTO FALTA, e a porta e a DESTE personagem (o `ultrassjat`
 				// sorteado no nascimento) -- nao a constante de fabrica. Sem dizer quanto falta, o
@@ -410,7 +411,11 @@ public partial class GameServer
 		// maestria, alem de controlar ele, o personagem vai se transformar no ssj4". Ver o
 		// comentario de `Oozaru.ViraSsj4AoSair` -- ate aqui a regra pedia o SSJ4 pra dar o SSJ4.
 		// ================================================================================
-		if (Oozaru.ViraSsj4AoSair(era, pl.Race, pl.Forma.Despertou("ssj4"), dominio))
+		// (2026-12-10, o pedido 375) O SSJ4 DA ESCADA DO CORPO: o Lendario Primal pousa no `primal_legendary4` (o `ssj = 4` dele no DM), e
+		// nao no `ssj4` da escada Saiyajin, que nao e a dele -- ver `Oozaru.Ssj4DaEscada`. A liberacao, a porta, o `Atual` e o anuncio abaixo
+		// leem este id; pela `pl.Ficha.Class`, a classe que o perfil das formas le.
+		string idSsj4 = Oozaru.Ssj4DaEscada(pl.Ficha.Class);
+		if (Oozaru.ViraSsj4AoSair(era, pl.Race, pl.Forma.Despertou(idSsj4), dominio))
 		{
 			// ============================ LIBERAR SEM CONSUMIR A ESTREIA ============================
 			// `Liberar` e nao `Entrar`, e e A razao pela qual os dois bits foram separados: `Entrar`
@@ -425,7 +430,7 @@ public partial class GameServer
 			// O `Atual =` continua sendo escrita direta pelo mesmo motivo de antes: `Entrar` faria
 			// as duas coisas de uma vez, e so uma delas e verdade neste ponto.
 			// ==================================================================================
-			if (pl.Forma.Liberar("ssj4"))
+			if (pl.Forma.Liberar(idSsj4))
 				Avisar(pl, "DOMINANDO A FERA VOCE ENTENDEU O QUE ELA E: o Super Saiyajin 4 esta ao "
 						 + "seu alcance. Suba ate ele quando quiser.");
 
@@ -434,13 +439,13 @@ public partial class GameServer
 			// com 2,5 bilhoes de base, com a porta em 10,5-21. Abaixo da porta (os 5 bi, ou a metade com o mestre: `PortaDeBp`), a fera se
 			// desfaz e o corpo fica na BASE; o SSJ4 continua liberado (o `Liberar` de cima), e o C o leva la quando o BP chegar.
 			// ===================================================================================================================
-			if (Catalogo.Def("ssj4") is { } ssj4 && pl.Ficha.BP < pl.Forma.PortaDeBp(ssj4))
+			if (Catalogo.Def(idSsj4) is { } ssj4 && pl.Ficha.BP < pl.Forma.PortaDeBp(ssj4))
 			{
 				Avisar(pl, $"voce volta ao normal: o Super Saiyajin 4 pede {pl.Forma.PortaDeBp(ssj4):N0} de BP base.");
 				return;
 			}
 
-			pl.Forma.Atual = "ssj4";
+			pl.Forma.Atual = idSsj4;
 			AplicarForma(pl);
 			Avisar(pl, "voce tenta voltar ao normal e para como SUPER SAIYAJIN 4.");
 
@@ -466,7 +471,7 @@ public partial class GameServer
 			// A estreia continua devendo (`Liberar` e nao `Entrar`, ver acima): a cena cheia do SSJ4
 			// toca na primeira vez que ele SUBIR ate la apertando o C.
 			// ==========================================================================================
-			AnunciarForma(pl, Catalogo.IdBase, "ssj4", estreia: false, semCena: true);
+			AnunciarForma(pl, Catalogo.IdBase, idSsj4, estreia: false, semCena: true);
 			GD.Print($"[server] {pl.Name} saiu do Oozaru Dourado direto pro SSJ4");
 		}
 	}

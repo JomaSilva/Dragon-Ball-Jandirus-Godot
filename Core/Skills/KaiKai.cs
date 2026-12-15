@@ -72,7 +72,50 @@ public static class KaiKai
 	/// </summary>
 	public static bool MesmoNome(string a, string b) =>
 		string.Equals(a.Replace('_', ' ').Trim(), b.Replace('_', ' ').Trim(), StringComparison.OrdinalIgnoreCase);
+
+	// =====================================================================
+	// AS CINCO TELAS DE DESTINO (2026-12-07, o pedido 312)
+	// =====================================================================
+	// O dono: "esse poder do demonic deveria ser igual ao kai kai q ja funciona perfeitamente no game". A tela do Kai Kai serve os cinco
+	// verbos que escolhem um planeta: o Kai Kai e o Devil Bringer (o mesmo funil no servidor, `GameServer.SaltarPelaTela`), o Rasgo
+	// Dimensional e o Atalho Sagrado (cada um com a lista e o preco dele) e o Ir ao Ceu ou ao Inferno do juiz. O fio leva o VERBO
+	// (`FioDoKaiKai`) e o cliente acha a tela por `TelaDe`. Os subtitulos dizem so o que o codigo faz. `Telas` vem DEPOIS das cinco: o
+	// inicializador estatico roda na ordem do texto.
+	public static TelaDeDestinos TelaKaiKai { get; } = new("Kai_Kai", "o Kai Kai", "do Kai Kai", "KAI KAI",
+		"Escolha o planeta: você aparece lá na hora, com quem estiver colado em você. Gasta só um pouco de Ki.", "os doze de sempre", true);
+
+	public static TelaDeDestinos TelaDevilBringer { get; } = new("Devil_Bringer", "o Devil Bringer", "do Devil Bringer",
+		"DEVIL BRINGER",
+		"Escolha o mundo: o poder demoníaco rasga a realidade e você reaparece lá, com quem estiver colado em você. Gasta só um pouco de Ki.",
+		"os onze de sempre", true);
+
+	public static TelaDeDestinos TelaRasgo { get; } = new("RiftTeleport", "o rasgo", "do rasgo", "RASGO DIMENSIONAL",
+		"Escolha o destino do rasgo dimensional: ele só abre com o Ki cheio, gasta todo ele e leva só você.", "destinos", false);
+
+	public static TelaDeDestinos TelaAtalho { get; } = new("Holy_Shortcut", "o atalho", "do atalho", "ATALHO SAGRADO",
+		"Escolha o lado do atalho sagrado: ele leva quem estiver colado em você e cobra metade do Ki.", "destinos", false);
+
+	public static TelaDeDestinos TelaJuiz { get; } = new("Go_To_Heaven_Or_Hell", "o juiz", "do juiz",
+		"CÉU OU INFERNO", "Escolha para onde o juiz vai.", "destinos", false);
+
+	public static IReadOnlyList<TelaDeDestinos> Telas { get; } = [TelaKaiKai, TelaDevilBringer, TelaRasgo, TelaAtalho, TelaJuiz];
+
+	/// <summary>A tela deste verbo (o que vem no fio); verbo desconhecido = nulo.</summary>
+	public static TelaDeDestinos? TelaDe(string verbo)
+	{
+		foreach (TelaDeDestinos t in Telas)
+			if (string.Equals(t.Verbo, verbo, StringComparison.Ordinal)) return t;
+		return null;
+	}
 }
+
+/// <summary>
+/// (2026-12-07, o pedido 312) UMA TELA DE DESTINOS: o verbo que o clique manda (`Verbo:chave`), como as frases do servidor a chamam
+/// (`ONome`: "o Devil Bringer pede ..."; `NaTela`: "na tela do Devil Bringer"), o titulo e o subtitulo da tela, o rotulo da primeira
+/// parte (os destinos fixos) e se a segunda parte (os mundos gerados que algum jogador ja pisou) existe. Ver `KaiKai.Telas`.
+/// </summary>
+public sealed record TelaDeDestinos(string Verbo, string ONome, string NaTela, string Titulo, string Subtitulo,
+									string RotuloDosFixos, bool ComGerados);
 
 /// <summary>
 /// UMA LINHA DA TELA DO KAI KAI. <see cref="Chave"/> e o que o botao manda no verbo (`Kai_Kai:chave`): o nome da zona pro mapa feito

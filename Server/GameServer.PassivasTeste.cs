@@ -27,8 +27,9 @@ namespace Jandirus.Server;
 ///      raio vermelhos, e o Kamehameha x10 sem os 10%; CONTRA-EXEMPLOS `Passivas.LimiteEmQualquerFormaDeTeste`,
 ///      `Passivas.LimiteSemVermelhoDeTeste` e `Passivas.KamehamehaPedeOPisoDeTeste`), Roaring Evolution.
 ///   D. LENDARIO -- Overflowing Power (e o desabafo), Unstoppable Force, Escalating Power.
-///   E. LENDARIO PRIMAL -- Overflowing Ki, Primal Bloodlust, Demonic Saiyan (as recusas, a carga parada, o tanque 3x), Legendary
-///      Resurrection.
+///   E. LENDARIO PRIMAL -- Overflowing Ki, Primal Bloodlust, Demonic Saiyan (as recusas, a carga parada e -- 2026-12-10, o pedido 378 --
+///      o Ki em 300% de RESERVA, com o tanque de antes: pela ficha, pelo tique da carga, no poder, na janela que fecha e no nocaute),
+///      Legendary Resurrection.
 ///   F. MEIO-SAIYAJIN -- Prodigy, Immeasurable Potential, Hidden Talent, Blazing Spirit.
 ///   G. HUMANO -- Persistence, Second Wind, Sheer Willpower, Max Power, e a linha da Tensao pela tecla C.
 ///   H. NAMEKUSEIJIN -- Resilience, Warrior's Vitality, Spirit Disruption.
@@ -134,6 +135,26 @@ public partial class GameServer
 		{
 			double passo = Math.Min(dt, segundos - feito);
 			AdiantoDoRelogioDeTeste += (long)Math.Round(passo * 1000);
+			TickDasRaciais(pl, passo);
+			feito += passo;
+		}
+	}
+
+	/// <summary>
+	/// (2026-12-10, o pedido 378) O relogio anda `segundos` e o corpo passa por tres lacos do `TickDosRelogiosDoCorpo`, na ordem de la: a
+	/// FORMA (`TickDaForma`, so com `comAForma`: o dreno dela, e o nocaute que a desfaz), a CARGA (`TickDaCarga`: a regeneracao, o preco do
+	/// excesso, o corte duro e a aura) e o racial. Os do meio (o voo, o nado, a fera...) ficam de fora: o corpo da bancada nao voa e nao esta
+	/// na agua. Sem `comAForma` o dreno da forma nao entra (as reguas da carga medem a reserva sem ele). O `AndarPs` so tem o racial.
+	/// </summary>
+	private void AndarComACargaPs(ServerPlayer pl, double segundos, double dt = 0.5, bool comAForma = false)
+	{
+		double feito = 0;
+		while (feito < segundos - 1e-9)
+		{
+			double passo = Math.Min(dt, segundos - feito);
+			AdiantoDoRelogioDeTeste += (long)Math.Round(passo * 1000);
+			if (comAForma) TickDaForma(pl, passo);
+			TickDaCarga(pl, passo);
 			TickDasRaciais(pl, passo);
 			feito += passo;
 		}
@@ -944,27 +965,136 @@ public partial class GameServer
 				  $"carga {d.Racial.DemonicoCargaDesde}, ocupacao {OcupacaoDe(d)}");
 		Recusa();
 		double maxKiBase = d.Ficha.MaxKi;
+		// (2026-12-10, o pedido 378) o custo das tecnicas ANTES de acender (o `BaseDrain`, que cresce com a raiz do `MaxKi`)
+		double custoBase = d.Ficha.BaseDrain();
 		d.Ficha.Ki = d.Ficha.MaxKi * 0.5;
 		List<string> acendeu = Ouvir(() => AndarPs(d, 15.5, dt: 0.5));
-		AfirmarPs("...15 s PARADO: acende, a recarga de 20 min comeca, e o Ki e o folego vao a 300% (o tanque triplica e enche)",
-				  d.Racial.DemonicoDesde >= 0 && PertoPs(d.Ficha.racialMaxKi, 3) && PertoPs(d.Ficha.Ki, d.Ficha.MaxKi, 1)
-				  && PertoPs(d.Ficha.MaxKi / maxKiBase, 3, 1e-3)
+		// ============================ (2026-12-10, o pedido 378) O KI EM 300% E RESERVA ============================
+		// O relato: "Demonic Saiyan does not increase ki reserves to 300% like its supposed to. It does it for stam tho". O tanque triplicava
+		// e enchia: a ficha, a barra e o poder liam Ki 100%. Agora o tanque fica do tamanho de antes e o Ki vai a 300% dele, em RESERVA
+		// (`Fighter.racialReservaDeKi`) -- e o dono, perguntado se esse Ki "aumenta o poder ou e so combustivel": "Aumenta o poder".
+		// As reguas DSa-DSk trocam as do tanque 3x (o `racialMaxKi` em 3, o Ki igual ao `MaxKi`, o tanque que volta a 1x): elas afirmavam o
+		// desenho de antes, que o dono mudou. A LINHA DO TEMPO anda em ciclos de 15 s: acende aos 15 s da carga (chame de t), e cada janela
+		// vai de t+15k a t+15k+10 -- DSa-DSf ate t+3, DSg em t+11, DSh em t+16, DSj em t+25,5 e DSi em t+30,6; a DSk e num corpo novo.
+		// ==========================================================================================================
+		AfirmarPs("DSa. (378) 15 s PARADO: acende, a recarga de 20 min comeca, e o Ki e o folego vao a 300% -- o Ki em RESERVA, com o tanque "
+				  + "do tamanho de antes",
+				  d.Racial.DemonicoDesde >= 0 && PertoPs(d.Ficha.racialReservaDeKi, 3) && PertoPs(d.Ficha.racialMaxKi, 1)
+				  && PertoPs(d.Ficha.MaxKi / maxKiBase, 1, 1e-3) && PertoPs(d.Ficha.Ki / d.Ficha.MaxKi, 3, 1e-3)
+				  && PertoPs(d.Ficha.stamina / d.Ficha.maxstamina, 3, 1e-3)
 				  && EstadoRacial.FaltaDaRecarga(d.Ficha.RecargasRaciais, Passivas.Demonico, NowMs()) > 19 * 60,
-				  $"desde {d.Racial.DemonicoDesde}, racialMaxKi {d.Ficha.racialMaxKi:0.##}, Ki {d.Ficha.Ki:0}/{d.Ficha.MaxKi:0} | {Ultimos(acendeu)}");
+				  $"desde {d.Racial.DemonicoDesde}, reserva {d.Ficha.racialReservaDeKi:0.##}, racialMaxKi {d.Ficha.racialMaxKi:0.##}, Ki "
+				  + $"{d.Ficha.Ki:0}/{d.Ficha.MaxKi:0} (antes {maxKiBase:0}), folego {d.Ficha.stamina / d.Ficha.maxstamina:P0} | {Ultimos(acendeu)}");
+		// O RELATO, pela ficha que o cliente recebe (`FichaVisivel`, o pacote do `MandarFicha`): NO JOGO DE ANTES ESTA REGUA REPROVA -- a ficha
+		// dizia Ki 100% e vigor 300%, o Ki maximo 3x, e as tecnicas custavam 1,9x (a raiz de 3 vezes o Mindless Beast).
+		var vista = FichaVisivel(d);
+		double custoAceso = d.Ficha.BaseDrain() / custoBase;
+		AfirmarPs("DSb. (378) o RELATO, pela ficha que o cliente recebe: Ki 300% e vigor 300%, o Ki maximo de antes, e as tecnicas custam so "
+				  + "os +10% do Mindless Beast",
+				  PertoPs(vista.RazaoDeKi, 3, 1e-3) && PertoPs(vista.RazaoDeVigor, 3, 1e-3) && PertoPs(vista.MaxKi / maxKiBase, 1, 1e-3)
+				  && PertoPs(custoAceso, Passivas.ConsumoDemonico, 1e-3),
+				  $"Ki {vista.RazaoDeKi:P0}, vigor {vista.RazaoDeVigor:P0}, Ki maximo {vista.MaxKi:0} (antes {maxKiBase:0}), custo {custoAceso:0.###}x");
 		AfirmarPs("...Mindless Beast (+10% de consumo, vezes o -5% do rabo) e Primitive Rage (+10% nos efeitos de membro)",
 				  PertoPs(d.Ficha.racialCustoKi, 0.95 * 1.10, 1e-6) && PertoPs(d.Combate.FatorDosMembros, 1.10),
 				  $"custo {d.Ficha.racialCustoKi:0.####}, membros {d.Combate.FatorDosMembros:0.##}");
-		AndarPs(d, 10.5, dt: 0.5);
-		AfirmarPs("...a janela de 10 s fecha (o tanque volta a 1x) ate o proximo ciclo", PertoPs(d.Ficha.racialMaxKi, 1),
-				  $"racialMaxKi {d.Ficha.racialMaxKi:0.##}");
+		// O PODER (o dono: "Aumenta o poder"): o mesmo corpo, no mesmo instante, com o Ki da reserva e com o tanque so cheio -- o `kiratio` e a
+		// propria razao acima de 1 (`Fighter.RazaoDoKiNoPoder`) e o pacote de estado (`statusBuff`) vai junto. O Ki volta ao da reserva no fim.
+		double kiDaReserva = d.Ficha.Ki;
+		d.Ficha.PowerLevel();
+		double razao300 = d.Ficha.kiratio, estado300 = d.Ficha.statusBuff, expresso300 = d.Ficha.expressedBP;
+		d.Ficha.Ki = d.Ficha.MaxKi;
+		d.Ficha.PowerLevel();
+		double razao100 = d.Ficha.kiratio, estado100 = d.Ficha.statusBuff, expresso100 = d.Ficha.expressedBP;
+		d.Ficha.Ki = kiDaReserva;
+		d.Ficha.PowerLevel();
+		AfirmarPs("DSc. (378) o PODER: o Ki da reserva entra como o da tecla C -- kiratio 3, e o pacote de estado 3x o do tanque so cheio",
+				  PertoPs(razao300, 3, 1e-3) && PertoPs(razao100, 1, 1e-9) && PertoPs(estado300 / Math.Max(estado100, 1e-9), 3, 1e-3),
+				  $"kiratio {razao300:0.###} contra {razao100:0.###}, statusBuff {estado300:0.###} contra {estado100:0.###}, poder expresso "
+				  + $"{expresso300 / Math.Max(expresso100, 1e-9):0.###}x");
+		// A RESERVA ATRAVESSA O TIQUE DA CARGA de producao (`TickDaCarga`, que o `AndarPs` nao roda): o preco do excesso nao a escorre nem
+		// morde, o corte duro (o teto de 200% do jogo) nao a corta, e a aura da carga nao acende. A aura e lida no primeiro tique.
+		VidaDosMembrosPs(d, 1);
+		AndarComACargaPs(d, 0.5);
+		AfirmarPs("DSd. (378) a aura da carga fica APAGADA no tique da carga (`TickDaCarga`): o Ki da reserva nao e carga", !d.AuraDeCarga,
+				  $"aura {d.AuraDeCarga}, Ki {d.Ficha.Ki / d.Ficha.MaxKi:P1}");
+		AndarComACargaPs(d, 1.5);
+		double membroD = d.Combate.Corpo.Partes.Where(parte => !parte.Decepado).Min(parte => parte.Fracao);
+		AfirmarPs("DSe. (378) a RESERVA atravessa o tique da carga: 2 s depois o Ki continua em 300% (nao escorre, nao morde, o corte duro nao "
+				  + "a corta), e nenhum membro ferido",
+				  PertoPs(d.Ficha.Ki / d.Ficha.MaxKi, 3, 1e-3) && membroD >= 1 - 1e-9,
+				  $"Ki {d.Ficha.Ki / d.Ficha.MaxKi:P1}, membro mais ferido {membroD:P1}");
+		// O PAR da DSd e da DSe: o mesmo Ki de 300% num Lendario Primal SEM a reserva, pelo mesmo tique, cai ao teto duro e acende a aura
+		// da carga -- o caminho medido corta e acende. Ele nasce no lugar do `d` (nao gasta um corredor da zona: os corpos das familias
+		// seguintes nascem onde nasciam).
+		ServerPlayer semReserva = ForjarPs("Lendario Primal sem a reserva", "Saiyan", "Legendary Primal Saiyan", bp: 5e8, linhagem: "Primal Saiyan",
+										   onde: d.Pos);
+		semReserva.Ficha.Ki = semReserva.Ficha.MaxKi * Passivas.ReservaDemonica;
+		AndarComACargaPs(semReserva, 0.5);
+		AfirmarPs("DSf. (378) (o par) o mesmo Ki de 300% num corpo SEM a reserva, pelo mesmo tique da carga, cai ao teto duro (200% ou menos) "
+				  + "e acende a aura da carga",
+				  semReserva.Ficha.Ki <= semReserva.Ficha.MaxKi * CargaDeKi.TetoDoJogo + 1e-6 && semReserva.AuraDeCarga,
+				  $"Ki {semReserva.Ficha.Ki / semReserva.Ficha.MaxKi:P1}, teto duro {CargaDeKi.TetoDuro(semReserva.Ficha) / semReserva.Ficha.MaxKi:P0}, "
+				  + $"aura {semReserva.AuraDeCarga}");
+		double kiAntes = d.Ficha.Ki, folegoAntes = d.Ficha.stamina;
+		AndarPs(d, 8, dt: 0.5);
+		AfirmarPs("DSg. (378) a janela de 10 s fecha: a reserva volta a 1, o Ki volta a 100% (o que sobrou da reserva some) e o folego cai "
+				  + "a um terco",
+				  PertoPs(d.Ficha.racialReservaDeKi, 1) && PertoPs(d.Ficha.Ki / kiAntes, 1.0 / 3, 1e-3)
+				  && PertoPs(d.Ficha.stamina / folegoAntes, 1.0 / 3, 1e-3),
+				  $"reserva {d.Ficha.racialReservaDeKi:0.##}, Ki {d.Ficha.Ki / d.Ficha.MaxKi:P1} (era {kiAntes / d.Ficha.MaxKi:P1}), folego "
+				  + $"{d.Ficha.stamina / folegoAntes:P1} do que era");
 		d.Ficha.Ki = d.Ficha.MaxKi * 0.2;
 		AndarPs(d, 5, dt: 0.5);
-		AfirmarPs("...e aos 15 s ele ENCHE de novo a 300% -- nao soma 300 + 300, refaz os 300",
-				  PertoPs(d.Ficha.racialMaxKi, 3) && PertoPs(d.Ficha.Ki, d.Ficha.MaxKi, 1), $"Ki {d.Ficha.Ki:0}/{d.Ficha.MaxKi:0}");
+		AfirmarPs("DSh. (378) e aos 15 s ele ENCHE de novo a 300% -- nao soma 300 + 300, refaz os 300",
+				  PertoPs(d.Ficha.racialReservaDeKi, 3) && PertoPs(d.Ficha.Ki / d.Ficha.MaxKi, 3, 1e-3)
+				  && PertoPs(d.Ficha.stamina / d.Ficha.maxstamina, 3, 1e-3),
+				  $"reserva {d.Ficha.racialReservaDeKi:0.##}, Ki {d.Ficha.Ki / d.Ficha.MaxKi:P1}, folego {d.Ficha.stamina / d.Ficha.maxstamina:P1}");
+		// O FECHAMENTO CORTA, E NAO DIVIDE (`GameServer.EscreverOEfeitoRacial`): o que sobrou da reserva some, e o Ki abaixo do tanque fica.
+		// A divisao por 3 (a regra do vigor) empilhava com os caminhos que ja cortam o Ki a 100% dentro da janela -- o nocaute, o primeiro
+		// X, as somas `Math.Min(Ki + x, MaxKi)` -- e o Ki terminava em 33%. Aqui o jogador gastou parte da reserva: 150% na janela de t+15.
+		d.Ficha.Ki = d.Ficha.MaxKi * 1.5;
+		AndarPs(d, 9.5, dt: 0.5);
+		AfirmarPs("DSj. (378) o fechamento CORTA, e nao divide: com o Ki em 150% (parte da reserva gasta) a janela fecha e o Ki fica em 100% "
+				  + "(a divisao daria 50%)",
+				  PertoPs(d.Ficha.racialReservaDeKi, 1) && PertoPs(d.Ficha.Ki / d.Ficha.MaxKi, 1, 1e-3),
+				  $"reserva {d.Ficha.racialReservaDeKi:0.##}, Ki {d.Ficha.Ki / d.Ficha.MaxKi:P1}");
+		// O FIM DO COMBATE: o ciclo de t+30 enche a 300% de novo, e a tag que cai apaga o Demonic -- a reserva desce e corta o que sobrou.
+		AndarPs(d, 5, dt: 0.5);
+		double kiNoFim = d.Ficha.Ki;
 		d.Combate.EmCombate = 0;
 		AndarPs(d, 0.1);
-		AfirmarPs("...e o fim do combate o apaga", d.Racial.DemonicoDesde < 0 && PertoPs(d.Ficha.racialMaxKi, 1),
-				  $"desde {d.Racial.DemonicoDesde}");
+		AfirmarPs("DSi. (378) e o fim do combate o apaga: a reserva volta a 1 e o Ki volta a 100% (o que sobrou da reserva some)",
+				  d.Racial.DemonicoDesde < 0 && PertoPs(d.Ficha.racialReservaDeKi, 1) && PertoPs(d.Ficha.Ki / kiNoFim, 1.0 / 3, 1e-3),
+				  $"desde {d.Racial.DemonicoDesde}, reserva {d.Ficha.racialReservaDeKi:0.##}, Ki {d.Ficha.Ki / d.Ficha.MaxKi:P1} (era "
+				  + $"{kiNoFim / d.Ficha.MaxKi:P1})");
+		// O NOCAUTE NA JANELA, PELA ORDEM DE PRODUCAO: o `TickDaForma` (o primeiro laco do `TickDosRelogiosDoCorpo`, antes do racial) desfaz
+		// a forma de quem cai -- a Lendaria tambem --, e o Demonic apaga com ela (o `Calcular` o apaga fora das formas Lendarias). O
+		// `Nocautear` ja cortou o Ki a 100% (a regra do nocaute, o item 7 do playtest de 2026-10-10); a reserva desce de 3 a 1 e o corte do
+		// fechamento nao tira mais nada: 100%, e nao os 33% da divisao. Num corpo novo (o `d` apagou na DSi), aceso pelo caminho do `d` --
+		// a forma Lendaria, a tag de combate, os 2 min de luta e os 15 s parado --, no lugar dele (nao gasta um corredor da zona).
+		ServerPlayer nocauteado = ForjarPs("Saiyajin Demoniaco nocauteado", "Saiyan", "Legendary Primal Saiyan", bp: 5e8, linhagem: "Primal Saiyan",
+										   onde: d.Pos);
+		nocauteado.Forma.Liberar("primal_legendary");
+		EntrarPs(nocauteado, "primal_legendary");
+		nocauteado.Combate.EmCombate = 90;
+		nocauteado.Forma.CombateSegundos = 130;
+		AndarPs(nocauteado, 0.1);
+		UsarHabilidade(nocauteado, Passivas.Demonico);
+		AndarPs(nocauteado, 15.5, dt: 0.5);
+		double reservaAntesDoNocaute = nocauteado.Ficha.racialReservaDeKi, kiAntesDoNocaute = nocauteado.Ficha.Ki / nocauteado.Ficha.MaxKi;
+		nocauteado.Combate.Nocautear(60);
+		AndarComACargaPs(nocauteado, 0.5, comAForma: true);
+		AfirmarPs("DSk. (378) o NOCAUTE na janela, pela ordem de producao: a forma Lendaria cai, o Demonic apaga, a reserva volta a 1 e o Ki "
+				  + "fica em 100% (e nao 33%)",
+				  PertoPs(reservaAntesDoNocaute, 3) && PertoPs(kiAntesDoNocaute, 3, 1e-3) && nocauteado.Ficha.KO && nocauteado.Forma.NaBase
+				  && nocauteado.Racial.DemonicoDesde < 0 && PertoPs(nocauteado.Ficha.racialReservaDeKi, 1)
+				  && PertoPs(nocauteado.Ficha.Ki / nocauteado.Ficha.MaxKi, 1, 1e-3),
+				  $"antes do nocaute: reserva {reservaAntesDoNocaute:0.##}, Ki {kiAntesDoNocaute:P1}; depois: KO {nocauteado.Ficha.KO}, forma "
+				  + $"{nocauteado.Forma.Atual}, desde {nocauteado.Racial.DemonicoDesde}, reserva {nocauteado.Ficha.racialReservaDeKi:0.##}, Ki "
+				  + $"{nocauteado.Ficha.Ki / nocauteado.Ficha.MaxKi:P1}");
+		// ...e ele levanta e sai da luta (o `d` saiu na DSi): as familias seguintes nao acham na zona um corpo caido nem uma tag de combate.
+		nocauteado.Combate.Levantar();
+		nocauteado.Combate.EmCombate = 0;
 
 		// ---- Legendary Resurrection ----
 		ServerPlayer res = ForjarPs("Lendario Primal que volta", "Saiyan", "Legendary Primal Saiyan", bp: 5e8, linhagem: "Primal Saiyan");

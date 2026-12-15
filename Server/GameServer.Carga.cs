@@ -222,6 +222,9 @@ public sealed partial class GameServer
 		if (!CargaDeKi.TetoPelaFormulaDoDmDeTeste)
 		{
 			double teto = CargaDeKi.TetoDeCargaNaoEDuroDeTeste ? f.MaxKi * CargaDeKi.TetoDoJogo : CargaDeKi.TetoDuro(f);
+			// (2026-12-10, o pedido 378) ...E NUNCA ABAIXO DA RESERVA, nas duas pontas (o teto duro e o do defeito injetado): o Ki que o Demonic
+			// Saiyan aceso tem a 300% na janela de 10 s e dele, e nao carga a cortar -- ver `CargaDeKi.Reserva`. Fora dela, o `MaxKi`: nada muda.
+			teto = Math.Max(teto, CargaDeKi.Reserva(f));
 			if (f.Ki > teto) f.Ki = teto;
 		}
 

@@ -207,7 +207,7 @@ public sealed partial class GameServer
 		var posse = new PosseDoTuffle
 		{
 			Tuffle = a, Hospede = b, FichaDoTuffle = a.Ficha, CombateDoTuffle = a.Combate,
-			Corpo = new DisfarceG12 { Nome = NomeVisivel(b), Raca = b.Race, Genero = b.Genero, Visual = VisualVisivel(b).Copiar() },
+			Corpo = CorpoDoHospede(a, b),
 		};
 		a.Ficha = emprestada;
 		a.Combate = corpo;
@@ -317,7 +317,7 @@ public sealed partial class GameServer
 		var posse = new PosseDoTuffle
 		{
 			Tuffle = a, Hospede = b, FichaDoTuffle = a.Ficha, CombateDoTuffle = a.Combate, Permanente = true,
-			Corpo = new DisfarceG12 { Nome = NomeVisivel(b), Raca = b.Race, Genero = b.Genero, Visual = VisualVisivel(b).Copiar() },
+			Corpo = CorpoDoHospede(a, b),
 			RacaDoTuffle = a.Race, ClasseDoTuffle = a.Class, LivroDoTuffle = a.Livro, FormaDoTuffle = a.Forma,
 		};
 		a.Ficha = copia;
@@ -422,6 +422,13 @@ public sealed partial class GameServer
 						&& Vec2.Distance(o.Pos, a.Pos) <= AlcanceDeUso)
 			.OrderBy(o => Vec2.Distance(o.Pos, a.Pos))
 			.FirstOrDefault();
+
+	/// <summary>
+	/// O CORPO QUE O TUFFLE VESTE -- o nome, a raca, o genero e a cara do hospede, e (2026-12-09, o pedido 355) a DIFERENCA DE IDADE entre o
+	/// hospede e o Tuffle: o corpo de crianca nao tem filho (`IdadeQueConta`), e cresce junto com quem o usa.
+	/// </summary>
+	private DisfarceG12 CorpoDoHospede(ServerPlayer a, ServerPlayer b) =>
+		new() { Nome = NomeVisivel(b), Raca = b.Race, Genero = b.Genero, Visual = VisualVisivel(b).Copiar(), DiferencaDeIdade = b.Idade - a.Idade };
 
 	/// <summary>
 	/// O CORPO EMPRESTADO: uma copia da ficha do hospede (por JSON, o caminho do savefile -- como o corpo do transe, `DarCorpoProprio`) e um

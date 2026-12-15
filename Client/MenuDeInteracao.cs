@@ -71,6 +71,12 @@ public partial class MenuDeInteracao : CanvasLayer
 	/// <summary>(v0.3.2) Quando a pergunta saiu: lista de ANTES dela e de outra pergunta, e a pagina segue consultando.</summary>
 	private ulong _perguntouEm;
 
+	/// <summary>
+	/// (2026-12-08, o pedido 315) O ULTIMO VERBO DIRETO que saiu deste menu (a acao, o alvo e quando): o servidor pode responde-lo com
+	/// escolhas -- o "Treinar" do habitante mais forte, que pergunta se segura o poder --, e o menu reabre nelas.
+	/// </summary>
+	private (Interacoes.Acao Acao, string Tipo, string Nome, ulong Em)? _diretaMandada;
+
 	/// <summary>(v0.3.2) O cliente cujas escolhas este menu ouve (a inscricao e preguicosa: o menu nasce antes da conexao).</summary>
 	private GameClient? _ouvindoEscolhas;
 
@@ -82,10 +88,46 @@ public partial class MenuDeInteracao : CanvasLayer
 		_ouvindoEscolhas = cli;
 	}
 
-	/// <summary>(v0.3.2) As escolhas chegaram: se a pergunta delas e a pagina aberta, ela se redesenha com os botoes.</summary>
+	/// <summary>
+	/// (2026-12-08, o pedido 315) SUPERFICIE DE BANCADA (`--diagaliados`, antes do P9): o menu solta o ouvido das escolhas (o mesmo par do
+	/// `_ExitTree`), como numa sessao em que nenhuma pagina de escolhas abriu -- e o "Treinar" direto tem de liga-lo sozinho.
+	/// </summary>
+	public void SoltarOOuvidoDeTeste()
+	{
+		if (_ouvindoEscolhas is { } cli) cli.EscolhasChegaram -= AoChegaremEscolhas;
+		_ouvindoEscolhas = null;
+	}
+
+	/// <summary>
+	/// (v0.3.2) As escolhas chegaram: se a pergunta delas e a pagina aberta, ela se redesenha com os botoes. (2026-12-08, o pedido 315) Se
+	/// elas respondem ao ultimo verbo DIRETO deste menu (ja fechado), ele reabre na pergunta: o "Treinar" do habitante mais forte.
+	/// </summary>
 	private void AoChegaremEscolhas(string verbo)
 	{
 		if (NaTela && _perguntando is { } p && p.Verbo == verbo && _pagina == verbo) Desenhar(_tipoDoAlvo);
+		else if (!NaTela && _diretaMandada is { } d && d.Acao.Verbo == verbo
+				 && GameClient.Instance?.Escolhas is { Itens.Count: > 0 }) ReabrirNaPergunta(d);
+	}
+
+	/// <summary>
+	/// (2026-12-08, o pedido 315) O MENU REABRE NA PAGINA DE ESCOLHAS do verbo direto que o servidor respondeu com elas: o mesmo alvo, o
+	/// mesmo titulo e os botoes que chegaram (o clique manda o verbo com a escolha, como toda `Forma.Lista`). Uma vez so por verbo mandado.
+	/// </summary>
+	private void ReabrirNaPergunta((Interacoes.Acao Acao, string Tipo, string Nome, ulong Em) d)
+	{
+		_diretaMandada = null;
+		FecharTeclado();
+		_noVeiculo = false;
+		_noCadaver = false;
+		_naPorta = false;
+		_naCopia = 0;
+		_tipoDoAlvo = d.Tipo;
+		_nomeDoAlvo = d.Nome;
+		_perguntando = d.Acao;
+		_perguntouEm = d.Em;
+		_pagina = d.Acao.Verbo;
+		Desenhar(d.Tipo);
+		_raiz.Visible = true;
 	}
 
 	// =====================================================================
@@ -856,6 +898,12 @@ public partial class MenuDeInteracao : CanvasLayer
 				// TUDO PELO CANAL DE VERBOS. O `abrir_tech` abria a grade da bancada de pesquisa por
 				// aqui; a grade morreu (fabricar e na aba Tech do menu P) e com ela o unico desvio que
 				// este `default` tinha.
+				// (2026-12-08, o pedido 315) A RESPOSTA PODE VIR EM ESCOLHAS, e o menu reabre nelas (`AoChegaremEscolhas`). O dono:
+				// "outra coisa faca com q alguns npcs ao pedir pra treinar via spar, caso eles sejam mais fortes eles podem
+				// abaixar o poder ai vai abrir um menu de opcoes perguntando se ele iguala a voce ou se vc quer uma luta dificil
+				// (ele abaixa o proprio poder pra ficar 2x seu poder atual) e comeca o spar".
+				OuvirEscolhas();   // aqui tambem: quem nunca abriu uma pagina de escolhas na sessao ainda nao tem o ouvido
+				_diretaMandada = (acao, tipo, _nomeDoAlvo, Time.GetTicksMsec());
 				if (RumoQueVaiComOLeme(acao) is { } rumo)
 				{
 					// (2026-10-18) LARGAR O LEME DA NAVE GRANDE COM O NAV SYSTEM LIGADO: o destino vai junto e a nave segue sozinha

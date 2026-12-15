@@ -17,11 +17,13 @@ namespace Jandirus.Server;
 /// dele: guardar o que foi aplicado (o ponto do Chrono Trigger guarda o corpo INTEIRO de antes,
 /// nao uma diferenca a recalcular) e nunca deixar um efeito sobreviver ao corpo.
 ///
-/// TRES DELAS NAO SAO TECNICA, SAO MENU (Telepathy, RiftTeleport, DirectSSJ, Magic_Words). No DM
+/// QUATRO DELAS NAO SAO TECNICA, SAO MENU (Telepathy, RiftTeleport, DirectSSJ, Magic_Words). No DM
 /// isso e resolvido com `input()` -- uma caixa modal que trava o jogo do jogador ate ele
-/// responder. Aqui nao ha modal no servidor, entao o padrao e o mesmo dos cargos e da
-/// tecnologia: o id VAZIO devolve a lista, e o id com `:argumento` executa a escolha. Duas
-/// viagens em vez de uma, e nenhum jogador parado esperando caixa.
+/// responder. Aqui nao ha modal no servidor: o id VAZIO abre uma janela de escolha no cliente, e o
+/// clique volta como id com `:argumento`, que executa a escolha. Duas viagens em vez de uma, e
+/// nenhum jogador parado esperando caixa. (2026-12-07, o pedido 312) Ate aqui o id vazio listava no
+/// chat e mandava DIGITAR o `:argumento` -- e o chat do port nao digita verbo. O dono: "Telepathy e
+/// outras skills como na imagem n estao funcionando como deveriam". Ver `GameServer.EscolhaDeTecnica.cs`.
 /// </summary>
 public partial class GameServer
 {
@@ -120,8 +122,15 @@ public partial class GameServer
 		string texto = corte < 0 ? "" : arg[(corte + 1)..].Trim();
 
 		ServerPlayer? alvo = null;
-		foreach (ServerPlayer o in _players.Values)
-			if (string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase)) { alvo = o; break; }
+		// (2026-12-07, o pedido 312) `#id` e o botao da janela: so vale quem a lista mostraria, e a recusa e uma so, SEM NOME -- senao
+		// um cliente mexido varreria os ids e leria o nome de quem se esconde. O nome digitado continua valendo como antes.
+		if (IdDoPedido(nome) is { } id)
+		{
+			if (!_players.TryGetValue(id, out alvo) || !MenteAoAlcanceG4(pl, alvo)) { Avisar(pl, "não acho essa mente agora."); return; }
+		}
+		else
+			foreach (ServerPlayer o in _players.Values)
+				if (string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase)) { alvo = o; break; }
 
 		if (alvo == null) { Avisar(pl, $"não ha ninguém chamado '{nome}' no mundo agora."); return; }
 		if (alvo == pl) { Avisar(pl, "você ja sabe o que está pensando."); return; }
@@ -130,9 +139,15 @@ public partial class GameServer
 
 		if (texto.Length == 0)
 		{
-			Avisar(pl, $"e o que você quer dizer a {alvo.Name}? Use Telepathy:{alvo.Name}:sua mensagem");
+			// (2026-12-07, o pedido 312) a janela DIRETA: a caixa da mensagem abre sem a lista
+			string aviso = string.Format("e o que você quer dizer a {0}? Escreva na janela de Telepatia.", alvo.Name);
+			MandarEscolhaDeTecnica(pl, EscolhaDaTelepatiaG4([alvo], direta: true), aviso);
 			return;
 		}
+
+		// (2026-12-07, o pedido 312) O CALADO PELO ADMIN NAO FALA NA MENTE: a janela deu caminho de clique a esta mensagem, e a regra
+		// dela e a da fala (o `case C2S.Chat` recusa o calado com a mesma frase).
+		if (EstaCalado(pl)) { Avisar(pl, "você está silenciado."); return; }   // o calado nao fala na mente
 
 		// A FREADA E A MESMA DA FALA, e de proposito: `MsEntreFalas` ja e a decisao deste port
 		// sobre quanto texto uma pessoa pode empurrar por segundo. O DM nao tem freada nenhuma
@@ -160,24 +175,35 @@ public partial class GameServer
 	private static bool AchoAEnergiaG4(ServerPlayer m) =>
 		!m.Ficha.isconcealed && m.Race != "Android" && !AndroideSemKi(m) && TemEnergiaQueSeSente(m);
 
+	/// <summary>
+	/// QUEM A TELEPATIA ALCANCA: outro jogador cuja energia eu acho. NPC nao tem mente pra alcancar -- e nem o clone nem o boneco do
+	/// corpo largado, que sao ECOS de uma mente que ja esta na lista. O crivo e o do `Core` (ver `Gente.EhJogador`). (2026-12-07, o
+	/// pedido 312) E o crivo da lista E do `#id` do botao; o corpo de palco da bancada conta pela `MentesDoPalcoDeTeste` (nula em jogo).
+	/// </summary>
+	private bool MenteAoAlcanceG4(ServerPlayer pl, ServerPlayer o) =>
+		o != pl && (EhJogador(o) || MentesDoPalcoDeTeste?.Contains(o.Id) == true) && AchoAEnergia(pl, o);
+
 	private void ListarMentesG4(ServerPlayer pl)
 	{
-		var achados = new List<string>();
+		var achados = new List<ServerPlayer>();
 		foreach (ServerPlayer o in _players.Values)
-		{
-			// NPC nao tem mente pra alcancar -- e nem o clone nem o boneco do corpo largado, que sao
-			// ECOS de uma mente que ja esta na lista. O crivo e o do `Core` (ver `Gente.EhJogador`).
-			if (o == pl || !EhJogador(o)) continue;
-			if (!AchoAEnergia(pl, o)) continue;
-			achados.Add(o.Name);
-		}
+			if (MenteAoAlcanceG4(pl, o)) achados.Add(o);
 
 		if (achados.Count == 0) { Avisar(pl, "você estende a mente e não acha ninguém."); return; }
 
-		achados.Sort(StringComparer.OrdinalIgnoreCase);
-		Avisar(pl, $"você alcanca {achados.Count} {(achados.Count == 1 ? "mente" : "mentes")}: {string.Join(", ", achados)}");
-		Avisar(pl, "para falar: Telepathy:<nome>:<mensagem>");
+		achados.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+		Avisar(pl, $"você alcanca {achados.Count} {(achados.Count == 1 ? "mente" : "mentes")}: {string.Join(", ", achados.Select(o => o.Name))}");
+		MandarEscolhaDeTecnica(pl, EscolhaDaTelepatiaG4(achados, direta: false));
 	}
+
+	/// <summary>
+	/// (2026-12-07, o pedido 312) A JANELA DA TELEPATIA: uma opcao por mente (o nome cru, sem tradutor), que pede a mensagem e manda
+	/// `Telepathy:#id:mensagem`. Direta (uma mente so) quando o nome ja veio sem a mensagem.
+	/// </summary>
+	private static EscolhaDeTecnica EscolhaDaTelepatiaG4(IEnumerable<ServerPlayer> mentes, bool direta) =>
+		new("Telepathy", "Telepatia", "Escolha a mente; depois escreva a mensagem.", direta,
+			[.. mentes.Select(o => OpcaoDeTecnica.ComTexto(o.Name, "", "Telepathy:#" + o.Id + ":",
+														  string.Format("o que dizer na mente de {0}?", o.Name), "", rotuloCru: true))]);
 
 	// =====================================================================
 	// REVIVE -- kai.dm:65 (racial) **e** OtherworldRankSkills.dm:217 (cargo)
@@ -325,9 +351,10 @@ public partial class GameServer
 	/// OS ONZE DESTINOS do `input(...) in list(...)` de demigod.dm:52, na ordem em que aparecem
 	/// la, mapeados pro nome de zona deste port.
 	///
-	/// DOIS NAO EXISTEM AQUI e por isso nao estao na lista: "Large Space Station" (o port so
-	/// converteu a pequena, z27) e nao ha nada pra onde apontar; e o nome "Icer Planet" do menu,
-	/// que aqui e a zona "Icer" (z04) -- mesmo lugar, nome curto.
+	/// DOIS FICARAM DE FORA quando a lista foi escrita: "Large Space Station" (o port so tinha a
+	/// pequena, z27) e o nome "Icer Planet" do menu, que aqui e a zona "Icer" (z04) -- mesmo lugar,
+	/// nome curto. (2026-12-07, o pedido 312) A grande existe hoje (o Kai Kai a lista) e continua
+	/// fora daqui: entrar nela e regra de jogo, e o pedido nao a mudou.
 	///
 	/// A LISTA E FIXA E ISSO E A TECNICA. Nao e um teleporte pra qualquer lugar: o poder alcanca
 	/// ESTES mundos e mais nenhum, e e isso que impede o rasgo de aposentar a viagem espacial.
@@ -385,17 +412,18 @@ public partial class GameServer
 	}
 
 	/// <summary>
-	/// ESCOLHE O DESTINO numa lista, como o `input() in list(...)` do DM. Sem argumento LISTA e nao
-	/// adivinha: o DM SEMPRE abre o menu, e todo verb de teleporte deste port lista no primeiro aperto
-	/// -- um que agisse no primeiro clique seria o unico jeito de alguem ir parar noutro planeta sem
-	/// querer. Fora da lista, sem mapa carregado ou ja estando la, diz por que. Nulo = ja falou.
+	/// ESCOLHE O DESTINO numa lista, como o `input() in list(...)` do DM. Sem argumento abre a TELA DE
+	/// DESTINOS do verbo (<paramref name="tela"/>; 2026-12-07, o pedido 312 -- antes listava no chat e
+	/// mandava digitar) e nao adivinha: o DM SEMPRE abre o menu, e todo verb de teleporte deste port
+	/// mostra a lista no primeiro aperto -- um que agisse no primeiro clique seria o unico jeito de alguem
+	/// ir parar noutro planeta sem querer. Fora da lista, sem mapa carregado ou ja estando la, diz por
+	/// que. Nulo = ja falou.
 	/// </summary>
-	private string? EscolherDaLista(ServerPlayer pl, string destino, string[] lista, string oQue, string verbo)
+	private string? EscolherDaLista(ServerPlayer pl, string destino, string[] lista, string oQue, TelaDeDestinos tela)
 	{
 		if (destino.Length == 0)
 		{
-			Avisar(pl, $"{oQue} alcanca: {string.Join(", ", lista)}");
-			Avisar(pl, $"para ir: {verbo}:<destino>");
+			MandarATelaDeDestinos(pl, tela, lista);
 			return null;
 		}
 		string? escolhido = null;
@@ -469,21 +497,22 @@ public partial class GameServer
 
 	/// <summary>
 	/// UM SALTO DE PLANETA INTEIRO, na ordem do DM: porta, recarga, preco, destino, carona, emote,
-	/// cobranca, salto. O que muda entre os quatro verbs sao parametros -- a lista, o preco (Ki CHEIO
+	/// cobranca, salto. O que muda entre os dois verbs que passam por aqui -- o Rasgo e o Atalho; o Kai Kai e, desde 2026-12-07 (o
+	/// pedido 312), o Devil Bringer saltam pelo `SaltarPelaTela` -- sao parametros: a lista, o preco (Ki CHEIO
 	/// que zera, ou METADE que paga metade: o Atalho Sagrado, `usr.Ki >= MaxKi/2` e `Ki /= 2`), se
 	/// leva carona, o ponto de chegada (o berco do planeta, <see cref="ChegadaDoSaltoDePlaneta"/>, salvo
 	/// o Atalho, que cai em coordenadas proprias do DM) e as frases. Devolve o destino escolhido e quantas
 	/// caronas foram, pra fala de chegada de cada verb. Os `sleep(1)`/`spawn(1)` que escalonavam a chegada
 	/// no DM nao vieram: despacho sincrono.
 	/// </summary>
-	private bool SaltarDePlaneta(ServerPlayer pl, string destino, string[] lista, string oQue, string verbo,
+	private bool SaltarDePlaneta(ServerPlayer pl, string destino, string[] lista, string oQue, TelaDeDestinos tela,
 								 bool kiCheio, bool comCarona, string emote, string fraseDaCarona,
 								 Func<ZoneKey, Vec2>? pontoDeChegada, out string escolhido, out int levou)
 	{
 		escolhido = ""; levou = 0;
 		if (!PortaDoSaltoDePlaneta(pl, kiCheio)) return false;
 
-		string? alvo = EscolherDaLista(pl, destino, lista, oQue, verbo);
+		string? alvo = EscolherDaLista(pl, destino, lista, oQue, tela);
 		if (alvo == null) return false;
 		escolhido = alvo;
 
@@ -500,17 +529,19 @@ public partial class GameServer
 	/// mesmo ANTES de abrir a lista (o `input()` do DM so abre com Ki cheio, `kai.dm:115`) e de novo no clique -- uma copia destas
 	/// linhas la seria a segunda nocao de "Ki cheio" do jogo. Fala o motivo quando recusa.
 	///
-	/// (2026-10-27, o pedido 135) COM <paramref name="custoFixo"/> (o Kai Kai), o pedagio e esse preco -- e nao o tanque cheio.
+	/// (2026-10-27, o pedido 135) COM UM PRECO FIXO (o Kai Kai), o pedagio e esse preco -- e nao o tanque cheio.
+	/// (2026-12-07, o pedido 312) O Devil Bringer paga o mesmo preco, e a recusa diz de quem e: <paramref name="fixo"/> leva o preco E
+	/// quem cobra ("o Kai Kai", "o Devil Bringer"), juntos -- um preco sem dono daria uma recusa sem sujeito.
 	/// </summary>
-	private bool PortaDoSaltoDePlaneta(ServerPlayer pl, bool kiCheio, double? custoFixo = null)
+	private bool PortaDoSaltoDePlaneta(ServerPlayer pl, bool kiCheio, (double Preco, string Quem)? fixo = null)
 	{
 		if (!PodeSaltarDePlaneta(pl, out string porque)) { Avisar(pl, porque); return false; }
 		if (EmEspera(pl, _saltoPronto, "o espaco em volta de voce ainda esta se recompondo")) return false;
 
-		if (custoFixo is { } preco)
+		if (fixo is { } cobra)
 		{
-			if (pl.Ficha.Ki >= preco) return true;
-			Avisar(pl, $"o Kai Kai pede {preco:0} de Ki, e você tem {pl.Ficha.Ki:0}.");
+			if (pl.Ficha.Ki >= cobra.Preco) return true;
+			Avisar(pl, string.Format("{0} pede {1:0} de Ki, e você tem {2:0}.", cobra.Quem, cobra.Preco, pl.Ficha.Ki));
 			return false;
 		}
 
@@ -530,7 +561,7 @@ public partial class GameServer
 	/// <summary>
 	/// O PAGAMENTO de um salto ja decidido: quem vai de carona (colhido ANTES do primeiro `MoveToZone`, ver
 	/// <see cref="LevarCaronas"/>), o emote, o Ki e a recarga. Devolve as caronas. (2026-10-27, o pedido 135) Com
-	/// <paramref name="custoFixo"/> (o Kai Kai), desconta esse preco -- e nao zera.
+	/// <paramref name="custoFixo"/> (o Kai Kai e, desde 2026-12-07, o Devil Bringer), desconta esse preco -- e nao zera.
 	/// </summary>
 	private List<ServerPlayer> PagarOSaltoDePlaneta(ServerPlayer pl, bool kiCheio, bool comCarona, string emote, double? custoFixo = null)
 	{
@@ -552,7 +583,7 @@ public partial class GameServer
 	/// </summary>
 	private void RasgoDimensionalG4(ServerPlayer pl, string destino)
 	{
-		if (!SaltarDePlaneta(pl, destino, DestinosDoRasgoG4, "seu rasgo", "RiftTeleport",
+		if (!SaltarDePlaneta(pl, destino, DestinosDoRasgoG4, "seu rasgo", KaiKai.TelaRasgo,
 							 kiCheio: true, comCarona: false, emote: "rasga o ar e desaparece dentro dele.",
 							 fraseDaCarona: "", pontoDeChegada: null, out string escolhido, out _))
 			return;
@@ -970,8 +1001,9 @@ public partial class GameServer
 
 	private void ListarFormasDiretasG4(ServerPlayer pl, EstadoDeForma est, bool diluido)
 	{
-		HashSet<LinhaDeForma> abertas = Catalogo.LinhasAbertas(Perfil(pl));
-		var lista = new List<string>();
+		PerfilDeFormas perfil = Perfil(pl);
+		HashSet<LinhaDeForma> abertas = Catalogo.LinhasAbertas(perfil);
+		var formas = new List<(FormaDef D, string Nome, string Marca)>();
 		foreach (FormaDef d in Catalogo.Todas)
 		{
 			// SO O QUE TEM NUMERO DO DM. As formas que o original nao numerava (as divinas moram em
@@ -991,20 +1023,30 @@ public partial class GameServer
 			// subida, cumprir BP e maestria nao abre o atalho.
 			string marca = !est.JaViuAEstreia(d.Id) ? " (suba ate ele uma vez pela escada)"
 						 : ok ? "" : " (requisito nao cumprido)";
-			// PELO FUNIL: esta lista e o menu do atalho, e o numero ao lado do nome e o que o jogador
-			// vai digitar. Se a aba Formas chama de "Grade 4" e a lista chama de "Super Saiyajin", ele
-			// procura na lista uma forma que a aba prometeu e nao acha.
-			lista.Add($"{d.NumeroDm:0.#}={Catalogo.NomeDe(d, est.Maestria)}{marca}");
+			// PELO FUNIL: esta lista e o menu do atalho, e o nome e o que o jogador le no botao da janela (2026-12-07, o pedido 312: o
+			// numero nao se digita mais, vai no pedido do botao). Se a aba Formas chama de "Grade 4" e a janela chama de "Super Saiyajin",
+			// ele procura na janela uma forma que a aba prometeu e nao acha.
+			formas.Add((d, Catalogo.NomeDe(d, est.Maestria), marca));
 		}
 
-		if (lista.Count == 0)
+		if (formas.Count == 0)
 		{
 			Avisar(pl, "você ainda não despertou nenhuma forma -- suba a escada uma vez e o atalho abre.");
 			return;
 		}
-		Avisar(pl, $"formas ao seu alcance: 0=base, {string.Join(", ", lista)}");
-		Avisar(pl, $"para ir direto: DirectSSJ:<numero> (agora: {est.Def?.Nome ?? "base"}, "
-				 + $"x{MultiplicadorDaForma(pl):0.##})");   // idem: uma conta so pro numero que aparece
+		Avisar(pl, $"formas ao seu alcance: 0=base, {string.Join(", ", formas.Select(x => $"{x.D.NumeroDm:0.#}={x.Nome}{x.Marca}"))}");
+		Avisar(pl, $"agora: {est.Def?.Nome ?? "base"}, x{MultiplicadorDaForma(pl):0.##}.");   // idem: uma conta so pro numero que aparece
+
+		// (2026-12-07, o pedido 312) A JANELA: uma opcao por NUMERO do DM, e nao por forma -- o Grade 2 e o Grade 3 sao os dois 1.5, e o
+		// numero leva ao melhor despertado (`FormaDoNumeroG4`). O rotulo e o da forma que essa mesma funcao escolhe, pra o botao nao
+		// prometer um e entregar outro. O numero vai INVARIANTE (o parse daqui e invariante; "1,5" nao seria lido).
+		List<OpcaoDeTecnica> opcoes = [OpcaoDeTecnica.Simples("base", "", "DirectSSJ:0")];
+		foreach (double n in formas.Select(x => x.D.NumeroDm).Distinct())
+		{
+			(FormaDef D, string Nome, string Marca) f = formas.Find(x => x.D == FormaDoNumeroG4(n, est, perfil));
+			opcoes.Add(OpcaoDeTecnica.Simples(f.Nome, f.Marca.Trim(), "DirectSSJ:" + n.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
+		}
+		MandarEscolhaDeTecnica(pl, new EscolhaDeTecnica("DirectSSJ", "Transformacao Direta", "", false, opcoes));
 	}
 
 	// =====================================================================
@@ -1039,7 +1081,18 @@ public partial class GameServer
 		{
 			for (int i = 0; i < FrasesG4; i++)
 				Avisar(pl, $"  {i + 1}: {(minhas[i].Length == 0 ? "(vazia)" : minhas[i])}");
-			Avisar(pl, "para gravar: Magic_Words:<1-10>:<frase>   |   para dizer: Phrase_<1-10>");
+			// (2026-12-07, o pedido 312) A JANELA: gravar cada slot (a caixa ja vem com a frase de agora; gravar vazio apaga, como
+			// sempre) e dizer cada frase gravada. A frase e do jogador: vai crua, sem tradutor.
+			List<OpcaoDeTecnica> opcoes = [];
+			for (int i = 1; i <= FrasesG4; i++)
+			{
+				string gravada = minhas[i - 1];
+				opcoes.Add(OpcaoDeTecnica.ComTexto(string.Format("Gravar a frase {0}", i), gravada.Length == 0 ? "(vazia)" : gravada,
+												   "Magic_Words:" + i + ":", string.Format("o que a frase {0} diz?", i), gravada,
+												   detalheCru: gravada.Length > 0));
+				if (gravada.Length > 0) opcoes.Add(OpcaoDeTecnica.Simples(string.Format("Dizer a frase {0}", i), gravada, "Phrase_" + i, detalheCru: true));
+			}
+			MandarEscolhaDeTecnica(pl, new EscolhaDeTecnica("Magic_Words", "Palavras Magicas", "Grave uma frase, ou diga uma que já está gravada.", false, opcoes));
 			return;
 		}
 
@@ -1066,7 +1119,7 @@ public partial class GameServer
 		frase = frase.Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ').Trim();
 
 		minhas[slot - 1] = frase;
-		Avisar(pl, $"frase {slot} gravada: '{frase}' (diga com Phrase_{slot}).");
+		Avisar(pl, $"frase {slot} gravada: '{frase}'.");   // (2026-12-07, o pedido 312) diz-se pela janela, e nao mais digitando
 	}
 
 	/// <summary>Dispara uma das dez. E fala de verdade: passa pelo mesmo alcance e pela mesma freada.</summary>
@@ -1082,13 +1135,16 @@ public partial class GameServer
 		string frase = minhas[slot - 1];
 		if (frase.Length == 0)
 		{
-			Avisar(pl, $"a frase {slot} está vazia. Grave com Magic_Words:{slot}:<texto>");
+			Avisar(pl, $"a frase {slot} está vazia: grave pela janela de Palavras Magicas.");   // (2026-12-07, o pedido 312)
 			return;
 		}
 
 		// PELO CANAL DE FALA NORMAL, nao por um canal proprio: uma frase gravada e uma frase dita,
 		// e quem ouve tem que ouvir do mesmo jeito. Isso tambem herda de graca o "!" que vira
 		// grito e a freada de 400 ms -- que e justamente o freio que um atalho de fala precisa.
+		// (2026-12-07, o pedido 312) ...menos o mute do admin, que o `Falar` nao confere (quem confere e o `case C2S.Chat`): a janela deu
+		// caminho de clique a esta frase.
+		if (EstaCalado(pl)) { Avisar(pl, "você está silenciado."); return; }   // nem diz a frase gravada
 		Falar(pl, Protocol.Fala.Diz, frase);
 	}
 

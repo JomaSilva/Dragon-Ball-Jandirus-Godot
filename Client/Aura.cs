@@ -69,7 +69,7 @@ public partial class Aura : Node2D
 
     /// <summary>
     /// ============================ A COR DA CHAMA **DESTE** CORPO ============================
-    /// A cor sorteada no nascimento do personagem (`Appearance.CorAura`), que chega pelo `PeerLook`
+    /// A cor da aura do personagem -- a do KI dele, pelo funil `CorDeAura.DaFicha` (2026-12-11, o pedido 363) --, que chega pelo `PeerLook`
     /// e e escrita aqui pelo `World.VestirCorpoInteiro`. Ela e o que a base acende, e o que o
     /// Mistico acende (ver `Catalogo.ChamaDoJogador`).
     ///
@@ -84,19 +84,20 @@ public partial class Aura : Node2D
     private Color _corPessoal = CorDoKiCru;
 
     /// <summary>
-    /// A COR DA CHAMA QUE UMA FICHA DESCREVE. Nulo no campo = ficha de antes desta funcionalidade
-    /// que ainda nao passou pelo servidor; ai vale o <see cref="CorDoKiCru"/>, e o cabecalho dele
-    /// diz por que isso e legitimo.
+    /// A COR DA CHAMA QUE UMA FICHA DESCREVE -- (2026-12-11, o pedido 363) pelo FUNIL do Core, `CorDeAura.DaFicha`: a cor no
+    /// campo da aura e OVERRIDE e ganha (o NPC, o bicho, os palcos de bancada); o campo nulo -- todo jogador, desde o pedido -- da
+    /// a aura do KI (`CorDeAura.DoKi`; o dono: "Aura segue o ki"). Sem nenhuma das duas e a ficha de antes que ainda nao passou
+    /// pelo servidor; ai vale o <see cref="CorDoKiCru"/>, e o cabecalho dele diz por que isso e legitimo.
     ///
     /// EM JOGO O NULO NAO ACONTECE: quem manda a ficha e o servidor, e o `AccountStore.ParaJogador`
-    /// DERIVA a cor de todo save que nao a tenha antes de o corpo existir. Este ramo e pra a
+    /// DERIVA o ki de todo save que nao o tenha antes de o corpo existir. Este ramo e pra a
     /// bancada e pra o dia em que alguem montar uma `Appearance` na mao.
     ///
     /// A CONVERSAO E CRUA (canal/255) e nao passa por `Color.FromHtml`: a `Rgb` ja e 8 bits por
     /// canal e o hexa no meio do caminho so seria uma chance de arredondar diferente.
     /// </summary>
     public static Color CorPessoalDe(Jandirus.Core.Appearance.Appearance ap) =>
-        ap.CorAura is { } c ? new Color(c.R / 255f, c.G / 255f, c.B / 255f) : CorDoKiCru;
+        Jandirus.Core.Appearance.CorDeAura.DaFicha(ap) is { } c ? new Color(c.R / 255f, c.G / 255f, c.B / 255f) : CorDoKiCru;
 
     /// <summary>
     /// A ficha visual deste corpo chegou (ou mudou). Ver <see cref="CorPessoal"/>.

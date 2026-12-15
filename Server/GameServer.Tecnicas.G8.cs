@@ -25,7 +25,7 @@ namespace Jandirus.Server;
 ///     Dead                     10 cargos (todo kit do Outro Mundo, o       `OtherworldRankSkills.dm:212-215`
 ///                              Guardiao da Terra e os Anciaos de Namek)
 ///     Go_To_Heaven_Or_Hell     King Yemma (skill `Judge`)                 `OtherworldRankSkills.dm:188-193`
-///     Holy_Shortcut            Arconian Guardian                          `ordered/SpaceRanks.dm:59-84`
+///     Holy_Shortcut            Arconian Guardian (so Arconia) e Anjo      `ordered/SpaceRanks.dm:59-84`
 ///     Detect_Shard             Arconian Guardian                          `ordered/SpaceRanks.dm:110-112`
 ///     Keep_Body                9 cargos                                   `OtherworldRankSkills.dm:195-202`
 ///     Restore_Youth            Grand Kai, Demon Lord                      `OtherworldRankSkills.dm:163-174`
@@ -129,8 +129,9 @@ public sealed partial class GameServer
 	/// ==========================================================================================================
 	///
 	/// O `input()` bloqueante virou argumento, como no `RiftTeleport` do lote G4 e pelo mesmo motivo:
-	/// num servidor autoritativo nao existe "travar o jogador esperando uma caixa". Sem argumento, o
-	/// verb LISTA -- que e o `None` do menu do DM, so que informativo.
+	/// num servidor autoritativo nao existe "travar o jogador esperando uma caixa". Sem argumento (ou
+	/// com um que nao e lado nenhum) abre a tela de destinos com o Ceu e o Inferno (2026-12-07, o pedido
+	/// 312 -- antes mandava digitar), e o clique volta como `Go_To_Heaven_Or_Hell:Heaven` / `:Hell`.
 	/// </summary>
 	private void JulgarG8(ServerPlayer pl, string destino)
 	{
@@ -151,7 +152,7 @@ public sealed partial class GameServer
 
 		if (alvo.Length == 0)
 		{
-			Avisar(pl, "o juiz vai onde quiser: Go_To_Heaven_Or_Hell:ceu ou Go_To_Heaven_Or_Hell:inferno.");
+			MandarATelaDeDestinos(pl, KaiKai.TelaJuiz, [Alem.ZonaDoCeu, Alem.ZonaDoInferno]);
 			return;
 		}
 		if (string.Equals(alvo, pl.Zone.Name, StringComparison.Ordinal))
@@ -198,10 +199,22 @@ public sealed partial class GameServer
 	private const string ZonaDeArconiaG8 = "Arconia";
 
 	/// <summary>
+	/// (2026-12-08, pedido 319) O CARGO QUE ABRE O LADO DO GOD REALM: o Anjo (a chave do `Ranks.cs`). O dono: "Somente cargo anjo poderia
+	/// abrir o god realm, e mt op pra maioria dos ranks". O Arconian Guardian (e a copia ensinada que o Bio herda) fica so com Arconia.
+	/// </summary>
+	private const string CargoDoCumeG8 = "angel";
+
+	/// <summary>DEFEITO INJETADO (bancada --kaikaiteste, familia 11): o lado do God Realm abre pra qualquer cargo, como antes do pedido 319.</summary>
+	internal static bool CumeAbertoATodosDeTeste;
+
+	/// <summary>
 	/// HOLY SHORTCUT -- o unico salto que NAO exige Ki cheio: `usr.Ki >= (usr.MaxKi/2)` pra sair e
 	/// `Ki /= 2` de preco, e o unico que cai em coordenadas proprias do DM em vez do spawn. A recusa
 	/// do DM era uma frase so pros quatro casos (*"You lack the sufficient Ki required to chuckle.
 	/// Either that or you refused to stand still..."*); aqui cada porta fala pela `PodeSaltarDePlaneta`.
+	///
+	/// (2026-12-08, pedido 319) O LADO DO GOD REALM E SO DO ANJO: quem nao tem o cargo ve a tela so com Arconia, e o God Realm digitado
+	/// (ou "cume"/"summit") e recusado com a frase do Anjo ANTES de qualquer porta -- nada se cobra. A carona do Anjo continua.
 	/// </summary>
 	private void AtalhoSagradoG8(ServerPlayer pl, string destino)
 	{
@@ -214,7 +227,16 @@ public sealed partial class GameServer
 			var s => s,
 		};
 
-		if (!SaltarDePlaneta(pl, canonico, [ZonaDoCumeSagradoG8, ZonaDeArconiaG8], "o atalho", "Holy_Shortcut",
+		// (2026-12-08, pedido 319) so o Anjo ve e alcanca o God Realm; os outros ficam com Arconia, e o God Realm digitado ouve o porque
+		bool anjo = CumeAbertoATodosDeTeste || CargoDe(pl) == CargoDoCumeG8;
+		if (!anjo && string.Equals(canonico, ZonaDoCumeSagradoG8, StringComparison.OrdinalIgnoreCase))
+		{
+			Avisar(pl, "só o Anjo abre o caminho pro God Realm.");
+			return;
+		}
+		string[] lados = anjo ? [ZonaDoCumeSagradoG8, ZonaDeArconiaG8] : [ZonaDeArconiaG8];
+
+		if (!SaltarDePlaneta(pl, canonico, lados, "o atalho", KaiKai.TelaAtalho,
 							 kiCheio: false, comCarona: true, emote: "cruza os bracos e da um sorrisinho...",
 							 fraseDaCarona: "te leva junto usando... risadinha?",
 							 pontoDeChegada: z => string.Equals(z.Name, ZonaDoCumeSagradoG8, StringComparison.Ordinal)
@@ -361,7 +383,10 @@ public sealed partial class GameServer
 
 		if (!int.TryParse(arg.Trim(), out int idade))
 		{
-			Avisar(pl, $"a que idade? Use Restore_Youth:<idade> (0 a {IdadeMaximaDoDomG8}).");
+			// (2026-12-07, o pedido 312) a janela DIRETA: o teclado numerico abre sem lista, e manda `Restore_Youth:<idade>`
+			var janela = new EscolhaDeTecnica("Restore_Youth", "Restaurar a Juventude", "", true,
+				[OpcaoDeTecnica.ComNumero("Idade", "Restore_Youth:", string.Format("a que idade? (0 a {0})", IdadeMaximaDoDomG8), 0, IdadeMaximaDoDomG8)]);
+			MandarEscolhaDeTecnica(pl, janela, string.Format("a que idade? Escolha na janela de Restaurar a Juventude (0 a {0}).", IdadeMaximaDoDomG8));
 			return;
 		}
 		idade = Math.Clamp(idade, 0, IdadeMaximaDoDomG8);   // `if(age<0) age=0` / `if(age>25) age=25`

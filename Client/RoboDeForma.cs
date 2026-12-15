@@ -3379,6 +3379,7 @@ public partial class RoboDeForma : Node
 		OOlhoDaLinhaLendaria();
 		ORaboMedidoNoDesenho();
 		OMisticoSoGanhouAFaisca();
+		ORaboDoMeioSaiyajinSegueOCabelo();   // (2026-12-09, o pedido 341) a guarda do rabo marrom: so o Saiyajin puro
 
 		// O CORPO TOMADO. Antes do bloco da fera, pelo mesmo motivo que ele: daqui pra baixo a
 		// bancada deixa cenas vivas segurando o corpo, e `SetMotion` travado nao mexe em nada.
@@ -8614,6 +8615,45 @@ public partial class RoboDeForma : Node
 	}
 
 	// =====================================================================
+	// 3a-ter-G2. O RABO DO MEIO-SAIYAJIN SEGUE O CABELO (2026-12-09, o pedido 341)
+	// =====================================================================
+	/// <summary>
+	/// A GUARDA do pedido 341: o marrom e so do Saiyajin PURO. O dono disse *"rabo do saiyajin sempre deve ser marrom"*, e o rabo do
+	/// meio-Saiyajin (`Halfbreed`) segue a cor do cabelo por um pedido antigo -- a metade dela, em soma (ver `CharacterVisual.BaseDaFicha`):
+	/// estender a regra a ele seria decidir pela categoria o que o dono nao pediu. Boneco proprio, como o do Mistico: o corpo local e
+	/// um Saiyajin puro, e e ele que a familia 3 (`ORaboCruEOnaoCru`) mede.
+	///
+	/// COMO REPROVA: troque o `when _racaDaFicha == "Saiyan"` do `BaseDaFicha` por uma pergunta que pegue o meio-Saiyajin junto (o
+	/// `RacaCatalog.ProtoDoCorpo`, que devolve "Saiyan" pra ele) -- o rabo dele sai marrom, em matiz.
+	/// </summary>
+	private void ORaboDoMeioSaiyajinSegueOCabelo()
+	{
+		const string dados = "res://Assets/Data/visual.json";
+		if (!Godot.FileAccess.FileExists(dados))
+		{ Conferir(false, "a bancada acha o catalogo visual pra o boneco do meio-Saiyajin"); return; }
+		var cat = Jandirus.Core.Appearance.VisualCatalog.Parse(Godot.FileAccess.GetFileAsString(dados));
+
+		var boneco = new CharacterVisual { Name = "BonecoDoMeioSaiyajin" };
+		AddChild(boneco);
+		try
+		{
+			// O CABELO FERRUGEM (200, 100, 50): a metade dele (100, 50, 25) nao e o marrom c36824 nem o zero da arte crua.
+			boneco.Vestir(cat, new Jandirus.Core.Appearance.Appearance { Cabelo = "Goku", CorCabelo = new Jandirus.Core.Appearance.Rgb(200, 100, 50) },
+						  "Halfbreed", "Male");
+			boneco.MostrarRabo(true);
+			boneco.VestirCabeloDaForma(null);
+			var metade = new Vector3(100 / 255f, 50 / 255f, 25 / 255f);
+			Conferir(ParDaCamada(Camada(boneco, "rabo")) is { Modo: 0 } p && p.Cor.IsEqualApprox(metade),
+					 "341d. (guarda) o MEIO-Saiyajin (`Halfbreed`) continua com o rabo na METADE da cor do cabelo, em soma -- o marrom e so "
+				   + $"do Saiyajin puro ({FmtPar(ParDaCamada(Camada(boneco, "rabo")))})");
+		}
+		finally
+		{
+			if (IsInstanceValid(boneco)) boneco.Free();
+		}
+	}
+
+	// =====================================================================
 	// 3a-ter-H. REVERTER DESFAZ **TODOS** -- overlay, olho, rabo e corpo
 	// =====================================================================
 	/// <summary>
@@ -9184,7 +9224,7 @@ public partial class RoboDeForma : Node
 		// LOGO DEPOIS DELA de proposito: e a conferencia da UNICA excecao que ela abre, e uma excecao
 		// que ninguem confere e um buraco. Ver o cabecalho.
 		ARoupaPretaEUmaEscolha(vis, mundo, meuId);
-		ORaboCruEOnaoCru(vis, Mudar, Base);
+		ORaboCruEOnaoCru(vis, Mudar, Base, mundo.LookDeTeste(meuId)?.Raca);   // (o pedido 341) a raca diz a base do rabo
 		ODepoisDoVestirEDoCiclo(vis, mundo, meuId, Mudar, Base);
 		OControleDaMedida(vis);
 
@@ -9643,19 +9683,35 @@ public partial class RoboDeForma : Node
 	/// pontas andam pela mesma derivacao, que e o que impede a assimetria de voltar.
 	/// ==============================================================================================
 	///
+	/// (2026-12-09, o pedido 341) A FICHA DO SAIYAJIN GANHOU A COR DE RABO que este cabecalho previa: o dono quer o rabo dele MARROM
+	/// fora de forma (*"rabo do saiyajin sempre deve ser marrom a nao ser q ele se transforme"*). A linha da base e a da volta mudaram
+	/// junto com o `BaseDaFicha`, como a nota de cima manda: pro Saiyajin elas cobram a matiz c36824, e a foto da base cobra os tons
+	/// do pelo do Oozaru; outra raca continua cobrada pelo cru. A forma que pinta (`ssj1`) segue cobrada igual.
+	///
 	/// COMO REPROVA: apague o `RevestirRaboRecemNascido` -- o rabo que nasce depois da forma fica cru e cai
 	/// a linha do dourado. Faca o `BaseDaFicha` do rabo devolver uma cor -- caem as duas do cru.
 	/// </summary>
-	private void ORaboCruEOnaoCru(CharacterVisual vis, Action<string, string> mudar, string Base)
+	private void ORaboCruEOnaoCru(CharacterVisual vis, Action<string, string> mudar, string Base, string? raca)
 	{
 		if (Camada(vis, "rabo") is null)
 		{ Conferir(false, "o boneco de bancada tem RABO pra medir cru e nao-cru"); return; }
 
-		// --- 1. A BASE: cru ---
+		// (2026-12-09, o pedido 341) NA BASE O RABO DO SAIYAJIN PURO E MARROM -- a matiz c36824 (`CharacterVisual.RaboDoSaiyajin`), e
+		// nao mais a arte cinza crua. A bancada nasce Saiyajin (`--raca Saiyan`); outra raca continua cobrada pelo cru. O par esperado e
+		// um so, pras duas pontas (a base e a volta), e as fotos leem o mesmo `_raboBaseMarrom`.
+		_raboBaseMarrom = raca == "Saiyan";
+		bool NaBase((Vector3 Cor, int Modo)? p) => _raboBaseMarrom
+			? p is { Modo: 1 } m && m.Cor.IsEqualApprox(MatizDoRaboDoSaiyajin)
+			: p is { Modo: 0 } c && c.Cor.Length() < 0.02f;
+
+		// --- 1. A BASE: cru (o Saiyajin: marrom) ---
 		mudar(Base, Base);
-		Conferir(ParDaCamada(Camada(vis, "rabo")) is { Modo: 0 } pb && pb.Cor.Length() < 0.02f,
-				 $"na BASE o rabo esta sem tinta e em SOMA ({FmtPar(ParDaCamada(Camada(vis, "rabo")))}) -- a "
-			   + "ficha nao tem cor de rabo, entao a arte crua E a resposta certa");
+		Conferir(NaBase(ParDaCamada(Camada(vis, "rabo"))),
+				 _raboBaseMarrom
+				 ? "341a. **NA BASE O RABO DO SAIYAJIN E MARROM**: a tinta e a matiz c36824 (o pelo do Oozaru), e nao a arte cinza "
+				   + $"crua ({FmtPar(ParDaCamada(Camada(vis, "rabo")))})"
+				 : $"na BASE o rabo esta sem tinta e em SOMA ({FmtPar(ParDaCamada(Camada(vis, "rabo")))}) -- a "
+				   + "ficha nao tem cor de rabo, entao a arte crua E a resposta certa");
 		AgendarFoto("rabo.base", Camada(vis, "rabo"));
 
 		// --- 2. A FORMA QUE PINTA ---
@@ -9671,10 +9727,13 @@ public partial class RoboDeForma : Node
 				 $"em `ssj1` o rabo carrega a tinta da forma em SOMA ({FmtPar(ParDaCamada(Camada(vis, "rabo")))})");
 		AgendarFoto("rabo.ssj1", Camada(vis, "rabo"));
 
-		// --- 3. A VOLTA devolve o cru ---
+		// --- 3. A VOLTA devolve o cru (o Saiyajin: o marrom) ---
 		mudar("ssj1", Base);
-		Conferir(ParDaCamada(Camada(vis, "rabo")) is { Modo: 0 } pv && pv.Cor.Length() < 0.02f,
-				 $"e a volta devolve o rabo cru, sem dourado armado ({FmtPar(ParDaCamada(Camada(vis, "rabo")))})");
+		Conferir(NaBase(ParDaCamada(Camada(vis, "rabo"))),
+				 _raboBaseMarrom
+				 ? "341c. **E A VOLTA DEVOLVE O MARROM**: de `ssj1` pra base, o rabo do Saiyajin volta a matiz c36824, sem dourado "
+				   + $"armado ({FmtPar(ParDaCamada(Camada(vis, "rabo")))})"
+				 : $"e a volta devolve o rabo cru, sem dourado armado ({FmtPar(ParDaCamada(Camada(vis, "rabo")))})");
 		AgendarFoto("rabo.volta", Camada(vis, "rabo"));
 	}
 
@@ -9802,6 +9861,14 @@ public partial class RoboDeForma : Node
 	/// <summary>Que hexa o controle colorido usou. So pra o log da <see cref="AsAfirmacoesDoPixel"/> dizer qual.</summary>
 	private string _hexaDoControle = "";
 
+	/// <summary>(2026-12-09, o pedido 341) A base do rabo do corpo local e o marrom do Saiyajin? Escrito pela familia 3 (`ORaboCruEOnaoCru`),
+	/// lido pelas fotos dela (`AsAfirmacoesDoPixel`).</summary>
+	private bool _raboBaseMarrom;
+
+	/// <summary>(2026-12-09, o pedido 341) A matiz c36824 do rabo do Saiyajin, escrita aqui de novo (e nao lida do jogo): a regua cobra
+	/// o VALOR, e uma cor errada no jogo nao a arrasta junto.</summary>
+	private static readonly Vector3 MatizDoRaboDoSaiyajin = new(0xc3 / 255f, 0x68 / 255f, 0x24 / 255f);
+
 	// ---------------------------------------------------------------------
 	// AS AFIRMACOES DO PIXEL -- um quadro depois, com as fotos na mao
 	// ---------------------------------------------------------------------
@@ -9838,9 +9905,26 @@ public partial class RoboDeForma : Node
 		}
 
 		// --- FAMILIA 3: o rabo cru, o nao-cru, e a volta ---
+		// (2026-12-09, o pedido 341) ...e o rabo do Saiyajin, que na base sai MARROM: cada tom cinza da arte vira um tom do pelo do
+		// Oozaru (`oozaruhayate.png`) pela conta do shader -- o #313131 vira #4b280e e o #4d4d4d vira #763f16 --, sem perder o relevo
+		// (tantos tons quantos a arte tem). A folga de 4/255 por canal e o arredondamento da GPU.
+		static bool NoPeloDoOozaru(string tom)
+		{
+			var c = new Color(tom);
+			bool Perto(Color alvo) => Mathf.Abs(c.R - alvo.R) <= 4f / 255f && Mathf.Abs(c.G - alvo.G) <= 4f / 255f
+									  && Mathf.Abs(c.B - alvo.B) <= 4f / 255f;
+			return Perto(new Color("4b280e")) || Perto(new Color("763f16"));
+		}
 		if (Tem("rabo.base", out string[] arteRabo, out string[] raboCru))
-			Conferir(raboCru.SequenceEqual(arteRabo),
-					 "na BASE o rabo sai IDENTICO a arte no pixel (sem tinta, soma e identidade)");
+		{
+			if (_raboBaseMarrom)
+				Conferir(raboCru.Length == arteRabo.Length && raboCru.All(NoPeloDoOozaru),
+						 $"341b. **NA BASE O RABO DO SAIYAJIN SAI MARROM NO PIXEL**: os {arteRabo.Length} tom(ns) cinza da arte "
+					   + $"([{string.Join(" ", arteRabo)}]) saem nos do pelo do Oozaru, #4b280e e #763f16 ([{string.Join(" ", raboCru)}])");
+			else
+				Conferir(raboCru.SequenceEqual(arteRabo),
+						 "na BASE o rabo sai IDENTICO a arte no pixel (sem tinta, soma e identidade)");
+		}
 
 		if (Tem("rabo.ssj1", out _, out string[] raboSsj))
 		{
@@ -9855,7 +9939,9 @@ public partial class RoboDeForma : Node
 		}
 
 		if (Tem("rabo.volta", out _, out string[] raboVolta) && raboCru.Length > 0)
-			Conferir(raboVolta.SequenceEqual(raboCru), "e a volta devolve o rabo a arte crua, no pixel");
+			Conferir(raboVolta.SequenceEqual(raboCru), _raboBaseMarrom
+				? "e a volta devolve o rabo ao pixel da base -- o marrom do Saiyajin (o pedido 341)"
+				: "e a volta devolve o rabo a arte crua, no pixel");
 
 		// --- FAMILIA 4: depois de um `Vestir` e depois de um ciclo ---
 		foreach ((string rotulo, string[] linhaDeBase, string oque) in new[]
@@ -14632,15 +14718,16 @@ public partial class RoboDeForma : Node
 	///   (b) O PERSONAGEM NAO PERDE NADA -- os literais desta peca (BP de 10 trilhoes, 35 maestrias, 15
 	///       membros, disciplina 2 a 100%...) atravessam o parser. REPROVA com qualquer regressao que
 	///       faca um pedaco do JSON ser engolido calado.
-	///   (c) A COR NASCE PREENCHIDA E E A DERIVADA -- `CorDeAura.De(nome, CriadoEm)`. REPROVA se alguem
-	///       trocar a derivacao por um sorteio na carga, ou tirar o `??=` do `ParaJogador`.
+	///   (c) A AURA SAI DO KI DERIVADO -- (2026-12-11, o pedido 363) o campo da aura fica NULO e o funil
+	///       (`CorDeAura.DaFicha`) da `DoKi(CorDoTiro.De(nome, CriadoEm))`. REPROVA se alguem trocar a
+	///       derivacao por um sorteio na carga, ou devolver o `??=` da aura ao `ParaJogador`.
 	///   (d) DUAS CARGAS DAO A MESMA COR, e uma TERCEIRA depois de passar pelo DISCO. REPROVA com a
 	///       cor rerrolando por login (o pior defeito possivel aqui) e com o `Rgb` voltando PRETO do
 	///       JSON -- que e o que acontece sem o `[JsonConstructor]` daquela struct, e que sumiria
 	///       calado porque preto e a mesma coisa que "sem tinta".
-	///   (e) O CAMPO E OVERRIDE E NAO CACHE -- uma cor gravada FORA da faixa do sorteio sobrevive a
-	///       carga. REPROVA no dia em que alguem escrever `=` no lugar do `??=` (a tela fica igual, e
-	///       so o verb `Aura_Color()` do DM, quando for portado, descobriria).
+	///   (e) A COR DE AURA GRAVADA NAO SOBREVIVE A CARGA -- (o pedido 363) o sorteio que todo save de
+	///       antes tem no campo (aqui uma cor FORA da faixa, pra nao confundir com a derivada) e
+	///       ANULADO no login, e a aura vem do ki. REPROVA com o `??=` de antes de volta no `ParaJogador`.
 	///   (f) O BINARIO VELHO LENDO SAVE NOVO -- propriedade desconhecida e IGNORADA, nao estoura. E o
 	///       mecanismo que faz campo novo ser seguro nas duas direcoes; REPROVA se alguem ligar
 	///       `JsonUnmappedMemberHandling.Disallow` nas opcoes do `AccountStore`.
@@ -14727,7 +14814,8 @@ public partial class RoboDeForma : Node
 			// migracao. E o mesmo cuidado do veneno la em cima -- conferir que o teste testa.
 			const string ContaVelha = "bancadasavevelho";
 			string cru = Semear(PecaSemCor, ContaVelha);
-			Conferir(!cru.Contains("CorAura"),
+			// (2026-12-11, o pedido 363) ...nem o do ki: a aura sai dele agora, e uma peca com o ki dentro mediria o save novo
+			Conferir(!cru.Contains("CorAura") && !cru.Contains("CorKi"),
 					 "a peca `bancada-save-sem-cor-de-aura.json` REALMENTE nao tem o campo -- ela e um "
 				   + "save que o binario antigo gravou, e nao um save de hoje com o campo apagado");
 			Conferir(loja.Existe(ContaVelha),
@@ -14767,16 +14855,21 @@ public partial class RoboDeForma : Node
 				   + $"{sv.FormasDespertadas.Count} formas liberadas, disciplina {sv.Disciplina})");
 
 			// =============================================================
-			// (c) A COR NASCE PREENCHIDA, E E A DERIVADA
+			// (c) A AURA SAI DO KI DERIVADO (2026-12-11, o pedido 363)
 			// =============================================================
+			// O campo da aura fica NULO e quem le passa pelo funil (`CorDeAura.DaFicha`, o mesmo do cliente): o ki deste personagem e o
+			// derivado de nome + `CriadoEm` (o `??=` do `CorKi` no `ParaJogador` -- a peca nunca gravou um), e a aura e a faixa dele.
+			static Jandirus.Core.Appearance.Rgb? AuraDoFunil(Jandirus.Server.ServerPlayer? jogador) =>
+				jogador is null ? null : Jandirus.Core.Appearance.CorDeAura.DaFicha(jogador.Visual);
 			Jandirus.Core.Appearance.Rgb esperada =
-				Jandirus.Core.Appearance.CorDeAura.De(sv.Nome, sv.CriadoEm);
-			Conferir(pv.Visual.CorAura is { } cv
+				Jandirus.Core.Appearance.CorDeAura.DoKi(Jandirus.Core.Appearance.CorDoTiro.De(sv.Nome, sv.CriadoEm));
+			Jandirus.Core.Appearance.Rgb? auraDoVelho = AuraDoFunil(pv);
+			Conferir(pv.Visual.CorAura is null && auraDoVelho is { } cv
 				  && cv.R == esperada.R && cv.G == esperada.G && cv.B == esperada.B,
-					 $"o personagem de antes do campo ganha a cor DERIVADA de nome + `CriadoEm` "
-				   + $"({pv.Visual.CorAura?.ToString() ?? "NULA"}, esperado {esperada}) -- sem ramo de "
-				   + "migracao nenhum, que e o `??=` do `ParaJogador`");
-			Conferir(pv.Visual.CorAura is { } cf
+					 $"o personagem de antes do campo ganha a aura do KI DERIVADO de nome + `CriadoEm` "
+				   + $"({auraDoVelho?.ToString() ?? "NULA"}, esperado {esperada}; o campo da aura {pv.Visual.CorAura?.ToString() ?? "nulo"}) "
+				   + "-- sem ramo de migracao nenhum: o nulo do `ParaJogador` e o funil");
+			Conferir(auraDoVelho is { } cf
 				  && cf.R >= Jandirus.Core.Appearance.CorDeAura.PicoDaFolha
 				  && cf.G >= Jandirus.Core.Appearance.CorDeAura.PicoDaFolha
 				  && cf.B >= Jandirus.Core.Appearance.CorDeAura.PicoDaFolha,
@@ -14792,9 +14885,9 @@ public partial class RoboDeForma : Node
 			// que o caminho do disco chega no mesmo lugar.
 			EsperarORelogioAndar();
 			(_, Jandirus.Server.ServerPlayer? plDeNovo) = Entrar(ContaVelha);
-			Conferir(plDeNovo?.Visual.CorAura is { } c2 && pv.Visual.CorAura is { } c1
+			Conferir(AuraDoFunil(plDeNovo) is { } c2 && auraDoVelho is { } c1   // (2026-12-11, o pedido 363) pelo funil
 				  && c2.R == c1.R && c2.G == c1.G && c2.B == c1.B,
-					 $"CARREGAR DE NOVO da a MESMA cor ({plDeNovo?.Visual.CorAura?.ToString() ?? "NULA"}) "
+					 $"CARREGAR DE NOVO da a MESMA cor ({AuraDoFunil(plDeNovo)?.ToString() ?? "NULA"}) "
 				   + "-- a derivacao nao depende do processo nem do relogio");
 
 			// E AGORA COM O CAMPO NO DISCO. O `ParaJogador` MUTA o `Visual` que veio do save (e o mesmo
@@ -14804,36 +14897,42 @@ public partial class RoboDeForma : Node
 			// ESTA E A LINHA QUE PEGA O `Rgb` VOLTANDO PRETO: sem o `[JsonConstructor]` da struct, os
 			// tres campos `readonly` sao gravados e nao lidos, a cor volta #000000 -- e preto, na tinta
 			// somada, e indistinguivel de "sem cor". Ele sumiria calado em toda parte menos aqui.
+			//
+			// (2026-12-11, o pedido 363) O QUE VAI PRO DISCO AGORA E O KI, e a aura vai NULA: o round-trip que importa e o do `CorKi`.
+			// O `Rgb` voltando preto daria a aura BRANCA do ki sem tom, e nao uma aura preta -- por isso a linha de baixo olha o ki.
 			loja.Gravar(accVelha!);
 			string gravado = System.IO.File.ReadAllText(System.IO.Path.Combine(pasta, ContaVelha + ".json"));
-			Conferir(gravado.Contains("CorAura"),
-					 "-- e depois de gravar, o campo esta NO DISCO (o `Persistir` do servidor faz isso "
+			Conferir(gravado.Contains("\"CorKi\": {") && gravado.Contains("\"CorAura\": null"),
+					 "-- e depois de gravar, o ki esta NO DISCO e a aura vai nula (o `Persistir` do servidor faz isso "
 				   + "no primeiro tique)");
 			EsperarORelogioAndar();
 			(_, Jandirus.Server.ServerPlayer? plDoDisco) = Entrar(ContaVelha);
-			Conferir(plDoDisco?.Visual.CorAura is { } c3 && pv.Visual.CorAura is { } c0
+			Conferir(AuraDoFunil(plDoDisco) is { } c3 && auraDoVelho is { } c0
 				  && c3.R == c0.R && c3.G == c0.G && c3.B == c0.B
-				  && !(c3.R == 0 && c3.G == 0 && c3.B == 0),
-					 $"-- e relendo do disco ela e a MESMA e nao PRETA "
-				   + $"({plDoDisco?.Visual.CorAura?.ToString() ?? "NULA"}): o round-trip do `Rgb` "
-				   + "`readonly` esta de pe");
+				  && plDoDisco?.Visual.CorKi is { } k3 && pv.Visual.CorKi is { } k0
+				  && k3.R == k0.R && k3.G == k0.G && k3.B == k0.B && !k3.Neutra,
+					 $"-- e relendo do disco ela e a MESMA e o ki nao volta PRETO "
+				   + $"({AuraDoFunil(plDoDisco)?.ToString() ?? "NULA"}, ki {plDoDisco?.Visual.CorKi?.ToString() ?? "NULO"}): o round-trip "
+				   + "do `Rgb` `readonly` esta de pe");
 
 			// =============================================================
-			// (e) O CAMPO E OVERRIDE, E NAO CACHE DA DERIVACAO
+			// (e) A COR DE AURA GRAVADA NAO SOBREVIVE A CARGA (2026-12-11, o pedido 363)
 			// =============================================================
-			// A COR ESCOLHIDA ESTA FORA DA FAIXA DO SORTEIO de proposito (10/20/30, e o sorteio nunca
-			// desce de 200): assim "ela sobreviveu" nao pode ser confundido com "ela foi derivada de
-			// novo e calhou de bater". E o lugar onde o verb `Aura_Color()` do DM
-			// (`CharacterCreation.dm:129-151`) vai escrever no dia em que for portado.
+			// Era "o campo e OVERRIDE, e nao cache". O dono escolheu "Aura segue o ki", e todo save gravado ate hoje tem o sorteio no
+			// campo da aura (ia pro disco no primeiro `Persistir`): de override, ele faria a aura de quem ja existe nunca seguir o ki.
+			// A COR ESCOLHIDA CONTINUA FORA DA FAIXA DO SORTEIO de proposito (10/20/30, e o sorteio nunca desce de 200): "ela sumiu" nao
+			// pode ser confundido com "ela foi derivada de novo e calhou de bater".
 			//
-			// COMO REPROVA: troque o `??=` do `AccountStore.ParaJogador` por `=`. A tela fica
-			// exatamente igual, todo o resto desta bancada continua verde, e so esta linha cai.
+			// COMO REPROVA: devolva o `??=` da aura ao `AccountStore.ParaJogador` (o jogo de antes) -- a cor gravada volta a ganhar do
+			// ki, e esta linha e a (c) caem.
 			accVelha!.Slots[0]!.Visual.CorAura = new Jandirus.Core.Appearance.Rgb(10, 20, 30);
 			loja.Gravar(accVelha);
 			(_, Jandirus.Server.ServerPlayer? plComEscolha) = Entrar(ContaVelha);
-			Conferir(plComEscolha?.Visual.CorAura is { R: 10, G: 20, B: 30 },
-					 "uma cor JA GRAVADA sobrevive a carga -- o campo e OVERRIDE e nao cache "
-				   + $"({plComEscolha?.Visual.CorAura?.ToString() ?? "NULA"}, esperado #0A141E)");
+			Conferir(plComEscolha is not null && plComEscolha.Visual.CorAura is null && AuraDoFunil(plComEscolha) is { } ce
+				  && ce.R == esperada.R && ce.G == esperada.G && ce.B == esperada.B,
+					 "uma cor de aura JA GRAVADA nao sobrevive a carga -- o campo e anulado e a aura vem do ki "
+				   + $"({AuraDoFunil(plComEscolha)?.ToString() ?? "NULA"}, esperado {esperada}; o campo "
+				   + $"{plComEscolha?.Visual.CorAura?.ToString() ?? "nulo"})");
 
 			// =============================================================
 			// (f) O BINARIO VELHO LENDO UM SAVE NOVO
@@ -14853,7 +14952,7 @@ public partial class RoboDeForma : Node
 			});
 			Conferir(trocas == 1, "a peca do 'save do futuro' recebeu mesmo a propriedade desconhecida");
 			(_, Jandirus.Server.ServerPlayer? plDoFuturo) = Entrar(ContaDoFuturo);
-			Conferir(plDoFuturo is { Name: "Zv" } && plDoFuturo.Visual.CorAura is not null,
+			Conferir(plDoFuturo is { Name: "Zv" } && AuraDoFunil(plDoFuturo) is not null,   // (2026-12-11, o pedido 363) pelo funil
 					 "um save com campo que este binario NAO conhece carrega inteiro (a propriedade e "
 				   + "ignorada) -- e o que faz o sentido inverso da migracao ser seguro");
 
@@ -14887,12 +14986,15 @@ public partial class RoboDeForma : Node
 			// POPULACAO E NAO PAR: metade dos sorteios da branco puro, entao dois personagens quaisquer
 			// batem em ~24% das vezes e um par cravado aqui piscaria vermelho sozinho uma vez a cada
 			// quatro rodadas.
+			//
+			// (2026-12-11, o pedido 363) A DERIVACAO AGORA E A AURA DO KI DERIVADO (`DoKi(CorDoTiro.De(...))`): e ela que sai do funil, e
+			// e dela o controle. O branco ficou raro (so o ki sem tom); a populacao fica, pelo mesmo motivo de sempre.
 			var porNome = new HashSet<string>();
 			var porInstante = new HashSet<string>();
 			for (int i = 0; i < 32; i++)
 			{
-				porNome.Add(Jandirus.Core.Appearance.CorDeAura.De(sv.Nome + i, sv.CriadoEm).ToString());
-				porInstante.Add(Jandirus.Core.Appearance.CorDeAura.De(sv.Nome, sv.CriadoEm + i).ToString());
+				porNome.Add(Jandirus.Core.Appearance.CorDeAura.DoKi(Jandirus.Core.Appearance.CorDoTiro.De(sv.Nome + i, sv.CriadoEm)).ToString());
+				porInstante.Add(Jandirus.Core.Appearance.CorDeAura.DoKi(Jandirus.Core.Appearance.CorDoTiro.De(sv.Nome, sv.CriadoEm + i)).ToString());
 			}
 			Conferir(porNome.Count >= 5 && porInstante.Count >= 5,
 					 $"CONTROLE: a cor MUDA com o nome ({porNome.Count} tons em 32) e com o `CriadoEm` "
@@ -14904,12 +15006,12 @@ public partial class RoboDeForma : Node
 			const string ContaRenomeada = "bancadasaverenomeada";
 			Semear(PecaSemCor, ContaRenomeada, t => t.Replace("\"Nome\": \"Zv\"", "\"Nome\": \"Zk\""));
 			(_, Jandirus.Server.ServerPlayer? plOutroNome) = Entrar(ContaRenomeada);
-			Jandirus.Core.Appearance.Rgb esperadaZk =
-				Jandirus.Core.Appearance.CorDeAura.De("Zk", sv.CriadoEm);
-			Conferir(plOutroNome is { Name: "Zk" } && plOutroNome.Visual.CorAura is { } ck
+			Jandirus.Core.Appearance.Rgb esperadaZk =   // (2026-12-11, o pedido 363) a aura do ki derivado, pelo funil
+				Jandirus.Core.Appearance.CorDeAura.DoKi(Jandirus.Core.Appearance.CorDoTiro.De("Zk", sv.CriadoEm));
+			Conferir(plOutroNome is { Name: "Zk" } && AuraDoFunil(plOutroNome) is { } ck
 				  && ck.R == esperadaZk.R && ck.G == esperadaZk.G && ck.B == esperadaZk.B,
 					 $"-- e no caminho INTEIRO ela segue o campo: com outro nome no arquivo sai "
-				   + $"{plOutroNome?.Visual.CorAura?.ToString() ?? "NULA"} (esperado {esperadaZk})");
+				   + $"{AuraDoFunil(plOutroNome)?.ToString() ?? "NULA"} (esperado {esperadaZk})");
 
 			// =============================================================
 			// (h) A PECA DE DUAS GERACOES ATRAS
@@ -14930,33 +15032,32 @@ public partial class RoboDeForma : Node
 				  && plAntigo.Mochila is not null && plAntigo.Social is not null
 				  && plAntigo.Porte == "Medium",
 					 "-- com os campos que faltam preenchidos pelo padrao, e nao nulos");
-			Jandirus.Core.Appearance.Rgb esperadaAntiga = accAntiga?.Slots[0] is { } sa
-				? Jandirus.Core.Appearance.CorDeAura.De(sa.Nome, sa.CriadoEm)
+			Jandirus.Core.Appearance.Rgb esperadaAntiga = accAntiga?.Slots[0] is { } sa   // (2026-12-11, o pedido 363) a aura do ki derivado
+				? Jandirus.Core.Appearance.CorDeAura.DoKi(Jandirus.Core.Appearance.CorDoTiro.De(sa.Nome, sa.CriadoEm))
 				: default;
-			Conferir(plAntigo?.Visual.CorAura is { } ca
+			Conferir(plAntigo is not null && plAntigo.Visual.CorAura is null && AuraDoFunil(plAntigo) is { } ca
 				  && ca.R == esperadaAntiga.R && ca.G == esperadaAntiga.G && ca.B == esperadaAntiga.B,
-					 $"-- e ela tambem ganha a cor derivada ({plAntigo?.Visual.CorAura?.ToString() ?? "NULA"})");
+					 $"-- e ela tambem ganha a aura do ki derivado ({AuraDoFunil(plAntigo)?.ToString() ?? "NULA"})");
 
 			// ============================ E O ALCANCE DESTA LINHA, DITO EM VOZ ALTA ============================
-			// A cor derivada DESTE personagem e o BRANCO PURO, que e o resultado mais provavel do sorteio
-			// (~49%, ver `CorDeAura`) -- ou seja a linha acima, sozinha, e uma MOEDA. Medido: na rodada com
-			// o `??=` trocado por um sorteio, ela ficou VERDE porque o sorteio tambem calhou de dar branco.
+			// (2026-12-11, o pedido 363) ERA UMA MOEDA E DEIXOU DE SER: a aura do sorteio deste personagem era o BRANCO PURO (~49% do
+			// sorteio), e uma cor que rerrolasse escapava da linha de cima sempre que calhasse branco. A aura agora vem do ki derivado
+			// dele (#CA4BBC), e a faixa desse ki (#FFDCFB) NAO e branca: a linha de cima reprova sozinha uma cor que rerrole.
 			//
-			// QUATRO CARGAS, COM O RELOGIO ANDADO ENTRE ELAS, e o que sobra dela: uma cor que rerrola so
-			// escapa se as QUATRO derem branco (0,49^3 ~ 12%), e o que carrega a afirmacao de verdade e o
-			// `Zv` la em cima, cuja derivada NAO e branca (#EBFFFF) e portanto reprova sempre.
+			// AS QUATRO CARGAS, COM O RELOGIO ANDADO ENTRE ELAS, ficam: custam pouco e cobrem o ki rerrolando por login, que so daria a
+			// mesma faixa por acaso.
 			// ================================================================================================
 			var tonsDaAntiga = new HashSet<string>();
-			if (plAntigo?.Visual.CorAura is { } caPrimeira) tonsDaAntiga.Add(caPrimeira.ToString());
+			if (AuraDoFunil(plAntigo) is { } caPrimeira) tonsDaAntiga.Add(caPrimeira.ToString());
 			for (int i = 0; i < 3; i++)
 			{
 				EsperarORelogioAndar();
 				(_, Jandirus.Server.ServerPlayer? deNovo) = Entrar(ContaAntiga);
-				if (deNovo?.Visual.CorAura is { } cn) tonsDaAntiga.Add(cn.ToString());
+				if (AuraDoFunil(deNovo) is { } cn) tonsDaAntiga.Add(cn.ToString());
 			}
 			Conferir(tonsDaAntiga.Count == 1,
 					 $"-- e ela NAO MUDA em QUATRO cargas seguidas ([{string.Join(", ", tonsDaAntiga)}]) "
-				   + "-- a linha de cima e branco contra branco, e quem carrega a afirmacao e o `Zv`");
+				   + "-- e quem carrega a afirmacao e a faixa do ki, que nao e branca");
 
 			// =============================================================
 			// (i) OS DOIS CORPOS QUE NAO SAEM DE SAVE NENHUM

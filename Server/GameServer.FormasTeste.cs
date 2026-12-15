@@ -134,10 +134,13 @@ public partial class GameServer
 	/// ela qual for. Isso nao tem como passar por coincidencia.
 	///
 	/// SO LEITURA, como a irma: devolve a `Rgb` da ficha, que e struct e portanto copia.
+	///
+	/// (2026-12-11, o pedido 363) PELO FUNIL, e nao pelo campo cru: a aura do jogador segue o ki e o campo dele fica nulo; a cor que
+	/// o servidor guarda pra este corpo e a do `CorDeAura.DaFicha` -- a mesma regra que o `Aura.CorPessoalDe` do cliente le.
 	/// ============================================================================================
 	/// </summary>
 	internal Jandirus.Core.Appearance.Rgb? CorDeAuraDeTeste(int id) =>
-		_players.TryGetValue(id, out ServerPlayer? pl) ? pl.Visual.CorAura : null;
+		_players.TryGetValue(id, out ServerPlayer? pl) ? Jandirus.Core.Appearance.CorDeAura.DaFicha(pl.Visual) : null;
 
 	/// <summary>
 	/// (2026-11-14, o pedido 233) O PALCO DA `--diagchama`: crava a cor PESSOAL da chama deste corpo e poe o Ki numa fracao do tanque.

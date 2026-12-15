@@ -619,6 +619,7 @@ public partial class GameServer
 		List<string> Absorver(ServerPlayer quem)
 		{
 			_prontoAbsorver.Remove(quem.Id);   // os 2 s entre um aperto e outro: a bancada nao espera o relogio
+			quem.Ficha.majin_digestao_ate = 0;   // (2026-12-09, o pedido 343) e a digestao do NPC
 			return Ouvir(() => UsarHabilidade(quem, "absorver"));
 		}
 		bool BooNoMundo() => _players.ContainsKey(boo.Id) && !boo.Ficha.dead && !boo.SumiuAbsorvido && !_npcsPraTirar.Contains(boo);
@@ -724,6 +725,7 @@ public partial class GameServer
 			execucaoNoLivre = _execucoesDoBio.TryGetValue(bio.Id, out ExecucaoDoBio? aberta) && aberta.Alvo == livre.Id;
 			_execucoesDoBio.Remove(bio.Id);
 			emprestado = majin.Ficha.majin_absorb_bp;
+			majin.Ficha.BP = Math.Max(majin.Ficha.BP, livre.Ficha.BP / 2);   // (2026-12-09, o pedido 343) dentro do teto de 3x: aqui se mede o crivo da cadeia
 			majinNoLivre = Absorver(majin);
 			livreAbsorvido = livre.Ficha.dead && livre.SumiuAbsorvido && majin.Ficha.majin_absorb_bp > emprestado;
 			_npcsPraTirar.Remove(livre);
@@ -746,6 +748,7 @@ public partial class GameServer
 		boo.CenaSegundos = 0;
 		boo.Combate.Desfazer();
 		emprestado = majin.Ficha.majin_absorb_bp;
+		majin.Ficha.BP = Math.Max(majin.Ficha.BP, boo.Ficha.BP / 2);   // (2026-12-09, o pedido 343) dentro do teto de 3x: aqui se mede o crivo da cadeia
 		List<string> noKid = Absorver(majin);
 		bool kidAbsorvido = boo.Ficha.dead && boo.SumiuAbsorvido && majin.Ficha.majin_absorb_bp > emprestado;
 		// A ORDEM DE PRODUCAO: o absorvido sai do mundo no dreno do fim do tique de combate, e so depois o tique de 1 Hz das sagas olha a

@@ -125,6 +125,7 @@ public partial class GameServer
 		SecaoDosTorneios();
 		SecaoDoZerarQueNaoGrava();
 		SecaoDoEternoDepoisDaLimpeza();
+		SecaoDoProximoMundo();   // (2026-12-11, o pedido 369)
 		SecaoDoConteudoDoJogo(conteudoAntes);
 
 		GD.Print($"[wipe] ================ {_wtOk} OK, {_wtFalhou} FALHA(S) ================");
@@ -1880,6 +1881,18 @@ public partial class GameServer
 				// nunca ter saido -- a metade que falta em toda afirmacao de ausencia.
 				AfirmarWt("ANTES: o ciclo das Super esta FORA de zero (senao o 'voltou a zero' e vazio)",
 						  _cicloDasSupers > 0, $"{_cicloDasSupers}");
+				// (2026-12-10, o pedido 360) O DESCANSO DO SUPER SHENLONG: o desejo de cima o pos pra dormir, e o descanso e um vinculo que a
+				// previa conta (com o prazo de pe soma um; sem ele, nao) -- medido com o prazo posto e tirado na hora
+				AfirmarWt("(360) ANTES: o Super Shenlong descansa do desejo (senao o 'acordou' do fim e vazio)",
+						  SupersDescansam(), $"{_supersDormemAte - TempoDoMundo:0} s");
+				double dormem360 = _supersDormemAte;
+				_supersDormemAte = TempoDoMundo + 3600;
+				int comDescanso360 = QuantoAsSupersPrendem();
+				_supersDormemAte = 0;
+				int semDescanso360 = QuantoAsSupersPrendem();
+				_supersDormemAte = dormem360;
+				AfirmarWt("(360) ANTES: o descanso conta como vinculo na previa da limpeza",
+						  comDescanso360 == semDescanso360 + 1, $"com {comDescanso360}, sem {semDescanso360}");
 
 				// A MARCA NO ETERNO. O ciclo nao e mais o endereco das celulas (2026-10-21, o sal e);
 				// a marca continua distinguindo "recriado" de "o mesmo objeto poupado".
@@ -1916,6 +1929,8 @@ public partial class GameServer
 						  _disputasDeSuper.Count == 0 && _ofertasDeGuarda.Count == 0);
 				AfirmarWt("MEMORIA: o ciclo das Super voltou a zero (ele e metade do endereco delas)",
 						  _cicloDasSupers == 0, $"{_cicloDasSupers}");
+				AfirmarWt("(360) MEMORIA: a limpeza acorda o Super Shenlong (o descanso voltou a zero)",   // (2026-12-10, o pedido 360)
+						  _supersDormemAte == 0 && !SupersDescansam(), $"{_supersDormemAte:0}");
 				AfirmarWt("MEMORIA: os dois inscritos contam ZERO",
 						  _sets.Count(s => !s.Eterno) == 0 && QuantoAsSupersPrendem() == 0,
 						  $"{_sets.Count(s => !s.Eterno)} set(s), {QuantoAsSupersPrendem()} vinculo(s)");
@@ -2671,6 +2686,196 @@ public partial class GameServer
 	}
 
 	// =====================================================================
+	// 14. O PROXIMO MUNDO (2026-12-11, o pedido 369)
+	// =====================================================================
+	/// <summary>
+	/// O ADMIN ESCOLHE O MUNDO NOVO ANTES DE LIMPAR (ver o fim de `GameServer.Limpeza.cs`): sem campeao do wipe, o BP inicial de raca e
+	/// classe, as racas aleatorias e o mundo sem o Planeta Vegeta. Tudo pelo caminho de producao -- o funil dos verbs de admin
+	/// (`VerboDeAdmin`: o cartao da aba e o chat mandam por ele), a previa e o codigo certo -- numa caixa (`NaCaixa`), em duas limpezas:
+	///   * a de CONTROLE, com as quatro escolhas "como hoje": o mais forte vira o campeao, o Planeta Vegeta fica, e o BP inicial e o modo
+	///     ficam como estavam -- ligado e padrao, o CONTRARIO do que a segunda escolhe (a escolha que nao pegasse deixaria o mundo como
+	///     esta, e as reguas cairiam). Antes dela, a pergunta sem argumento (a do cartao) e a escolha mudada depois da previa (o codigo
+	///     certo e recusado);
+	///   * a ESCOLHIDA, com um reinicio entre escolher e limpar (as escolhas moram no `servidor.json`) e outro depois: o mundo novo sai do
+	///     disco como saiu da limpeza (uma regua por escolha: o que fica so na memoria cai no reinicio), e as escolhas voltam ao "como hoje".
+	/// O `servidor.json` DESTA MAQUINA nao e tocado: toda gravacao da secao cai na caixa, e no fim a configuracao e relida do arquivo de
+	/// verdade -- a PM22 confere os bytes dele e o que a memoria voltou a ter.
+	/// </summary>
+	private void SecaoDoProximoMundo()
+	{
+		GD.Print("[wipe] -- 14. o proximo mundo: o que o admin escolhe antes de limpar (o pedido 369) --");
+		string arquivoDeVerdade = System.IO.Path.Combine(_store!.Pasta, NomeDoArquivoDoServidor);
+		byte[]? bytesAntes = System.IO.File.Exists(arquivoDeVerdade) ? System.IO.File.ReadAllBytes(arquivoDeVerdade) : null;
+		// O QUE O ARQUIVO DIZ, e nao o que a memoria ficou tendo: a secao 11 atravessa o verb da limpeza numa caixa, e escolhas pendentes
+		// nesta maquina mudariam a memoria la dentro (o `NaCaixa` devolve o mundo, e nao a configuracao). O leitor de boot as rele daqui.
+		CarregarConfiguracaoDoServidor();
+		(bool Bit, Jandirus.Core.Races.ModoDeRacas Modo, ProximoMundo Escolhas) antes = (BpInicialDeRacaEClasse, ModoDeRacas, _proximoMundo);
+		List<string>? escutaAntes = EscutaDeAvisos;
+		List<(int Quem, string Verbo, List<string> Itens)>? escolhasAntes = EscutaDeEscolhas;
+		ZoneKey vegeta = ZoneKey.Premade(Array.Find(_cadeia, x => x.Id == EloDoPlanetaVegeta)?.Planeta ?? "Vegeta");
+		int depoisDoVegeta = Array.FindIndex(_cadeia, x => x.Id == EloDoPlanetaVegeta) + 1;
+
+		NaCaixa("proximomundo", _ =>
+		{
+			try
+			{
+				var adm = new ServerPlayer
+				{
+					Id = -910_020, Peer = null, Name = "AdminDoProximoMundo",
+					Conta = "adm_do_proximo_mundo", Slot = 0,
+					Ficha = new Fighter { Name = "AdminDoProximoMundo", BP = 1 },
+				};
+				void ContaForte(string conta, string nome, double bp)
+				{
+					var forte = new CharacterSave { Nome = nome, Raca = "Saiyan", Planeta = "Vegeta", Genero = "Male", Idade = 20 };
+					forte.Ficha.BP = bp;
+					var acc = new AccountSave { Conta = conta, CriadaEm = NowMs() };
+					acc.Slots[0] = forte;
+					_store!.Gravar(acc);
+				}
+				void Escolher(params string[] escolhas)
+				{
+					foreach (string escolha in escolhas) VerboDeAdmin(adm, VerboDoProximoMundo, escolha);
+				}
+				// as linhas do admin.log da caixa com o verb: o funil registra o que AGE
+				int NoRegistro()
+				{
+					string log = System.IO.Path.Combine(_store!.Pasta, "admin.log");
+					return System.IO.File.Exists(log)
+						? System.IO.File.ReadLines(log).Count(l => l.Contains(VerboDoProximoMundo, StringComparison.Ordinal)) : 0;
+				}
+				string[] escolhidas = [FraseDoProximoMundo("campeao", "0"), FraseDoProximoMundo("bp", "0"), FraseDoProximoMundo("aleatorias", "1"),
+									   FraseDoProximoMundo("vegeta", "0")];
+				string[] todasAsFrases = [.. ChavesDoProximoMundo.SelectMany(qual => new[] { "1", "0", "-" }.Select(v => FraseDoProximoMundo(qual, v)))];
+
+				// ---------------------------------------------------------- o mundo velho, e o CONTRARIO do escolhido la embaixo
+				EscutaDeAvisos = [];
+				SemearPrimeiroBoot();
+				ContaForte("forte_do_mundo_velho", "Forte do Mundo Velho", 5e6);
+				VerboDeAdmin(adm, VerboDoBpInicial, "1");
+				VerboDeAdmin(adm, "admin_modo_racas", "padrao");
+				Escolher("campeao 1", "bp -", "aleatorias -", "vegeta 1");
+				AfirmarWt("PM1. ANTES: o mundo velho da caixa tem o mais forte (5 mi de BP base), o Planeta Vegeta de pe com a saga do Freeza "
+						  + "nele adormecida, o BP inicial ligado, o modo padrao e as quatro escolhas \"como hoje\"",
+						  OMaisForteDoMundo()?.Save.Nome == "Forte do Mundo Velho" && !ZonaCondenada(vegeta)
+						  && _sagas.Do(EloDoPlanetaVegeta) is { Fase: Jandirus.Core.Npc.FaseDaSaga.Adormecida } && BpInicialDeRacaEClasse
+						  && ModoDeRacas == Jandirus.Core.Races.ModoDeRacas.Padrao && _proximoMundo == default,
+						  $"o mais forte {OMaisForteDoMundo()?.Save.Nome}; escolhas {string.Join(" ", EscolhasDoProximoMundo)}");
+
+				// ---------------------------------------------------------- a pergunta do cartao: o verb sem argumento
+				int registradas = NoRegistro();
+				EscutaDeAvisos = [];
+				EscutaDeEscolhas = [];
+				VerboDeAdmin(adm, VerboDoProximoMundo, "");
+				AfirmarWt("PM2. A PERGUNTA SEM ARGUMENTO (a do cartao da aba, e o `/nextworld` vazio) responde as quatro frases no chat e os "
+						  + "quatro valores pelas escolhas, e NAO vai pro admin.log -- as quatro escolhas mudadas antes dela foram",
+						  registradas == 4 && NoRegistro() == 4 && EscutaDeAvisos.SequenceEqual(FrasesDoProximoMundo(default))
+						  && EscutaDeEscolhas.Count == 1 && EscutaDeEscolhas[0].Verbo == VerboDoProximoMundo
+						  && string.Join(" ", EscutaDeEscolhas[0].Itens) == "1 - - 1",
+						  $"no admin.log {registradas} -> {NoRegistro()}; {EscutaDeAvisos.Count} frase(s); {EscutaDeEscolhas.Count} resposta(s)");
+
+				// ---------------------------------------------------------- a previa "como hoje", e a escolha mudada depois dela
+				VerboDeAdmin(adm, "admin_limpar", "");
+				List<string> previa = InventarioDaLimpeza();
+				AfirmarWt("PM3. A PREVIA \"COMO HOJE\" E A DE SEMPRE: a linha do campeao (o mais forte do mundo velho), e nenhuma linha do "
+						  + "proximo mundo", previa.Any(l => l.Contains("Forte do Mundo Velho", StringComparison.Ordinal))
+						  && !previa.Any(l => todasAsFrases.Contains(l)), string.Join(" | ", previa));
+				string codigo = _limpezaCodigo;
+				EscutaDeAvisos = [];
+				Escolher("vegeta 0");
+				VerboDeAdmin(adm, "admin_limpar_ja", codigo);
+				AfirmarWt("PM4. A ESCOLHA MUDADA DEPOIS DA PREVIA: o codigo certo e RECUSADO -- nada apagado, a previa descartada, e o admin le "
+						  + "por que", _store!.Carregar("forte_do_mundo_velho") != null && _limpezaCodigo.Length == 0
+						  && EscutaDeAvisos.Any(t => t.Contains("mudaram depois da pr", StringComparison.Ordinal)),
+						  $"codigo {codigo}; previa {_limpezaCodigo}");
+
+				// ---------------------------------------------------------- a limpeza de CONTROLE
+				Escolher("vegeta 1");
+				VerboDeAdmin(adm, "admin_limpar", "");
+				VerboDeAdmin(adm, "admin_limpar_ja", _limpezaCodigo);
+				AfirmarWt("PM5. O CONTRA-EXEMPLO: a limpeza \"como hoje\" (o verb inteiro) GUARDA o mais forte como campeao, no disco, deixa o "
+						  + "Planeta Vegeta de pe com a saga adormecida, e nao mexe no BP inicial (ligado) nem no modo (padrao)",
+						  _store.Carregar("forte_do_mundo_velho") == null && _campeao?.Personagem.Nome == "Forte do Mundo Velho"
+						  && System.IO.File.Exists(CaminhoDoCampeao) && !ZonaCondenada(vegeta)
+						  && _sagas.Do(EloDoPlanetaVegeta) is { Fase: Jandirus.Core.Npc.FaseDaSaga.Adormecida }
+						  && BpInicialDeRacaEClasse && ModoDeRacas == Jandirus.Core.Races.ModoDeRacas.Padrao,
+						  $"campeao {_campeao?.Personagem.Nome}; Vegeta {MorteDaZona(vegeta)?.Fase}; elo {_sagas.Do(EloDoPlanetaVegeta)?.Fase}; "
+						  + $"BP inicial {BpInicialDeRacaEClasse}; modo {ModoDeRacas}");
+
+				// ---------------------------------------------------------- a limpeza ESCOLHIDA
+				ContaForte("forte_do_segundo_mundo", "Forte do Segundo Mundo", 7e6);
+				EscutaDeAvisos = [];
+				Escolher("campeao 0", "bp 0", "aleatorias 1", "vegeta 0");
+				AfirmarWt("PM6. O VERB RESPONDE cada escolha mudada com a frase dela (a mesma do cartao e da previa)",
+						  escolhidas.All(f => EscutaDeAvisos.Contains(f)), string.Join(" | ", EscutaDeAvisos));
+				// UM REINICIO ENTRE ESCOLHER E LIMPAR: o processo novo comeca "como hoje" e le o `servidor.json` (o da caixa)
+				_proximoMundo = default;
+				_proximoMundoLido = false;
+				CarregarConfiguracaoDoServidor();
+				AfirmarWt("PM7. UM REINICIO ENTRE ESCOLHER E LIMPAR nao perde as escolhas: elas moram no servidor.json",
+						  string.Join(" ", EscolhasDoProximoMundo) == "0 0 1 0", string.Join(" ", EscolhasDoProximoMundo));
+				AfirmarWt("PM8. ANTES: antes de confirmar, o BP inicial esta LIGADO e o modo e o PADRAO (o contrario do escolhido), o campeao "
+						  + "do mundo velho esta no disco, e o mais forte do mundo de agora e outro",
+						  BpInicialDeRacaEClasse && ModoDeRacas == Jandirus.Core.Races.ModoDeRacas.Padrao && System.IO.File.Exists(CaminhoDoCampeao)
+						  && OMaisForteDoMundo()?.Save.Nome == "Forte do Segundo Mundo",
+						  $"BP inicial {BpInicialDeRacaEClasse}; modo {ModoDeRacas}; o mais forte {OMaisForteDoMundo()?.Save.Nome}");
+				VerboDeAdmin(adm, "admin_limpar", "");
+				previa = InventarioDaLimpeza();
+				AfirmarWt("PM9. A PREVIA DIZ O PROXIMO MUNDO: \"Campeao do wipe: nao\" no lugar da linha do campeao, e as linhas do BP inicial "
+						  + "desligado, das racas aleatorias e do Planeta Vegeta que nao existe",
+						  escolhidas.All(previa.Contains) && !previa.Any(l => l.Contains("Forte do Segundo Mundo", StringComparison.Ordinal)),
+						  string.Join(" | ", previa));
+				VerboDeAdmin(adm, "admin_limpar_ja", _limpezaCodigo);
+				AfirmarWt("PM10. SEM CAMPEAO: o mundo novo nao tem campeao do wipe -- nem o mais forte de agora, nem o guardado da limpeza de "
+						  + "antes --, na memoria nem no disco", _campeao == null && !System.IO.File.Exists(CaminhoDoCampeao),
+						  $"campeao {_campeao?.Personagem.Nome}");
+				AfirmarWt("PM11. O BP INICIAL DE RACA E CLASSE do mundo novo e o escolhido: desligado", !BpInicialDeRacaEClasse);
+				AfirmarWt("PM12. AS RACAS dos personagens novos do mundo novo sao as escolhidas: aleatorias",
+						  ModoDeRacas == Jandirus.Core.Races.ModoDeRacas.Aleatorio, $"{ModoDeRacas}");
+				AfirmarWt("PM13. SEM O PLANETA VEGETA: o mundo novo nasce com ele destruido", MorteDaZona(vegeta) is { Fase: FaseDaMorte.Destruido },
+						  $"{MorteDaZona(vegeta)?.Fase}");
+				bool pulada = _sagas.Do(EloDoPlanetaVegeta) is { Fase: Jandirus.Core.Npc.FaseDaSaga.Consumada, Disparou: true } est
+							  && est.Chefes.Count > 0 && est.Chefes.TrueForAll(c => c.Fase == Jandirus.Core.Npc.FaseDoChefe.Consumido)
+							  && depoisDoVegeta > 0 && depoisDoVegeta < _cadeia.Length
+							  && Jandirus.Core.Npc.Sagas.PodeComecar(_cadeia, _sagas, depoisDoVegeta);
+				AfirmarWt("PM14. ...E A SAGA DO FREEZA NELE JA PULADA: consumada (o Freeza venceu), com o chefe consumido -- e a saga seguinte "
+						  + "pode comecar", pulada, $"{_sagas.Do(EloDoPlanetaVegeta)?.Fase}");
+				AfirmarWt("PM15. AS ESCOLHAS VALEM UMA LIMPEZA: depois dela, as quatro voltam a \"como hoje\"", _proximoMundo == default,
+						  string.Join(" ", EscolhasDoProximoMundo));
+
+				// UM REINICIO DEPOIS DA LIMPEZA: os leitores de boot do mundo e da configuracao, na caixa. Uma regua por escolha.
+				ZerarSoAMemoria();
+				RecarregarMundoDoDisco();
+				CarregarConfiguracaoDoServidor();
+				AfirmarWt("PM16. O REINICIO DEPOIS DA LIMPEZA le do disco o mesmo mundo novo: sem campeao", _campeao == null,
+						  $"campeao {_campeao?.Personagem.Nome}");
+				AfirmarWt("PM17. ...com o Planeta Vegeta destruido", MorteDaZona(vegeta) is { Fase: FaseDaMorte.Destruido },
+						  $"{MorteDaZona(vegeta)?.Fase}");
+				AfirmarWt("PM18. ...com a saga do Freeza nele consumada",
+						  _sagas.Do(EloDoPlanetaVegeta) is { Fase: Jandirus.Core.Npc.FaseDaSaga.Consumada }, $"{_sagas.Do(EloDoPlanetaVegeta)?.Fase}");
+				AfirmarWt("PM19. ...com o BP inicial de raca e classe desligado", !BpInicialDeRacaEClasse);
+				AfirmarWt("PM20. ...com as racas aleatorias", ModoDeRacas == Jandirus.Core.Races.ModoDeRacas.Aleatorio, $"{ModoDeRacas}");
+				AfirmarWt("PM21. ...e com as quatro escolhas \"como hoje\"", _proximoMundo == default, string.Join(" ", EscolhasDoProximoMundo));
+			}
+			finally
+			{
+				EscutaDeAvisos = escutaAntes;
+				EscutaDeEscolhas = escolhasAntes;
+			}
+		});
+
+		// A CONFIGURACAO DE VERDADE DE VOLTA: o `_store` ja e o da pasta de verdade (o `finally` do `NaCaixa`), e o leitor de boot rele o
+		// arquivo dela -- que nenhuma linha desta secao gravou.
+		CarregarConfiguracaoDoServidor();
+		byte[]? bytesDepois = System.IO.File.Exists(arquivoDeVerdade) ? System.IO.File.ReadAllBytes(arquivoDeVerdade) : null;
+		AfirmarWt("PM22. O SERVIDOR.JSON DESTA MAQUINA saiu como entrou (nenhuma gravacao da secao foi pra ele), e o BP inicial, o modo e as "
+				  + "escolhas voltaram ao que ele diz",
+				  (bytesAntes == null ? bytesDepois == null : bytesDepois != null && bytesAntes.AsSpan().SequenceEqual(bytesDepois))
+				  && (BpInicialDeRacaEClasse, ModoDeRacas, _proximoMundo) == antes,
+				  $"{bytesAntes?.Length} -> {bytesDepois?.Length} b; BP inicial {BpInicialDeRacaEClasse}; modo {ModoDeRacas}");
+	}
+
+	// =====================================================================
 	// 9. O CONTEUDO DO JOGO SOBREVIVEU -- o contra-exemplo
 	// =====================================================================
 	/// <summary>
@@ -2684,8 +2889,8 @@ public partial class GameServer
 	/// o outro lado.
 	///
 	/// O retrato do conteudo e tirado ANTES de qualquer limpeza (ver `RodarBancadaDaLimpeza`) e
-	/// conferido no fim de todas elas: TREZE chamadas do `ExecutarLimpeza` de producao rodaram no meio
-	/// (secoes 4, 5, 6, 6b, 7, 8, 10, 10b, duas na 11, a 11b, a 13 e a 13b).
+	/// conferido no fim de todas elas: QUINZE chamadas do `ExecutarLimpeza` de producao rodaram no meio
+	/// (secoes 4, 5, 6, 6b, 7, 8, 10, 10b, duas na 11, a 11b, a 13, a 13b e -- (2026-12-11, o pedido 369) -- duas na 14).
 	/// </summary>
 	private void SecaoDoConteudoDoJogo(List<string> antes)
 	{
@@ -2701,7 +2906,8 @@ public partial class GameServer
 		List<string> depois = RetratoDoConteudo();
 		List<string> d = Diferenca(antes, depois);
 		foreach (string l in d.Take(20)) GD.PrintErr($"[wipe]         {l}");
-		AfirmarWt("o conteudo do jogo esta intacto depois de TREZE limpezas", d.Count == 0,
+		// (2026-12-11, o pedido 369) QUINZE: as duas da secao 14 entraram na conta (a regua e a mesma; so o numero do texto, como o ONZE virou TREZE)
+		AfirmarWt("o conteudo do jogo esta intacto depois de QUINZE limpezas", d.Count == 0,
 				  $"{d.Count} diferenca(s)");
 	}
 

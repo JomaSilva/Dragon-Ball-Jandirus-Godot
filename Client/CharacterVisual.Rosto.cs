@@ -37,7 +37,7 @@ public partial class CharacterVisual
 	/// enquadramento (o corpo que esta na tela).
 	/// </summary>
 	public readonly record struct CamadaDeFrente(
-		Texture2D Quadro, Vector2 Lugar, Vector2 Deslocamento, Vector2 Escala, Color Cor, Vector3 Tinta, int ModoDaTinta, Color Rubro, bool Conduz);
+		Texture2D Quadro, Vector2 Lugar, Vector2 Deslocamento, Vector2 Escala, Color Cor, Vector3 Tinta, int ModoDaTinta, Color Rubro, bool Conduz, bool Olhos);
 
 	// Os nomes entregues ao motor a cada leitura da pilha: um `StringName` guardado por nome (a `string` no lugar fabricaria um por chamada).
 	private static readonly StringName
@@ -84,8 +84,13 @@ public partial class CharacterVisual
 			if (QuadroDeFrente(f) is not { } quadro) continue;
 
 			Tinta t = s.Material is ShaderMaterial m ? Tinta.Do(m) : Tinta.Nenhuma;
-			saida.Add(new CamadaDeFrente(quadro, s.Position, s.Offset, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s),
-										 ReferenceEquals(s, condutor)));
+			// (2026-12-14, o pedido 383) O Frost pode alternar quadros de 32 e 40. O espelho ancora o corpo
+			// pelos pes da folha dos olhos, mesmo quando a forma de repouso era a folha mais alta.
+			Vector2 recuo = s.Offset;
+			if (ReferenceEquals(s, condutor) && Jandirus.Core.Races.FormasDeFrost.EhFrost(_racaDaFicha))
+				recuo.Y = (32 - quadro.GetHeight()) * 0.5f;
+			saida.Add(new CamadaDeFrente(quadro, s.Position, recuo, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s),
+										 ReferenceEquals(s, condutor), ReferenceEquals(s, _olhos)));
 		}
 	}
 
@@ -123,22 +128,39 @@ public partial class CharacterVisual
 
 	/// <summary>
 	/// A CAIXA DE PIXEL ACESO DE CADA QUADRO JA LIDO, em pixel do quadro. Ler a imagem de um quadro decodifica a folha inteira (ver o cache
-	/// da `NebulosaDaForma`), entao cada quadro e lido UMA vez por sessao -- e so o do corpo que conduz, um por folha de corpo.
+	/// da NebulosaDaForma). (2026-12-14, o pedido 383) Uma vez por folha do corpo e uma para a folha dos olhos.
 	/// </summary>
-	private static readonly Dictionary<ulong, (Texture2D Quadro, Rect2I Caixa)> CaixasAcesas = [];
+	private static readonly Dictionary<ulong, (Texture2D Quadro, Rect2I Caixa, float Raio)> CaixasAcesas = [];
 
 	/// <summary>
 	/// Onde este quadro tem pixel aceso (o `GetUsedRect` da imagem dele), em pixel do quadro. O quadro todo quando a imagem nao pode ser
 	/// lida ou e toda transparente -- e o lado certo do erro: o rosto enquadra o tile inteiro em vez de sumir.
 	/// </summary>
-	public static Rect2I CaixaAcesaDoQuadro(Texture2D quadro)
+	public static Rect2I CaixaAcesaDoQuadro(Texture2D quadro) => CaixaAcesaDoQuadro(quadro, out _);
+
+	// (2026-12-14, o pedido 383) Medir os chifres enquanto a imagem ja esta na memoria. So as linhas acima dos olhos,
+	// sem contar a cauda e os ombros. Na folha da Majin ha residuos brancos com alfa de apenas 1 em 255.
+	public static Rect2I CaixaAcesaDoQuadro(Texture2D quadro, out float raio)
 	{
 		ulong id = quadro.GetInstanceId();
-		if (CaixasAcesas.TryGetValue(id, out (Texture2D Quadro, Rect2I Caixa) achada)) return achada.Caixa;
+		if (CaixasAcesas.TryGetValue(id, out var achada))
+		{
+			raio = achada.Raio;
+			return achada.Caixa;
+		}
 
+		raio = 0;
 		var caixa = new Rect2I(Vector2I.Zero, (Vector2I)quadro.GetSize());
-		if (quadro.GetImage() is { } img && !img.IsEmpty() && img.GetUsedRect() is { Size: { X: > 0, Y: > 0 } } acesa) caixa = acesa;
-		CaixasAcesas[id] = (quadro, caixa);
+		if (quadro.GetImage() is { } img && !img.IsEmpty() && img.GetUsedRect() is { Size: { X: > 0, Y: > 0 } } acesa)
+		{
+			caixa = acesa;
+			if (img.GetWidth() == 32 && (acesa.Position.X < 3 || acesa.End.X > 29) && (!img.IsCompressed() || img.Decompress() == Error.Ok))
+				for (int y = acesa.Position.Y; y < img.GetHeight() - 20; y++)
+					for (int x = 0; x < 3; x++)
+						if (img.GetPixel(x, y).A > 0.03f || img.GetPixel(31 - x, y).A > 0.03f)
+							raio = Math.Max(raio, 16 - x);
+		}
+		CaixasAcesas[id] = (quadro, caixa, raio);
 		return caixa;
 	}
 }

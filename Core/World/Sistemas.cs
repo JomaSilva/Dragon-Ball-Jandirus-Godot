@@ -142,14 +142,17 @@ public readonly struct SistemaSolar
 	/// <summary>(2026-10-27) A orbita do planeta YARDRAT neste sistema (so no de Namek), ou -1 -- o pedido 109. Ver <see cref="Yardrat"/>.</summary>
 	public int OrbitaDoYardrat => Yardrat.OrbitaEm(this);
 
-	/// <summary>
-	/// (2026-10-27) ESTE PLANETA APARECE NA CARTA ESTELAR E NA TELA DO SISTEMA? Todos, menos o Yardrat -- o planeta secreto do pedido 109,
-	/// que so se acha voando pelo sistema de Namek e lendo os nomes. Ver <see cref="Yardrat"/>.
-	/// </summary>
-	public bool NaCarta(int k) => k != OrbitaDoYardrat;
+	// (2026-12-15, o pedido 394) Na estrela de Vegeta, Vampa divide a orbita 2 com o mundo que ja
+	// existia, do lado oposto. Nenhuma orbita mudou de tamanho e nenhum save perdeu seu planeta.
+	// O indice extra so aparece no espaco fisico. O Nav lista as orbitas de antes e omite tambem o Yardrat.
+	public bool TemVampa => Ancorado && PreFeito.Nome == "Vegeta";
+	public int CorposNoEspaco => Orbitas + (TemVampa ? 1 : 0);
+	public bool NaCarta(int k) => k >= 0 && k < Orbitas && k != OrbitaDoYardrat;
 
-	/// <summary>Semieixo maior da orbita k, em pixels.</summary>
-	public double Semieixo(int k) => A0 + k * Passo;
+	private int OrbitaDoCorpo(int k) => k == Orbitas && TemVampa ? 2 : k;
+
+	/// <summary>Semieixo maior da orbita do corpo k, em pixels.</summary>
+	public double Semieixo(int k) => A0 + OrbitaDoCorpo(k) * Passo;
 
 	/// <summary>
 	/// O ROTULO DA ESTRELA na carta e na tela do sistema.
@@ -204,8 +207,10 @@ public readonly struct SistemaSolar
 	{
 		if (k == OrbitaPreFeita) return PreFeito;
 
-		ulong seed = Espaco.Misturar(H ^ Sistemas.SalDoPlaneta, (ulong)(uint)k, 0);
-		(double dx, double dy) = Sistemas.DirecaoDaOrbita(H, k);
+		bool vampa = k == Orbitas && TemVampa;
+		ulong seed = vampa ? Espaco.Hash64(Sistemas.NomeDeVampa) : Espaco.Misturar(H ^ Sistemas.SalDoPlaneta, (ulong)(uint)k, 0);
+		(double dx, double dy) = Sistemas.DirecaoDaOrbita(H, OrbitaDoCorpo(k));
+		if (vampa) (dx, dy) = (-dx, -dy);
 		double a = Semieixo(k);
 
 		// O DISCO DIZ O TAMANHO DO MUNDO -- a mesma linha que o `Espaco` sempre teve. Um sorteio (a
@@ -225,13 +230,14 @@ public readonly struct SistemaSolar
 		};
 		// (2026-10-27) O YARDRAT (o pedido 109): o planeta da orbita vizinha a de Namek leva o nome -- o disco e a zona da superficie. O chao
 		// e o de sempre (a mesma semente). Ver `Yardrat`.
+		if (vampa) return p with { Nome = Sistemas.NomeDeVampa };
 		return k == OrbitaDoYardrat ? p with { Nome = Yardrat.Nome } : p;
 	}
 
-	/// <summary>Todos os planetas, da orbita interna pra externa. Pra carta e pra bancada.</summary>
+	/// <summary>Todos os planetas, inclusive os que a carta omite.</summary>
 	public IEnumerable<PlanetaNoEspaco> Planetas()
 	{
-		for (int k = 0; k < Orbitas; k++) yield return Planeta(k);
+		for (int k = 0; k < CorposNoEspaco; k++) yield return Planeta(k);
 	}
 }
 
@@ -713,6 +719,11 @@ public static class Sistemas
 	/// <summary>Os sistemas com planeta pre-feito. Pra carta, pra tela do sistema e pra bancada.</summary>
 	public static IReadOnlyList<SistemaSolar> ComPreFeito => Ancorados;
 
+	// (2026-12-15, o pedido 394) O endereco fixo de Vampa e o mesmo na volta de um login e na ida pelo espaco.
+	public const string NomeDeVampa = "Vampa";
+	public static readonly SistemaSolar SistemaDeVampa = Ancorados.Single(s => s.TemVampa);
+	public static readonly PlanetaNoEspaco Vampa = SistemaDeVampa.Planeta(SistemaDeVampa.Orbitas);
+
 	// =====================================================================
 	// A FUNCAO
 	// =====================================================================
@@ -994,7 +1005,7 @@ public static class Sistemas
 				Inteiro(s.Orbitas);
 				Inteiro(s.OrbitaPreFeita);
 
-				for (int k = 0; k < s.Orbitas; k++)
+				for (int k = 0; k < s.CorposNoEspaco; k++)   // (2026-12-15, o pedido 394) inclui Vampa
 				{
 					PlanetaNoEspaco p = s.Planeta(k);
 					Inteiro(k);

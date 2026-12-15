@@ -237,12 +237,24 @@ public sealed partial class GameServer
 			Math.Abs(pl.Ficha.Zeni - zeniDoDesejo - Desejos.ZeniDoDesejo * EsferasNegras.MultiplicadorDaBlackStar) < 1
 			&& !_invocacoes.ContainsKey(EsferasNegras.IdDoSet));
 		double espera = _setNegro.AtivoEm - TempoDoMundo;
-		ChecaNegra("depois do desejo elas ficam pedra por um ano do jogo",
-			espera > Esferas.SegundosDe(EsferasNegras.OffTimeEmAnos) * 0.9
-			&& espera < Esferas.SegundosDe(EsferasNegras.OffTimeEmAnos) + 5,
+		// (2026-12-10, o pedido 360) a regua passou a ABSOLUTA: 24 h reais (86.400 s), e nao mais "a constante, seja ela qual for"
+		ChecaNegra("(360) depois do desejo elas ficam pedra por 24 h REAIS",
+			espera > 24 * 3600 - 5 && espera < 24 * 3600 + 1,
 			$"espera {espera:0} s");
 		ChecaNegra("e se espalham de novo por planetas",
 			_negras.All(e => e.Portador == 0 && Espaco.EhPlaneta(e.Zona)));
+
+		// (2026-12-10, o pedido 360) a pedra na mochila diz as 24 h (nao mais o "ano do dragao"), e as duas frases da pedra tem ingles
+		string fichaDaPedra360 = new EsferaNaMochila(EsferasNegras.IdDoSet, 1, Apagada: true, DeNamek: false) { Negra = true }.Ficha.Descricao;
+		ChecaNegra("(360) a pedra na mochila diz '24 h reais depois do desejo'",
+			fichaDaPedra360.Contains("24 h reais depois do desejo"), fichaDaPedra360);
+		var ingles360 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+		string pegaEn360 = ingles360.Traduzir(" Ela está apagada (pedra) até 24 h reais depois do desejo.");
+		string fichaEn360 = ingles360.Traduzir("Uma Esfera de Estrela Negra -- APAGADA: pedra até 24 h reais depois do desejo. ");
+		ChecaNegra("(360) ...e a pedra tem ingles (a de quem a pega e a da mochila)",
+			pegaEn360 == " It stays dormant (stone) until 24 h (real time) after the wish."
+			&& fichaEn360 == "A Black Star Dragon Ball -- INERT: stone until 24 h (real time) after the wish. ",
+			$"{pegaEn360} | {fichaEn360}");
 
 		FamiliaDaExplosaoNegra(pl, terra, ouviuNoDesejo);
 		FamiliaDaDancaNegra(pl, terra, eterno);
@@ -268,6 +280,50 @@ public sealed partial class GameServer
 		ChecaNegra("o esferas-negras.txt volta com sal, planeta e celula", voltou, texto.Length > 0 ? "" : "vazio");
 		ChecaNegra("dois salvamentos tem o mesmo tamanho (o retrato da limpeza)", tamanho == tamanho2 && tamanho > 0,
 			$"{tamanho} vs {tamanho2}");
+
+		// (2026-12-10, o pedido 360) A PEDRA DE ANTES, NO BOOT: tres prazos gravados e lidos de volta pelo `CarregarNegras` de producao,
+		// como a ida e volta de cima. Pela regra velha (um ano do jogo depois do desejo), o desejo de 1 h atras fica com 23 h de pedra e
+		// o de 50 h atras acorda; um prazo de mais de um ano adiante cai pras 24 h. No fim o prazo de verdade volta pro disco.
+		double ativoGuardado360 = _setNegro.AtivoEm;
+		double PedraLida360(double prazo)
+		{
+			_setNegro.AtivoEm = prazo;
+			SalvarNegras();
+			CarregarNegras();
+			return _setNegro.AtivoEm - TempoDoMundo;
+		}
+		double umaHora360 = PedraLida360(PrazoEmSegundos(Esferas.SegundosPorAno - 3600));
+		double cinquenta360 = PedraLida360(PrazoEmSegundos(Esferas.SegundosPorAno - 50 * 3600));
+		double absurdo360 = PedraLida360(PrazoEmSegundos(Esferas.SegundosPorAno + 10 * 3600));
+		_setNegro.AtivoEm = ativoGuardado360;
+		SalvarNegras();
+		ChecaNegra("(360) A PEDRA DE ANTES GANHA O TETO NO BOOT: o desejo de 1 h atras pela regra de um ano -> faltam 23 h; o de 50 h "
+				   + "atras -> acesa; um prazo de mais de um ano adiante -> 24 h",
+			Math.Abs(umaHora360 - 23 * 3600) < 5 && cinquenta360 <= 0 && Math.Abs(absurdo360 - 24 * 3600) < 5,
+			$"1 h: {umaHora360:0} s; 50 h: {cinquenta360:0} s; absurdo: {absurdo360:0} s");
+
+		// (2026-12-10, o pedido 360) QUEM PEGA A PEDRA LE AS 24 H (nao mais o "ano do dragao"): uma das sete posta no chao aos pes dele,
+		// com o set apagado, e o `TentarPegarNegra` de producao. No fim a esfera volta pro lugar e pra mao de antes, e o prazo de verdade
+		// volta pro disco.
+		EsferaNegra pedra360 = _negras[0];
+		var (zonaDaPedra360, cxDaPedra360, cyDaPedra360) = (pedra360.Zona, pedra360.Cx, pedra360.Cy);
+		(int portadorDaPedra360, bool assentarDaPedra360) = (pedra360.Portador, pedra360.PrecisaAssentar);
+		pedra360.Portador = 0;
+		pedra360.PorZona(pl.Zone);
+		pedra360.Cx = (int)MathF.Floor(pl.Pos.X / ZoneCollision.TileSize);
+		pedra360.Cy = (int)MathF.Floor(pl.Pos.Y / ZoneCollision.TileSize);
+		pedra360.PrecisaAssentar = false;
+		_setNegro.AtivoEm = PrazoEmSegundos(3600);
+		List<string> pegou360 = Ouvir(() => TentarPegarNegra(pl));
+		bool pegouAPedra360 = pedra360.Portador == pl.Id;
+		pedra360.Portador = portadorDaPedra360;
+		pedra360.PorZona(zonaDaPedra360);
+		(pedra360.Cx, pedra360.Cy, pedra360.PrecisaAssentar) = (cxDaPedra360, cyDaPedra360, assentarDaPedra360);
+		_setNegro.AtivoEm = ativoGuardado360;
+		SalvarNegras();
+		MandarMochila(pl);
+		ChecaNegra("(360) quem pega a pedra le '24 h reais depois do desejo'",
+			pegouAPedra360 && Disse(pegou360, "Ela está apagada (pedra) até 24 h reais depois do desejo."), Ultimos(pegou360));
 
 		// (2026-10-21, revisao) A ESFERA LARGADA NAO PULA NO REINICIO. A ida e volta de cima so tinha esfera na vaga do sal -- e o
 		// boot reassentava TODAS pelo sal, entao passava com o defeito. Aqui uma esfera no chao fora da vaga (largada por alguem)

@@ -93,6 +93,26 @@ public static class SuperEsferas
 	/// </summary>
 	public const double SegundosEntreAvisos = 60;
 
+	/// <summary>
+	/// (2026-12-10, o pedido 360) O DESCANSO DEPOIS DO DESEJO: 48 h REAIS em que o Super Shenlong nao atende (o dono: "e da super
+	/// esferas 48h"). As sete continuam no espaco, no radar, e se reivindicam -- so o dragao dorme. DESVIO DO DM: la nao ha espera
+	/// nenhuma (o `pspace_sdb_scatter` so re-espalha); o dono a pediu.
+	/// </summary>
+	public const double HorasDeDescanso = 48;
+
+	/// <summary>As <see cref="HorasDeDescanso"/> em segundos do relogio do mundo.</summary>
+	public const double SegundosDeDescanso = HorasDeDescanso * 3600;
+
+	/// <summary>A recusa do descanso no chat ({0} = as horas reais que faltam).</summary>
+	public const string FraseDoDescanso =
+		"as Super Esferas ainda descansam do último desejo: o Super Shenlong só atende de novo daqui a {0} h reais.";
+
+	/// <summary>O mesmo descanso na janela do dragao.</summary>
+	public const string FraseDoDescansoNaJanela = "O Super Shenlong descansa do último desejo: ele só atende de novo daqui a {0} h reais.";
+
+	/// <summary>A linha do descanso no placar (`sdb_status`).</summary>
+	public const string FraseDoDescansoNoPlacar = "  descanso: o Super Shenlong só atende de novo daqui a {0} h reais.";
+
 	// =====================================================================
 	// A POSICAO -- funcao PURA de (seed, numero, ciclo)
 	// =====================================================================

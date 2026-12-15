@@ -106,6 +106,7 @@ public partial class RoboDeDoisCorpos : Node
 	/// ESPERADA na base -- ver <see cref="TintaEsperadaDoAlheio"/>.
 	/// </summary>
 	private Jandirus.Core.Appearance.Appearance? _fichaDoOutro;
+	private string _racaDoOutro = "";   // (2026-12-09, o pedido 341) a base do rabo do Saiyajin puro e marrom
 
 	private int _fotos;
 	private double _proximoDump;
@@ -216,6 +217,7 @@ public partial class RoboDeDoisCorpos : Node
 
 		_idDoOutro = quem;
 		_fichaDoOutro = ap;
+		_racaDoOutro = raca;   // (2026-12-09, o pedido 341)
 
 		if (Papel != "b" || _corpoAlheio == null || !GodotObject.IsInstanceValid(_corpoAlheio)) return;
 		_fichasEmCorpoVivo++;
@@ -820,7 +822,10 @@ public partial class RoboDeDoisCorpos : Node
 
 		Jandirus.Core.Forms.FormaDef? def = Jandirus.Core.Forms.Catalogo.Def(_formaDoOutro);
 
-		Vector3 rabo = Jandirus.Core.Forms.Catalogo.CorDoRabo(def) is { } cr ? Do(cr) : Vector3.Zero;
+		// (2026-12-09, o pedido 341) ...e o rabo que a forma nao pinta, no Saiyajin PURO, e o marrom (a matiz c36824 do `BaseDaFicha`), e
+		// nao a arte crua.
+		Vector3 rabo = Jandirus.Core.Forms.Catalogo.CorDoRabo(def) is { } cr ? Do(cr)
+			: _racaDoOutro == "Saiyan" ? new Vector3(0xc3 / 255f, 0x68 / 255f, 0x24 / 255f) : Vector3.Zero;
 		bool cobra = def == null
 			|| !Jandirus.Core.Forms.Catalogo.FolhaTrazORabo(def.Corpo);
 
@@ -862,7 +867,7 @@ public partial class RoboDeDoisCorpos : Node
 				   + "impede a linha de baixo de ficar verde sem ter medido cor nenhuma");
 			Conferir(_raboDaFormaSempre,
 					 $"[{estado}] o RABO do corpo ALHEIO carrega a tinta que o CORE manda pra "
-				   + $"`{_formaDoOutro}` (esperado {eRabo}{(naBase ? ", a arte crua" : "")}, "
+				   + $"`{_formaDoOutro}` (esperado {eRabo}{(naBase ? (_racaDoOutro == "Saiyan" ? ", o marrom do Saiyajin" : ", a arte crua") : "")}, "
 				   + $"ultimo medido {Tinta(_ultimoRabo)}), em TODO quadro da janela");
 		}
 
@@ -940,8 +945,12 @@ public partial class RoboDeDoisCorpos : Node
 
 		// E ELA NAO E O FALLBACK. Sem esta linha, tudo acima ficaria verde num jogo em que a cor
 		// sorteada nunca saisse do save: as duas pontas seriam o `Aura.CorDoKiCru` e concordariam.
-		Conferir(fo.CorAura is not null && !esperada.IsEqualApprox(Aura.CorDoKiCru),
-				 $"-- e ela e uma cor SORTEADA de verdade ({fo.CorAura?.ToString() ?? "nula"}), e nao o "
+		// (2026-12-11, o pedido 363) PELO FUNIL, e nao pelo campo cru: a ficha do jogador chega com a `CorAura` NULA (a aura segue o
+		// ki; o `ParaJogador` anula o campo) e a pergunta e a mesma pelo caminho novo -- o `CorDeAura.DaFicha`, que o
+		// `Aura.CorPessoalDe` le. Ler o campo cru reprovaria sempre.
+		Jandirus.Core.Appearance.Rgb? daFicha = Jandirus.Core.Appearance.CorDeAura.DaFicha(fo);
+		Conferir(daFicha is not null && !esperada.IsEqualApprox(Aura.CorDoKiCru),
+				 $"-- e ela e uma cor de verdade da ficha ({daFicha?.ToString() ?? "nula"}), e nao o "
 			   + $"#{Aura.CorDoKiCru.ToHtml(false)} de quem nao tem ficha");
 	}
 

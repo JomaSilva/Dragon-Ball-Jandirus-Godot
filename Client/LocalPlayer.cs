@@ -1168,6 +1168,11 @@ public partial class LocalPlayer : Node2D
 		// ================================================================================================
 		Transformacao.VigiarTranca(delta);
 
+		// (2026-12-11, o pedido 368) O PRAZO DO L DUPLO CORRE AQUI, em todo quadro e antes de qualquer `return` deste metodo: no `LerMira`
+		// (que caido, arremessado, no tempo parado, no torneio e sem as redeas nao roda) ele congelaria, e dois toques com um nocaute no
+		// meio virariam um toque duplo. Ver `_duploLAte`.
+		if (_duploLAte > 0) _duploLAte -= delta;
+
 		// ============================ (2026-10-18) OBSERVANDO UMA NAVE, ESTE CORPO E SO UM OLHO ============================
 		// O corpo de verdade ficou de pe na ponte (`GameServer.NaveObservar.cs`); o que esta aqui fora nao aparece, nao le tecla e nao
 		// declara posicao -- anda com a nave. Mesma forma do ramo "sem as redeas" logo abaixo: nenhuma tecla, nenhum `SendState`.
@@ -2529,11 +2534,27 @@ public partial class LocalPlayer : Node2D
 	/// </summary>
 	public static bool MarcaDeSaidaEternaDeTeste;
 
+	/// <summary>(2026-12-11, o pedido 368) Quanto falta da janela do L duplo, em segundos (0 = nenhum toque pendente): aberta pelo 1o
+	/// toque no `travar_alvo` (o `LerMira`), fechada pelo 2o; o prazo corre no topo do `_Process`.</summary>
+	private double _duploLAte;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 368) A JANELA DO L DUPLO, em segundos: o 2o toque no `travar_alvo` ate este tanto depois do 1o solta o alvo.
+	/// Mais curta que o 1 s do toque duplo do C (`JanelaDoDuplo`): o toque simples do L passa pro seguinte, e quem pula o lacaio pra
+	/// pegar o chefe atras dele toca em sequencia -- com 1 s, o 2o toque do ciclo viraria soltar. Publica pra bancada (`--diagtrava`).
+	/// </summary>
+	public const double JanelaDoDuploL = 0.3;
+
+	/// <summary>(2026-12-11, o pedido 368) DEFEITO INJETADO (bancada `--diagtrava`): o 2o toque rapido no L nao solta o alvo -- passa
+	/// pro seguinte, como antes do pedido. Falso em jogo, sempre.</summary>
+	public static bool DuploLNaoSoltaDeTeste;
+
 	/// <summary>
 	/// Onde mirar. A zona nao GARANTE o membro -- so pesa o sorteio a favor dele -- mas e o
 	/// que permite ir atras das pernas de quem foge ou da cabeca de quem esta quase caindo.
+	/// (2026-12-11, o pedido 368) Sem o `static`: o L duplo guarda a janela no corpo (`_duploLAte`).
 	/// </summary>
-	private static void LerMira()
+	private void LerMira()
 	{
 		if (GameClient.Instance is not { } cli) return;
 
@@ -2548,7 +2569,22 @@ public partial class LocalPlayer : Node2D
 		if (zona.HasValue) cli.SendAim(zona.Value);
 
 		if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("lethal"))) cli.SendLethal(!cli.Letal);
-		if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("travar_alvo"))) World.Instancia?.TravarNoMaisPerto();   // (2026-10-17) o lock-on
+		// (2026-10-17) o lock-on. (2026-12-11, o pedido 368) E O L DUAS VEZES RAPIDO SOLTA O ALVO -- o dono: *"faca com q apertar L duas
+		// vezes rapido vc tire o target q vc esta no momento ao inves de so tirar target clicando em si mesmo duas vezes"*. O 1o toque
+		// trava (ou passa pro seguinte) NA HORA, como sempre, e abre a janela; o 2o dentro dela solta o alvo e a fecha -- o 3o rapido e um
+		// toque novo. E o toque duplo do C (`LerTeclaC`) com a janela do L. Pela acao, e nao pelo `Key.L`: vale pra tecla que o jogador
+		// religar.
+		if (!Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("travar_alvo"))) return;
+		if (_duploLAte > 0 && !DuploLNaoSoltaDeTeste)
+		{
+			_duploLAte = 0;   // fechada: o 3o toque rapido trava de novo
+			World.Instancia?.SoltarOAlvo();
+		}
+		else
+		{
+			_duploLAte = JanelaDoDuploL;
+			World.Instancia?.TravarNoMaisPerto();
+		}
 	}
 
 	/// <summary>

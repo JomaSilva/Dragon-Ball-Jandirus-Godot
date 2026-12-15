@@ -120,7 +120,8 @@ public partial class Hud
 		// coluna (embaixo das barras de vida, Ki, vigor e nutricao, que e onde o olho ja procura o folego), e so quando valem:
 		//   * EXAUSTO: o vigor nao paga nem um passe de treino -- a MESMA conta que recusa o T no servidor (`Cansaco.AguentaTreinar`);
 		//   * SEM COMIDA: o estomago vazio, que nao devolve vigor nenhum (`Nutricao.Digerir` sai na entrada) -- so com o vigor fora do cheio:
-		//     quem o tem travado no cheio (o Majin, o androide de energia infinita, o morto) nao precisa de comida pra ele.
+		//     quem o tem travado no cheio (o Majin, o androide de energia infinita) nao precisa de comida pra ele. (2026-12-07, o pedido 314)
+		//     Nem o MORTO (`SheetState.Morto`): ele digere sem comida -- o dono: *"faca q morto n perca fome pq la n tem comida"*.
 		// So com a ficha ja chegada (`VigorMax`/`NutricaoMax` acima de zero). O EXAUSTO no vermelho do perigo (ele trava o T); o SEM
 		// COMIDA na cor da barra de nutricao, logo acima -- desde o pedido 277 (2026-12-01) o laranja do painel de luta, e nao mais o
 		// amarelo-trigo. (Desenho meu, minimo: duas linhas de texto, sem icone nem barra nova.)
@@ -129,7 +130,7 @@ public partial class Hud
 		{
 			if (!Jandirus.Core.Stats.Cansaco.AguentaTreinar(f.Vigor, f.VigorMax, pesoDoTreino, Jandirus.Core.Stats.Cansaco.SegundosDoPasseDoTreino))
 				l.Add((AvisoDeExausto, Tema.Perigo));
-			if (f.NutricaoMax > 0 && f.Nutricao <= 0 && f.Vigor < f.VigorMax) l.Add((AvisoDeSemComida, Tema.NutricaoDeLuta));
+			if (f.NutricaoMax > 0 && f.Nutricao <= 0 && f.Vigor < f.VigorMax && !f.Morto) l.Add((AvisoDeSemComida, Tema.NutricaoDeLuta));
 		}
 		return l;
 	}

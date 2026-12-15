@@ -34,6 +34,14 @@ namespace Jandirus.Server;
 ///
 /// (2026-10-31, o pedido 203) E A MEDIA SO AJUDA: o corpo cujo poder passou do total absorvido nao perde nada com ela (o
 /// `Math.Max` do `Fighter.PowerLevel`). Era o "debuff eterno" do Bio-Androide preso em 0,55x depois do desejo de poder.
+///
+/// (2026-12-08, o pedido 334) E O BIO NAO USA MAIS A MEDIA -- o dono: *"era pra ser so 10% do bp do inimigo"*. A execucao soma 10% do
+/// BP base da vitima ao `AbsorbBP` e nao liga o `AbsorbDeterminesBP` (ver `ConsumirPelaExecucao`); a media fica com quem a liga.
+///
+/// (2026-12-09, o pedido 343) E A EXECUCAO DO BIO NAO DA PODER NENHUM -- o dono: *"absorcao de bio androide nao ganha bp, somente serve
+/// pra evoluir nos estagios de perfeicao e regenerar o ki e stamina"*. So a escada anda e a vida, o folego e o Ki voltam; quem da poder e a
+/// absorcao do Majin (e o bio de sangue Majin pelo "Absorver como Majin"). O que ja foi absorvido fica (somado; o de antes do 334, recontado
+/// a 10% no login).
 /// ==========================================================================================================
 /// </summary>
 public partial class GameServer
@@ -91,6 +99,12 @@ public partial class GameServer
 	/// </summary>
 	internal bool AbsorcaoSemPortaoDeTeste;
 
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--bioteste`): a execucao do bio volta a somar 10% do BP base da vitima ao `AbsorbBP` -- o jogo do pedido
+	/// 334, de antes do 343. Falso em jogo, sempre.
+	/// </summary>
+	internal bool BioAbsorcaoSomaPoderDeTeste;
+
 	/// <summary>O verb que a skill "Tail Absorb" (`/datum/skill/general/bioabsorb`) concede, como o extrator o chama.</summary>
 	private const string VerboDaAbsorcaoDoBio = "Bio_Absorb";
 
@@ -118,7 +132,7 @@ public partial class GameServer
 	/// by absorbing their life essence, causing their body to dry up and vanish. This action kills the opponent and restores 20% of your HP,
 	/// Stamina, and Ki. However, this execution takes 5 seconds"*. O caido e o mesmo do DM (nocauteado e vivo); o que mudou: ela LEVA TEMPO
 	/// (5 s parado junto dele, como a execucao do Ruthless Mind -- andar, cair ou ele levantar desfaz), devolve 20% em vez do corpo inteiro e
-	/// do tanque cheio, e o corpo da vitima some sem cadaver. A media do `AbsorbBP` continua (o DM; o adendo nao fala dela). O prazo e o
+	/// do tanque cheio, e o corpo da vitima some sem cadaver. Ela NAO DA PODER (o pedido 343): so a escada anda. O prazo e o
 	/// que ela devolve moram no Core (`BioAndroids.SegundosDaExecucao`, `DevolveAExecucao`): a tela seca o corpo no mesmo prazo.
 	/// </summary>
 	private sealed class ExecucaoDoBio
@@ -297,15 +311,13 @@ public partial class GameServer
 		Fighter f = pl.Ficha;
 		_prontoAbsorver[pl.Id] = NowMs() + RecargaDaAbsorcao;
 
-		// ============================ `AbsorbDeterminesBP = 1` -- E ELE E PRA SEMPRE ============================
-		// O DM o liga dentro do proprio verb (`Absorption.dm:114`), toda vez. Ligado uma vez, ele muda a conta de poder do corpo pro resto
-		// da vida: o BP absorvido deixa de SOMAR e passa a tirar MEDIA com o proprio. Nao ha desligar, e nao deveria haver -- e desde o
-		// pedido 203 a media so entra quando e MAIOR que o poder do corpo (nunca o derruba).
-		// ====================================================================================================
-		f.AbsorbDeterminesBP = true;
-
-		double bpAlvo = alvo.Ficha.BP;
-		f.AbsorbBP += bpAlvo;
+		// ============================ (2026-12-09, o pedido 343) A EXECUCAO NAO DA PODER ============================
+		// O dono: *"absorcao de bio androide nao ganha bp, somente serve pra evoluir nos estagios de perfeicao e regenerar o ki e
+		// stamina"*. Ate o 343 ela somava 10% do BP base da vitima ao `AbsorbBP` (o pedido 334; antes dele, o BP inteiro pela media do DM);
+		// agora nada entra. O que ja foi absorvido fica (o `AbsorbBP` somado; o de antes do 334, recontado no login por
+		// `BioAndroids.RecontarAbsorcaoAntiga`). Quem da poder absorvendo e o Majin -- e o bio de sangue Majin, pelo "Absorver como Majin".
+		// ==================================================================================================
+		if (BioAbsorcaoSomaPoderDeTeste) f.AbsorbBP += Math.Round(alvo.Ficha.BP * Jandirus.Core.Races.BioAndroids.FracaoDaAbsorcao);
 
 		// O QUE A EXECUCAO DEVOLVE (o dono): 20% da vida, do folego e do Ki -- e nao mais o corpo inteiro e o tanque cheio do DM
 		// (`usr.SpreadHeal(100,1,0)` + `Ki = MaxKi`). O teto e o do PORT, o do `SugarVidaG4`: quem ja estava acima do maximo fica onde estava.
@@ -338,21 +350,15 @@ public partial class GameServer
 		f.Statify();
 		RepercutirPoder(pl);
 
-		// O NUMERO E O BP INTEIRO DA VITIMA, e so sai pra quem tem scouter (a regra principal do BP; ver `PoderNaFrase`). Sem ele a frase
-		// diz a REGRA -- entrou o poder dele todo (`AbsorbBP += alvo.BP`).
-		string absorvido = Jandirus.Core.Stats.PoderNaFrase.EmNumero(ScouterMostra(pl, alvo, bpAlvo))
-			? $"+{bpAlvo:N0} de poder absorvido"
-			: $"{Jandirus.Core.Stats.PoderNaFrase.ParteDoPoderDele(bpAlvo, bpAlvo)} absorvido";
-		Avisar(pl, $"você absorve {alvo.Name} por inteiro ({absorvido} -- "
-				   + "e ele conta pela MÉDIA com o seu, não pela soma -- só quando a média passa do seu poder: nunca te enfraquece). "
-				   + "Vida, fôlego e Ki: +20%.");
+		// (2026-12-09, o pedido 343) a frase diz a regra, e so: nao ha ganho, entao nao ha numero -- com scouter ou sem
+		Avisar(pl, $"você absorve {alvo.Name} por inteiro -- nenhum poder novo: a absorção do Bio só faz você evoluir. Vida, fôlego e Ki: +20%.");
 
 		// ---- E SO ENTAO A ESCADA ----
 		// Depois da morte e depois do poder, como no DM (`Absorption.dm:143`): a evolucao e um EVENTO em cima de uma absorcao que ja aconteceu.
 		ContarAbsorcaoDoBio(pl, alvo);
 		Persistir(pl);
 
-		GD.Print($"[server] {pl.Name} ABSORVEU {alvo.Name}: +{bpAlvo:0} AbsorbBP "
+		GD.Print($"[server] {pl.Name} ABSORVEU {alvo.Name}: sem poder (o pedido 343) "
 					+ $"(degrau {f.bio_stage}, marco {f.bio_marco}, passos {f.bio_passos:0.##})");
 	}
 

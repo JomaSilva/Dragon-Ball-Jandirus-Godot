@@ -301,6 +301,7 @@ public sealed partial class GameServer
 			"nada" => DesejoDeNada(pl, s),
 			"dinheiro" => DesejoDeDinheiro(quem, s),
 			"marcos" => DesejoDeMarcos(quem, s),
+			Desejos.IdDeResetarAsSkills => DesejoDeResetarAsSkills(pl, s),   // (2026-12-09, o pedido 357) so pra quem pede
 			"tecnologia" => DesejoDeTecnologia(quem, s),
 			"reviver" => DesejoDeReviver(pl, s, alvo),
 			"juventude" => DesejoDeJuventude(pl, s, alvo),
@@ -308,7 +309,6 @@ public sealed partial class GameServer
 			"inteligencia" => DesejoDeInteligencia(quem, s),
 			"juventude_alheia" => DesejoDeJuventudeAlheia(pl, s, alvo),
 			"curar_planeta" => DesejoDeCurarPlaneta(pl, s, alvo),
-			"super_saiyajin" => DesejoDeSuperSaiyajin(quem, s),
 			"reviver_todos" => DesejoDeReviverTodos(pl, s),
 			"matar" => DesejoDeMatar(pl, s, alvo),
 			"supremo" => DesejoSupremo(pl, s, pl),
@@ -329,9 +329,10 @@ public sealed partial class GameServer
 	/// "pra quem?" do menu (`EntradaDoDesejo`) lista voce e os conhecidos online (`ConhecidosOnline`); o pedido viaja com o "#id" de quem
 	/// recebe. FICAM DE FORA, de proposito: o supremo (seria condenar alguem a morrer em um ano) e o corpo Saiyajin (a troca de corpo do
 	/// Zamasu; desde 2026-12-07, o pedido 307, so do Super Shenron e sem procuracao) -- e a juventude e os desejos de alvo, que ja tem o seu.
+	/// (2026-12-09, o pedido 357) E o reset das skills: refazer a arvore de outra pessoa sem ela pedir nao e presente.
 	/// </summary>
 	internal static readonly HashSet<string> DesejosPraOutro = new(StringComparer.Ordinal)
-		{ "dinheiro", "marcos", "tecnologia", "poder", "inteligencia", "super_saiyajin", Desejos.IdDaDancaDaFusao,
+		{ "dinheiro", "marcos", "tecnologia", "poder", "inteligencia", Desejos.IdDaDancaDaFusao,
 		  // (2026-10-31, o pedido 196) a chave da Sala do Tempo tambem se pede pra um amigo -- e um item, como a riqueza
 		  Desejos.IdDaChaveDaSala };
 
@@ -356,7 +357,6 @@ public sealed partial class GameServer
 		"marcos" when JaPediuMarcos(quem) => "já pediu Marcos ao dragão (é uma vez por vida)",
 		Desejos.IdDaDancaDaFusao when SabeDancar(quem) => "já sabe a Dança da Fusão",
 		"poder" => PorQueNaoLiberaOPotencial(quem),
-		"super_saiyajin" when (quem.Ficha.Genoma?.RacePercent("Saiyan") ?? 0) < Desejos.SangueSaiyajinMinimo => "não tem sangue Saiyajin",
 		_ => null,
 	};
 
@@ -380,10 +380,15 @@ public sealed partial class GameServer
 		return true;
 	}
 
-	/// <summary>"Cash" -- `WishTable.dm:306-309`. `originator.zenni+=50000000`.</summary>
+	/// <summary>
+	/// "Cash" -- `WishTable.dm:306-309`. `originator.zenni+=50000000`. (2026-12-09, o pedido 359) DESVIO DO DM: nas esferas comuns (o set
+	/// de jogador, as copias dele e o Porunga) sao 3.000.000 divididos pelos pedidos que o set TEM -- 3 milhoes com 1 pedido, 1,5 milhao com
+	/// 2, 1 milhao com 3; as Black Star continuam com 5 x os 50 milhoes do DM. A conta e a do Core (`Desejos.ZeniDoDesejoNoDragao`), a mesma
+	/// das duas janelas.
+	/// </summary>
 	private bool DesejoDeDinheiro(ServerPlayer pl, SetDeEsferas s)
 	{
-		double zeni = Desejos.ZeniDoDesejo * FatorDoDragao(s);
+		double zeni = Desejos.ZeniDoDesejoNoDragao(FatorDoDragao(s), s.Desejos);
 		pl.Ficha.Zeni += zeni;
 		Persistir(pl);
 		AnunciarDesejo($"{pl.Name} pede RIQUEZA a {s.NomeDoDragao}!");
@@ -714,63 +719,28 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// "Super Saiyan" -- `WishTable.dm:409-455`. A escada de tres ramos do original.
+	/// (2026-12-09, o pedido 357) "RESETAR AS SKILLS" -- sem par no DM, no lugar do "Super Saiyan" (`WishTable.dm:409-455`), que saiu da
+	/// tabela no mesmo pedido. O dono: *"tira os pedidos da esferas de poder liberar super saiyajins, e tb faca com q n de pra rembolsar
+	/// milestone das skills somente se usar as esferas pra resetar as skills"*. Esquece toda skill comprada com Marcos e devolve todos
+	/// eles (<see cref="ResetarAsSkills"/>); o resto do livro fica. Em todo dragao, e SO PRA QUEM PEDE (fora de <see cref="DesejosPraOutro"/>).
 	///
-	/// ============================ OS TRES RAMOS, E O QUE ACONTECEU COM O TERCEIRO ============================
-	///   a. **nao tem SSJ** -> libera o SSJ1;
-	///   b. **tem SSJ e nao tem SSJ2** -> so libera **se ja existir alguem no mundo com SSJ2**
-	///      (`for(var/mob/M) if(M.hasssj2) ssj2exists=1`). E a regra da lore inteira: o dragao nao cria
-	///      um degrau que ninguem alcancou -- ele COPIA um que ja existe;
-	///   c. **ja tem os dois** (ou o (b) sem ninguem no mundo) -> `badssjwish`, e o DM pergunta a CADA
-	///      admin online se aprova, com log.
-	///
-	/// **O RAMO (c) NAO FOI PORTADO, e o resultado e o do proprio DM**: sem admin online (ou com
-	/// negativa) ele imprime *"it fails!!"* e poe `wishpower = 1.05`. E exatamente isso que acontece
-	/// aqui. Um `input()` modal em cada admin nao tem equivalente num servidor autoritativo, e os
-	/// admins deste port ja tem verbos proprios pra conceder forma -- uma segunda porta pra mesma coisa
-	/// seria o segundo eixo que a tarefa proibe.
-	/// ======================================================================================================
-	///
-	/// `ssjdrain = 0.02` / `ssj2drain = 0.03` (:414 e :425) **nao tem porte**: neste port o dreno de cada
-	/// forma e do CATALOGO (`FormaDef.Dreno`) e nao um campo por pessoa, e uma forma cujo custo mudasse
-	/// por quem a ganhou seria uma segunda fonte de verdade pro mesmo numero.
+	/// A RECUSA NAO CONSOME, como a dos Marcos: quem nao comprou nada nao gasta o pedido -- e a janela ja apaga a linha com o mesmo motivo
+	/// (`GameServer.MenuDoDragao.cs`).
 	/// </summary>
-	private bool DesejoDeSuperSaiyajin(ServerPlayer pl, SetDeEsferas s)
+	private bool DesejoDeResetarAsSkills(ServerPlayer pl, SetDeEsferas s)
 	{
-		if (!pl.Forma.Despertou("ssj1"))
+		if (OResetLeva(pl).Count == 0)
 		{
-			pl.Forma.Liberar("ssj1");
-			Persistir(pl);
-			HabilidadesMudaram(pl);
-			AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} o SUPER SAIYAJIN -- e a lenda desperta!");
-			Avisar(pl, "a porta do Super Saiyajin está aberta. Aperte C.");
-			return true;
+			Avisar(pl, "você não tem nenhuma skill comprada com Marcos pra resetar. Nenhum pedido foi gasto.");
+			return false;
 		}
-
-		if (!pl.Forma.Despertou("ssj2"))
-		{
-			// `for(var/mob/M) if(M.hasssj2)` (:418-420) -- alguem no MUNDO ja alcancou? O laco do DM
-			// varre todo mob; aqui varre quem esta logado, que e a lista equivalente.
-			bool alguemTem = Pessoas.Any(o => o.Forma.Despertou("ssj2"));
-			if (alguemTem)
-			{
-				pl.Forma.Liberar("ssj2");
-				Persistir(pl);
-				HabilidadesMudaram(pl);
-				AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} o SUPER SAIYAJIN 2!");
-				Avisar(pl, "o dragão copia um degrau que outro já alcançou. O SSJ2 está aberto.");
-				return true;
-			}
-		}
-
-		// O RAMO (c): o DM pediria aprovacao de admin e, sem ela, falha engordando a esfera 5%.
-		s.Poder *= Desejos.GordoDaFalha;
-		SalvarEsferas();
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} um degrau que ninguém alcançou -- e FALHA.");
-		Avisar(pl, pl.Forma.Despertou("ssj2")
-			? "você já subiu tão longe quanto o dragão consegue copiar. O pedido se perde."
-			: "ninguém neste universo alcançou o Super Saiyajin 2 ainda -- o dragão não tem o que copiar.");
-		return true;   // consumiu: e o que o original faz (o `WishCount+=DidWish` roda igual)
+		(List<string> esquecidas, int voltaram) = ResetarAsSkills(pl);
+		MandarSkills(pl, forcar: true);
+		Persistir(pl);
+		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} um recomeço para as suas skills!");
+		Avisar(pl, $"você esquece {esquecidas.Count} skill(s) e recebe {voltaram} Marco(s) de volta -- {pl.Livro.MarcosLivres} livre(s) agora.");
+		GD.Print($"[server] {pl.Name} resetou as skills pelo desejo a {s.NomeDoDragao}: {esquecidas.Count} esquecida(s), +{voltaram} marco(s)");
+		return true;
 	}
 
 	/// <summary>
@@ -977,7 +947,8 @@ public sealed partial class GameServer
 
 		AnunciarDesejo($"O céu range... {pl.Name} vestiu a carne de um mortal: o corpo de {molde.Name} "
 					 + $"agora é DELE. ({SetDoSuper.NomeDoDragao})");
-		Avisar(pl, "o corpo é seu. Você é um Saiyajin de classe KAIO -- e o ki divino tinge as suas "
+		// (2026-12-08, o pedido 327) a classe com o nome que o dono deu, e o ki divino continua dele (`DespertarDivino.KiDivinoEmUso`)
+		Avisar(pl, "o corpo é seu. Você é um Saiyajin de classe SAIYAN KAI: o ki divino continua seu, e tinge as suas "
 				 + "formas de ROSE em vez de azul.");
 		Avisar(molde, $"um arrepio percorre a sua espinha... {pl.Name} agora veste um corpo IGUAL ao seu.");
 		return true;

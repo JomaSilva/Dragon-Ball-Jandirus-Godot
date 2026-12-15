@@ -102,13 +102,30 @@ public static class Esmagamento
 	///
 	/// (2026-10-28, o pedido 143) ACIMA DOS DEGRAUS DA GRAVIDADE o teto cai: a <see cref="RazaoQueDerruba"/> o dano e o
 	/// <see cref="DanoDosTresX"/>, e acima da <see cref="RazaoQueNocauteia"/> o <see cref="DanoDosCincoX"/>. Abaixo deles, a conta do DM.
+	///
+	/// (2026-12-07, o pedido 311) E O NOVATO DE JOGADOR num chao de ate 10x (<see cref="AliviaONovato"/>) toma, da parte da GRAVIDADE, no
+	/// maximo `GainKnobs.DanoMaximoDoNovato * (1 - maestria/gravidade)` -- `min(o de hoje, isso)`, sem os degraus --; a parte do PESO e a
+	/// conta de sempre, e manda a maior das duas. <paramref name="deJogador"/>: o corpo e de jogador (`GameServer.EhJogador`; quem pergunta sabe).
 	/// </summary>
-	public static double DanoPorSegundo(Fighter f)
+	public static double DanoPorSegundo(Fighter f, bool deJogador)
 	{
 		double rg = RazaoDaGravidade(f);
+		// (2026-12-07, o pedido 311) *"caso o jogador n tenha 10x masterizada ele n sofra tanto dano ao entrar nela"*
+		if (AliviaONovato(f, deJogador))
+			return Math.Max(Math.Min(DanoDasRazoes(rg, rg), GainKnobs.DanoMaximoDoNovato * (1 - 1 / rg)), DanoDasRazoes(1, f.weight_ratio));
+		return DanoDasRazoes(rg, Razao(f));
+	}
+
+	/// <summary>
+	/// O DANO POR SEGUNDO DE HOJE pela razao da gravidade (<paramref name="rg"/>: os degraus) e pela razao que manda (<paramref name="razao"/>:
+	/// o pior entre a gravidade e o peso, a conta do DM). (2026-12-07, o pedido 311) Saiu do <see cref="DanoPorSegundo"/> sem mudar uma conta:
+	/// o novato le a parte da gravidade (`rg, rg`) e a do peso (`1, weight_ratio`) separadas.
+	/// </summary>
+	private static double DanoDasRazoes(double rg, double razao)
+	{
 		if (rg > RazaoQueNocauteia) return DanoDosCincoX;
 		if (rg >= RazaoQueDerruba) return DanoDosTresX;
-		double excesso = Razao(f) - 1;
+		double excesso = razao - 1;
 		if (excesso <= 0) return 0;
 		return Math.Min(DanoBase * excesso * Math.Max(excesso, 0.2), DanoTeto);
 	}
@@ -122,6 +139,8 @@ public static class Esmagamento
 	//   * acima de 5x: o nocaute e NA HORA (o `GameServer.TickDoEsmagamento`), e 20/s zera o corpo caido no quinto segundo.
 	// E a gravidade MATA quem hoje entra em coma ou se desfaz em vez de morrer (o Majin, o Bio-Androide, o Meta, o Tsujin, o Yardrat) --
 	// o dono: "Todas essas tambem". Ver `GameServer.EspalharDanoG3` (`mataQuemRegenera`).
+	// (2026-12-07, o pedido 311) NUM CHAO DE ATE 10x OS DEGRAUS NAO VALEM PRO NOVATO DE JOGADOR: nem o nocaute na hora nem os 17/20 por
+	// segundo -- o dano dele vai ao teto do `GainKnobs.DanoMaximoDoNovato` (ver `AliviaONovato`). Acima de 10x, no NPC e no peso, tudo como acima.
 	// ======================================================================================================================
 
 	/// <summary>A razao que derruba: a 3x a maestria, o dano de <see cref="DanoDosTresX"/> por segundo.</summary>
@@ -139,8 +158,24 @@ public static class Esmagamento
 	/// <summary>A razao SO da gravidade (gravidade / maestria), sem o peso: e ela que os degraus leem.</summary>
 	public static double RazaoDaGravidade(Fighter f) => Gravidade(f) / Math.Max(f.GravMastered, 1);
 
-	/// <summary>Acima de 5x a maestria: o nocaute e na hora.</summary>
-	public static bool NocauteiaNaHora(Fighter f) => RazaoDaGravidade(f) > RazaoQueNocauteia;
+	/// <summary>
+	/// Acima de 5x a maestria: o nocaute e na hora -- (2026-12-07, o pedido 311) menos no novato de jogador num chao de ate 10x
+	/// (<see cref="AliviaONovato"/>), que so cai se o dano o derrubar.
+	/// </summary>
+	public static bool NocauteiaNaHora(Fighter f, bool deJogador) => !AliviaONovato(f, deJogador) && RazaoDaGravidade(f) > RazaoQueNocauteia;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 311) O ALIVIO DO NOVATO: o corpo de JOGADOR (<paramref name="deJogador"/>: o mesmo `GameServer.EhJogador` que
+	/// decide quem ganha maestria parado) esmagado pela GRAVIDADE (a razao dela acima de 1) num chao de ATE `GainKnobs.GravidadeDoNovato`
+	/// (10x, o total: planeta mais maquina). E o "quem nao domina 10x, na gravidade de ate 10x": quem domina 10x nunca e esmagado ali, e
+	/// acima de 10x nada muda. O dono: *"caso o jogador n tenha 10x masterizada ele n sofra tanto dano ao entrar nela, pq a galera ta levando
+	/// HORAS pra masterizar 10x pq ficam morrendo"*. Leem: o <see cref="DanoPorSegundo"/>, o <see cref="NocauteiaNaHora"/> e o aviso do
+	/// servidor (`GameServer.AvisarDoEsmagamento`). O NPC fica como estava (ele nao ganha maestria parado). A ficha nao sabe se e de jogador:
+	/// quem pergunta diz. A razao acima de 1 nao muda numero nenhum (com ela em 1 ou menos a parte da gravidade ja e zero, e o aviso so
+	/// pergunta de 4 pra cima): e ela que faz a pergunta dizer o que diz -- o corpo que a gravidade esmaga --, e nao tem mutante.
+	/// </summary>
+	public static bool AliviaONovato(Fighter f, bool deJogador) =>
+		deJogador && Gravidade(f) <= GainKnobs.GravidadeDoNovato && RazaoDaGravidade(f) > 1;
 
 	/// <summary>Dreno de folego por segundo: `stamina -= maxstamina * 0.002 * r`.</summary>
 	public static double DrenoDeVigorPorSegundo(Fighter f) =>

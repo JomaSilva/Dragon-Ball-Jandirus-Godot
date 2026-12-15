@@ -123,6 +123,9 @@ public sealed partial class GameServer
 			Cerebro = null,     // ...e ninguem os dirige.
 			Papel = null,       // ...e ele nao saiu de molde nenhum: nao e NPC do mundo (ver `Gente`)
 			ECadaver = true,
+			// (2026-12-10, o pedido 374) ...mas o "era chefe" do morto fica (o `Papel` acima e nulo): e ele que deita o cadaver do chefe
+			// morto no alem e lhe nega a aureola (`ServerPlayer.ChefeQueNaoViraFantasma`) -- e o `PorNoMundo` de baixo ja o le.
+			CadaverDeChefe = morto.Papel is { EhChefe: true },
 
 			Name = Cadaver.NomeDo(morto.Name),
 			NomeDeQuemMorreu = morto.Name,

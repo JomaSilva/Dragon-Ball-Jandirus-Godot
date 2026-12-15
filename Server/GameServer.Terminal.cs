@@ -330,7 +330,7 @@ public partial class GameServer
 		// O CLIENTE LE O CHAT COM TETO (`GetString(Protocol.MaxFala)`), e o teto devolve VAZIO, nao cortado: sem este
 		// corte um aviso comprido chegaria como uma linha em branco na tela de todo mundo.
 		if (linha.Length > Protocol.MaxFala) linha = linha[..Protocol.MaxFala];
-		Anunciar(linha);
+		AnunciarDoAdmin(linha);   // (2026-12-11, o pedido 373) o anuncio do terminal e o do admin: o tom dele e a tela do meio
 		RastroDaLinhaDeComando($"anunciou: {texto}", AssinaturaDoTerminal);
 		Dizer($"aviso entregue a {Jogadores.Count()} jogador(es).");
 	}

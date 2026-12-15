@@ -179,7 +179,7 @@ public static class Espaco
 				double limite = s.RaioDoSistema + (raio + 1) * (double)ChunkPx * 1.5;
 				if (ex * ex + ey * ey > limite * limite) continue;
 
-				for (int k = 0; k < s.Orbitas; k++)
+				for (int k = 0; k < s.CorposNoEspaco; k++)   // (2026-12-15, o pedido 394) inclui Vampa
 				{
 					PlanetaNoEspaco p = s.Planeta(k);
 					if (p.Chunk.Longe(centro) <= raio) l.Add(p);

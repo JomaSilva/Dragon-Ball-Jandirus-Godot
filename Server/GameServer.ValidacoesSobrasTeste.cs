@@ -18,6 +18,8 @@ namespace Jandirus.Server;
 ///
 ///   18. So o que foi COMPRADO com marcos devolve marco: a herdada pela absorcao Namekuseijin, a dada por admin e a
 ///       concedida de graca se esquecem sem pagar (`SkillBook.FoiComprada`). O save novo, o antigo, e o pacote.
+///       (2026-12-09, o pedido 357) E o marco so volta pelo reset das skills (o desejo): o `skill_esquecer` nao paga
+///       nada.
 ///   19. O preso da Sala do Tempo nao sai dela dentro de outro corpo -- passageiro de fusao ou absorvido de Majin.
 ///   20. Num PLANETA GERADO de verdade, montanha, arvore, rocha grande e bloco de base barram a investida do soco, a
 ///       piscada, o avanco das tecnicas, o puxao da fusao e o fim do embate de Zanzoken (`MapaDoSalto`).
@@ -32,9 +34,10 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void ValOMarcoSoDoComprado(ServerPlayer host)
 	{
-		GD.Print("[validacoes] -- 18) `skill_esquecer`: so o que foi COMPRADO com marcos devolve marco (dono, 2026-10-11) --");
+		GD.Print("[validacoes] -- 18) so o que foi COMPRADO com marcos devolve marco (dono, 2026-10-11) -- e desde 2026-12-09 (o pedido 357) "
+				   + "so pelo reset das skills: o `skill_esquecer` nao paga nada --");
 		if (_skills == null || host.Livro == null) { ValCheca("(montagem) ha catalogo de skills e o host tem livro", false); return; }
-		const string treino = "/datum/skill/training", evasao = "/datum/skill/evasive";
+		const string treino = "/datum/skill/training", evasao = "/datum/skill/evasive", drills = "/datum/skill/drills";
 		const StringComparison SemCaixa = StringComparison.OrdinalIgnoreCase;
 		bool NaLista(List<string> lista, string path) => lista.Exists(p => string.Equals(p, path, SemCaixa));
 
@@ -51,33 +54,23 @@ public sealed partial class GameServer
 
 			Aprender(host, treino);
 			bool comprou = livro.Sabe(treino) && livro.FoiComprada(treino) && livro.MarcosLivres == marcos - 1;
-			bool telaDaComprada = !NaLista(SkillsSemReembolso(host), treino);
+			bool telaDaComprada = NaLista(SkillsSemReembolso(host), treino);
 			List<string> vende = Ouvir(() => Verbo(host, "skill_esquecer", treino));
-			ValCheca("O CAMINHO LEGITIMO: COMPRADA pelo funil (`Aprender`), a skill entra entre as compradas, o pacote nao a poe entre as "
-					+ "que nao devolvem marco, e esquece-la devolve o que custou",
-					comprou && telaDaComprada && !livro.Sabe(treino) && livro.MarcosLivres == marcos && Disse(vende, "1 marco(s) de volta"),
+			ValCheca("(o pedido 357) COMPRADA pelo funil (`Aprender`), a skill entra entre as compradas -- e esquece-la NAO devolve o que custou: "
+					+ "o aviso diz que os Marcos so voltam pelo desejo de resetar as skills, e o pacote a poe entre as que nao devolvem",
+					comprou && telaDaComprada && !livro.Sabe(treino) && livro.MarcosLivres == marcos - 1 && Disse(vende, "não devolve marco")
+					&& Disse(vende, "desejo de resetar as skills"),
 					$"comprou {comprou}, tela {telaDaComprada}, marcos {marcos}->{livro.MarcosLivres} | {Ultimos(vende)}");
+			int depoisDaCompra = livro.MarcosLivres;
 
 			List<string> presente = Ouvir(() => AdminSkill(host, $"{host.Id}|{treino}", dar: true));
-			bool dada = livro.Sabe(treino) && !livro.FoiComprada(treino) && livro.MarcosLivres == marcos;
+			bool dada = livro.Sabe(treino) && !livro.FoiComprada(treino) && livro.MarcosLivres == depoisDaCompra;
 			bool telaDaDada = NaLista(SkillsSemReembolso(host), treino);
 			List<string> esquece = Ouvir(() => Verbo(host, "skill_esquecer", treino));
 			ValCheca("**O QUE NINGUEM COMPROU NAO DEVOLVE MARCO**: a mesma skill, DADA por um admin (`admin_skill_dar`), se esquece como "
-					+ "qualquer outra -- e o livro nao paga por ela. O dono le por que, e o pacote ja a punha entre as que nao devolvem",
-					dada && telaDaDada && !livro.Sabe(treino) && livro.MarcosLivres == marcos && Disse(esquece, "nao devolve marco"),
-					$"dada {dada}, tela {telaDaDada}, marcos {marcos}->{livro.MarcosLivres} | {Ultimos(presente)} | {Ultimos(esquece)}");
-
-			Ouvir(() => AdminSkill(host, $"{host.Id}|{treino}", dar: true));
-			SkillBook.TudoContaComoCompradoDeTeste = true;
-			try
-			{
-				bool telaPromete = !NaLista(SkillsSemReembolso(host), treino);
-				Ouvir(() => Verbo(host, "skill_esquecer", treino));
-				ValCheca("(defeito injetado: o livro nao sabe o que foi comprado) a prova de cima REPROVA -- a skill dada por admin devolve "
-						+ "1 marco, e o pacote a prometia a tela",
-						livro.MarcosLivres == marcos + 1 && telaPromete, $"marcos {marcos}->{livro.MarcosLivres}, tela promete {telaPromete}");
-			}
-			finally { SkillBook.TudoContaComoCompradoDeTeste = false; }
+					+ "qualquer outra -- e o livro nao paga por ela. O dono le por que (nao a comprou), e o pacote a punha entre as que nao devolvem",
+					dada && telaDaDada && !livro.Sabe(treino) && livro.MarcosLivres == depoisDaCompra && Disse(esquece, "você não a comprou"),
+					$"dada {dada}, tela {telaDaDada}, marcos {depoisDaCompra}->{livro.MarcosLivres} | {Ultimos(presente)} | {Ultimos(esquece)}");
 		}
 		finally
 		{
@@ -86,6 +79,37 @@ public sealed partial class GameServer
 			AplicarPoderes(host);
 			AplicarEfeitos(host);
 		}
+
+		// ---- (a2) (2026-12-09, o pedido 357) O RESET DAS SKILLS, o unico caminho por onde um marco volta: a comprada sai e paga, a dada
+		// fica. Num corpo forjado (o reset mexe no livro inteiro: no host levaria o que a sessao comprou), e com o `Livro.Dar` que o
+		// `admin_skill_dar` chama.
+		ServerPlayer resetado = ValGente("ResetadoDaBancada", "Human", CorredorLivre(24));
+		resetado.Livro!.Conceder(3);
+		AplicarEfeitos(resetado);
+		Aprender(resetado, treino);
+		resetado.Livro.Dar(drills);
+		int livresDoResetado = resetado.Livro.MarcosLivres;
+		(List<string> saiuNoReset, int pagouNoReset) = ResetarAsSkills(resetado);
+		ValCheca("**O RESET DAS SKILLS SO PAGA O QUE FOI COMPRADO** (o pedido 357): a Basic Training comprada sai e devolve 1 marco; a skill "
+				+ "dada fica no livro e nao paga nada",
+				!resetado.Livro.Sabe(treino) && resetado.Livro.Sabe(drills) && pagouNoReset == 1 && resetado.Livro.MarcosLivres == livresDoResetado + 1
+				&& NaLista(saiuNoReset, treino) && !NaLista(saiuNoReset, drills),
+				$"+{pagouNoReset}, marcos {livresDoResetado}->{resetado.Livro.MarcosLivres}, sabe a dada {resetado.Livro.Sabe(drills)} | "
+				+ string.Join(",", saiuNoReset));
+
+		ServerPlayer semLista = ValGente("ResetadoSemListaDaBancada", "Human", CorredorLivre(24));
+		semLista.Livro!.Dar(drills);
+		SkillBook.TudoContaComoCompradoDeTeste = true;
+		try
+		{
+			int livres = semLista.Livro.MarcosLivres;
+			(List<string> levou, int pagou) = ResetarAsSkills(semLista);
+			ValCheca("(defeito injetado: o livro nao sabe o que foi comprado) a regua do reset REPROVA -- a skill dada sai e paga o marco de "
+					+ "uma compra que ninguem fez",
+					NaLista(levou, drills) && !semLista.Livro.Sabe(drills) && pagou >= 1 && semLista.Livro.MarcosLivres == livres + pagou,
+					$"levou {string.Join(",", levou)}, +{pagou}");
+		}
+		finally { SkillBook.TudoContaComoCompradoDeTeste = false; }
 
 		// ---- (b) A HERDADA PELA ABSORCAO NAMEKUSEIJIN, pela corrente de producao (convite, duas confirmacoes, cena)
 		Skill? ensinavel = _skills.Todas.FirstOrDefault(s => s is { Ensinavel: true, Esquecivel: true, Arvore: false });
@@ -121,12 +145,13 @@ public sealed partial class GameServer
 				ValCheca("**A HERDADA NAO FOI COMPRADA POR QUEM A HERDOU**: a compra era do absorvido e morreu com ele -- no livro de quem "
 						+ "absorveu ela nao esta entre as compradas (nem no save dele), e o pacote a poe entre as que nao devolvem marco. E NAO "
 						+ "virou copia ensinada: o Namekuseijin continua podendo repassar o que herdou",
-						!dono.Livro.FoiComprada(treino) && !dono.Livro.FoiEnsinada(treino) && NaLista(SkillsSemReembolso(dono), treino) && repassa && noSave,
+						!dono.Livro.FoiComprada(treino) && !dono.Livro.FoiEnsinada(treino) && NaLista(SkillsSemReembolso(dono), treino) && repassa && noSave
+						&& !NaLista(OResetLeva(dono), treino),   // (2026-12-09, o pedido 357) e o reset das skills nao a leva
 						$"comprada {dono.Livro.FoiComprada(treino)}, ensinada {dono.Livro.FoiEnsinada(treino)}, repassa {repassa}, no save {noSave}");
 
 				List<string> larga = Ouvir(() => Verbo(dono, "skill_esquecer", treino));
 				ValCheca("...e esquecida, ela sai do livro SEM devolver marco (era 1 marco por skill herdada, a cada absorcao)",
-						!dono.Livro.Sabe(treino) && dono.Livro.MarcosLivres == marcos && Disse(larga, "nao devolve marco"),
+						!dono.Livro.Sabe(treino) && dono.Livro.MarcosLivres == marcos && Disse(larga, "não devolve marco"),
 						$"marcos {marcos}->{dono.Livro.MarcosLivres} | {Ultimos(larga)}");
 
 				// CONTRA-EXEMPLO DO REPASSE: a mesma skill, entrando como LICAO, nao se repassa -- e a herdada nao e isso.
@@ -234,9 +259,11 @@ public sealed partial class GameServer
 		int quantas = r.GetUShort();
 		for (int i = 0; i < quantas; i++) r.GetString(96);
 		(_, _, _, List<string> semReembolso) = Protocol.LerEstadoDeSkills(r);
+		// (2026-12-09, o pedido 357) A CAUDA LEVA TODAS AS APRENDIDAS: o `skill_esquecer` nao devolve marco nenhum -- nem o da comprada,
+		// que so volta pelo desejo de resetar as skills. Ate entao ela levava so a dada.
 		ValCheca("**O PACOTE DE SKILLS DIZ O QUE NAO DEVOLVE MARCO** (a cauda do `S2C.Skills`): lido pelo leitor que o CLIENTE usa, traz a dada "
-				+ "e nao a comprada, e acaba exatamente onde o leitor para",
-				quantas == 2 && r.EndOfData && semReembolso.Count == 1 && NaLista(semReembolso, evasao),
+				+ "E a comprada (o pedido 357: esquecer nao devolve marco nenhum), e acaba exatamente onde o leitor para",
+				quantas == 2 && r.EndOfData && semReembolso.Count == 2 && NaLista(semReembolso, evasao) && NaLista(semReembolso, treino),
 				$"{quantas} aprendidas, {r.AvailableBytes} byte(s) sobrando, sem reembolso [{string.Join(",", semReembolso)}]");
 
 		// OS DOIS LADOS DO FIO ANDAM JUNTOS: o pacote de ANTES do campo (o mesmo, sem os 2 bytes da contagem nova), no
@@ -266,9 +293,11 @@ public sealed partial class GameServer
 		bool estavel = doFio.SigSkills == sig;
 		doFio.Livro.CarregarCompradas(null);          // (palco) a dada passa a contar como comprada: e SO isso que muda no livro
 		MandarSkills(doFio);
-		ValCheca("**E A ASSINATURA DO PACOTE COBRE O CAMPO NOVO**: com nada mudando ela fica; muda SO o que devolve marco (marcos, skills, "
-				+ "arvores e verbs iguais) e o pacote sai de novo -- senao a tela continuaria prometendo o que deixou de valer",
-				estavel && doFio.SigSkills != sig, $"estavel {estavel}; '{sig}' -> '{doFio.SigSkills}'");
+		// (2026-12-09, o pedido 357) A COMPRA NAO MUDA MAIS O PACOTE: a cauda leva todas as aprendidas, compradas ou nao. Ate entao a dada
+		// que passava a contar como comprada saia da cauda, e esta regua conferia que a assinatura a cobria.
+		ValCheca("**E A COMPRA NAO MUDA MAIS O PACOTE** (o pedido 357): com nada mudando a assinatura fica; e a dada que passa a contar como "
+				+ "comprada tambem nao a muda -- a cauda leva todas as aprendidas, e nenhuma devolve marco ao ser esquecida",
+				estavel && doFio.SigSkills == sig, $"estavel {estavel}; '{sig}' -> '{doFio.SigSkills}'");
 	}
 
 	// =====================================================================

@@ -103,6 +103,7 @@ public sealed partial class GameServer
 		var nomesDeMestreDeAntes = new Dictionary<string, string>(_nomePorAssinatura);
 		(int Numero, string Dono, string Nome)[] supersDeAntes = [.. _supers.Select(s => (s.Numero, s.Dono, s.DonoNome))];
 		int cicloDeAntes = _cicloDasSupers;
+		double dormemDeAntes = _supersDormemAte;   // (2026-12-10, o pedido 360) o descanso do Super Shenlong volta no fim
 		(string Sig, string Nome, string Pedido, string Alvo) procuracaoDeAntes = (_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido);
 		(long Terra, long Alem, long Ultimo) agendaDeAntes = (_agenda.ProximoDaTerraMs, _agenda.ProximoDoAlemMs, _agenda.UltimoDaTerraMs);
 
@@ -175,6 +176,7 @@ public sealed partial class GameServer
 			foreach ((int numero, string dono, string nome) in supersDeAntes)
 				if (_supers.Find(s => s.Numero == numero) is { } s) { s.Dono = dono; s.DonoNome = nome; }
 			_cicloDasSupers = cicloDeAntes;
+			_supersDormemAte = dormemDeAntes;   // (2026-12-10, o pedido 360)
 			(_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido) = procuracaoDeAntes;
 			_precoPendente = default;
 			SalvarSupers();
@@ -411,7 +413,8 @@ public sealed partial class GameServer
 		ServerPlayer kaio = ValGente("KaioDaBancada", "Kai", palco);
 		ConferirALingua(kaio);
 
-		void DarAsSete() { foreach (SuperEsfera s in _supers) { s.Dono = kaio.Assinatura; s.DonoNome = kaio.Name; } }
+		// (2026-12-10, o pedido 360) dar as sete acorda o Super Shenlong: o desejo do defeito de baixo o pos pra dormir
+		void DarAsSete() { foreach (SuperEsfera s in _supers) { s.Dono = kaio.Assinatura; s.DonoNome = kaio.Name; } _supersDormemAte = 0; }
 		DarAsSete();
 		_benefSig = _benefNome = _pedidoDoBenef = _alvoDoPedido = "";
 		ValCheca("(montagem) um Kai (fala a Lingua dos Deuses pelo sangue) com as SETE Super Esferas, de pe, na Terra",
@@ -732,9 +735,9 @@ public sealed partial class GameServer
 			_prontoAbsorver.Remove(bio.Id);
 			Ouvir(() => AbsorverAteOFimBio(bio));   // (2026-10-17) a execucao do bio leva 5 s: o relogio anda ate ela se consumar
 			ValCheca("(defeito injetado: o corpo derivado vale como gente) as provas de cima REPROVAM -- a alma da copia e tomada, ela e "
-					 + "consumida e o poder dela (o do proprio dono) entra em quem absorveu, sem vitima nenhuma",
-					 !copia.Ficha.HasSoul && demonio.Ficha.AbsorbBP > almaAntes && copia.Ficha.dead && bio.Ficha.AbsorbBP > absorvidoAntes,
-					 $"alma {copia.Ficha.HasSoul}, demonio {almaAntes:0}->{demonio.Ficha.AbsorbBP:0}, morta {copia.Ficha.dead}, bio {absorvidoAntes:0}->{bio.Ficha.AbsorbBP:0}");
+					 + "consumida (seca e some) e a alma vai pro demonio, sem vitima nenhuma",   // (o pedido 343) o bio nao ganha poder
+					 !copia.Ficha.HasSoul && demonio.Ficha.AbsorbBP > almaAntes && copia.Ficha.dead && copia.SumiuAbsorvido,
+					 $"alma {copia.Ficha.HasSoul}, demonio {almaAntes:0}->{demonio.Ficha.AbsorbBP:0}, morta {copia.Ficha.dead}, sumiu {copia.SumiuAbsorvido}");
 		}
 		finally
 		{
@@ -750,9 +753,10 @@ public sealed partial class GameServer
 		bio.AlvoId = vitima.Id;
 		double antesDaVitima = bio.Ficha.AbsorbBP;
 		List<string> legitimo = Ouvir(() => AbsorverAteOFimBio(bio));
-		ValCheca("O CAMINHO LEGITIMO: uma PESSOA nocauteada ao lado continua sendo absorvida -- ao fim dos 5 s da execucao ela morre e o poder "
-				  + "dela entra no bio-androide",
-				 vitima.Ficha.dead && bio.Ficha.AbsorbBP > antesDaVitima, $"morta {vitima.Ficha.dead}, AbsorbBP {antesDaVitima:0}->{bio.Ficha.AbsorbBP:0} | {Ultimos(legitimo)}");
+		ValCheca("O CAMINHO LEGITIMO: uma PESSOA nocauteada ao lado continua sendo absorvida -- ao fim dos 5 s da execucao ela morre e some, "
+				  + "e nenhum poder entra no bio-androide (o pedido 343)",
+				 vitima.Ficha.dead && vitima.SumiuAbsorvido && bio.Ficha.AbsorbBP == antesDaVitima,
+				 $"morta {vitima.Ficha.dead}, sumiu {vitima.SumiuAbsorvido}, AbsorbBP {antesDaVitima:0}->{bio.Ficha.AbsorbBP:0} | {Ultimos(legitimo)}");
 		_prontoAbsorver.Remove(bio.Id);
 		_prontoAbsorver.Remove(demonio.Id);
 		Ouvir(() => Verbo(dono, "splitform_destruir", ""));
@@ -768,7 +772,13 @@ public sealed partial class GameServer
 		if (copiaDoMajin == null) return;
 		copiaDoMajin.Ficha.KO = true;    // caida, e com vida de sobra (como a de cima)
 		copiaDoMajin.Ficha.HP = 50;
-		ServerPlayer majin = ValGente("MajinDaBancada", "Majin", copiaDoMajin.Pos + new Vec2(0, -T * 0.9f), skills: [Jandirus.Core.Combat.AbsorcaoMajin.Skill]);
+		// (2026-12-09, o pedido 343) O MAJIN TEM O PODER BASE DA COPIA: ela nasce com metade do poder EXPRESSO do dono (`z.BP =
+		// expressedBP/2`, 25.000 aqui), mais de 3x o base de um Majin novo (5.000), e escaparia pelo teto novo (`AbsorcaoMajin.Escapa`)
+		// antes de chegar ao defeito injetado de baixo -- que entao nao provaria nada.
+		ServerPlayer majin = ValGente("MajinDaBancada", "Majin", copiaDoMajin.Pos + new Vec2(0, -T * 0.9f), bp: Math.Max(5_000, copiaDoMajin.Ficha.BP),
+									  skills: [Jandirus.Core.Combat.AbsorcaoMajin.Skill]);
+		ValCheca("(montagem, o pedido 343) a copia esta dentro do teto do Majin (ate 3x o poder base dele): o que a segura e so a regra do corpo derivado",
+				 !Jandirus.Core.Combat.AbsorcaoMajin.Escapa(copiaDoMajin.Ficha.BP, majin.Ficha.BP), $"copia {copiaDoMajin.Ficha.BP:0}, Majin {majin.Ficha.BP:0}");
 		majin.AlvoId = copiaDoMajin.Id;
 		List<string> doMajin = Ouvir(() => UsarHabilidade(majin, "absorver"));
 		ValCheca("**O MAJIN NAO ABSORVE A COPIA DO SPLIT FORM** (a regra do bio e do Soul_Absorb, `CorpoDerivado`): nocauteada e marcada ao lado "
@@ -1018,10 +1028,13 @@ public sealed partial class GameServer
 		finally { EscutaDeFalas = null; _tronos.Remove("turtle"); _ultimaFala.Remove(pl.Id); }
 	}
 
-	/// <summary>8g) A SKILL QUE O CARGO DEU NAO DEVOLVE MARCO (`SkillTreesWindow.dm:33-35`: so o que esta em `investedskills`).</summary>
+	/// <summary>
+	/// 8g) A SKILL QUE O CARGO DEU NAO DEVOLVE MARCO (`SkillTreesWindow.dm:33-35`: so o que esta em `investedskills`) -- nem pelo verbo,
+	/// nem (2026-12-09, o pedido 357) pelo reset das skills, a unica porta por onde um marco volta.
+	/// </summary>
 	private void ValOReembolsoDoKit()
 	{
-		GD.Print("[validacoes] -- 8g) `skill_esquecer` numa skill que o CARGO deu nao imprime marcos --");
+		GD.Print("[validacoes] -- 8g) a skill que o CARGO deu: o `skill_esquecer` a recusa, e o reset das skills nao a vende (o pedido 357) --");
 		if (_skills == null) { ValCheca("(montagem) ha catalogo de skills", false); return; }
 		Vec2 palco = CorredorLivre(24);
 		ServerPlayer pl = ValGente("EremitaDaBancada", "Human", palco);
@@ -1046,21 +1059,38 @@ public sealed partial class GameServer
 					 pl.Livro.Sabe(doKit) && pl.Livro.MarcosLivres == marcos && Disse(recusa, "veio com o seu cargo"),
 					 $"sabe {pl.Livro.Sabe(doKit)}, marcos {marcos}->{pl.Livro.MarcosLivres} | {Ultimos(recusa)}");
 
+			// (2026-12-09, o pedido 357) O VERBO NAO PAGA MAIS NADA: a impressora que este palco media mudou de porta -- e o RESET DAS SKILLS
+			// (o desejo), que devolve os Marcos das compradas. Num save antigo o kit conta como comprado, e o reset o deixa no livro.
+			List<string> levaDoReset = OResetLeva(pl);
+			(List<string> resetadas, _) = ResetarAsSkills(pl);
+			ValCheca("**O RESET DAS SKILLS NAO VENDE O KIT DO CARGO** (o pedido 357): num save antigo, em que a skill do kit conta como "
+					 + "comprada, o reset nao a leva -- ela fica no livro, e marco nenhum entra por ela",
+					 !levaDoReset.Contains(doKit) && !resetadas.Contains(doKit) && pl.Livro.Sabe(doKit),
+					 $"leva {string.Join(",", levaDoReset)}; esquecidas {string.Join(",", resetadas)}; sabe {pl.Livro.Sabe(doKit)}");
+
+			int marcosDoDefeito = pl.Livro.MarcosLivres;
 			ReembolsaODoCargoDeTeste = true;
 			try
 			{
-				Ouvir(() => Verbo(pl, "skill_esquecer", doKit));
-				int depois = pl.Livro.MarcosLivres;
+				List<string> semTranca = Ouvir(() => Verbo(pl, "skill_esquecer", doKit));
+				bool saiuPeloVerbo = !pl.Livro.Sabe(doKit);
+				int depoisDoVerbo = pl.Livro.MarcosLivres;
 				ReconciliarDadiva(pl);   // ...e o tique de 1 Hz dos cargos devolve a skill ao livro
-				ValCheca("(defeito injetado: reembolsa o que o cargo deu) a prova de cima REPROVA -- entram marcos por uma skill que ninguem "
-						 + "comprou, e o tique dos cargos a devolve ao livro: a impressora",
-						 depois > marcos && pl.Livro.Sabe(doKit), $"marcos {marcos}->{depois}, sabe de novo {pl.Livro.Sabe(doKit)}");
+				ValCheca("(defeito injetado: o kit do cargo se vende) a recusa de cima REPROVA -- o verbo esquece a skill do kit (sem pagar: "
+						 + "desde o pedido 357 o verbo nao paga nada), e o tique dos cargos a devolve ao livro",
+						 saiuPeloVerbo && !Disse(semTranca, "veio com o seu cargo") && depoisDoVerbo == marcosDoDefeito && pl.Livro.Sabe(doKit),
+						 $"saiu {saiuPeloVerbo}, marcos {marcosDoDefeito}->{depoisDoVerbo}, sabe de novo {pl.Livro.Sabe(doKit)} | {Ultimos(semTranca)}");
 
-				// ...E A LISTA DE COMPRADAS FAZ DELA UMA IMPRESSORA DE UMA FOLHA SO: a skill que o tique devolveu entrou
-				// por `Livro.Dar`, nao esta entre as compradas, e a segunda volta nao paga nada.
-				Ouvir(() => Verbo(pl, "skill_esquecer", doKit));
-				ValCheca("...e mesmo com esse defeito a SEGUNDA volta nao paga: a skill que o tique devolveu nao esta entre as compradas",
-						 pl.Livro.MarcosLivres == depois && !pl.Livro.Sabe(doKit), $"marcos {depois}->{pl.Livro.MarcosLivres}");
+				// ...E A IMPRESSORA DE VERDADE, A DO RESET: o save antigo de novo (a skill que o tique devolveu entrou por `Livro.Dar`), e o
+				// reset leva a skill do kit pagando -- e o tique a devolve.
+				pl.Livro.CarregarCompradas(null);
+				(List<string> levou, int pagou) = ResetarAsSkills(pl);
+				bool resetLevou = levou.Contains(doKit);
+				ReconciliarDadiva(pl);
+				ValCheca("(defeito injetado: o kit do cargo se vende) a regua do reset REPROVA -- o reset leva a skill do kit e paga por ela, "
+						 + "e o tique dos cargos a devolve: a impressora, pela porta que o pedido 357 deixou",
+						 resetLevou && pagou > 0 && pl.Livro.Sabe(doKit),
+						 $"levou {string.Join(",", levou)}, +{pagou}, sabe de novo {pl.Livro.Sabe(doKit)}");
 			}
 			finally { ReembolsaODoCargoDeTeste = false; pl.Livro.MarcosLivres = marcos; }
 		}
@@ -1073,6 +1103,7 @@ public sealed partial class GameServer
 	/// BP*0,05)` do BP DE AGORA e o esquecer devolve so o que ela somou no dia (`GanhoNaCompra.Desfazer`): treinar no meio e comprar de
 	/// novo dava outros 5%, agora de um BP maior. As duas sairam esqueciveis do extrator (o `can_forget` de fabrica do DM), e o
 	/// `skills.json` agora as marca `esquecivel: 0` -- o verbo recusa, e a cascata da arvore tambem nao as leva.
+	/// (2026-12-09, o pedido 357) Nem o reset das skills, que so leva o que se esquece.
 	/// </summary>
 	private void ValOCemNaoSeReembolsa()
 	{
@@ -1101,14 +1132,27 @@ public sealed partial class GameServer
 					 $"sabe {pl.Livro.Sabe(d)}, marcos {marcos}->{pl.Livro.MarcosLivres} | {Ultimos(recusa)}");
 		}
 
-		// CONTRA-EXEMPLO: a One Hundred esquecivel de novo (o `can_forget` de fabrica) -- o verbo a esquece e paga os marcos.
+		// (2026-12-09, o pedido 357) NEM O RESET DAS SKILLS AS LEVA: elas nao se esquecem (`esquecivel: 0`), e o reset so leva o que se
+		// esquece -- aqui, com as duas contando como compradas, ficam as duas no livro.
+		List<string> leva = OResetLeva(pl);
+		ResetarAsSkills(pl);
+		ValCheca("**NEM O RESET DAS SKILLS AS LEVA** (o pedido 357): as duas contam como compradas aqui, e ficam no livro -- o reset nao as "
+				 + "leva nem paga marco por elas",
+				 duas.All(d => !leva.Contains(d) && pl.Livro.Sabe(d)), $"leva {string.Join(",", leva)}");
+
+		// CONTRA-EXEMPLO: a One Hundred esquecivel de novo (o `can_forget` de fabrica, o jogo de antes) -- o reset a levaria, e o verbo a
+		// esquece (sem pagar marco desde o pedido 357).
 		Jandirus.Core.Skills.Skill cem = _skills.Get(duas[0])!;
-		int marcosAntes = pl.Livro.MarcosLivres;
+		bool resetLevaria;
 		cem.Esquecivel = true;
-		try { Ouvir(() => Verbo(pl, "skill_esquecer", duas[0])); }
+		try
+		{
+			resetLevaria = OResetLeva(pl).Contains(duas[0]);
+			Ouvir(() => Verbo(pl, "skill_esquecer", duas[0]));
+		}
 		finally { cem.Esquecivel = false; }
-		ValCheca("(defeito injetado: a One Hundred esquecivel, o jogo de antes) o verbo a esquece e devolve o marco -- a regua de cima REPROVA",
-				 !pl.Livro.Sabe(duas[0]) && pl.Livro.MarcosLivres > marcosAntes, $"sabe {pl.Livro.Sabe(duas[0])}, marcos {marcosAntes}->{pl.Livro.MarcosLivres}");
+		ValCheca("(defeito injetado: a One Hundred esquecivel, o jogo de antes) o reset a levaria e o verbo a esquece -- as reguas de cima REPROVAM",
+				 resetLevaria && !pl.Livro.Sabe(duas[0]), $"reset levaria {resetLevaria}, sabe {pl.Livro.Sabe(duas[0])}");
 	}
 
 	/// <summary>
@@ -1231,6 +1275,9 @@ public sealed partial class GameServer
 		// (2026-10-17) o console do servidor dedicado: quem digita e o dono da maquina, e nao um jogador (`TerminalExpulsar`, o `expulsar`).
 		// A vigia o acusava desde que ele entrou (2026-10-14), em toda rodada.
 		["GameServer.Terminal.cs"] = 1,
+		// (2026-12-09, os pedidos 337 e 338) o `AdminPenaDoPreso` (`admin_soltar_preso` e `admin_pena_do_preso`), alcancado so pelo
+		// funil de admin (o `EhAdmin` antes): o admin solta, ou muda a pena de, um preso da Patrulha de qualquer lugar -- e fora do jogo.
+		["GameServer.PatrulhaGalactica.cs"] = 1,
 	};
 
 	private static List<string> PorNomeForaDaLista(IEnumerable<(string Nome, string[] Linhas)> fontes)

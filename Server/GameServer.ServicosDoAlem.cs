@@ -189,15 +189,21 @@ public partial class GameServer
 				}
 				else if (!VencerOServicoDoAlem(pl, f, agora) && (pl.Ficha.med || pl.Ficha.train))
 				{
-					var cel = new Vec2(pl.Pos.X / Jandirus.Core.World.ZoneCollision.TileSize, pl.Pos.Y / Jandirus.Core.World.ZoneCollision.TileSize);
-					LugarDoServico lugar = ServicosDoAlem.LugarEm(pl.Zone.Kind == ZoneKey.KindPremade ? pl.Zone.Name : "",
-																   (int)Math.Floor(cel.X), (int)Math.Floor(cel.Y));
+					LugarDoServico lugar = LugarDoServicoDe(pl);
 					if (ServicosDoAlem.Segundo(f, pl.Ficha.med ? TipoDeServico.Meditar : TipoDeServico.Treinar, lugar) && ServicosDoAlem.Pronto(f))
 						CumprirServicoDoAlem(pl, f, "o serviço está feito");
 				}
 			}
 			MandarServicoDoAlem(pl);
 		}
+	}
+
+	/// <summary>(2026-12-14, o pedido 377) O painel acende a marca do lugar pela mesma celula em que o segundo conta.</summary>
+	private static LugarDoServico LugarDoServicoDe(ServerPlayer pl)
+	{
+		var cel = new Vec2(pl.Pos.X / Jandirus.Core.World.ZoneCollision.TileSize, pl.Pos.Y / Jandirus.Core.World.ZoneCollision.TileSize);
+		return ServicosDoAlem.LugarEm(pl.Zone.Kind == ZoneKey.KindPremade ? pl.Zone.Name : "",
+			(int)Math.Floor(cel.X), (int)Math.Floor(cel.Y));
 	}
 
 	// =====================================================================

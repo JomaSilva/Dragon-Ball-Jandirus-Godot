@@ -464,7 +464,11 @@ public partial class GameServer
 		// a forma dela, sempre acesa (`Races.Ascensao.NivelDivino`). A maestria sobe como a de quem esta no SSG -- o dobro em combate, nada
 		// caido --, e e assim que ela chega aos 70% do Ultra Instinto e do Ultra Ego.
 		bool ascende = Jandirus.Core.Races.Ascensao.Ascende(pl.Race, pl.Ficha.Class);
-		if (!ascende && !DespertarDivino.UsaOKiDivino(Catalogo.Def(pl.Forma.Atual), pl.Ficha.Class, pl.Ficha.SaiyanLineage)) return;
+		// (2026-12-08, o pedido 327) O SAIYAN KAI CONTINUA COM O KI DIVINO SEMPRE EM USO (`DespertarDivino.KiDivinoEmUso`), como o Golden
+		// Apple que ele era: a maestria sobe como subia antes do desejo, e nao so nas formas Rose.
+		bool corpoRoubado = string.Equals(pl.Ficha.Class, Catalogo.ClasseRose, StringComparison.OrdinalIgnoreCase);
+		if (!ascende && !corpoRoubado && !DespertarDivino.UsaOKiDivino(Catalogo.Def(pl.Forma.Atual), pl.Ficha.Class, pl.Ficha.SaiyanLineage))
+			return;
 
 		// (2026-10-16) O ECHOED INSANITY do Corrupted Majin com a Forma Pura: *"master everything 20% slower"*. Ver `FatorDeMaestriaDoCorpo`.
 		double marco = DespertarDivino.SubirMaestria(pl.Ficha, dt * FatorDeMaestriaDoCorpo(pl), emCombate: pl.Combate is { EmCombate: > 0 });

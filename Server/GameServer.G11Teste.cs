@@ -449,7 +449,7 @@ public sealed partial class GameServer
 		// a lista vem DEPOIS da porta do Ki (no DM `if(...Ki>=MaxKi...) { input }`, `kai.dm:115-117`; hoje o preco do pedido 135) -- e desde 2026-10-23 ela vai pra TELA
 		// do Kai Kai (`S2C.DestinosDoKaiKai`), e nao pro chat. Ver `GameServer.KaiKai.cs` e a `--kaikaiteste`.
 		kai.Ficha.Ki = kai.Ficha.MaxKi;
-		List<(int Quem, List<DestinoDoKaiKai> Lista)> tela = [];
+		List<(int Quem, string Verbo, List<DestinoDoKaiKai> Lista)> tela = [];
 		EscutaDoKaiKai = tela;
 		try { falas = ApertarEOuvir(kai, "Kai_Kai"); }
 		finally { EscutaDoKaiKai = null; }
@@ -478,8 +478,13 @@ public sealed partial class GameServer
 		AfirmarG11("o Devil Bringer NAO entra no Ceu (recusa dizendo isso, Ki intacto)",
 				   Disse(falas, "Ceu") && demo.Zone.Name == "Earth" && Math.Abs(demo.Ficha.Ki - demo.Ficha.MaxKi) < 1e-9,
 				   Ultimos(falas));
+		// (2026-12-07, o pedido 312) o Devil Bringer e o funil do Kai Kai: concentra antes de sumir e paga o preco do Kai Kai (antes zerava)
+		double kiDoDemo = demo.Ficha.Ki;
 		UsarHabilidade(demo, "Devil_Bringer:Hell");
-		AfirmarG11("...mas alcanca o Inferno", demo.Zone.Name == "Hell" && demo.Ficha.Ki == 0, demo.Zone.Name);
+		TerminarOKaiKaiDeTeste(demo.Id);
+		AfirmarG11("...mas alcanca o Inferno, pagando o preco do Kai Kai",
+				   demo.Zone.Name == "Hell" && Math.Abs(demo.Ficha.Ki - (kiDoDemo - CustoDoKaiKai)) < 1e-6,
+				   $"{demo.Zone.Name}, Ki {demo.Ficha.Ki:0} (antes {kiDoDemo:0}, preco {CustoDoKaiKai:0})");
 
 		LimparG11();
 	}
@@ -1036,6 +1041,41 @@ public sealed partial class GameServer
 
 		UsarHabilidade(obs, "Observe");
 		AfirmarG11("Observe sem nome SOLTA a projecao", obs.Ficha.observingnow == 0);
+
+		// (2026-12-09, o pedido 358) *"tira o poente no espaco"*: o Vigiado vai ao Espaco pelo `MoveToZone` de producao e a linha do lugar sai
+		// SEM a hora (la o ceu e o `SemCeu`, o crepusculo parado que o `NomeDaHora` chama de "poente"); voando, ela diz o voo. De volta ao chao
+		// a hora volta -- o contra-exemplo: a hora nao sumiu de todo lugar.
+		ZoneKey casa358 = longe.Zone;
+		Vec2 chao358 = longe.Pos;
+		string LugarDito358() => ApertarEOuvir(obs, "Observe:Vigiado").Find(f => f.StartsWith("  esta em ", StringComparison.Ordinal)) ?? "";
+		MoveToZone(longe.Id, ZonaDoEspaco, new Vec2(40 * ZoneCollision.TileSize, 40 * ZoneCollision.TileSize));
+		string horaDoVacuo358 = Ceu.NomeDaHora(CeuDe(longe).Hora);
+		string noVacuo358 = LugarDito358();
+		AfirmarG11("(358) **NO ESPACO A LINHA DO LUGAR NAO TEM HORA** (*\"tira o poente no espaco\"*): \"esta em Espaco, tile (40, 40).\"",
+				   Espaco.EhEspaco(longe.Zone) && noVacuo358 == $"  esta em {ZonaDoEspaco.Name}, tile (40, 40).",
+				   $"PRECONDICAO o Vigiado no Espaco: {Espaco.EhEspaco(longe.Zone)}; a hora do ceu de la: '{horaDoVacuo358}' | '{noVacuo358}'");
+		longe.Voando = true;
+		string voandoNoVacuo358 = LugarDito358();
+		AfirmarG11("(358) ...e voando la ela diz o voo, ainda sem hora: \"esta em Espaco, tile (40, 40), voando.\"",
+				   Espaco.EhEspaco(longe.Zone) && voandoNoVacuo358 == $"  esta em {ZonaDoEspaco.Name}, tile (40, 40), voando.",
+				   $"'{voandoNoVacuo358}'");
+		var ingles358 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+		string noVacuoEn358 = ingles358.Traduzir(noVacuo358);
+		string esperadoEn358 = $"  location: {ingles358.Traduzir(ZonaDoEspaco.Name)}, tile (40, 40).";
+		AfirmarG11("(358) ...e a linha sem hora tem ingles (o `lingua-en.json`): \"location: <lugar>, tile (40, 40).\"",
+				   noVacuoEn358 == esperadoEn358, $"'{noVacuoEn358}' (esperado '{esperadoEn358}')");
+		MoveToZone(longe.Id, casa358, chao358);
+		// (2026-12-09, o pedido 358) a hora sai do relogio de parede (`TempoDoMundo`): lida antes e depois do Observe, pra virada de
+		// faixa no meio nao dar falso vermelho
+		string horaAntes358 = Ceu.NomeDaHora(CeuDe(longe).Hora);
+		string naCasa358 = LugarDito358();
+		string horaDepois358 = Ceu.NomeDaHora(CeuDe(longe).Hora);
+		bool comAHora358 = naCasa358.EndsWith($"), {horaAntes358}.", StringComparison.Ordinal)
+						   || naCasa358.EndsWith($"), {horaDepois358}.", StringComparison.Ordinal);
+		AfirmarG11("(358) CONTRA-EXEMPLO: de volta ao chao da bancada a linha diz a hora do ceu de la -- a hora so sai no Espaco",
+				   !Espaco.EhEspaco(longe.Zone) && naCasa358.StartsWith($"  esta em {casa358.Name}, tile (", StringComparison.Ordinal) && comAHora358,
+				   $"'{naCasa358}' (a hora do ceu: {horaAntes358} / {horaDepois358})");
+		UsarHabilidade(obs, "Observe");   // solta a projecao de novo, como a familia a deixava
 
 		// ---------------- UNLOCK POTENTIAL ----------------
 		ServerPlayer kai = ForjarG11("Anciao", chao, 5_000, PathUnlockG11T);

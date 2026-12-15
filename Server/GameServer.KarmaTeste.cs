@@ -308,6 +308,11 @@ public partial class GameServer
 					  cobravaAntes && faltaLorde.Length == 0 && algoz.Karma == -60,
 					  $"karma {algoz.Karma}; falta: '{faltaLorde}'");
 			}
+
+			// ============================ 10. O BERSERK NAO SUJA A ALMA (2026-12-10, o pedido 370) ============================
+			// O habitante morto pela mao de quem estava em berserk nao custa karma nem reputacao; a Patrulha anota igual. Ver o metodo.
+			// (2026-12-10, o pedido 379) ...e, no fim dela, o TIRO DE KI QUE MARCA QUEM MATOU (as reguas KT): o impacto passa pelo funil.
+			OBerserkNaoSujaAAlma(algoz, vilao, zona, Checa);
 		}
 		finally
 		{
@@ -317,6 +322,452 @@ public partial class GameServer
 				ZoneList(p.Zone.Hash).Remove(p);
 			}
 			GD.Print("[karma] os corpos da bancada sairam do mundo.");
+		}
+	}
+
+	/// <summary>
+	/// ============================ 10. O BERSERK NAO SUJA A ALMA (2026-12-10, o pedido 370) ============================
+	/// O dono: *"faca com q caso vc mata npcs no estado de berserk (oozaru, lssj entre outras formas q podem perder o controle) vc n
+	/// perca karma nem reputacao por isso"*. O habitante que morre pela mao de um jogador em berserk -- uma POSSE dirigindo o corpo dele
+	/// no golpe (`EmBerserk`: o Oozaru sem controle, a furia lendaria nao dominada, o Majin insano) -- nao custa karma nem reputacao; a
+	/// Patrulha Galactica anota o crime igual, e quem volta a si e mata paga como sempre.
+	///
+	/// PELOS CAMINHOS DE PRODUCAO: a posse pelo funil das tres do jogo (`AssumirOCorpo`) e a volta pelo `DevolverAsRedeas`; o soco pelo
+	/// `MarcarAgressao` e o tiro pelo `Disparar` + `Acertar`; a morte na ordem do `TirarOsNpcsMortos` (o `Ficha.dead`, a conta no
+	/// `MorreuUmCorpoSemDono` e so depois o `RemoverNpc`); o defensor numa invasao NATIVA posta no `_invasoes` como o `ComecarInvasao`
+	/// poe a de verdade. A MORTE VEM DEPOIS DE A POSSE ACABAR: e o corpo que cai um instante depois da furia, e prova que o berserk que
+	/// conta e o do GOLPE, e nao o da hora da morte. O habitante nasce pelo `NascerNpc` com o planeta natal trocado por um nome so desta
+	/// secao: a reputacao que ela cobra e apaga e a desse nome, e nao a de um planeta de verdade.
+	///
+	/// AS REGUAS (cada cena parte do karma neutro, sem reputacao com o povo da bancada e sem ficha na Patrulha):
+	///   KBa (controle) o habitante morto pelo jogador SENHOR DE SI custa os 5 de karma e os 10 de reputacao, e a Patrulha anota 1 ponto;
+	///   KBb, KBc e KBd o mesmo soco dado EM BERSERK: o karma e a reputacao ficam, e a Patrulha anota o mesmo ponto -- o par que prova
+	///       que a conta achou o matador (sem ele as duas primeiras passariam por ausencia);
+	///   KBe o TIRO de ki que chega em berserk (o `Acertar`) tambem livra, depois de um soco senhor de si (e a Patrulha anota);
+	///   KBf e KBg quem volta a si e bate de novo (o soco, o tiro) PAGA: o golpe novo apaga a anotacao do berserk;
+	///   KBh a anotacao de OUTRO jogador em berserk nao livra quem bateu depois por um caminho que so escreve o `UltimoAgressor`;
+	///   KBi (controle) o defensor de invasao nativa morto senhor de si custa os 6 de reputacao;
+	///   KBj e KBk o defensor morto em berserk: a reputacao fica (e a invasao conta o morto), e a Patrulha anota;
+	///   KBl (defeito injetado: o berserk paga) a mesma conta da KBb e da KBc REPROVA.
+	///
+	/// (2026-12-10, o pedido 379) E O TIRO DE KI MARCA QUEM MATOU -- o dono: *"Disparo de ki deveria marcar quem matou"*. O impacto do
+	/// tiro (`Acertar`) passa pelo funil de agressao, como o soco, e acende o rancor de 90 s que a conta da morte le; antes ele escrevia
+	/// so o autor, e o habitante morto SO por tiros (sem soco nem explosao) nao tinha matador. As reguas KT, no fim da secao, pelos mesmos
+	/// caminhos de producao (o tiro do `Disparar` + `Acertar`, de quem atira: o algoz ou um COLEGA do povo, um cidadao como o habitante;
+	/// o impacto e chamado direto, sem o voo do `Colidiu`, que so acha o corpo no caminho):
+	///   KTa o habitante morto SO por um tiro do jogador senhor de si custa os 5 de karma e os 10 de reputacao, e a Patrulha anota (o
+	///       contra-exemplo do conserto: reprova no jogo de antes);
+	///   KTb o mesmo tiro so, EM BERSERK: o karma e a reputacao ficam, e a Patrulha anota (o par: a conta achou o matador);
+	///   KTc (controle) o DEFENSOR de invasao nativa, engajado no nascimento como em producao (`EngajarDefensor`), morto so por um tiro
+	///       custa os 6 de reputacao e a Patrulha anota -- como antes deste pedido: o engajamento ja acende o rancor, e o tiro o renova;
+	///   KTd o habitante que o jogador socou e um colega do povo acertou de tiro custa ao JOGADOR: o tiro barrado na porta do funil
+	///       (habitante que acerta habitante) nao apaga de quem e a culpa;
+	///   KTe ...e o socado EM BERSERK nao custa: o tiro do colega nao apaga a anotacao do berserk (a linha do 370 saiu do `Acertar`);
+	///   KTx (defeito injetado: o tiro por fora do funil, `TiroForaDoFunilDeTeste`) a cena da KTa fica sem matador.
+	///
+	/// (2026-12-11, o pedido 380) ...MENOS O TIRO DE ARMA -- o dono, perguntado se o 379 valia tambem para as armas: *"So o ki"*. O tiro
+	/// que uma arma disparou fica como antes do 379: o impacto escreve so o autor e a anotacao do berserk, sem o rancor e sem as portas,
+	/// e registra a troca no passo 2. As reguas da 10c, com a bala da PISTOLA pelo gatilho de producao (o verbo de tecla `arma_atirar`:
+	/// `ComandoDeArma` -> `AtirarComOItem` -> `Disparar`, com o verbo da arma) e o impacto chamado direto, como nas KT de cima:
+	///   KTg o habitante morto SO por uma bala do jogador senhor de si nao custa karma, reputacao nem Patrulha: o autor fica escrito e o
+	///       rancor nao acende (o contra-exemplo do conserto: reprova no jogo do 379 sozinho);
+	///   KTh ...e a troca de golpes da bala fica registrada no impacto (o `RegistrarAtaque` do passo 2);
+	///   KTi o habitante que o jogador socou EM BERSERK e acertou de bala depois de voltar a si custa os 5, os 10 e a Patrulha: a bala
+	///       senhor de si apaga a anotacao, como o tiro de antes (a KBg);
+	///   KTj ...e o socado senhor de si que leva a bala ja EM BERSERK (a posse chega com a bala no ar) nao custa karma nem reputacao (a
+	///       Patrulha anota): a bala anota o berserk (a KBe);
+	///   KTy (defeito injetado: a bala pelo funil, `ArmaPeloFunilDeTeste`) a cena da KTg custa os 5, os 10 e a Patrulha.
+	/// </summary>
+	private void OBerserkNaoSujaAAlma(ServerPlayer algoz, ServerPlayer outro, ZoneKey zona, Action<string, bool, string> Checa)
+	{
+		// O POVO DESTA SECAO: o planeta natal dos habitantes dela e a chave da invasao de mentira -- e o livro de reputacao que ela apaga
+		const string PovoDaBancada = "bancada do berserk";
+		var chave = new ChaveDePlaneta(false, PovoDaBancada, 370_370UL);
+		var nascidos = new List<ServerPlayer>();
+		ulong lugar = 370_000;
+		bool tinhaNome = _nomesDaReputacao.TryGetValue(algoz.Conta, out string? nomeAntes);
+
+		ServerPlayer? HabitanteDaCena()
+		{
+			ServerPlayer? h = NascerNpc("cidadao", zona, algoz.Pos + new Vec2(3 * ZoneCollision.TileSize, 0), lugar++);
+			// SEM O HABITANTE A CENA NAO RODA, e isso e uma FALHA dita, e nao uma regua a menos: o veredito so conta o que reprovou
+			if (h == null)
+			{
+				Checa("KB. (370) (montagem) o habitante da cena nasceu pelo `NascerNpc`", false, $"o molde `cidadao` nao nasceu (lugar {lugar - 1})");
+				return null;
+			}
+			h.Berco = h.Berco with { Natal = PovoDaBancada };   // a conta do `MorreuUmCorpoSemDono` cobra do planeta NATAL
+			nascidos.Add(h);
+			return h;
+		}
+		// CADA CENA PARTE DO ZERO. A conta do algoz e da bancada (`bancada_karma_1`): a ficha dela na Patrulha so existe pelas mortes daqui.
+		void ZerarACena()
+		{
+			algoz.Karma = Karma.Neutro;
+			_reputacao.Remove(PovoDaBancada);
+			EsquecerNaPatrulha(algoz.Assinatura);
+		}
+		// A MORTE NA ORDEM DE PRODUCAO (`TirarOsNpcsMortos`): a conta ANTES de o corpo sair do `_players`, que e de onde ela le o matador
+		void MorteDoHabitante(ServerPlayer h)
+		{
+			h.Ficha.dead = true;
+			MorreuUmCorpoSemDono(h);
+			RemoverNpc(h);
+		}
+		double RepComOPovo() => ReputacaoDe(PovoDaBancada, algoz.Conta);
+		double PontosNaPatrulha() => FichaOuNulo(algoz)?.Pontos ?? 0;
+		static bool MesmoValor(double a, double b) => Math.Abs(a - b) < 1e-9;
+		string OQueCustou() => $"karma {algoz.Karma}, reputacao {RepComOPovo():0.#}, Patrulha {PontosNaPatrulha():0.#}";
+		// A POSSE PELO FUNIL DAS TRES DO JOGO, com o cerebro das outras bancadas de posse (`GameServer.ReverterTeste.cs`, `...ValidacoesRiscoAltoTeste.cs`)
+		void PossuirNaBancada(ServerPlayer pl) => AssumirOCorpo(pl, new Jandirus.Core.Ai.Cerebro { VidaCautelosa = 0, Inteligencia = 0 });
+		// O TIRO DE KI DE PRODUCAO, invisivel (sem cratera e sem desenho no cliente) e sem empurrao. Ele nao precisa ferir: o `Acertar` anota
+		// quem atirou antes de qualquer conta de dano. O que sobrar vivo apaga, e o proximo tique o varre, como todo tiro que acaba fora dele.
+		// (2026-12-10, o pedido 379) DE QUEM ATIRA: o algoz, se ninguem for dito -- as reguas KT poem tambem um COLEGA do povo no gatilho.
+		Jandirus.Core.Combat.Projetil TiroNoHabitante(ServerPlayer h, ServerPlayer? quem = null)
+		{
+			Jandirus.Core.Combat.Projetil p = Disparar(quem ?? algoz, new Jandirus.Core.Combat.ReceitaDeProjetil
+			{
+				Tipo = Jandirus.Core.Combat.TipoDeProjetil.Blast, BaseDano = 0.01, Velocidade = 1, AlcanceTiles = 30,
+				Deflectivel = false, Empurra = false, Invisivel = true,
+			});
+			Acertar(p, h);
+			if (p.Vivo) Matar(p, Jandirus.Core.Combat.FimDeProjetil.Apagou);
+			return p;
+		}
+
+		try
+		{
+			// ---------------------------------------------------------------- KBa: o controle -- o jogador senhor de si
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hA) return;
+			Checa("KB. (370) (montagem) o habitante da cena e CIDADAO e o planeta natal dele e o da bancada (o livro que as reguas leem)",
+				  hA.Papel?.Tipo == TipoDeNpc.Cidadao && hA.Berco.Natal == PovoDaBancada, $"{hA.Papel?.Tipo} de '{hA.Berco.Natal}'");
+			Checa("KB. (370) (montagem) o algoz e JOGADOR, vivo e GENTE (as portas do karma e da Patrulha)",
+				  EhJogador(algoz) && !algoz.Ficha.dead && EhPessoa(algoz),
+				  $"jogador {EhJogador(algoz)}, morto {algoz.Ficha.dead}, gente {EhPessoa(algoz)}");
+			MarcarAgressao(hA, algoz);
+			MorteDoHabitante(hA);
+			Checa("KBa. (370) (controle) o habitante morto pelo jogador SENHOR DE SI custa os 5 de karma e os 10 de reputacao, e a Patrulha "
+				+ "anota 1 ponto",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KBb, KBc, KBd: o mesmo soco, EM BERSERK
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hB) return;
+			PossuirNaBancada(algoz);
+			Checa("KB. (370) (montagem) a posse tomou o corpo pelo funil (`CerebroDaPosse` e `Cerebro` cheios) e ele continua JOGADOR",
+				  algoz.CerebroDaPosse != null && algoz.Cerebro != null && EhJogador(algoz),
+				  $"posse {algoz.CerebroDaPosse != null}, cerebro {algoz.Cerebro != null}, jogador {EhJogador(algoz)}");
+			MarcarAgressao(hB, algoz);
+			DevolverAsRedeas(algoz);
+			Checa("KB. (370) (montagem) ...e o `DevolverAsRedeas` devolveu o corpo ao dono (`CerebroDaPosse` e `Cerebro` vazios)",
+				  algoz.CerebroDaPosse == null && algoz.Cerebro == null, $"posse {algoz.CerebroDaPosse != null}, cerebro {algoz.Cerebro != null}");
+			MorteDoHabitante(hB);
+			Checa("KBb. (370) o habitante morto por um soco dado EM BERSERK nao custa KARMA (e ele cai depois de a posse acabar)",
+				  algoz.Karma == Karma.Neutro, OQueCustou());
+			Checa("KBc. (370) ...nem REPUTACAO com o povo dele", MesmoValor(RepComOPovo(), 0), OQueCustou());
+			Checa("KBd. (370) ...e a Patrulha Galactica anota o crime igual (1 ponto): a conta achou o matador, e so o karma e a fama ficaram "
+				+ "de fora",
+				  MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KBe: o TIRO que chega em berserk
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hC) return;
+			// (2026-12-10, o pedido 379) o soco senhor de si vem antes e anota zero: e o tiro em berserk que tem de reescrever a anotacao (o
+			// rancor o tiro ja acende sozinho -- ver as reguas KT, no fim)
+			MarcarAgressao(hC, algoz);
+			PossuirNaBancada(algoz);
+			Jandirus.Core.Combat.Projetil tiro = TiroNoHabitante(hC);
+			DevolverAsRedeas(algoz);
+			MorteDoHabitante(hC);
+			Checa("KB. (370) (montagem) o tiro saiu de fora da zona segura e o dono dele esta no mundo: o `Acertar` passou das duas portas "
+				+ "de saida e chegou a anotar",
+				  !tiro.DaZonaSegura && tiro.Dono == algoz.Id && _players.ContainsKey(tiro.Dono), $"zona segura {tiro.DaZonaSegura}, dono {tiro.Dono}");
+			Checa("KBe. (370) o TIRO de ki que chega EM BERSERK (o `Acertar`) tambem livra o karma e a reputacao, depois de um soco senhor de "
+				+ "si -- e a Patrulha anota",
+				  algoz.Karma == Karma.Neutro && MesmoValor(RepComOPovo(), 0)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KBf, KBg: quem volta a si e bate de novo PAGA
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hD) return;
+			PossuirNaBancada(algoz);
+			MarcarAgressao(hD, algoz);
+			DevolverAsRedeas(algoz);
+			MarcarAgressao(hD, algoz);
+			MorteDoHabitante(hD);
+			Checa("KBf. (370) quem bate em berserk, VOLTA A SI e soca de novo PAGA os 5 de karma e os 10 de reputacao: o soco novo apaga a "
+				+ "anotacao",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante), OQueCustou());
+
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hE) return;
+			PossuirNaBancada(algoz);
+			MarcarAgressao(hE, algoz);
+			DevolverAsRedeas(algoz);
+			TiroNoHabitante(hE);
+			MorteDoHabitante(hE);
+			Checa("KBg. (370) ...e o TIRO senhor de si tambem apaga: quem bateu em berserk e acerta um tiro depois de voltar a si paga os 5 e "
+				+ "os 10",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KBh: a anotacao e do agressor, e nao do habitante
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hF) return;
+			PossuirNaBancada(outro);
+			MarcarAgressao(hF, outro);
+			DevolverAsRedeas(outro);
+			// O CAMINHO QUE SO ESCREVE O `UltimoAgressor`: o `DestructionExplosion` e o `RajadaDoDisplay` (`GameServer.Disciplinas.cs`)
+			// escrevem o campo e chamam o `FerirUmMembroG10`, que sai ANTES do `MarcarAgressao` com o alvo intocavel ou da zona segura
+			hF.UltimoAgressor = algoz.Id;
+			MorteDoHabitante(hF);
+			Checa("KBh. (370) a anotacao de OUTRO jogador em berserk nao livra o algoz, que bateu depois por um caminho que so escreve o "
+				+ "`UltimoAgressor`: ele paga os 5 e os 10",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KBi, KBj, KBk: o DEFENSOR de uma invasao nativa
+			// A invasao e de mentira (nenhum tique a roda: a secao inteira e sincrona); o `MorreuUmCorpoSemDono` acha o defensor pelo id.
+			var inv = new Invasao { Chave = chave, Zona = zona, Planeta = PovoDaBancada, TemPovo = true, Nativa = true };
+			_invasoes[chave] = inv;
+			ZerarACena();
+			if (HabitanteDaCena() is not { } dG) return;
+			inv.Defensores[dG.Id] = false;
+			MarcarAgressao(dG, algoz);
+			MorteDoHabitante(dG);
+			Checa("KBi. (370) (controle) o DEFENSOR de uma invasao nativa morto pelo jogador senhor de si custa os 6 de reputacao, a invasao "
+				+ "conta o morto e a Patrulha anota",
+				  MesmoValor(RepComOPovo(), Conquista.RepPorMatarDefensor) && inv.Mortos == 1
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), $"{OQueCustou()}, mortos {inv.Mortos}");
+
+			ZerarACena();
+			if (HabitanteDaCena() is not { } dH) return;
+			inv.Defensores[dH.Id] = false;
+			PossuirNaBancada(algoz);
+			MarcarAgressao(dH, algoz);
+			DevolverAsRedeas(algoz);
+			MorteDoHabitante(dH);
+			Checa("KBj. (370) o defensor morto EM BERSERK nao custa reputacao, e a invasao conta o morto do mesmo jeito",
+				  MesmoValor(RepComOPovo(), 0) && inv.Mortos == 2, $"{OQueCustou()}, mortos {inv.Mortos}");
+			Checa("KBk. (370) ...e a Patrulha Galactica anota o defensor morto em berserk (1 ponto): o crime fica",
+				  MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KBl: o defeito injetado
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hI) return;
+			BerserkPagaKarmaDeTeste = true;
+			PossuirNaBancada(algoz);
+			MarcarAgressao(hI, algoz);
+			DevolverAsRedeas(algoz);
+			MorteDoHabitante(hI);
+			BerserkPagaKarmaDeTeste = false;
+			Checa("KBl. (370) (defeito injetado: o berserk paga) a mesma conta da KBb e da KBc REPROVA: o soco em berserk volta a custar os 5 "
+				+ "de karma e os 10 de reputacao",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante), OQueCustou());
+
+			// ============================ 10b. O TIRO MARCA QUEM MATOU (2026-12-10, o pedido 379) ============================
+			// O habitante morto SO por tiros diretos e cobrado de quem atirou, como no DM: o impacto (`Acertar`) passa pelo funil de
+			// agressao e acende o rancor de 90 s que a conta da morte le. Cada cena parte do zero (`ZerarACena`), como as de cima; a secao
+			// continua sincrona (nenhum tique: o rancor nao tem como esfriar no meio dela).
+			// ---------------------------------------------------------------- KTa: o contra-exemplo -- um tiro so, do jogador senhor de si
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hJ) return;
+			Jandirus.Core.Combat.Projetil tiroSo = TiroNoHabitante(hJ);
+			MorteDoHabitante(hJ);
+			Checa("KT. (379) (montagem) o tiro do algoz saiu de fora da zona segura e o dono dele esta no mundo: o `Acertar` passou das duas "
+				+ "portas de saida",
+				  !tiroSo.DaZonaSegura && tiroSo.Dono == algoz.Id && _players.ContainsKey(tiroSo.Dono), $"zona segura {tiroSo.DaZonaSegura}, dono {tiroSo.Dono}");
+			Checa("KTa. (379) o habitante morto SO POR UM TIRO de ki do jogador senhor de si custa os 5 de karma e os 10 de reputacao, e a "
+				+ "Patrulha anota 1 ponto: o tiro marca quem matou",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KTb: o mesmo tiro so, EM BERSERK
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hK) return;
+			PossuirNaBancada(algoz);
+			TiroNoHabitante(hK);
+			DevolverAsRedeas(algoz);
+			MorteDoHabitante(hK);
+			Checa("KTb. (379) ...e o mesmo tiro so, dado EM BERSERK, nao custa karma nem reputacao -- e a Patrulha anota 1 ponto: a conta achou "
+				+ "o matador",
+				  algoz.Karma == Karma.Neutro && MesmoValor(RepComOPovo(), 0)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KTc: (controle) o DEFENSOR engajado, morto so por um tiro
+			// O defensor nasce ENGAJADO contra o invasor (`NascerDefensor` -> `EngajarDefensor`, que passa pelo funil e acende o rancor), e a
+			// onda o reengaja quando o rancor passa (`TocarAOnda`): de pe ele ja tinha matador antes deste pedido, e o tiro so o renova. A
+			// cena e o controle -- passa com e sem o conserto --, na ordem do nascimento de producao; o invasor da invasao de mentira e o algoz.
+			ZerarACena();
+			if (HabitanteDaCena() is not { } dL) return;
+			inv.Invasor = algoz.Id;
+			inv.Defensores[dL.Id] = false;
+			EngajarDefensor(inv, dL);
+			bool engajado = dL.UltimoAgressor == algoz.Id && NowMs() <= dL.RancorAte;
+			TiroNoHabitante(dL);
+			MorteDoHabitante(dL);
+			Checa("KTc. (379) (controle) o DEFENSOR de invasao nativa engajado no nascimento (`EngajarDefensor`) e morto so por um tiro do "
+				+ "jogador senhor de si custa os 6 de reputacao e a Patrulha anota -- como antes deste pedido: o engajamento ja acendia o rancor",
+				  engajado && MesmoValor(RepComOPovo(), Conquista.RepPorMatarDefensor)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), $"engajado {engajado}, {OQueCustou()}");
+
+			// ---------------------------------------------------------------- KTd, KTe: o tiro de um COLEGA do povo nao apaga a culpa
+			// O colega e um cidadao como o habitante: o funil barra o golpe dele na porta "habitante que acerta habitante" (o spar da rotina,
+			// o tiro perdido de um defensor) e nao escreve nada -- nem o autor, nem a anotacao do berserk.
+			ZerarACena();
+			if (HabitanteDaCena() is not { } colega) return;
+			if (HabitanteDaCena() is not { } hM) return;
+			MarcarAgressao(hM, algoz);
+			Jandirus.Core.Combat.Projetil tiroDoColega = TiroNoHabitante(hM, colega);
+			MorteDoHabitante(hM);
+			Checa("KT. (379) (montagem) o colega e CIDADAO e nao e jogador, e o tiro dele saiu de fora da zona segura com ele no mundo",
+				  colega.Papel is { Pacifico: true } && !EhJogador(colega) && !tiroDoColega.DaZonaSegura && tiroDoColega.Dono == colega.Id
+				  && _players.ContainsKey(colega.Id),
+				  $"{colega.Papel?.Tipo}, jogador {EhJogador(colega)}, zona segura {tiroDoColega.DaZonaSegura}, dono {tiroDoColega.Dono}");
+			Checa("KTd. (379) o habitante que o jogador SOCOU e um COLEGA do povo acertou de tiro depois custa os 5 e os 10 ao JOGADOR, e a "
+				+ "Patrulha anota: o tiro barrado na porta do funil nao apaga de quem e a culpa",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hN) return;
+			PossuirNaBancada(algoz);
+			MarcarAgressao(hN, algoz);
+			DevolverAsRedeas(algoz);
+			TiroNoHabitante(hN, colega);
+			MorteDoHabitante(hN);
+			Checa("KTe. (379) ...e o socado EM BERSERK que o colega acertou de tiro depois nao custa karma nem reputacao: o tiro barrado nao "
+				+ "apaga a anotacao do berserk (e a Patrulha anota)",
+				  algoz.Karma == Karma.Neutro && MesmoValor(RepComOPovo(), 0)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KTx: o defeito injetado
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hO) return;
+			TiroForaDoFunilDeTeste = true;
+			TiroNoHabitante(hO);
+			TiroForaDoFunilDeTeste = false;
+			int autorDoTiro = hO.UltimoAgressor;
+			long rancorDoTiro = hO.RancorAte;
+			MorteDoHabitante(hO);
+			Checa("KTx. (379) (defeito injetado: o tiro por fora do funil) a mesma conta da KTa REPROVA: o tiro escreve so o autor, sem o "
+				+ "rancor, e o habitante morto so por ele fica sem matador -- nem karma, nem reputacao, nem Patrulha",
+				  autorDoTiro == algoz.Id && rancorDoTiro == 0 && algoz.Karma == Karma.Neutro && MesmoValor(RepComOPovo(), 0)
+				  && MesmoValor(PontosNaPatrulha(), 0), $"autor #{autorDoTiro}, rancor {rancorDoTiro}, {OQueCustou()}");
+
+			// ============================ 10c. O TIRO DE ARMA FICA COMO ERA (2026-12-11, o pedido 380) ============================
+			// O dono, perguntado se o pedido 379 valia tambem para as armas: *"So o ki"*. A bala da PISTOLA sai pelo gatilho de producao (o
+			// verbo de tecla `arma_atirar`: `ComandoDeArma` acha a pistola na mochila, `AtirarComOItem` a dispara pelo `Disparar`, com o
+			// verbo da arma) e o impacto e chamado direto, como nas cenas de cima: ela escreve so o autor e a anotacao do berserk, sem o
+			// rancor, e registra a troca no passo 2. A pistola entra na mochila do algoz aqui e sai no `finally`; o relogio da arma (um
+			// segundo entre dois tiros) e esquecido antes de cada tiro, e a secao continua sincrona (nenhum tique).
+			bool semArmaAntes = !TemArmaDeFogo(algoz);
+			bool coubeAPistola = algoz.Mochila.Guardar(Jandirus.Core.Tech.ArmasDeFogo.Pistola) == 0;
+			// UMA BALA PELO GATILHO: a que entrou no ar da zona. Sem ela a cena nao roda, e isso e FALHA dita (como o habitante que nao nasce).
+			Jandirus.Core.Combat.Projetil? BalaDaPistola()
+			{
+				EsquecerArmas(algoz.Id);
+				List<Jandirus.Core.Combat.Projetil> noArDaZona = ProjeteisDaZona(algoz.Zone.Hash);
+				int quantosNoAr = noArDaZona.Count;
+				ComandoDeArma(algoz, Jandirus.Core.Tech.ArmasDeFogo.VerboAtirar);
+				if (noArDaZona.Count == quantosNoAr + 1 && noArDaZona[quantosNoAr].Vivo) return noArDaZona[quantosNoAr];
+				Checa("KT. (380) (montagem) a pistola da mochila atirou UMA bala pelo gatilho de producao", false,
+					  $"no ar {quantosNoAr} -> {noArDaZona.Count}; sem arma antes {semArmaAntes}, a pistola coube {coubeAPistola}");
+				return null;
+			}
+			// O IMPACTO, como o do `TiroNoHabitante`: o que sobrar vivo apaga, e o proximo tique o varre.
+			void ImpactoDaBala(Jandirus.Core.Combat.Projetil bala, ServerPlayer alvoDaBala)
+			{
+				Acertar(bala, alvoDaBala);
+				if (bala.Vivo) Matar(bala, Jandirus.Core.Combat.FimDeProjetil.Apagou);
+			}
+
+			// ---------------------------------------------------------------- KTg, KTh: uma bala so, do jogador senhor de si
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hP) return;
+			if (BalaDaPistola() is not { } balaG) return;
+			Checa("KT. (380) (montagem) o algoz so tinha a pistola da bancada, e o gatilho de producao atirou com ela: a bala da pistola, "
+				+ "fisica, do algoz, de fora da zona segura",
+				  semArmaAntes && coubeAPistola && balaG.Arte == Jandirus.Core.Combat.ArteDeKi.Bala
+				  && balaG.Som == Jandirus.Core.Combat.SomDeKi.Pistola && balaG.Fisico && balaG.Dono == algoz.Id && !balaG.DaZonaSegura,
+				  $"sem arma antes {semArmaAntes}, coube {coubeAPistola}, arte {balaG.Arte}, som {balaG.Som}, fisica {balaG.Fisico}, "
+				  + $"dono {balaG.Dono}, zona segura {balaG.DaZonaSegura}");
+			bool trocaAntes = AtacouHaPouco(algoz, hP);
+			ImpactoDaBala(balaG, hP);
+			bool trocaDepois = AtacouHaPouco(algoz, hP);
+			int autorDaBala = hP.UltimoAgressor;
+			long rancorDaBala = hP.RancorAte;
+			MorteDoHabitante(hP);
+			Checa("KTg. (380) o habitante morto SO POR UMA BALA da pistola do jogador senhor de si nao custa karma, reputacao nem Patrulha: "
+				+ "a bala escreve so o autor, sem o rancor, como antes do pedido 379 (so o tiro de ki marca quem matou)",
+				  autorDaBala == algoz.Id && rancorDaBala == 0 && algoz.Karma == Karma.Neutro && MesmoValor(RepComOPovo(), 0)
+				  && MesmoValor(PontosNaPatrulha(), 0), $"autor #{autorDaBala}, rancor {rancorDaBala}, {OQueCustou()}");
+			Checa("KTh. (380) ...e a troca de golpes da bala fica registrada no impacto (o `RegistrarAtaque` do passo 2, por fora do funil)",
+				  !trocaAntes && trocaDepois, $"troca antes do impacto {trocaAntes}, depois {trocaDepois}");
+
+			// ---------------------------------------------------------------- KTi: o soco EM BERSERK e a bala senhor de si
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hQ) return;
+			PossuirNaBancada(algoz);
+			MarcarAgressao(hQ, algoz);
+			DevolverAsRedeas(algoz);
+			if (BalaDaPistola() is not { } balaI) return;
+			ImpactoDaBala(balaI, hQ);
+			MorteDoHabitante(hQ);
+			Checa("KTi. (380) o habitante que o jogador socou EM BERSERK e acertou de bala depois de voltar a si custa os 5 e os 10, e a "
+				+ "Patrulha anota: a bala senhor de si apaga a anotacao do berserk, como o tiro de antes do pedido 379",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KTj: o soco senhor de si e a bala que chega EM BERSERK
+			// A posse chega com a bala no ar: o impacto pergunta pelo berserk de quem atirou na hora em que chega, como antes do 379 (e a
+			// mente da posse nao atira de arma: o gatilho e do jogador).
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hR) return;
+			MarcarAgressao(hR, algoz);
+			if (BalaDaPistola() is not { } balaJ) return;
+			PossuirNaBancada(algoz);
+			ImpactoDaBala(balaJ, hR);
+			DevolverAsRedeas(algoz);
+			MorteDoHabitante(hR);
+			Checa("KTj. (380) ...e o socado senhor de si que leva a bala ja EM BERSERK nao custa karma nem reputacao, e a Patrulha anota: a "
+				+ "bala anota o berserk de quem atirou, como o tiro de antes do pedido 379",
+				  algoz.Karma == Karma.Neutro && MesmoValor(RepComOPovo(), 0)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+
+			// ---------------------------------------------------------------- KTy: o defeito injetado
+			ZerarACena();
+			if (HabitanteDaCena() is not { } hS) return;
+			if (BalaDaPistola() is not { } balaY) return;
+			ArmaPeloFunilDeTeste = true;
+			ImpactoDaBala(balaY, hS);
+			ArmaPeloFunilDeTeste = false;
+			MorteDoHabitante(hS);
+			Checa("KTy. (380) (defeito injetado: a bala pelo funil) a mesma conta da KTg REPROVA: o rancor acende, e o habitante morto so pela "
+				+ "bala custa os 5 de karma e os 10 de reputacao, e a Patrulha anota -- o jogo do pedido 379 sozinho",
+				  algoz.Karma == -Karma.PorMatarInocente && MesmoValor(RepComOPovo(), Conquista.RepPorMatarHabitante)
+				  && MesmoValor(PontosNaPatrulha(), PatrulhaGalactica.PontosPorHabitante), OQueCustou());
+		}
+		finally
+		{
+			// TUDO VOLTA: as chaves dos defeitos (a do berserk; a do tiro por fora do funil, do pedido 379; a da arma pelo funil, do 380),
+			// as posses, a invasao de mentira, os habitantes que sobraram no mundo (pela porta de producao), o livro do povo da bancada, o
+			// nome da conta no livro, a ficha da Patrulha do algoz e (2026-12-11, o pedido 380) a pistola da 10c e o relogio da arma dele
+			BerserkPagaKarmaDeTeste = false;
+			TiroForaDoFunilDeTeste = false;
+			ArmaPeloFunilDeTeste = false;
+			algoz.Mochila.Pilhas.RemoveAll(pi => Jandirus.Core.Items.TechDeBolso.Base(pi.Id) == Jandirus.Core.Tech.ArmasDeFogo.Pistola);
+			EsquecerArmas(algoz.Id);
+			DevolverAsRedeas(algoz);
+			DevolverAsRedeas(outro);
+			_invasoes.Remove(chave);
+			foreach (ServerPlayer nascido in nascidos)
+				if (_players.ContainsKey(nascido.Id)) RemoverNpc(nascido);
+			_reputacao.Remove(PovoDaBancada);
+			if (tinhaNome) _nomesDaReputacao[algoz.Conta] = nomeAntes!;
+			else _nomesDaReputacao.Remove(algoz.Conta);
+			SalvarReputacao();
+			EsquecerNaPatrulha(algoz.Assinatura);
 		}
 	}
 

@@ -58,6 +58,7 @@ public partial class GameServer
 		var mesa = new MesaDeClientesCrus(this, porta, cli);
 		ServerPlayer? pl = null;
 		double bpGuardado = 0;
+		double? nascimentoGuardado = null;   // (2026-12-08, o pedido 325) o nascimento do heroi, devolvido no fim
 		ZoneKey zonaGuardada = default;
 		Vec2 posGuardada = default;
 		try
@@ -67,6 +68,10 @@ public partial class GameServer
 					  pl != null && EhJogador(pl) && _cadeia.Length > 0 && _moldes != null && _visual != null);
 			if (pl == null || _moldes == null || _visual == null) return;
 			bpGuardado = pl.Ficha.BP;
+			// (2026-12-08, o pedido 325) O HEROI CONTA O BP INTEIRO COMO GANHO (o nascimento 0), como antes do pedido: esta bancada poe o BP
+			// no marco exato. O marco pelo BP ganho (o nascimento descontado) e medido na M3 da `--chefesteste`. Devolvido no fim.
+			nascimentoGuardado = pl.Ficha.bpDeNascimento;
+			pl.Ficha.bpDeNascimento = 0;
 			zonaGuardada = pl.Zone;
 			posGuardada = pl.Pos;
 
@@ -111,6 +116,7 @@ public partial class GameServer
 			if (pl != null)
 			{
 				pl.Ficha.BP = bpGuardado;
+				if (nascimentoGuardado is { } nascimentoDoHeroi) pl.Ficha.bpDeNascimento = nascimentoDoHeroi;
 				if (!pl.Zone.Equals(zonaGuardada)) MoveToZone(pl.Id, zonaGuardada, posGuardada);
 			}
 			_sagas = guardado;

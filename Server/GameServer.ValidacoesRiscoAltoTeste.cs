@@ -804,7 +804,8 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void ValEmprestadaPelaFusao()
 	{
-		GD.Print("[validacoes] -- 16) `skill_esquecer`: o que a fusao emprestou nao devolve marco, nem pelo verbo nem pela cascata --");
+		GD.Print("[validacoes] -- 16) a skill que a fusao emprestou: o verbo nao a esquece, a cascata nao a leva e o reset das skills nao a vende "
+				   + "(o pedido 357) --");
 		if (_skills == null) { ValCheca("(montagem) ha catalogo de skills", false); return; }
 
 		// Quatro compras de tier 1 no Body (4 marcos -> tier 2) e a Afterimage (tier 2, 2 marcos) EMPRESTADA pela fusao --
@@ -841,15 +842,31 @@ public sealed partial class GameServer
 
 			// A CASCATA: tres compradas a menos, o Body cai pro tier 1 e a Afterimage (tier 2) deixaria de caber.
 			foreach (string p in new[] { leve, drills, evasao }) Ouvir(() => Verbo(a, "skill_esquecer", p));
-			ValCheca("**...NEM PELA ARVORE QUE ENCOLHE**: esquecidas tres das compradas (+3 marcos), a emprestada nao cai na cascata e nao "
-					+ "paga os 2 marcos dela -- ela sai na separacao, como entrou",
-					a.Livro.Sabe(PathDoZanzoken) && a.Livro.MarcosLivres == marcos + 3 && !a.Livro.Sabe(evasao),
+			ValCheca("**...NEM PELA ARVORE QUE ENCOLHE**: esquecidas tres das compradas (sem marco nenhum de volta: o pedido 357), a emprestada "
+					+ "nao cai na cascata -- ela sai na separacao, como entrou",
+					a.Livro.Sabe(PathDoZanzoken) && a.Livro.MarcosLivres == marcos && !a.Livro.Sabe(evasao),
 					$"sabe {a.Livro.Sabe(PathDoZanzoken)}, marcos {marcos}->{a.Livro.MarcosLivres}");
 		}
 		finally { _fundidos.Remove(a.Id); }
 
+		// (2026-12-09, o pedido 357) O RESET DAS SKILLS NO DONO DA FUSAO: as quatro compradas saem e pagam os 4 marcos delas; a emprestada
+		// fica -- ninguem a comprou, e ela sai na separacao, como entrou.
+		(ServerPlayer r, _) = Fundido("FundidoNoResetDaBancada");
+		try
+		{
+			int marcos = r.Livro!.MarcosLivres;
+			(List<string> esquecidas, int voltaram) = ResetarAsSkills(r);
+			ValCheca("**O RESET DAS SKILLS NAO VENDE O QUE A FUSAO EMPRESTOU** (o pedido 357): as quatro compradas saem e pagam 4 marcos, e a "
+					+ "emprestada fica no livro sem pagar os 2 dela",
+					voltaram == 4 && r.Livro.MarcosLivres == marcos + 4 && r.Livro.Sabe(PathDoZanzoken) && !esquecidas.Contains(PathDoZanzoken)
+					&& !r.Livro.Sabe(treino),
+					$"+{voltaram}, marcos {marcos}->{r.Livro.MarcosLivres}, sabe a emprestada {r.Livro.Sabe(PathDoZanzoken)} | {string.Join(",", esquecidas)}");
+		}
+		finally { _fundidos.Remove(r.Id); }
+
 		// OS DOIS DEFEITOS, UM DE CADA VEZ. Desde a lista de compradas (`SkillBook.FoiComprada`, secao 18) sao duas
-		// travas: o VERBO recusa esquecer o que e do passageiro, e o LIVRO nao paga pelo que ninguem comprou.
+		// travas: o VERBO recusa esquecer o que e do passageiro, e o LIVRO nao paga pelo que ninguem comprou. (2026-12-09, o
+		// pedido 357) E o livro so paga no reset das skills: o verbo nao paga nada.
 		(ServerPlayer b, _) = Fundido("FundidoComDefeitoDaBancada");
 		EsqueceOEmprestadoDeTeste = true;
 		try
@@ -857,26 +874,27 @@ public sealed partial class GameServer
 			int marcos = b.Livro!.MarcosLivres;
 			Ouvir(() => Verbo(b, "skill_esquecer", PathDoZanzoken));
 			ValCheca("(defeito injetado: o verbo aceita esquecer a emprestada) a primeira prova REPROVA -- a skill do passageiro sai do "
-					+ "livro do dono antes da separacao. Marco, nem assim: o livro sabe que ninguem a comprou",
+					+ "livro do dono antes da separacao. Marco, nem assim: desde o pedido 357 o verbo nao paga nada",
 					!b.Livro.Sabe(PathDoZanzoken) && b.Livro.MarcosLivres == marcos, $"sabe {b.Livro.Sabe(PathDoZanzoken)}, marcos {marcos}->{b.Livro.MarcosLivres}");
 		}
 		finally { EsqueceOEmprestadoDeTeste = false; _fundidos.Remove(b.Id); }
 
+		// O DEFEITO DO LIVRO NO RESET (2026-12-09, o pedido 357): sem a lista de compradas, a emprestada conta como comprada, e o reset a
+		// leva pagando os 2 marcos dela -- a impressora de antes (o verbo pagava), agora pela porta que sobrou.
 		(ServerPlayer d, FusaoAtiva fd) = Fundido("FundidoSemListaDaBancada");
-		EsqueceOEmprestadoDeTeste = true;
 		Jandirus.Core.Skills.SkillBook.TudoContaComoCompradoDeTeste = true;
 		try
 		{
 			int marcos = d.Livro!.MarcosLivres;
-			Ouvir(() => Verbo(d, "skill_esquecer", PathDoZanzoken));
-			int peloVerbo = d.Livro.MarcosLivres - marcos;
+			(_, int pagou) = ResetarAsSkills(d);
+			bool levou = !d.Livro.Sabe(PathDoZanzoken);
 			// a separacao (`Separar`): tira do dono o que a fusao emprestou -- e ja nao ha o que tirar
 			foreach (string p in fd.SkillsEmprestadas) d.Livro.Esquecer(p);
-			ValCheca("(os dois defeitos: o verbo aceita, e o livro volta a nao saber o que foi comprado) a impressora de antes -- o dono "
-					+ "esquece a skill do passageiro, leva 2 marcos de uma compra que nunca fez, e a separacao nao tem mais o que tirar dele",
-					peloVerbo == 2 && d.Livro.MarcosLivres == marcos + 2, $"marcos {marcos}->{d.Livro.MarcosLivres}");
+			ValCheca("(defeito injetado: o livro volta a nao saber o que foi comprado) a regua do reset REPROVA -- o reset leva a skill do "
+					+ "passageiro e paga os 2 marcos de uma compra que nunca foi feita (4 + 2 = 6), e a separacao nao tem mais o que tirar",
+					levou && pagou == 6 && d.Livro.MarcosLivres == marcos + 6, $"levou {levou}, +{pagou}, marcos {marcos}->{d.Livro.MarcosLivres}");
 		}
-		finally { EsqueceOEmprestadoDeTeste = false; Jandirus.Core.Skills.SkillBook.TudoContaComoCompradoDeTeste = false; _fundidos.Remove(d.Id); }
+		finally { Jandirus.Core.Skills.SkillBook.TudoContaComoCompradoDeTeste = false; _fundidos.Remove(d.Id); }
 
 		// A CASCATA, SEM A LISTA: a emprestada volta a cair com a arvore, pagando.
 		(ServerPlayer e, _) = Fundido("FundidoNaCascataDaBancada");
@@ -886,20 +904,22 @@ public sealed partial class GameServer
 			int marcos = e.Livro!.MarcosLivres;
 			foreach (string p in new[] { leve, drills, evasao }) Ouvir(() => Verbo(e, "skill_esquecer", p));
 			ValCheca("(defeito injetado: o livro nao sabe o que foi comprado) a prova da CASCATA reprova -- a arvore que encolhe leva a "
-					+ "emprestada e paga os 2 marcos dela (3 das compradas + 2 = 5)",
-					!e.Livro.Sabe(PathDoZanzoken) && e.Livro.MarcosLivres == marcos + 5, $"sabe {e.Livro.Sabe(PathDoZanzoken)}, marcos {marcos}->{e.Livro.MarcosLivres}");
+					+ "emprestada (sem pagar nada: o pedido 357)",
+					!e.Livro.Sabe(PathDoZanzoken) && e.Livro.MarcosLivres == marcos, $"sabe {e.Livro.Sabe(PathDoZanzoken)}, marcos {marcos}->{e.Livro.MarcosLivres}");
 		}
 		finally { Jandirus.Core.Skills.SkillBook.TudoContaComoCompradoDeTeste = false; _fundidos.Remove(e.Id); }
 
-		// O CAMINHO LEGITIMO: sem fusao, a Afterimage COMPRADA devolve os 2 marcos dela.
+		// O CAMINHO LEGITIMO (2026-12-09, o pedido 357: era o verbo, e agora e o reset): sem fusao, a Afterimage COMPRADA volta pelo reset
+		// das skills com os 2 marcos dela, junto com as quatro do Body (4 + 2 = 6).
 		ServerPlayer c = ValGente("CompradorDaBancada", "Human", CorredorLivre(24));
 		c.Livro!.Conceder(10);
 		AplicarEfeitos(c);
 		foreach (string p in new[] { treino, evasao, drills, leve, PathDoZanzoken }) Aprender(c, p);
 		int antes = c.Livro.MarcosLivres;
-		Ouvir(() => Verbo(c, "skill_esquecer", PathDoZanzoken));
-		ValCheca("O CAMINHO LEGITIMO: a mesma skill, COMPRADA, se esquece e devolve os 2 marcos",
-				antes == 4 && !c.Livro.Sabe(PathDoZanzoken) && c.Livro.MarcosLivres == antes + 2, $"marcos {antes}->{c.Livro.MarcosLivres}");
+		(List<string> doComprador, int devolveu) = ResetarAsSkills(c);
+		ValCheca("O CAMINHO LEGITIMO: a mesma skill, COMPRADA, sai pelo reset das skills e devolve os 2 marcos dela (com as quatro do Body, 6)",
+				antes == 4 && !c.Livro.Sabe(PathDoZanzoken) && doComprador.Contains(PathDoZanzoken) && devolveu == 6 && c.Livro.MarcosLivres == 10,
+				$"marcos {antes}->{c.Livro.MarcosLivres}, +{devolveu} | {string.Join(",", doComprador)}");
 	}
 
 	// =====================================================================

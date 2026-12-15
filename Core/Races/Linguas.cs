@@ -209,4 +209,135 @@ public static class Linguas
 	/// sozinho nao diria o que e, e o ingles a monta inteira pelo dicionario ("Saiyan language", "Gods' language").
 	/// </summary>
 	public static string Rotulo(string lingua) => $"língua {NomeDe(lingua)}";
+
+	// =====================================================================
+	// (2026-12-09, o pedido 354) O NPC QUE ENSINA A LINGUA DELE
+	// =====================================================================
+	// O dono: *"e adicione uma opcoes em npcs ao qual eles possam assim como treinar spar com vc, ensinar a lingua natal deles assim como um
+	// player pode te ensinar, npcs kaioshins sabem a lingua dos deuses entao jogador pode pedir pra eles, mas claro, a chance do npc aceitar
+	// isso depende do karma e da reputacao naquele planeta"*. Aqui mora a regra: o botao, a chance e as falas. Quem confere quem pede, quem
+	// ensina, a recusa do dia e a licao e o servidor (`GameServer.Linguas.cs`, `PedirALinguaAoNpc`).
+
+	/// <summary>O molde dos cinco Kaioshins do Ceu (`npcs.json`): os unicos NPCs que ensinam tambem a lingua dos Deuses.</summary>
+	public const string MoldeDoKaioshin = "supremo_kaioh";
+
+	/// <summary>A chave do menu E do Kaioshin (`Interacoes.De`): so a lingua.</summary>
+	public const string TipoDoKaioshin = "Kaioshin_Lingua";
+
+	/// <summary>O verbo do botao (`Forma.Lista`): vazio, pergunta as linguas que o NPC ensina; com o <see cref="Rotulo"/> de uma, pede aquela.</summary>
+	public const string VerboPedirAoNpc = "lingua_npc";
+
+	/// <summary>O rotulo do botao -- os robos o acham por aqui.</summary>
+	public const string RotuloAprender = "Aprender a língua";
+
+	/// <summary>O botao, no menu do habitante e do amigo (ao lado do "Treinar", `Npc.Amizade`) e no do Kaioshin.</summary>
+	public static readonly Tech.Interacoes.Acao AprenderComONpc = new(RotuloAprender, VerboPedirAoNpc, "",
+		"peça que ele te ensine a língua dele: +10% na hora e 2x mais rápido pra sempre -- se ele aceitar", Tech.Interacoes.Forma.Lista);
+
+	/// <summary>O menu do Kaioshin: so a lingua (a nativa dele e a dos Deuses).</summary>
+	public static readonly Tech.Interacoes.Acao[] AcoesDoKaioshin = [AprenderComONpc];
+
+	/// <summary>
+	/// Abaixo deste karma NINGUEM ensina a lingua dos Deuses -- o mesmo 50 do Kaioken do Sr. Kaioh (`NpcsDeConversa`). O dono: *"com karma
+	/// alto o suficiente eles podem ajudar"*.
+	/// </summary>
+	public const int KarmaDaLinguaDosDeuses = 50;
+
+	/// <summary>
+	/// A dos Deuses fica SEMPRE pelo menos isto abaixo da nativa do mesmo NPC, com o mesmo karma e a mesma reputacao -- o dono: *"vai ser
+	/// mais dificil convencer eles a ensinarem a lingua dos deuses q a nativa"*.
+	/// </summary>
+	public const double MargemDosDeuses = 0.15;
+
+	/// <summary>
+	/// A CHANCE DO NPC ACEITAR ENSINAR esta lingua, de 0 a 1, pelo karma de quem pede (-100 a 100) e pela reputacao da conta com o povo do
+	/// NPC (a de heroi, <see cref="Social.Reputacao.LimiarDeHeroi"/>, ja conta inteira; a de vilao tira na mesma medida).
+	/// A NATIVA: 50% no neutro, o karma mexe 30 pontos e a reputacao 15, entre 5% e 95%.
+	/// A DOS DEUSES: zero abaixo de <see cref="KarmaDaLinguaDosDeuses"/>; dali ao karma 100 sobe de 20% a 80%, a reputacao mexe 10 pontos,
+	/// o teto e 85% -- e nunca passa da nativa menos <see cref="MargemDosDeuses"/>. Em %, pela reputacao -50 / -25 / 0 / 25 / 50:
+	///   nativa, karma -100:  5    / 12,5 / 20   / 27,5 / 35
+	///   nativa, karma 0:     35   / 42,5 / 50   / 57,5 / 65
+	///   nativa, karma 49:    49,7 / 57,2 / 64,7 / 72,2 / 79,7
+	///   nativa, karma 50:    50   / 57,5 / 65   / 72,5 / 80
+	///   nativa, karma 75:    57,5 / 65   / 72,5 / 80   / 87,5
+	///   nativa, karma 100:   65   / 72,5 / 80   / 87,5 / 95
+	///   Deuses, karma 49 ou menos: 0 em todas
+	///   Deuses, karma 50:    10   / 15   / 20   / 25   / 30
+	///   Deuses, karma 75:    40   / 45   / 50   / 55   / 60
+	///   Deuses, karma 100:   50   / 57,5 / 65   / 72,5 / 80
+	/// A `--linguasteste` (L16d) varre karma e reputacao alem dos extremos e confere: a dos Deuses sempre abaixo da nativa.
+	/// </summary>
+	public static double ChanceDeEnsinar(string lingua, int karma, double reputacao)
+	{
+		double rep = Math.Clamp(reputacao / Social.Reputacao.LimiarDeHeroi, -1, 1);
+		int k = Math.Clamp(karma, Social.Karma.Piso, Social.Karma.Teto);
+		double nativa = Math.Clamp(0.5 + 0.3 * k / 100.0 + 0.15 * rep, 0.05, 0.95);
+		if (lingua != DosDeuses) return nativa;
+		if (k < KarmaDaLinguaDosDeuses) return 0;
+		double rampa = Math.Clamp(0.2 + 0.6 * (k - KarmaDaLinguaDosDeuses) / (double)(Social.Karma.Teto - KarmaDaLinguaDosDeuses) + 0.1 * rep, 0.05, 0.85);
+		return Math.Min(rampa, nativa - MargemDosDeuses);
+	}
+
+	/// <summary>(o servidor) Ninguem que ensine ao alcance: a pergunta volta vazia, com esta frase.</summary>
+	public const string FraseSemNpcAoLado = "não há ninguém ao seu lado pra te ensinar uma língua.";
+
+	/// <summary>
+	/// (o servidor) O NPC nao tem lingua que este jogador ainda nao saiba inteira, ou em que nao foi ensinado. `{0}` = o nome do NPC. Nao e
+	/// "voce ja sabe a lingua de {0}": o molde "voce ja sabe a lingua {0}, ou ja foi ensinado nela." do ensino entre jogadores pegaria a
+	/// frase no tradutor com o "de Fulano" no lugar da lingua.
+	/// </summary>
+	public const string FraseJaSabe = "{0} não tem mais nenhuma língua pra te ensinar.";
+
+	/// <summary>(o servidor) O pedido de uma lingua que o NPC nao ensina (um cliente mexido, ou a lista velha). `{0}` = o nome do NPC.</summary>
+	public const string FraseNaoTemEssa = "{0} não tem essa língua pra te ensinar (ou você já a sabe).";
+
+	// AS FALAS DO NPC (pelo `Falar`, da boca dele): o habitante as diz na nativa dele (embaralhadas pra quem nao a sabe, como as do presente
+	// e do treino) e o Kaioshin na Galactica (todo mundo entende). O dono: *"nao diga quanto de karma o jogador precisa de forma direta, seja
+	// sutil dizendo q ele n sente pureza o suficiente no coracao desse jogador ou algo do tipo, pode criar algumas variacoes pra n ficar mt
+	// direto"* -- nenhuma tem numero, karma ou reputacao (`--linguasteste` L18a), e o servidor sorteia uma de cada grupo.
+
+	/// <summary>A recusa da nativa (o habitante e o Kaioshin): sutil -- nenhuma diz o karma ou a reputacao.</summary>
+	public static readonly string[] FalasDaRecusa =
+	[
+		"Hum... ainda não confio em você o bastante pra isso.",
+		"A língua do meu povo não se ensina a qualquer um.",
+		"Não sei se você merece as nossas palavras. Hoje não.",
+		"Tem algo em você que me deixa com o pé atrás...",
+	];
+
+	/// <summary>A recusa da lingua dos Deuses (abaixo do karma, ou pelo dado): a pureza do coracao, sem numero nenhum.</summary>
+	public static readonly string[] FalasDaPurezaQueFalta =
+	[
+		"Não sinto pureza suficiente no seu coração.",
+		"A língua dos deuses não se abre a um coração turvo.",
+		"Há sombras demais em você para estas palavras.",
+		"Volte quando o seu espírito estiver mais limpo.",
+	];
+
+	/// <summary>Quem ja ouviu "nao" hoje pede a mesma lingua de novo (a qualquer NPC).</summary>
+	public static readonly string[] FalasDeOutroDia =
+	[
+		"Hoje não. Volte outro dia.",
+		"Agora não é um bom momento. Quem sabe amanhã.",
+	];
+
+	/// <summary>O NPC aceita ensinar a nativa.</summary>
+	public static readonly string[] FalasDoEnsino =
+	[
+		"Está bem. Preste atenção nas palavras.",
+		"Certo, vou te ensinar o básico. Ouça com cuidado.",
+	];
+
+	/// <summary>O Kaioshin aceita ensinar a lingua dos Deuses.</summary>
+	public static readonly string[] FalasDoEnsinoDosDeuses =
+	[
+		"Seu coração é puro. Ouça a língua dos deuses...",
+		"Vejo luz em você. Estas palavras agora também são suas.",
+	];
+
+	// A NARRACAO DO RESULTADO (pelo `Avisar`, so pra quem pediu, legivel em qualquer lingua): sem numero, sem karma, sem reputacao. `{0}` = o
+	// nome do NPC, `{1}` = o nome da lingua (`NomeDe`).
+	public const string NarracaoDaRecusa = "{0} se recusa a te ensinar a língua {1} hoje.";
+	public const string NarracaoDeOutroDia = "{0} já recusou te ensinar a língua {1} hoje: tente outro dia.";
+	public const string NarracaoDoEnsino = "{0} te ensina o básico da língua {1}: daqui pra frente você a aprende bem mais rápido.";
 }

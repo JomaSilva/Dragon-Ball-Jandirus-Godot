@@ -934,7 +934,10 @@ public sealed partial class GameServer
 	/// ficar de fora, e um so ja basta pra o dono voltar a socar o vazio e ver o vazio cair.
 	/// =============================================================================================
 	/// </summary>
-	private bool DerrubarCelula(ZoneKey zona, int cx, int cy)
+	private bool DerrubarCelula(ZoneKey zona, int cx, int cy) => DerrubarParteDoCenario(zona, cx, cy, false);
+
+	// (2026-12-15, o pedido 393) So a demolicao da casa procedural dispensa o plano duro nos tiles verificados da propria casa.
+	private bool DerrubarParteDoCenario(ZoneKey zona, int cx, int cy, bool casaProcedural)
 	{
 		ZoneCollision? mapa = MapaDaZonaOuCatalogo(zona);
 		if (mapa == null) return false;
@@ -950,7 +953,8 @@ public sealed partial class GameServer
 		// pe, desenhada e atravessavel. Quem a derruba e quem bate nela (`Estragar`).
 		// ==================================================================================================
 		if (BlocoEm(zona, cx, cy) != null) return false;
-		if (mapa.BloqueadaNoArquivo(cx, cy) && ObraNaCelula(zona, cx, cy) != null) return false;
+		// (2026-12-15, o pedido 393) A obra existente tambem protege o piso caminhavel de uma casa.
+		if ((mapa.BloqueadaNoArquivo(cx, cy) || mapa.CasaDoBairro(cx, cy)) && ObraNaCelula(zona, cx, cy) != null) return false;
 		// E A ROCHA DE MINERIO, pelo mesmo motivo: o chao debaixo dela nao racha nem cai com ela de pe -- o
 		// raio e o corpo arremessado param nela como numa parede que nao cede. Ver `GameServer.Rochas.cs`.
 		if (RochaNaCelula(zona, cx, cy)) return false;
@@ -970,7 +974,7 @@ public sealed partial class GameServer
 		// caverna e um `turf/Teleporters` (`destroyable = 0` + `isSpecial = 1`), e o `RacharChao`
 		// transformava a entrada em terra batida -- a passagem sumia ate o proximo boot.
 		// ============================================================================================
-		if (mapa.Indestrutivel(cx, cy)) return false;
+		if (mapa.Indestrutivel(cx, cy) && !casaProcedural) return false;
 
 		// ============================ O OUTRO MUNDO NAO SE QUEBRA ============================
 		// A barreira do Enma e parede, e parede aqui cai na porrada (o arremesso, o raio, o terremoto

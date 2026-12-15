@@ -11,8 +11,12 @@ namespace Jandirus.Core.World;
 ///
 /// ============================ O PEDIDO DO DONO, E O QUE O DM DIZ ============================
 /// O dono pediu: *"faca todas as racas MENOS a FROST DEMON, ALIEN e MAJIN sofrerem DANO POR
-/// SEGUNDO NO ESPACO pois elas n conseguem respirar la"*. Sao TRES racas, e e essa lista que esta
+/// SEGUNDO NO ESPACO pois elas n conseguem respirar la"*. Eram TRES racas, e e essa lista que esta
 /// escrita em <see cref="RacasQueRespiram"/>.
+///
+/// **(2026-12-08, o pedido 321) E MAIS DUAS: o Kai e o Demon.** O dono: *"E kaio e demonios deveriam respirar no espaco tb igual frost demons, majins"*.
+/// Entram na mesma lista, pelo nome da raca no port. O Demigod, que nasce no Ceu e no Inferno junto com elas, continua de fora: o
+/// dono nao o nomeou. No DM as duas ja respiravam (`statkai.dm:43`, `statdemon.dm:38`, na tabela abaixo).
 ///
 /// **O DM e MUITO mais generoso, e a divergencia e deliberada.** A flag de la se chama
 /// `spacebreather` e nasce do genoma (`Genetic_Datum.dm:299-300`, `assign_Space_Breath()`, lendo
@@ -30,8 +34,8 @@ namespace Jandirus.Core.World;
 ///
 /// O `races.json` deste port JA CARREGA esse campo (`misc["Space Breath"]`, os 24 protos, com os
 /// valores exatos do DM) -- e nenhuma linha de C# jamais o leu. **Ele continua nao sendo lido**, de
-/// proposito: obedecer o dono e obedecer o dono, e ler o JSON aqui daria calado a respiracao a treze
-/// racas que ele acabou de mandar sufocar. Se um dia ele quiser 1:1 com o original, a troca e de
+/// proposito: obedecer o dono e obedecer o dono, e ler o JSON aqui daria calado a respiracao a onze
+/// racas que ele mandou sufocar (eram treze antes do pedido 321, que trouxe o Kai e o Demon). Se um dia ele quiser 1:1 com o original, a troca e de
 /// UMA linha -- <see cref="RacaRespira"/> passa a perguntar `RaceProto.MiscStat("Space Breath") > 0`.
 /// ========================================================================================
 ///
@@ -51,7 +55,10 @@ namespace Jandirus.Core.World;
 ///     das racas q esta em seu dna consiga"*. Entao dois bios da mesma especie tem respostas
 ///     diferentes, e uma linha "BioAndroid" aqui daria folego aos dois. O parto pergunta a ESTA
 ///     funcao, doador por doador, e guarda a resposta em `Fighter.bio_dna_respira` -- porque a
-///     fornada e destruida no nascimento e depois nao sobra quem saiba os doadores;
+///     fornada e destruida no nascimento e depois nao sobra quem saiba os doadores. (2026-12-08, o pedido
+///     321) E o funil tambem pergunta, a cada tique, pelo sangue que o parto guarda desde a v0.3.0
+///     (`Fighter.bio_racas_dna`): o bio nascido antes de uma raca entrar nesta lista respira junto. Ver
+///     `GameServer.Vacuo.SondasDoVacuo.FolegoDoDna`;
 ///   * o **androide de laboratorio** ganha ao ser convertido (`DNALabs.dm:185`) -- maquina nao respira;
 ///   * o **Rebreather_Module**, implante de torax de ciborgue (`Cyborgs.dm:751-770`), que mexe em
 ///     `spacebreather` e nao em `spacesuit`, ou seja e permanente enquanto instalado.
@@ -83,7 +90,8 @@ public static class Vacuo
 	public const double SegundosDeFolego = 20.0;
 
 	/// <summary>
-	/// AS TRES RACAS QUE O DONO NOMEOU. A raca e "Frost Demon" (`FormasDeFrost.Raca`). "Icer" e o planeta.
+	/// AS RACAS QUE O DONO NOMEOU: as tres de 2026-10 e, desde 2026-12-08 (o pedido 321), o Kai e o Demon.
+	/// A raca e "Frost Demon" (`FormasDeFrost.Raca`). "Icer" e o planeta.
 	/// dentro dele -- ver <see cref="Jandirus.Core.Races.FormasDeFrost.Raca"/>, que documenta que um
 	/// `Race == "Frost Demon"` nunca casa com ninguem. As duas grafias entram aqui pelo mesmo motivo
 	/// que o `EhFrost` de la aceita as duas: o erro e facil e mudo.
@@ -94,6 +102,9 @@ public static class Vacuo
 		Jandirus.Core.Races.FormasDeFrost.ClasseNormal,  // "Frost Demon", a grafia que circula
 		"Alien",
 		"Majin",
+		// (2026-12-08, o pedido 321) o dono: "E kaio e demonios deveriam respirar no espaco tb igual frost demons, majins"
+		"Kai",
+		"Demon",
 	];
 
 	/// <summary>Esta raca respira no vacuo por nascimento?</summary>

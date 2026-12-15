@@ -680,6 +680,11 @@ public sealed partial class GameServer
 
 		// O SOM COM QUE ELE SAI (dono, 2026-10-13): a tabela e do `SonsDeKi`, pela tecnica; viaja no nascimento.
 		p.Som = SonsDeKi.DoDisparo(verbo, r.Tipo);
+		// (2026-12-11, o pedido 380) ...E O TIRO DE ARMA NASCE MARCADO, pelo mesmo verbo: o das armas comeca com o prefixo delas (o
+		// `VerboDaArma` de `GameServer.Armas.cs`, que nenhuma tecnica usa). O impacto o deixa por fora do funil de agressao -- ver
+		// `_tirosDeArma`.
+		if (verbo.StartsWith(Jandirus.Core.Tech.ArmasDeFogo.PrefixoDeVerbo, StringComparison.Ordinal))
+			_tirosDeArma.AddOrUpdate(p, verbo);
 
 		lista.Add(p);
 		_projeteisVivos++;
@@ -1682,6 +1687,29 @@ public sealed partial class GameServer
 	/// </summary>
 	internal static bool CanoCegoDeTeste;
 
+	/// <summary>
+	/// (2026-12-10, o pedido 379) DEFEITO INJETADO (`--formasteste`, a regua KTx do karma ao vivo): o impacto do tiro escreve so o
+	/// autor (`UltimoAgressor`), por fora do funil de agressao -- sem o rancor de 90 s, que e o que a conta da morte le, o habitante
+	/// morto so por tiros fica sem matador, como antes deste pedido. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool TiroForaDoFunilDeTeste;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 380) OS TIROS DE ARMA: cada projetil que uma arma disparou -- as de polvora, as de energia, o Gaster
+	/// Blaster e o Stun Gun, todas pelo `VerboDaArma` --, com o verbo dele. Escrita no `Disparar`, lida no passo 1 do `Acertar`: o tiro
+	/// de arma fica por fora do funil de agressao, como antes do pedido 379. O dono, perguntado se o 379 valia tambem para as armas:
+	/// *"So o ki"*. Tabela fraca, a separacao fica no servidor: o tiro que acaba sai dela sozinho, e o Core nao ganha campo.
+	/// </summary>
+	private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Projetil, string> _tirosDeArma = new();
+
+	/// <summary>
+	/// (2026-12-11, o pedido 380) DEFEITO INJETADO (`--formasteste`, a regua KTy do karma ao vivo): o impacto do tiro de ARMA passa pelo
+	/// funil de agressao, como o de ki -- o jogo do 379 sozinho: o rancor acende, e o habitante morto so por balas custa karma, reputacao
+	/// e a Patrulha. (A troca, que o funil ja registrou, e registrada de novo no passo 2, no mesmo instante: nao muda nada.) Numa linha
+	/// propria do passo 1, e nao no `else` do tiro de ki. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool ArmaPeloFunilDeTeste;
+
 	// =====================================================================
 	// O IMPACTO -- e ele e decidido AQUI, nunca no cliente
 	// =====================================================================
@@ -1717,11 +1745,29 @@ public sealed partial class GameServer
 			return true;
 		}
 
+		if (PouparNoCerco(dono, alvo)) return false;   // (2026-12-15, o pedido 391) o espectador sai da linha do ki do vilao
 		CombatState cd = alvo.Combate!;
 
 		// 1) CREDITO E TAG. `M.lastDamager = proprietor` + `refresh_combat_tag()` dos dois: sem isto
 		//    matar de longe nao daria Zenkai a quem caiu, e o comentario do proprio DM diz isso.
-		alvo.UltimoAgressor = dono.Id;
+		// (2026-12-10, o pedido 379) ...E A TAG DA VITIMA E A DO SOCO: o impacto passa pelo funil de agressao (`MarcarAgressao`). O dono:
+		// *"Disparo de ki deveria marcar quem matou"*. Ate aqui o impacto escrevia so o autor (`UltimoAgressor`), e o prazo da tag -- o
+		// rancor de 90 s (`RancorAte`), o `combatTagExpire` que o `refresh_combat_tag()` renova -- so o funil escreve; a conta da morte do
+		// habitante (`MorreuUmCorpoSemDono`) acha o matador por ele: o habitante morto so por tiros nao custava karma, fama nem Patrulha.
+		// Pelo funil o tiro faz o que o soco faz: registra a troca (`RegistrarAtaque`, que saiu do passo 2), anota o berserk de quem atirou
+		// (o pedido 370, cuja linha saiu daqui) e respeita as portas -- o tiro de um colega do povo, ou de um soldado de saga, num habitante
+		// nao apaga de quem e a culpa. O revide e o corpo largado que acorda vem junto (o DM faz os dois pela mesma tag), e a amizade de
+		// quem atirou com o habitante zera, como no soco. Com a chave do defeito injetado o impacto escreve so o autor, sem o rancor.
+		// (2026-12-11, o pedido 380) ...MENOS O TIRO DE ARMA. O dono, perguntado se isto valia tambem para as armas (a bala, a arma de
+		// energia, o Gaster Blaster, o Stun Gun): *"So o ki"*. O tiro que uma arma disparou (marcado no `Disparar`, `_tirosDeArma`) fica
+		// como era antes do 379: o impacto escreve so o autor e a anotacao do berserk de quem atirou (a linha do pedido 370), sem o rancor e
+		// sem as portas, e a troca volta pro passo 2 -- o habitante morto so por balas continua sem matador. Com a chave do defeito
+		// injetado da arma a bala passa pelo funil, numa linha propria: o `else` abaixo e so do tiro de ki.
+		bool deArma = _tirosDeArma.TryGetValue(p, out _);
+		if (deArma && ArmaPeloFunilDeTeste) MarcarAgressao(alvo, dono);
+		else if (deArma) { alvo.UltimoAgressor = dono.Id; alvo.AgressorEmBerserk = EmBerserk(dono) ? dono.Id : 0; }
+		else if (TiroForaDoFunilDeTeste) alvo.UltimoAgressor = dono.Id;
+		else MarcarAgressao(alvo, dono);
 		cd.EntrarEmCombate();
 		dono.Combate?.EntrarEmCombate();
 
@@ -1731,7 +1777,9 @@ public sealed partial class GameServer
 		// `Blast_Gain` o consome igual ao soco. Ver `GameServer.Combat.cs` pro bloco inteiro.
 		// E O PESO DA LUTA TAMBEM (`FatorDaLuta`): jogador fora de uma troca de golpes nao rende, e dentro dela rende
 		// o dobro. O encosto paga ainda o ganho que o gesto deixou no pacote do tiro -- ver `GameServer.Ganhos.cs`.
-		RegistrarAtaque(dono, alvo);
+		// (2026-12-10, o pedido 379) A troca deste golpe ja ficou registrada no passo 1: o `RegistrarAtaque` e a primeira coisa do funil.
+		// (2026-12-11, o pedido 380) ...menos a do tiro de ARMA, que fica por fora do funil (o passo 1): ela e registrada aqui, como antes.
+		if (deArma) RegistrarAtaque(dono, alvo);
 		double luta = FatorDaLuta(dono, alvo);
 		if (luta > 0) dono.Ficha.BlastGain(_rng, luta * dono.Ficha.FightGainMult(alvo.Ficha, EhMeuMestre(dono, alvo), EhColegaDeMestre(dono, alvo)));
 		AoTiroEncostar(p, dono, luta);
@@ -1940,9 +1988,10 @@ public sealed partial class GameServer
 		// (2026-10-12) O KI QUE ENCONTRA A GUARDA FERE O MEMBRO QUE A SEGURA -- braco ou perna, o rodizio do soco
 		// aparado: ver `MeleeResolver.AplicarDanoProntoNaGuarda`.
 		string? zonaDoTiro = p.ZonaCerta.Length > 0 ? p.ZonaCerta : dono.Combate?.ZonaMirada;
+		bool letalNoImpacto = KiLetalNoCerco(p, dono, alvo);
 		GolpeResultado r = cd.Bloqueando && !KiContraCorpo.RegraDeAntesDeTeste
-			? MeleeResolver.AplicarDanoProntoNaGuarda(cd, dano, p.Letal, _rng, zonaDoTiro, porKi: !p.Fisico)
-			: MeleeResolver.AplicarDanoPronto(cd, dano, p.Letal, _rng, zonaDoTiro, porKi: !p.Fisico);
+			? MeleeResolver.AplicarDanoProntoNaGuarda(cd, dano, letalNoImpacto, _rng, zonaDoTiro, porKi: !p.Fisico)
+			: MeleeResolver.AplicarDanoPronto(cd, dano, letalNoImpacto, _rng, zonaDoTiro, porKi: !p.Fisico);
 		ResolverDesfecho(dono, alvo, r);
 		AoTiroRacial(p, alvo, r, dano, cd.Bloqueando);   // (v0.4.0) o Limitless Power na guarda, o Saiyan's Resolve fora dela
 		// O `OnSucCollWMob(M)` DO DM (`objects.dm:440`), logo depois do `DamageLimb` do impacto que feriu: o que este
@@ -2151,6 +2200,11 @@ public sealed partial class GameServer
 		}
 	}
 
+	// (2026-12-15, o pedido 391) Um ki lancado contra um morador pode pegar quem se meteu na briga.
+	// A regra vem do alvo atingido. O mesmo estouro ainda deve derrubar os moradores.
+	private bool KiLetalNoCerco(Projetil p, ServerPlayer dono, ServerPlayer alvo) =>
+		p.Letal && (!EhJogador(alvo) || !_cercosDosViloes.TryGetValue(dono, out var c) || c.LetalDeOrigem);
+
 	/// <summary>
 	/// UM CORPO PAGA A EXPLOSAO: `fracao` do total de <see cref="KiContraCorpo.BatidasDaExplosao"/> batidas CHEIAS do
 	/// tiro (a mesma conta do `Acertar`, com a guarda de agora). Quem defende o recebe nos membros da guarda -- os
@@ -2163,6 +2217,7 @@ public sealed partial class GameServer
 	private void FerirComAExplosao(Projetil p, ServerPlayer dono, ServerPlayer alvo, double fracao)
 	{
 		if (alvo.Combate is not { } cd || cd.IntocavelPara(dono.Combate) || fracao <= 0 || p.DaZonaSegura) return;
+		if (PouparNoCerco(dono, alvo)) return;   // (2026-12-15, o pedido 391) o mesmo vale para o estouro
 
 		bool defendendo = cd.Bloqueando;
 		double batida = DanoDeKi.Final(p.ModsAgora(), p.BaseDano, p.MaxDano, p.Bp, cd, defendendo, p.Fisico);
@@ -2182,7 +2237,8 @@ public sealed partial class GameServer
 			dono.Combate?.EntrarEmCombate();
 		}
 		int membrosAntes = MembrosDeForaPerdidos(cd);
-		foreach (BodyPart m in membros) cd.Ferir(m, total / membros.Count, p.Letal);
+		bool letalNaArea = KiLetalNoCerco(p, dono, alvo);
+		foreach (BodyPart m in membros) cd.Ferir(m, total / membros.Count, letalNaArea);
 		cd.SincronizarVida();
 		AnunciarGolpe(dono, alvo, new GolpeResultado
 		{
@@ -2191,7 +2247,7 @@ public sealed partial class GameServer
 		if (cadaver) return;
 		AoTiroEncostar(p, dono, FatorDaLuta(dono, alvo));
 		MarcarAgressao(alvo, dono);
-		ConsequenciaDoDano(alvo, dono, "na explosao de ki", p.Letal, porKi: !p.Fisico, perdeuMembro: MembrosDeForaPerdidos(cd) > membrosAntes);
+		ConsequenciaDoDano(alvo, dono, "na explosao de ki", letalNaArea, porKi: !p.Fisico, perdeuMembro: MembrosDeForaPerdidos(cd) > membrosAntes);
 	}
 
 	/// <summary>

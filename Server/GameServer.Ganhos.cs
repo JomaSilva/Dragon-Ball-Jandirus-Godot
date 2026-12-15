@@ -84,6 +84,9 @@ namespace Jandirus.Server;
 ///     O dono: *"2x bonus seria somente quando o inimigo e mais forte q o seu 100% e vc esta em 100%"* -- e *"Deixa ate 90% contar so por precaucao"*.
 ///   - O LETAL: o inimigo com o `CombatState.Letal` ligado rende <see cref="GainKnobs.GanhoContraInimigoLetal"/> vezes; o de quem ganha nao
 ///     conta. Os dois se multiplicam (<see cref="FatorDoInimigo"/>).
+///   - (2026-12-08, o pedido 322) O MORTO NAO LEVA O DOBRO DO LETAL: quem ganha com o `Ficha.dead` fica sem ele, contra jogador e contra NPC
+///     (o fraco continua). O dono: *"o bonus de lutar contra alguem no lethal deve ser desativado caso o personagem esteja morto, pq 
+///     tao abusando disso e virou meio q um meta"*. E o morto que GANHA: o vivo que luta contra um morto no letal continua com o dobro.
 ///   - ONDE: no <see cref="FatorDaLuta"/>, contra o OUTRO corpo do golpe -- o golpe dado, o levado, o acerto de ki e o pacote de ki --, e so
 ///     quando quem ganha e jogador (o NPC continua com 1). O bicho conta como qualquer NPC. A aula do Whis e do Bills e o mesmo IP saem antes.
 ///   - AS RESERVAS: onde a troca e marcada fica gravado o fator do inimigo de cada jogador (`ServerPlayer.FatorDoInimigoNoPvp`, `...NoPve`), e o
@@ -103,7 +106,10 @@ public partial class GameServer
 
 	/// <summary>
 	/// FULANO ATACOU SICRANO: soco que saiu contra ele (acertando, aparado ou esquivado), ki que encostou nele, ou ki
-	/// atirado com ele marcado. Chamado pelo `MarcarAgressao`, pelo `Acertar` e pelo `Disparar`.
+	/// atirado com ele marcado. Chamado pelo `MarcarAgressao` (o soco, a explosao e o impacto do tiro de ki), pelo `Disparar`, pelo
+	/// `GanhoDeKiNoAlvo` (o Grilhao) e pelo `Acertar` (o impacto do tiro de arma). (2026-12-10, o pedido 379) O `Acertar` o chamava por
+	/// fora do funil pra todo tiro; hoje e o funil que o chama, no passo 1 do impacto -- (2026-12-11, o pedido 380) menos o do tiro de
+	/// ARMA, que ficou como era.
 	/// </summary>
 	private void RegistrarAtaque(ServerPlayer agressor, ServerPlayer vitima)
 	{
@@ -155,20 +161,31 @@ public partial class GameServer
 			if (EhJogador(atacante) && !EhAnimal(alvo) && AtacouHaPouco(alvo, atacante))
 			{
 				atacante.TrocouComNpcEm = NowMs();
+				// (2026-12-10, o pedido 364) A TROCA COM O NPC TAMBEM COMECA A LUTA DO AQUECIDO: a barra cheia do self train se gasta aqui e
+				// arma os 5 minutos (`AquecimentoDoTreino.Armar`) -- antes do fator de baixo, entao este golpe ja rende os 25%
+				AquecimentoDoTreino.Armar(atacante.Ficha, atacante.TrocouComNpcEm);
 				// (2026-12-07, o pedido 308) ...e o fator deste NPC (o fraco, o letal), que a reserva do PvE leva no encher
 				atacante.FatorDoInimigoNoPve = FatorDoInimigo(atacante, alvo);
 			}
+			// (2026-12-10, o pedido 364) ...vezes o aquecido de quem ganha (`AquecimentoDoTreino.Fator`: 1,25x nos 5 minutos que a troca armou)
+			double aquecidoNoNpc = AquecimentoDoTreino.Fator(ganha.Ficha, NowMs());
 			// (2026-12-07, o pedido 308) ...e o inimigo de quem ganha, quando ele e jogador -- o bicho conta igual
-			return EhJogador(ganha) ? PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo)) : 1;
+			return EhJogador(ganha) ? PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo)) * aquecidoNoNpc : 1;
 		}
 		if (GainKnobs.PvpSemTrocaDeTeste) return 1;
 		if (!AtacouHaPouco(alvo, atacante)) return 0;
 		atacante.TrocouEm = alvo.TrocouEm = NowMs();
+		// (2026-12-10, o pedido 364) A TROCA ENTRE JOGADORES COMECA A LUTA DO AQUECIDO PROS DOIS: quem tem a barra cheia arma os 5 minutos
+		// aqui (`AquecimentoDoTreino.Armar`), antes do fator de baixo -- este golpe ja rende os 25%
+		AquecimentoDoTreino.Armar(atacante.Ficha, atacante.TrocouEm);
+		AquecimentoDoTreino.Armar(alvo.Ficha, alvo.TrocouEm);
 		// (2026-12-07, o pedido 308) CADA UM GRAVA O FATOR DO SEU INIMIGO (o outro), pra a reserva do PvP -- seja quem for o `quemGanha` desta
 		// chamada: o golpe passa por aqui duas vezes, por quem bate e por quem apanha, e as duas gravam o mesmo
 		atacante.FatorDoInimigoNoPvp = FatorDoInimigo(atacante, alvo);
 		alvo.FatorDoInimigoNoPvp = FatorDoInimigo(alvo, atacante);
-		return GainKnobs.GanhoDaTrocaPvp * PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo));
+		// (2026-12-10, o pedido 364) ...vezes o aquecido de quem ganha (`AquecimentoDoTreino.Fator`)
+		double aquecidoNaTroca = AquecimentoDoTreino.Fator(ganha.Ficha, NowMs());
+		return GainKnobs.GanhoDaTrocaPvp * PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo)) * aquecidoNaTroca;
 	}
 
 	/// <summary>
@@ -179,7 +196,9 @@ public partial class GameServer
 	private static double FatorDoInimigo(ServerPlayer quemGanha, ServerPlayer inimigo)
 	{
 		if (GainKnobs.InimigoNaoContaDeTeste) return 1;   // o jogo de antes do pedido 308 (bancada)
-		return PoderEmUso.FatorDoInimigoFraco(quemGanha.Ficha, inimigo.Ficha) * (inimigo.Combate?.Letal == true ? GainKnobs.GanhoContraInimigoLetal : 1);
+		// (2026-12-08, o pedido 322) O MORTO QUE GANHA NAO LEVA O DOBRO DO LETAL -- ver o cabecalho. O fraco continua contando.
+		bool letal = inimigo.Combate?.Letal == true && !quemGanha.Ficha.dead;
+		return PoderEmUso.FatorDoInimigoFraco(quemGanha.Ficha, inimigo.Ficha) * (letal ? GainKnobs.GanhoContraInimigoLetal : 1);
 	}
 
 	/// <summary>(2026-12-07, o pedido 308) O INIMIGO DE QUEM GANHA NUM GOLPE: o outro corpo dele -- o alvo pra quem bate, o atacante pra quem apanha.</summary>
@@ -202,9 +221,11 @@ public partial class GameServer
 			pl.ReservaDaLuta = 0;   // *"se passar mt tempo e acabarem saindo do combate, esse bp invisivel por tick é descartado"*
 			return;
 		}
+		// (2026-12-10, o pedido 364) ...e o aquecido de quem enche (`AquecimentoDoTreino.Fator`): armado, a reserva enche 1,25x
+		double aquecidoNaReserva = AquecimentoDoTreino.Fator(pl.Ficha, agora);
 		// (2026-12-07, o pedido 308) ...vezes o fator do inimigo da ultima troca: o muito mais fraco enche menos, o letal o dobro
 		if (agora - pl.GolpeNaTrocaEm <= (long)(GainKnobs.SegundosDeLutaQuente * 1000))
-			pl.ReservaDaLuta += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPvp;
+			pl.ReservaDaLuta += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPvp * aquecidoNaReserva;
 		if (pl.TrocouEm > pl.ReservaPagaEm && pl.ReservaDaLuta > 0)
 		{
 			pl.Ficha.AttackGain(_rng, pl.ReservaDaLuta, soOBp: true);   // *"ao trocarem golpe esse bp invisivel vira bp ganho no treino"*
@@ -231,9 +252,11 @@ public partial class GameServer
 		}
 		long quente = (long)(GainKnobs.SegundosDeLutaQuente * 1000);
 		bool aDoPvpEnche = agora - pl.TrocouEm <= JanelaDaTrocaMs && agora - pl.GolpeNaTrocaEm <= quente;
+		// (2026-12-10, o pedido 364) ...e o aquecido de quem enche, como a do PvP
+		double aquecidoNaReservaDoPve = AquecimentoDoTreino.Fator(pl.Ficha, agora);
 		// (2026-12-07, o pedido 308) ...vezes o fator do NPC da ultima troca, como a do PvP
 		if (desdeOGolpe <= quente && !aDoPvpEnche)
-			pl.ReservaDoPve += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPve
+			pl.ReservaDoPve += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPve * aquecidoNaReservaDoPve
 							   * (GainKnobs.ReservaDoPveNoRitmoDoPvpDeTeste ? 1 : GainKnobs.ReservaNoPve);
 		if (pl.TrocouComNpcEm > pl.ReservaDoPvePagaEm && pl.ReservaDoPve > 0)
 		{

@@ -37,6 +37,12 @@ public enum RecusaDeLicao
 	/// (dono, 2026-10-27) O Kai Kai so se ensina a quem e Kai ou ja despertou o ki divino. Ver <see cref="EnsinoDeSkill.AlcancaOKaiKai"/>.
 	/// </summary>
 	SemKiDivino,
+
+	/// <summary>
+	/// (dono, 2026-12-08, o pedido 333) As skills do Makyo (o espaco `/datum/skill/makyo/`) nao se ensinam por porta nenhuma -- nem de
+	/// um Makyo a outro. Ver <see cref="EnsinoDeSkill.MakyoTrancaOEnsino"/>.
+	/// </summary>
+	DoMakyo,
 }
 
 /// <summary>
@@ -233,6 +239,41 @@ public static class EnsinoDeSkill
 		&& string.Equals(s.Path, Ranks.RitualDoKaioshin.SkillDoMistico, StringComparison.OrdinalIgnoreCase);
 
 	// =====================================================================
+	// AS SKILLS DO MAKYO NAO SE ENSINAM -- regra do dono (2026-12-08, o pedido 333), e ela DIVERGE do DM de olho aberto
+	// =====================================================================
+	// Os jogadores: *"makyo stuff is insane"*, *"shouldnt be teachable"*; o dono: *"nenhuma skill de makyo deveria ser ensinavel"*. No DM
+	// as quatro do espaco `/datum/skill/makyo/` (Sun, Moon, Above_All -- que o catalogo tambem chama de "Sun" -- e Supreme_Magic) nascem
+	// `teacher = TRUE` (`Race Trees/makyo.dm:52,97,143,203`), e o ensino do DM passa por cima da raca. Agora elas nao se ensinam por porta
+	// nenhuma, nem de um Makyo a outro: o verbo `ens_ensinar`, o cartao do aluno, a licao de mestre, a heranca do bio sem sangue Makyo
+	// (`GameServer.HerdarOLivroDosDoadores`) e o botao "Ensinar" do cliente. O Makyo as compra na arvore racial dele, como sempre; quem
+	// nao e Makyo e ja as tinha as perde no login (o dono: *"quem aprendeu isso sem ser makyo faca perder"* -- `GameServer.PrepararSkills`).
+	// A pergunta e pelo PATH, e nunca pelo nome: ha dois "Sun" no catalogo.
+
+	/// <summary>O espaco das skills do Makyo no catalogo (o `Race Trees/makyo.dm` do DM).</summary>
+	public const string EspacoDoMakyo = "/datum/skill/makyo/";
+
+	/// <summary>A raca do Makyo no `races.json`: a da arvore racial dele, e a do sangue do bio.</summary>
+	public const string RacaDoMakyo = "Makyo";
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--ensinoteste`, familia 11n, e robo `--diagverbs`, F8n): as skills do Makyo voltam a se ensinar como
+	/// antes de 2026-12-08. Lido pelo <see cref="MakyoTrancaOEnsino"/>. Falso em jogo, sempre.
+	/// </summary>
+	public static bool MakyoSeEnsinaComoAntesDeTeste;
+
+	/// <summary>Esta skill e do espaco do Makyo? Pelo PATH (o bloco acima).</summary>
+	public static bool DoMakyo(Skill s) => s.Path.StartsWith(EspacoDoMakyo, StringComparison.OrdinalIgnoreCase);
+
+	/// <summary>A TRAVA DO ENSINO DAS SKILLS DO MAKYO (o bloco acima).</summary>
+	public static bool MakyoTrancaOEnsino(Skill s) => !MakyoSeEnsinaComoAntesDeTeste && DoMakyo(s);
+
+	/// <summary>
+	/// QUEM E MAKYO PRAS SKILLS DELE: quem alcanca a arvore racial do Makyo -- pela raca, ou pelo sangue do bio (a raca com sangue,
+	/// `SangueDoBio.RacaComSangue`). Nenhuma outra arvore abre a dele.
+	/// </summary>
+	public static bool AlcancaOMakyo(string racaComSangue) => Races.SangueDoBio.Tem(racaComSangue, RacaDoMakyo);
+
+	// =====================================================================
 	// O KAI KAI SO PRA QUEM E KAI OU TEM O KI DIVINO -- regra do dono (2026-10-27), e ela DIVERGE do DM de olho aberto
 	// =====================================================================
 	// Os jogadores: *"kai kai shouldnt be teachable to non god ki mortals"*; o dono: *"racas sem serem kai, q nao tem god ki n poderiam
@@ -253,7 +294,9 @@ public static class EnsinoDeSkill
 
 	/// <summary>QUEM APRENDE O KAI KAI: o Kai, ou quem ja despertou o ki divino (o bloco acima).</summary>
 	public static bool AlcancaOKaiKai(string raca, Stats.Fighter f) =>
-		string.Equals(raca, RacaDoKaiKai, StringComparison.Ordinal) || Forms.DespertarDivino.JaDespertou(f);
+		string.Equals(raca, RacaDoKaiKai, StringComparison.Ordinal) || Forms.DespertarDivino.JaDespertou(f)
+		// (2026-12-08, o pedido 327) ...e o Saiyan Kai: o corpo de Saiyajin nao apaga o que o Kaioshin sabia
+		|| string.Equals(f.Class, Forms.Catalogo.ClasseRose, StringComparison.Ordinal);
 
 	/// <summary>
 	/// ESTE LIVRO PODE REPASSAR ESTA SKILL? As tres condicoes do `Teach_Skill` (`:9-10`), e a
@@ -270,6 +313,7 @@ public static class EnsinoDeSkill
 	public static bool PodeRepassar(SkillBook livro, Skill s) =>
 		s.Ensinavel && !CargoTrancaOEnsino(s)
 		&& !SoPeloRitual(s)
+		&& !MakyoTrancaOEnsino(s)   // (2026-12-08, o pedido 333) nem as do Makyo
 		&& livro.Sabe(s.Path) && !livro.FoiEnsinada(s.Path);
 
 	/// <summary>
@@ -314,6 +358,8 @@ public static class EnsinoDeSkill
 		if (CargoTrancaOEnsino(s)) return RecusaDeLicao.DoCargo;
 		// ...nem o Potential Unleashed, que so o ritual da (dono, 2026-10-23).
 		if (SoPeloRitual(s)) return RecusaDeLicao.SoPeloRitual;
+		// ...nem as skills do Makyo, que nao se ensinam nem de um Makyo a outro (dono, 2026-12-08, o pedido 333).
+		if (MakyoTrancaOEnsino(s)) return RecusaDeLicao.DoMakyo;
 		if (!s.Ensinavel && !LicaoDeMestre(s, eMeuAluno)) return RecusaDeLicao.NaoSeEnsina;
 		if (doMestre.FoiEnsinada(s.Path)) return RecusaDeLicao.AprendeuDeAlguem;
 		if (!mestreTemAssinatura || !alunoTemAssinatura) return RecusaDeLicao.SemAssinatura;
@@ -366,7 +412,7 @@ public static class EnsinoDeSkill
 	{
 		foreach (string path in aprendidas)
 			if (cat.Get(path) is { Arvore: false, Nome.Length: > 0 } s && !CargoTrancaOEnsino(s)
-				&& !SoPeloRitual(s))
+				&& !SoPeloRitual(s) && !MakyoTrancaOEnsino(s))
 				yield return s;
 	}
 

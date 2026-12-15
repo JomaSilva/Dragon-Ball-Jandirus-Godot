@@ -1,0 +1,18 @@
+# Dragon Ball Jandirus — Update v0.6.4
+
+## Interface
+- **Inventory:** scroll with the mouse wheel to reach the last actions for an item. Near the edges, the menu moves to stay on screen.
+- **Warmup:** when training fills the meter, 5:00 appears below effective power. The first exchange starts the countdown. The timer disappears when the bonus expires.
+
+## Training and flight
+- **Weighted sparring:** choose Train near your rival, an ally or a capsule companion. Stronger partners lower their BP to match yours. Residents account for weights too.
+- **Flight:** saga bosses like Raditz, Nappa and Vegeta know how to fly. This also applies to saga and player-created Saibamen.
+
+## Villains and NPCs
+- **Invasions:** roaming villains and escaped saga invaders, including their troops, attack residents and houses. They fight back if you attack them. Once the town falls, they go after bases and players.
+- **Names by race:** more variety for villains and residents. Characters with fixed names keep their identities.
+
+## Exploration
+- **Cities:** avenues connect the new blocks. There are  new houses on Earth, on Vegeta, on Icer,  on Arlia and  on Makyo. Namek keeps its villages.
+- **Local homes:** each district has seven house layouts with different walls and roofs. Walk up to a door to enter and see the furnishings. These homes are public, have no loot and do not count as player bases.
+- **Vampa:** the planet is hidden from the Nav System. You can only sense Broly after the first visit. He loses control as he transforms and reaches Super Saiyan Full Power.

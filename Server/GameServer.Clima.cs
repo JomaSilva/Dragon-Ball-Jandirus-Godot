@@ -101,6 +101,20 @@ public sealed partial class GameServer
 			return;
 		}
 
+		// ============================ NO ESPACO NAO HA CEU (2026-12-09, o pedido 353) ============================
+		// O dono: *"comecou a chover no espaco quando o kaio fez o pedido do corpo saiyajin, investigue e resolva bugs de climas no
+		// espaco"*. O Super Shenron so e chamado no espaco (as Super Esferas so existem la, `DianteDeUmaSuper`) e escurecia o ceu de
+		// quem o chamou (`AnunciarInvocacaoDoSuper`): 30 s de tempestade, com raio, na zona do espaco -- a chuva caindo sobre as estrelas e
+		// o HUD dizendo "tempestade" a todos que voavam por la. O clima NATURAL ja sabia (`Clima.DaZona` da `Nenhum` pro espaco, a area
+		// `Space` sem clima do DM); o FORCADO passava por cima (`Clima.De` devolve o forcado sem olhar a ficha). A REGRA ESTA NO FUNIL:
+		// nenhum pedido de clima -- o dragao, o admin, uma forma ou um ritual que venham a forcar -- cai no vacuo. So a limpeza (acima) passa.
+		// ==========================================================================================================
+		if (Espaco.EhEspaco(zona))   // (2026-12-09, o pedido 353) o vacuo nao tem ceu
+		{
+			GD.Print($"[clima] {zona.Name}: o espaco nao tem ceu -- {Clima.Nome(tipo)} recusado{(motivo.Length > 0 ? " (" + motivo + ")" : "")}");
+			return;
+		}
+
 		// O MAIS FORTE VENCE, e não o mais recente. Dois SSJ subindo junto não podem fazer o céu
 		// piscar entre as duas tempestades; e um SSJ1 chegando depois de um SSJ3 não tem por que
 		// aliviar o temporal que o outro abriu.
@@ -335,6 +349,13 @@ public sealed partial class GameServer
 		// (2026-10-21) O CEU DE ONDE O ADMIN ESTA: no Lookout e na caverna o da Terra, no castelo do Rei Vegeta o de Vegeta -- e e o
 		// nome DELE que o aviso diz, pra quem forcou saber que mexeu no planeta inteiro. Ver `GameServer.SubZonas.cs`.
 		ZoneKey ceu = PlanetaDoCorpo(adm);
+		// (2026-12-09, o pedido 353) ...E NO ESPACO NAO HA CEU PRA FORCAR: o funil recusa (`ForcarClima`), e o admin ouve isso -- e nao
+		// "Tempestade em Espaco por 20 min" de um clima que nao caiu.
+		if (Espaco.EhEspaco(ceu))   // (2026-12-09, o pedido 353) o admin no espaco
+		{
+			Avisar(adm, "no espaco nao ha clima: o vacuo nao tem ceu.");
+			return;
+		}
 		ClimaDoPlaneta daqui = ClimaDaZona(ceu);
 		// (pedido 253) ...e o ceu limpo nao e "clima que nao cai aqui": ele nao esta na lista de planeta nenhum, e e o ceu de todos.
 		bool estranho = tipo != TipoDeClima.Limpo && Array.IndexOf(daqui.Permitidos, tipo) < 0;

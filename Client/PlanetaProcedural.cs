@@ -410,7 +410,7 @@ public partial class PlanetaProcedural : Planeta
 	/// tabela que faz a traducao e o <see cref="CatalogoDeTiles"/>, publicado pelo mesmo passo do
 	/// pipeline que escreve o `tileset.tres` (`Tools/AssetPipeline/TileIndex`).
 	/// </summary>
-	private static bool Resolver(TileVisual visual, out int fonte, out Vector2I quadro)
+	internal static bool Resolver(TileVisual visual, out int fonte, out Vector2I quadro)
 	{
 		if (Catalogo?.Achar(visual) is { } achado)
 		{

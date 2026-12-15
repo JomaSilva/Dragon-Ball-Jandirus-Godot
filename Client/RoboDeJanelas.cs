@@ -1,6 +1,7 @@
 using System.Collections;
 using Godot;
 using Jandirus.Core.Social;
+using Jandirus.Net;
 using Jandirus.Server;
 
 namespace Jandirus.Client;
@@ -1202,6 +1203,84 @@ public partial class RoboDeJanelas : Node
 		yield return 0.3;
 	}
 
+	// (2026-12-14, o pedido 377) Postar antes de mudar a escala. Se o conteudo mudar junto, o aviso do tamanho
+	// do painel cobre a falta do aviso do corpo e a contraprova passa sem medir o arranjo.
+	private IEnumerable MedirQuests377(GameClient cli, Hud hud, Vector2 tela)
+	{
+		var a = Janelas.Arranjo;
+		float original = a.EscalaDoCorpo;
+		var antigas = cli.Quests;
+		var pedidos = cli.Pedidos;
+		var primeira = new QuestAtiva(2, "Snake Way", "", [new("correr a pé", false)]);
+		var segunda = new QuestAtiva(3, "Guardião", "", [new("atender almas", true)]);
+		var terceira = new QuestAtiva(5, "Foragido", "", [new("seguir para Terra", false)]);
+		bool NoLugar(float escala) => Hud.RetanguloDasQuests is { } q && q.HasArea() && Hud.RetanguloDoCorpo is { } c
+			&& PainelDeQuests.Instancia is { NaTela: true } painel && painel.QuestsDesenhadas().Count == 2
+			&& Math.Abs(c.End.X - q.End.X) <= 1 && Math.Abs(q.Position.Y - c.End.Y - Janelas.FolgaEntrePecas) <= 1
+			&& Math.Abs(hud.EscalaDoCorpoDeTeste - escala) < 0.01f && painel.Scale.X <= escala + 0.01f
+			&& (RadarNaTela.Instancia is { Visible: true } r && q.End.Y <= r.GetGlobalRect().Position.Y - Janelas.FolgaEntrePecas + 1);
+		void Mudar(float fator)
+		{
+			a.EscalaDoCorpo = fator;
+			Janelas.Avisar();
+		}
+
+		bool deiRadar = false;
+		try
+		{
+			if (cli.Mochila.Quantos(Jandirus.Core.Items.CatalogoDeItens.Radar) == 0)
+				deiRadar = S?.RadarNaMochilaDeTeste(cli.LocalId, dar: true) == true;
+			for (int i = 0; i < 40 && (!cli.RadarLigado || RadarNaTela.Instancia is not { Visible: true }); i++) yield return 0.1;
+			Mudar(1);
+			cli.PorQuestsDeTeste(new([primeira, segunda]));
+			yield return 0.6;
+			bool baseCerta = NoLugar(1);
+			Mudar(1.6f);
+			bool acompanhou = NoLugar(1.6f);
+			yield return 0.3;
+			bool ida = NoLugar(1.6f);
+			string posicao = $"{Hud.RetanguloDoCorpo} / {Hud.RetanguloDasQuests}";
+			Mudar(1);
+			yield return 0.3;
+			Afirmar("Q16. duas quests seguem so a escala do corpo na ida e na volta", baseCerta && acompanhou && ida && NoLugar(1),
+				$"base {baseCerta}, ida {acompanhou}/{ida} {posicao}, volta {Hud.RetanguloDoCorpo} / {Hud.RetanguloDasQuests}");
+
+			Mudar(1.6f);
+			cli.PorQuestsDeTeste(new([primeira, segunda, terceira]));
+			yield return 0.4;
+			Rect2 semPedido = Hud.RetanguloDasQuests ?? default;
+			cli.PorPedidosDasQuestsDeTeste([new(Jandirus.Core.Verbos.Fatos.ConviteDeMestre, "Convite de mestre", 60)]);
+			yield return 0.6;
+			var pilha = hud.FindChild("Pedidos", true, false) as PainelDePedidos;
+			Rect2 pedido = pilha?.GetGlobalRect() ?? default;
+			Rect2 atual = Hud.RetanguloDasQuests ?? default;
+			float limite = pedido.Position.Y - Janelas.FolgaEntrePecas;
+			bool tres = PainelDeQuests.Instancia?.QuestsDesenhadas().Count == 3;
+			Fotografar("janelas-07-quests-e-pedido");
+			// (2026-12-14, o pedido 377) Com seis cartoes nem o tamanho natural cabe. O corpo continua a 160%.
+			cli.PorQuestsDeTeste(new([primeira, segunda, terceira, primeira, segunda, terceira]));
+			yield return 0.6;
+			Rect2 cheia = Hud.RetanguloDasQuests ?? default;
+			bool encolheu = PainelDeQuests.Instancia is { } p && p.QuestsDesenhadas().Count == 6 && p.Scale.X is > 0 and < 1
+				&& cheia.HasArea() && cheia.End.Y <= limite + 1 && Math.Abs(hud.EscalaDoCorpoDeTeste - 1.6f) < 0.01f;
+			Afirmar("Q26. tres quests param acima do pedido e do radar", Math.Abs(tela.Y - 720) <= 1 && pedido.HasArea()
+				&& pilha?.CartoesDeTeste().Count == 1 && tres && encolheu
+				&& Hud.RetanguloDoCorpo is { } corpo && atual.HasArea() && Math.Abs(atual.Position.Y - corpo.End.Y - Janelas.FolgaEntrePecas) <= 1
+				&& semPedido.End.Y > limite + 1 && atual.End.Y <= limite + 1
+				&& (RadarNaTela.Instancia is { Visible: true } r && atual.End.Y <= r.GetGlobalRect().Position.Y - Janelas.FolgaEntrePecas + 1),
+				$"tela {tela}, corpo {Hud.RetanguloDoCorpo}, antes {semPedido}, depois {atual}, pilha {pedido}, seis {cheia}");
+		}
+		finally
+		{
+			cli.PorPedidosDasQuestsDeTeste(pedidos);
+			cli.PorQuestsDeTeste(antigas);
+			Mudar(original);
+			if (deiRadar) S?.RadarNaMochilaDeTeste(cli.LocalId, dar: false);
+		}
+		for (int i = 0; i < 40 && deiRadar && cli.RadarLigado; i++) yield return 0.1;
+		yield return 0.3;
+	}
+
 	// ---------------------------------------------------------------------- 7. os paineis do topo
 	private IEnumerable F7_OsPaineisDoTopo(MenuJogo menu, Chat chat, Hud hud, GameClient cli, Vector2 tela)
 	{
@@ -1306,6 +1385,7 @@ public partial class RoboDeJanelas : Node
 				radar.HasArea() && rc.HasArea() && !corpo.Intersects(radar) && !corpo.Intersects(rc) && !status.Intersects(rc), $"corpo {corpo} | radar {radar} | convite {rc}");
 		Fotografar("janelas-07a-paineis-a-160");
 		convite?.Fechar();
+		foreach (object passo in MedirQuests377(cli, hud, tela)) yield return passo;
 
 		// a faixa da mineracao a 160%: sem vao em cima do chat, vai pro lado
 		Verbos.PorChave("minerar")?.Acionar?.Invoke();

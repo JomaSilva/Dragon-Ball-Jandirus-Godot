@@ -103,7 +103,9 @@ public sealed partial class GameServer
 			TrProvaDoCargo(t);
 			TrOutrasFrases(t);
 			TrFrasesMontadas(t);
+			TrQuests(t);
 			TrContraprova(t);
+			TrGuia(t); // (2026-12-14, o pedido 376)
 		}
 		catch (Exception e)
 		{
@@ -339,6 +341,56 @@ public sealed partial class GameServer
 	// =====================================================================
 	// as frases montadas: a funcao de producao com valores fixos
 	// =====================================================================
+	// (2026-12-14, o pedido 377) Cada frase sai da funcao que monta o painel.
+	private void TrQuests(Tradutor t)
+	{
+		void Ver(string rotulo, string pt, string antigo, string en) => TrMontada(t, rotulo, "painel", pt, antigo, en);
+		Ver("T377a. servico", QuestsNaTela.SeloDe(1), "SERVIÇO DO OUTRO MUNDO", "OTHER WORLD JOB");
+		Ver("T377b. alem", QuestsNaTela.SeloDe(2), "OUTRO MUNDO", "OTHER WORLD");
+		Ver("T377c. cargo", QuestsNaTela.SeloDe(3), "DEVER DO CARGO", "RANK DUTY");
+		Ver("T377d. deus", QuestsNaTela.SeloDe(4), "DEUS DA DESTRUIÇÃO", "GOD OF DESTRUCTION");
+		Ver("T377e. patrulha", QuestsNaTela.SeloDe(5), "PATRULHA GALÁCTICA", "GALACTIC PATROL");
+		Ver("T377f. inferno", QuestsNaTela.SeloDe(6), "VILÃO DO INFERNO", "HELL VILLAIN");
+		Ver("T377g. torneio", QuestsNaTela.SeloDe(7), "TORNEIO DO OUTRO MUNDO", "OTHER WORLD TOURNAMENT");
+		Ver("T377h. palacio", QuestsNaTela.TextoDoLugar(LugarDoServico.PalacioDaPrincesa),
+			"estar no palácio da Princesa Serpente", "be inside Princess Snake's palace");
+		Ver("T377i. planeta", QuestsNaTela.TextoDoLugar(LugarDoServico.PlanetaDoKaioh), "estar no planeta do Sr. Kaioh", "be on King Kai's planet");
+		Ver("T377j. prazo", QuestsNaTela.RodapeDePrazo(15), "prazo: 15 min", "deadline: 15 min");
+		Ver("T377k. prazo e falhas", QuestsNaTela.RodapeDeDever("20 min", 1, 3), "prazo: 20 min | falhas: 1/3", "deadline: 20 min | failures: 1/3");
+		var f = new FichaDeMissao { Tarefa = TipoDeTarefa.Servico, Progresso = 3, Meta = 15 };
+		Ver("T377l. pontos", QuestsNaTela.TarefaDoDever(f, false).Texto, "ensinar quem treina: 3/15 pontos", "teach those who train: 3/15 points");
+		Ver("T377m. corrida", QuestsNaTela.TarefaDaSnakeWay, "correr a pé até a cabeça da serpente", "run on foot to the serpent's head");
+		Ver("T377n. voo", QuestsNaTela.RodapeDaSnakeWay, "voar antes do fim cancela a corrida", "flying before the end cancels the run");
+		Ver("T377o. foragido", QuestsNaTela.TituloForagido, "Foragido", "Fugitive");
+		Ver("T377p. procurado", QuestsNaTela.TituloProcurado, "Procurado", "Wanted");
+		var patrulha = QuestsNaTela.TarefasDaPatrulha("Terra", false, "", false);
+		Ver("T377q. caminho", patrulha[0].Texto, "seguir para Terra", "go to Earth");
+		Ver("T377r. cacada", patrulha[1].Texto, "derrotar o foragido", "defeat the fugitive");
+		Ver("T377s. entrega", QuestsNaTela.TarefasDaPatrulha("Terra", false, "Alex", true)[1].Texto,
+			"derrotar Alex e entregá-lo à Patrulha", "defeat Alex and hand them over to the Patrol");
+		var inferno = QuestsNaTela.TarefasDoInferno("Vilão", false);
+		Ver("T377t. ida", inferno[0].Texto, "ir ao Inferno", "go to Hell");
+		Ver("T377u. nome do vilao", inferno[1].Texto, "derrotar o alvo Vilão", "defeat Villain");
+		Ver("T377. destino composto", QuestsNaTela.TarefasDaPatrulha("Zeta Prime", false, "", false)[0].Texto,
+			"seguir para Zeta Prime", "go to Zeta Prime");
+		Ver("T377. nome composto", QuestsNaTela.TarefasDoInferno("Pui Pui", false)[1].Texto,
+			"derrotar o alvo Pui Pui", "defeat Pui Pui");
+		var torneio = QuestsNaTela.TarefasDoTorneio("");
+		Ver("T377v. inscricao", torneio[0].Texto, "inscrever-se no torneio", "sign up for the tournament");
+		Ver("T377w. espera", torneio[1].Texto, "esperar a sua luta", "wait for your fight");
+		Ver("T377x. vitoria", torneio[2].Texto, "vencer o torneio", "win the tournament");
+		Ver("T377y. luta", QuestsNaTela.TarefasDoTorneio("Alex")[1].Texto, "vencer a luta contra Alex", "win the fight against Alex");
+		Ver("T377z. alvo", QuestsNaTela.TarefaDoDeus("Alex", ""), "eliminar Alex", "eliminate Alex");
+
+		// O detector de sobras reprova o acento de um nome proprio. Aqui vale a igualdade da frase inteira, inclusive o nome.
+		string alvo = t.Traduzir(QuestsNaTela.TarefaDoDeus("Vilão", ""));
+		AfirmarTr("T377.18. nome cru do alvo", alvo == "eliminate Vilão", alvo);
+		string rival = t.Traduzir(QuestsNaTela.TarefasDoTorneio("Vilão")[1].Texto);
+		AfirmarTr("T377. jogador da chave", rival == "win the fight against Vilão", rival);
+		string procurado = t.Traduzir(QuestsNaTela.TarefasDaPatrulha("Terra", false, "Vilão", true)[1].Texto);
+		AfirmarTr("T377. jogador procurado", procurado == "defeat Vilão and hand them over to the Patrol", procurado);
+	}
+
 	private void TrFrasesMontadas(Tradutor t)
 	{
 		GD.Print("[traducao] -- as frases montadas (vilao do Inferno, view session, Who, dono, scanner, Outro Mundo, torneio) --");
@@ -349,6 +401,8 @@ public sealed partial class GameServer
 		TrTorneio(t);
 		TrFaseNosAvisos(t);
 		TrListaDoAdmin(t);
+		TrAquecido(t);   // (2026-12-10, o pedido 364)
+		TrPesoNoMultiplicador(t);   // (2026-12-11, o pedido 361)
 	}
 
 	private void TrVilaoDoInferno(Tradutor t)
@@ -588,6 +642,42 @@ public sealed partial class GameServer
 				  $"  {bp}  Goku (Namekuseijin) está em Earth [morto]", $"  {bp}  Goku (Namekian) -- Earth [dead]");
 		TrChamada("T100. **A LISTA DO ADMIN PASSA PELA LINHA NOVA**", "o `AdminFichaDeTodos` usa `LinhaDaListaDoAdmin`", "GameServer.Admin.cs",
 				  "Avisar(adm, LinhaDaListaDoAdmin(p.Ficha.expressedBP, p.Name, p.Race, p.Zone.Name, p.Ficha.dead, p.Ficha.KO));");
+	}
+
+	/// <summary>
+	/// (2026-12-10, o pedido 364) O AVISO DO AQUECIDO (`AquecimentoDoTreino.Frase`, montado com os numeros do `GainKnobs`): os 25% e os 5
+	/// minutos sao os do dono, e o ingles sai inteiro pelo molde do `lingua-en.json`.
+	/// </summary>
+	private void TrAquecido(Tradutor t)
+	{
+		TrMontada(t, "T364. **O AVISO DO AQUECIDO SAI INTEIRO EM INGLES**", "`AquecimentoDoTreino.Frase()` (25%, 5 minutos)",
+				  Jandirus.Core.Stats.AquecimentoDoTreino.Frase(),
+				  "você está aquecido! No próximo combate, os seus ganhos rendem 25% a mais por 5 minutos.",
+				  "you're warmed up! In your next fight, your gains are 25% higher for 5 minutes.");
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) AS FRASES DO GANHO AUTOMATICO DOS PESOS (`PesoDeTreino`, montadas com numeros fixos): ligado, a recusa com o
+	/// maximo do peso, o desligado e o desligado pelo desmaio -- o ingles sai inteiro pelo `lingua-en.json`.
+	/// </summary>
+	private void TrPesoNoMultiplicador(Tradutor t)
+	{
+		TrMontada(t, "T361a. **O GANHO AUTOMATICO LIGADO SAI INTEIRO EM INGLES**", "`PesoDeTreino.FraseDoAutoLigado(4)`",
+				  Jandirus.Core.Items.PesoDeTreino.FraseDoAutoLigado(4),
+				  "o peso agora se ajusta sozinho pra manter 4x de ganho no treino.",
+				  "the weight now adjusts itself to keep 4x training gains.");
+		TrMontada(t, "T361b. **A RECUSA DO GANHO QUE O PESO NAO ALCANCA SAI INTEIRA EM INGLES**", "`PesoDeTreino.FraseDoAlvoAlemDoPeso(50)`",
+				  Jandirus.Core.Items.PesoDeTreino.FraseDoAlvoAlemDoPeso(50),
+				  "este peso chega no máximo a 5x de ganho nesta gravidade.",
+				  "this weight reaches at most 5x gains in this gravity.");
+		TrMontada(t, "T361c. **O GANHO AUTOMATICO DESLIGADO SAI EM INGLES**", "`PesoDeTreino.FraseDoAutoDesligado`",
+				  Jandirus.Core.Items.PesoDeTreino.FraseDoAutoDesligado,
+				  "o peso não se ajusta mais sozinho.",
+				  "the weight no longer adjusts itself.");
+		TrMontada(t, "T361d. **O DESMAIO QUE DESLIGA O GANHO AUTOMATICO SAI EM INGLES**", "`PesoDeTreino.FraseDoAutoDesligadoPeloDesmaio`",
+				  Jandirus.Core.Items.PesoDeTreino.FraseDoAutoDesligadoPeloDesmaio,
+				  "o desmaio desligou o ganho automático do peso: ele fica como está até você religar na mochila.",
+				  "passing out turned off the weight's auto gain: it stays as it is until you turn it back on in the inventory.");
 	}
 
 	// =====================================================================

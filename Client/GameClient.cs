@@ -167,6 +167,9 @@ public partial class GameClient : Node
 	/// <summary>Um golpe foi resolvido pelo servidor. Vale pra som, piscada e musica de luta.</summary>
 	public event Action<Protocol.HitEvent>? Golpe;
 
+	/// <summary>(2026-12-12, o pedido 367) O servidor tirou a minha tag de combate: eu matei quem brigava comigo (`S2C.FimDoCombate`).</summary>
+	public event Action? FimDoCombate;
+
 	/// <summary>Um corpo fez um gesto (`S2C.Gesto`): quem, e qual (`Protocol.GestoDoCorpo`). Som e desenho.</summary>
 	public event Action<int, byte>? GestoDoCorpo;
 
@@ -1196,11 +1199,11 @@ public partial class GameClient : Node
 	/// <summary>
 	/// PORTAS: `completo` (esta e a lista inteira da zona) + as celulas que mudaram.
 	///
-	/// A lista nao fica guardada aqui, ao contrario das obras: o estado de porta e do MAPA -- ele
-	/// vive no `ZoneCollision` e nos nodes que o `World` criou. Guardar uma segunda copia so criaria
-	/// a chance de as duas discordarem.
+	/// (2026-12-15, o pedido 393) O retrato da chegada pode vir antes do mundo no login ou durante a tela de viagem.
+	/// Guardar as abertas da zona atual para montar as portas do bairro no estado que o servidor ja enviou.
 	/// </summary>
 	public event Action<bool, List<(int X, int Y, bool Aberta)>>? PortasMudaram;
+	internal readonly HashSet<(int X, int Y)> PortasAbertasNoMapa = [];
 
 	/// <summary>
 	/// AS FERIDAS DE CADA CORPO DA ZONA, guardadas por id.
@@ -1298,6 +1301,7 @@ public partial class GameClient : Node
 	{
 		CenarioCaido.Clear();
 		CenarioDaZona = 0;
+		PortasAbertasNoMapa.Clear();
 		Blocos.Clear();
 		BlocosDaZona = 0;
 		return true;
@@ -1426,12 +1430,14 @@ public partial class GameClient : Node
 	/// <summary>
 	/// Usa uma habilidade ativa, por id. Um canal so pra todas (ver GameServer.Raciais.cs):
 	/// tecnica nova nao precisa de pacote novo.
+	/// (2026-12-07, o pedido 312) O corpo vai pelo `FioDaHabilidade`: ate 256 letras, cortado aqui -- o pedido de uma janela de escolha
+	/// com o texto do jogador colado no fim (`Telepathy:#7:<mensagem>`). O servidor lia 48, e acima disso chegava VAZIO.
 	/// </summary>
 	public void SendHabilidade(string id)
 	{
 		if (!Connected) return;
 		var w = Protocol.Begin(Protocol.C2S.Habilidade);
-		w.Put(id);
+		FioDaHabilidade.Escrever(w, id);
 		_peer!.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
 
@@ -2175,6 +2181,7 @@ public partial class GameClient : Node
 				// dentro dela na tecla E, a barra, a pose sentada e a "nave pousada" que nao deixa o corpo andar. O dono: *"vc sair do jogo
 				// pilotando uma pod ou nave e entrando em outro slot, o jogo acha q vc ta em uma pod mesmo n estando no outro slot"*.
 				EsquecerANave();
+				EsquecerAsQuests();   // (2026-12-14, o pedido 377) Outro personagem pode entrar no mesmo cliente.
 				Sheet = SheetState.Read(reader);
 				// O GOLPE DO PERSONAGEM QUE ENTROU E O DELE: o corpo nasce nao-letal no servidor, e o palpite do personagem anterior
 				// (o mesmo cliente, outro slot) nao segue. Ver `SeguirOLetalDaFicha`.
@@ -2723,6 +2730,7 @@ public partial class GameClient : Node
 			case Protocol.S2C.RadarDeEsferas: LerRadarDeEsferas(reader); break;
 			// (2026-10-19) O CARTAO DOS SERVICOS DO OUTRO MUNDO -- ver `GameClient.ServicoDoAlem.cs`.
 			case Protocol.S2C.ServicoDoAlem: LerServicoDoAlem(reader); break;
+			case Protocol.S2C.Quests: LerQuests(reader); break;
 
 			// O REFUGIO: o planeta natal acabou, e estas sao as saidas (dominio, vizinhanca e, desde a v0.3.0, a Terra). Ver `S2C.Refugio`.
 			case Protocol.S2C.Refugio:
@@ -2804,6 +2812,11 @@ public partial class GameClient : Node
 			case Protocol.S2C.Porta:
 			{
 				(bool completo, List<(int X, int Y, bool Aberta)> portas) = reader.GetPortas();
+				// (2026-12-15, o pedido 393) A lista completa substitui a anterior. As mudancas seguintes chegam em ordem.
+				if (completo) PortasAbertasNoMapa.Clear();
+				foreach (var (x, y, aberta) in portas)
+					if (aberta) PortasAbertasNoMapa.Add((x, y));
+					else PortasAbertasNoMapa.Remove((x, y));
 				PortasMudaram?.Invoke(completo, portas);
 				break;
 			}
@@ -3306,9 +3319,22 @@ public partial class GameClient : Node
 			}
 
 			// (2026-10-23) A TELA DO KAI KAI: a lista que o servidor mandou a quem apertou o verbo sem destino -- ver `TelaDoKaiKai`.
+			// (2026-12-07, o pedido 312) O fio traz o verbo na frente: a mesma tela serve o Kai Kai, o Devil Bringer, o Rasgo, o Atalho e o juiz.
 			case Protocol.S2C.DestinosDoKaiKai:
-				TelaDoKaiKai.Instancia?.Abrir(FioDoKaiKai.Ler(reader));
+			{
+				var destinos = FioDoKaiKai.Ler(reader, out string verbo);
+				TelaDoKaiKai.Instancia?.Abrir(verbo, destinos);
 				break;
+			}
+
+			// (2026-12-07, o pedido 312) A JANELA DE ESCOLHA DE UMA SKILL: o que o aperto nu mandava digitar no chat -- ver `TelaDeEscolha`.
+			// Le ANTES de abrir, como o 180: sem a janela (antes do mundo) o corpo do pacote nao fica no reader.
+			case Protocol.S2C.EscolhaDaTecnica:
+			{
+				var escolhaDaTecnica = FioDaEscolha.Ler(reader);
+				TelaDeEscolha.Instancia?.Abrir(escolhaDaTecnica);
+				break;
+			}
 
 			// O QUE DA PRA LEVAR DE QUEM ESTA CAIDO AQUI -- a resposta do verbo `saquear`. Quem a desenha e a tela
 			// da mochila, aberta na mochila DELE (`TelaDeInventario.AbrirSaque`). Ver `Protocol.S2C.Saque`.
@@ -3399,6 +3425,8 @@ public partial class GameClient : Node
 
 			// (2026-10-31, o pedido 198) O JORNAL GALACTICO -- a edicao do dia (o aviso no canto) ou a pedida (a janela). Ver `JornalGalactico`.
 			case Protocol.S2C.Jornal: LerJornal(reader); break;
+			// (2026-12-12, o pedido 367) O SERVIDOR TIROU A MINHA TAG DE COMBATE (eu matei quem brigava comigo) -- ver `World.FimDoCombateDoServidor`.
+			case Protocol.S2C.FimDoCombate: FimDoCombate?.Invoke(); break;
 			// (2026-10-31, o pedido 198i) A MISSAO DA PATRULHA de quem e da Patrulha -- ver `GameClient.Patrulha.cs`.
 			case Protocol.S2C.MissaoDaPatrulha: LerMissaoDaPatrulha(reader); break;
 

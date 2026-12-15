@@ -167,6 +167,7 @@ public partial class GameServer
 	private void ApertarAbsorverSg(ServerPlayer majin)
 	{
 		_prontoAbsorver.Remove(majin.Id);
+		majin.Ficha.majin_digestao_ate = 0;   // (2026-12-09, o pedido 343) a saga mede a forma; a digestao e da --majinteste
 		UsarHabilidade(majin, "absorver");
 	}
 

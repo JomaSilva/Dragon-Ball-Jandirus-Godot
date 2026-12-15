@@ -79,13 +79,29 @@ public static partial class Tecnicas
 		Por("Rock_Paper_Scissors", "Jokenpo", Modo.Instantanea, "Você escolhe pedra, papel ou tesoura EM SEGREDO. No aperto seguinte você avanca dois " + "passos e soca: pedra pune quem não está atacando, papel pune quem esta, tesoura pune " + "quem está bloqueando. Acertar a leitura vale dano extra.");
 
 		// ---- lote G4 ----
-		Por("Telepathy", "Telepatia", Modo.Instantanea, "Fala direto na mente de qualquer pessoa do mundo, sem limite de distância. Não alcanca " + "quem está escondido, quem e Android, nem quem tem energia fraca demais pra ser achado. " + "Mande sem alvo pra ver quem da pra alcancar.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o aperto abre a janela das mentes: a descricao nao fala mais do "mande sem alvo" do chat
+		Por("Telepathy", "Telepatia", Modo.Instantanea,
+			"Fala direto na mente de qualquer pessoa do mundo, sem limite de distância. Não alcanca quem está escondido, quem e Android, nem "
+			+ "quem tem energia fraca demais pra ser achado. O aperto abre a janela com as mentes ao alcance: escolha uma e escreva a mensagem.",
+			aba: "Outros");
 		Por("Revive", "Ressuscitar", Modo.Instantanea, "Traz de volta a vida um morto que esteja do seu lado, e o puxa pra onde você esta. O " + "corpo volta inteiro: membros decepados crescem de novo, Ki e fôlego cheios. Você " + "precisa estar vivo pra usar.");
-		Por("RiftTeleport", "Rasgo Dimensional", Modo.Instantanea, "Rasga a realidade e atravessa ate outro mundo. Exige Ki CHEIO e leva TODO ele: você " + "chega do outro lado sem energia nenhuma. Mande sem destino pra ver aonde o rasgo " + "alcanca.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o aperto abre a tela de destinos: a descricao nao fala mais do "mande sem destino" do chat
+		Por("RiftTeleport", "Rasgo Dimensional", Modo.Instantanea,
+			"Rasga a realidade e atravessa ate outro mundo. Exige Ki CHEIO e leva TODO ele: você chega do outro lado sem energia nenhuma. O "
+			+ "aperto abre a tela com os destinos que o rasgo alcanca.",
+			aba: "Outros");
 		Por("Chrono_Trigger", "Gatilho Cronico", Modo.Instantanea, "Crava um ponto no tempo guardando seu corpo como ele está agora: vida, energia, fôlego, " + "idade, lugar -- e ate se você estava vivo. Usar de novo devolve você aquele instante e " + "apaga o ponto. Isso desfaz ate a própria morte.");
 		Por("Life_Suck", "Sugar a Vida", Modo.Instantanea, "Se alimenta da alma de alguém NOCAUTEADO e vivo ao seu lado. A energia maxima da vitima " + "vira energia sua na hora, e uma fatia do poder dela vira poder seu. Não mata -- mas o " + "corpo leva cinco minutos pra conseguir de novo.");
-		Por("DirectSSJ", "Transformacao Direta", Modo.Instantanea, "Pula direto pra qualquer forma que você JA despertou, sem subir a escada degrau por " + "degrau. Não afrouxa nenhum requisito: a forma continua pedindo o poder e a maestria " + "de sempre. Mande sem numero pra ver o que está aberto.", aba: "Formas");
-		Por("Magic_Words", "Palavras Magicas", Modo.Instantanea, "Grava ate dez frases que viram atalhos de fala. Mande sem argumento pra ver as suas, e " + "com numero e texto pra gravar. Depois de gravada, a frase sai com um comando so.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o aperto abre a janela das formas: a descricao nao fala mais do "mande sem numero" do chat
+		Por("DirectSSJ", "Transformacao Direta", Modo.Instantanea,
+			"Pula direto pra qualquer forma que você JA despertou, sem subir a escada degrau por degrau. Não afrouxa nenhum requisito: a forma "
+			+ "continua pedindo o poder e a maestria de sempre. O aperto abre a janela com as formas que estão abertas.",
+			aba: "Formas");
+		// (2026-12-07, o pedido 312) o aperto abre a janela de escolha: a descricao nao manda mais digitar o id
+		Por("Magic_Words", "Palavras Magicas", Modo.Instantanea,
+			"Grava ate dez frases que viram atalhos de fala. O aperto abre a janela: grave cada frase ali, e diga a gravada pelo mesmo "
+			+ "lugar, com um clique so.",
+			aba: "Outros");
 
 		// ---- lote dos PROJETEIS: uma tecnica por tipo de voo ----
 		// Elas sao as tres primeiras do jogo que criam uma entidade que VIAJA (ver
@@ -260,11 +276,17 @@ public static partial class Tecnicas
 		// catalogados como dependentes de sistema que eles nao usam (ver o cabecalho do
 		// `Server/GameServer.Tecnicas.G8.cs`). Nenhum inventa entidade nem sistema novo.
 		Por("Dead", "Ver os Mortos", Modo.Instantanea, "Lista quem, no mundo agora, esta morto. E o servico de quem cuida do Outro Mundo -- e, como o proprio jogo antigo brinca, tambem da pra so olhar a aureola.", aba: "Outros");
-		Por("Go_To_Heaven_Or_Hell", "Ir ao Ceu ou ao Inferno", Modo.Instantanea, "O caminho do juiz do Outro Mundo: leva VOCE ao Ceu ou ao Inferno, na hora. Mande sem destino pra ver os dois.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o aperto abre a tela de destinos: a descricao nao fala mais do "mande sem destino" do chat
+		Por("Go_To_Heaven_Or_Hell", "Ir ao Ceu ou ao Inferno", Modo.Instantanea,
+			"O caminho do juiz do Outro Mundo: leva VOCE ao Ceu ou ao Inferno, na hora. O aperto abre a tela com os dois.", aba: "Outros");
 		Por("Holy_Shortcut", "Atalho Sagrado", Modo.Instantanea, "O atalho secreto entre o Reino Divino e Arconia. Cobra METADE da sua energia e leva junto quem estiver colado em voce. So sai com o corpo parado e inteiro.", aba: "Outros");
 		Por("Detect_Shard", "Detectar a Esmeralda", Modo.Instantanea, "Tenta sentir a energia da Esmeralda Mestra. Ela nao existe mais -- e no jogo antigo o poder tambem nao fazia nada alem de dizer isso.", aba: "Outros");
 		Por("Keep_Body", "Manter o Corpo", Modo.Instantanea, "Liga (e desliga) em quem voce marcou o direito de ficar com o proprio corpo depois de morto: em vez de sumir pro Outro Mundo, o corpo fica onde caiu enquanto houver energia -- com a aureola acesa, e ao alcance de quem quiser ressuscita-lo.", aba: "Outros");
-		Por("Restore_Youth", "Restaurar a Juventude", Modo.Instantanea, "Oferece a quem voce marcou a idade que voce escolher, de 0 a 25 anos. E uma OFERTA: so vale se a pessoa aceitar. Use Restore_Youth:<idade>.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o aperto abre a janela de escolha: a descricao nao manda mais digitar o id
+		Por("Restore_Youth", "Restaurar a Juventude", Modo.Instantanea,
+			"Oferece a quem voce marcou a idade que voce escolher, de 0 a 25 anos. E uma OFERTA: so vale se a pessoa aceitar. A idade se "
+			+ "escolhe na janela que o aperto abre.",
+			aba: "Outros");
 
 		// ---- lote G9: O SELO, E O SIGILO PELO LADO DE QUEM ESCONDE ----
 		// As duas primeiras SO PASSARAM A SER EXIGIVEIS quando o extrator parou de perder o
@@ -339,11 +361,24 @@ public static partial class Tecnicas
 		// numa peca que o port ja tinha (buffs com prazo, salto de zona, paralisia, agarrao, a Final
 		// Explosion). Ver `Server/GameServer.Tecnicas.G11.cs`.
 		Por("Sneak", "Sneak", Modo.Instantanea, "A furtividade do assassino: voce some da vista por alguns instantes (um segundo mais um decimo por ponto de Tecnica). Custa Ki e deixa os golpes especiais em espera por seis segundos. Nao funciona se voce ja estiver invisivel.");
-		Por("Expand_Body", "Expansao do Corpo", Modo.Sustentada, "Infla os musculos com Ki: ofensiva e defesa fisica sobem por grau, e a velocidade cai. Use Expand_Body:1, :2 ou :3 (e :0 pra relaxar). Cada grau custa uma mordida de Ki e o corpo continua pagando aos poucos; com Ki quase zerado ele relaxa sozinho. Ocupa o mesmo lugar dos buffs de corpo e nao convive com as laminas de Ki.");
+		// (2026-12-07, o pedido 312) o aperto abre a janela de escolha: a descricao nao manda mais digitar o id
+		Por("Expand_Body", "Expansao do Corpo", Modo.Sustentada,
+			"Infla os musculos com Ki: ofensiva e defesa fisica sobem por grau, e a velocidade cai. O grau (1 a 3, ou relaxar) se escolhe "
+			+ "na janela que o aperto abre. Cada grau custa uma mordida de Ki e o corpo continua pagando aos poucos; com Ki quase zerado ele "
+			+ "relaxa sozinho. Ocupa o mesmo lugar dos buffs de corpo e nao convive com as laminas de Ki.");
 		Por("Majin", "Majin", Modo.Sustentada, "Canaliza os proprios demonios na forma Majin: um pedaco do seu poder vira soma fixa, a ofensiva fisica sobe 30%, o Ki regenera mais rapido e a raiva sobe mais devagar. Aperte de novo pra voltar ao normal.");
 		Por("Shackle", "Grilhao", Modo.Instantanea, "Prende as pernas de quem voce marcou com uma aura de interferencia: a velocidade dele cai por alguns segundos (quanto melhor a sua pericia de debuff, menos ela cai, mas mais tempo dura). Compartilha a espera com a Paralysis e o Solar Flare.");
-		Por("Devil_Bringer", "Devil Bringer", Modo.Instantanea, "Rasga um buraco na realidade e some -- levando junto quem estiver colado em voce. Exige Ki CHEIO e leva TODO ele. Um poder demoniaco: alcanca o Inferno, mas nunca o Ceu. Mande sem destino pra ver aonde ele chega.", aba: "Outros");
-		Por("Kai_Kai", "Kai Kai", Modo.Instantanea, "O teleporte dos Kaioshin: abre a tela com os planetas conhecidos -- os doze de sempre e os mundos gerados que algum jogador já pisou, com o nome do batismo. Escolha um e você grita 'Kai Kai!' e aparece lá na hora, num clarão, levando quem estiver colado em você. Exige Ki CHEIO e leva TODO ele. Alcança até o Paraíso.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o Devil Bringer e o funil do Kai Kai: a mesma tela (sem o Ceu) e o mesmo preco
+		Por("Devil_Bringer", "Devil Bringer", Modo.Instantanea,
+			"Rasga um buraco na realidade e some -- levando junto quem estiver colado em voce. Um poder demoniaco: abre a mesma tela do "
+			+ "Kai Kai, com os planetas conhecidos e os mundos gerados que algum jogador ja pisou -- menos o Ceu. Gasta so um pouco de Ki.",
+			aba: "Outros");
+		// (2026-12-07, o pedido 312) o preco dito como e desde o pedido 135 (o "Ki CHEIO" mentia)
+		Por("Kai_Kai", "Kai Kai", Modo.Instantanea,
+			"O teleporte dos Kaioshin: abre a tela com os planetas conhecidos -- os doze de sempre e os mundos gerados que algum jogador já "
+			+ "pisou, com o nome do batismo. Escolha um e você grita 'Kai Kai!' e aparece lá na hora, num clarão, levando quem estiver "
+			+ "colado em você. Gasta só um pouco de Ki. Alcança até o Paraíso.",
+			aba: "Outros");
 		Por("Instant_Transmission", "Teletransporte", Modo.Instantanea, "Na aba Sense, o botão Teletransportar leva até aquela pessoa. São cinco níveis, como o Sense, e o nível limita a distância (o universo inclui o Outro Mundo). Fique parado enquanto se concentra (no máximo 5 segundos). Quem medita a 1 tile vai junto se você também estiver meditando; quem você segura ou carrega vai junto. Custa energia e vai ficando mais fácil com a distância percorrida. A maestria (+2% a cada viagem completa; Yardrat +3%) baixa o Ki até um quarto e a concentração até um quinto -- e em quem está no campo de visão ela cai a 0,2 s, rápida o bastante pra usar no meio da luta.", aba: "Outros");
 		// (2026-10-29, o pedido 158) o selo que barra o Instant Transmission dos outros -- a skill do tier 2 da Magia (`BloqueioDeTeleporte`)
 		Por(BloqueioDeTeleporte.Verbo, "Bloqueio de Teleporte", Modo.Sustentada, "Sela a sua energia: enquanto estiver ligado, ninguém se teleporta até você pelo Instant Transmission -- nem quem já estava se concentrando em você. Apertar de novo desliga.", aba: "Outros");
@@ -351,7 +386,12 @@ public static partial class Tecnicas
 		Por("Self_Destruct", "Autodestruicao", Modo.Instantanea, "So com alguem AGARRADO. O primeiro aperto comeca a juntar energia (voce fica preso no lugar e o poder cresce a cada dois segundos e meio); o segundo detona: quem esta nos seus bracos leva a explosao inteira, quem esta a ate tres tiles leva uma parte -- e voce leva a mesma explosao. Carregando alem de vinte, 75% de chance de MORRER junto.");
 		Por("Psycho_Thread", "Fio Psiquico", Modo.Sustentada, "Liga e desliga os fios dos Herans. Com eles ligados, o duplo clique no chao deixa de ser Zanzoken e passa a ARMAR um fio de paralisia embaixo dos seus pes por cinco segundos: quem pisar nele fica com as pernas trancadas. Custa cem vezes o seu dreno-base por fio.");
 		Por("Freeze", "Congelar o Tempo", Modo.Instantanea, "Congela todo mundo a vista por alguns segundos (mais tempo quanto maior a sua pericia de Ki, menos quanto mais forte o alvo). Exige mais de um quarto do Ki -- e METADE do que voce tem vai embora, uma vez so, se alguem for congelado.");
-		Por("Observe", "Observar", Modo.Instantanea, "Projeta a mente ate alguem e sente onde ele esta e o que o cerca: o mundo, a hora, a condicao dele e quem esta por perto. Nao alcanca quem esconde o poder, Androides nem energia fraca demais. Observe:<nome>; Observe sem nome solta.", aba: "Outros");
+		// (2026-12-07, o pedido 312) o aperto abre a janela de escolha: a descricao nao manda mais digitar o id
+		Por("Observe", "Observar", Modo.Instantanea,
+			"Projeta a mente ate alguem e sente onde ele esta e o que o cerca: o mundo, a hora, a condicao dele e quem esta por perto. Nao "
+			+ "alcanca quem esconde o poder, Androides nem energia fraca demais. A janela do aperto escolhe quem; apertar de novo enquanto "
+			+ "observa solta.",
+			aba: "Outros");
 		Por("Unlock_Potential", "Despertar o Potencial", Modo.Instantanea, "O ritual do Anciao: oferece a quem esta marcado ao seu lado (ou a voce mesmo) despertar o potencial adormecido -- UMA vez na vida. O poder base sobe uma fracao por ponto de Potencial da raca, e o potencial acumulado por idade e treino vira poder na hora. Quem recebe precisa aceitar na aba Other.", aba: "Outros");
 		Por("Give_Power", "Dar Poder", Modo.Sustentada, "Transfere a sua energia pra quem esta marcado ou perto: um por cento do seu Ki maximo a cada quinto de segundo, curando um pouco a cada dose. Quando a energia acaba (ou voce para), voce DESMAIA. Aperte de novo pra parar.");
 
@@ -362,21 +402,20 @@ public static partial class Tecnicas
 		Por("Study_Other", "Estudar Outro", Modo.Sustentada,
 			"Fica observando alguem a ate dez tiles e aprende com o que ve: a cada segundo, toda "
 			+ "habilidade da Mente que a pessoa tem num nivel MAIS ALTO que o seu adianta o seu "
-			+ "progresso nela. Study_Other:<nome> comeca; apertar de novo para. Perder o alvo de "
+			+ "progresso nela. A janela do aperto (ou o duplo clique) escolhe quem e comeca; apertar de novo para. Perder o alvo de "
 			+ "vista tambem para. Com uma habilidade em FOCO o ganho e dez vezes maior -- e so nela.",
 			aba: "Outros");
 
 		Por("Focus_Skill", "Focar Habilidade", Modo.Instantanea,
-			"Escolhe em qual habilidade da Mente o seu estudo vai se concentrar. Focus_Skill sem nome "
-			+ "lista as suas e diz qual esta escolhida; Focus_Skill:nenhuma solta o foco e volta a "
-			+ "aprender um pouco de tudo.",
+			"Escolhe em qual habilidade da Mente o seu estudo vai se concentrar. O aperto lista as suas e diz qual esta escolhida, e a "
+			+ "janela escolhe o foco -- ou nenhum, que solta o foco e volta a aprender um pouco de tudo.",
 			aba: "Outros");
 
 		Por("Write_Teachings", "Escrever Ensinamentos", Modo.Sustentada,
 			"Escreve um livro sobre uma habilidade da Mente que voce ja subiu. So se escreve "
 			+ "MEDITANDO, e leva um minuto por nivel que voce tem nela. O livro fica na sua mochila e "
 			+ "ensina qualquer um que ja saiba aquela habilidade e ainda esteja na METADE do seu "
-			+ "nivel ou abaixo -- some ao ser lido. Write_Teachings:parar desiste e perde o escrito.",
+			+ "nivel ou abaixo -- some ao ser lido. O Parar de escrever, na janela do aperto, desiste e perde o escrito.",
 			aba: "Outros");
 
 		// ---- (2026-10-16) A SAGA DO CORRUPTED MAJIN: a ativa que vem com a Forma Pura ----

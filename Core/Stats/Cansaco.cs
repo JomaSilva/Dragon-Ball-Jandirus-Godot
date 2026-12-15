@@ -93,6 +93,8 @@ public static class Cansaco
 	// corte perdeu o "ou medite" (meditar nao enche o vigor mais depressa -- ele so volta pela digestao, `Nutricao.Digerir`); e o
 	// estomago vazio e avisado a cada tentativa (o "seu estomago ronca" do servidor sai uma vez so, pela bandeira `Hungry`). As frases
 	// moram aqui pro servidor e as bancadas lerem as mesmas; quem as diz e o `GameServer.VigorDoTreino.cs`.
+	// (2026-12-07, o pedido 314) PRO MORTO NENHUMA DELAS FALA DE COMIDA: o vigor dele volta sem ela (`Nutricao.Digerir`) -- o dono: *"faca q
+	// morto n perca fome pq la n tem comida"*.
 
 	/// <summary>
 	/// QUANTOS SEGUNDOS DE DESCANSO FALTAM PRA ESTE CORPO AGUENTAR UM PASSE DE TREINO, pela digestao de agora
@@ -106,9 +108,14 @@ public static class Cansaco
 		return volta > 0 ? falta / volta : double.PositiveInfinity;
 	}
 
-	/// <summary>A recusa do T exausto, com quanto falta (<see cref="SegundosAteAguentarTreinar"/>; infinito = o estomago vazio).</summary>
-	public static string FraseDoTreinoRecusado(double segundosQueFaltam) =>
-		double.IsFinite(segundosQueFaltam)
+	/// <summary>
+	/// A recusa do T exausto, com quanto falta (<see cref="SegundosAteAguentarTreinar"/>; infinito = o estomago vazio). Pro
+	/// <paramref name="morto"/> (2026-12-07, o pedido 314), so o quanto falta: o vigor dele volta sem comida -- o dono: *"la n tem comida"*.
+	/// </summary>
+	public static string FraseDoTreinoRecusado(double segundosQueFaltam, bool morto) =>
+		morto && double.IsFinite(segundosQueFaltam)
+			? $"você está exausto: faltam uns {Math.Max(Math.Ceiling(segundosQueFaltam), 1):0} s de descanso pra poder treinar."
+			: double.IsFinite(segundosQueFaltam)
 			? $"você está exausto: faltam uns {Math.Max(Math.Ceiling(segundosQueFaltam), 1):0} s de descanso pra poder treinar. É a comida que recupera o vigor: sem nada no estômago ele não volta."
 			: FraseDoExaustoSemComida;
 
@@ -116,9 +123,14 @@ public static class Cansaco
 	public const string FraseDoExaustoSemComida =
 		"você está exausto e com o estômago vazio: sem comida o vigor não volta. Coma alguma coisa pra poder treinar.";
 
-	/// <summary>O corte do treino que esvaziou o vigor (`GameServer.PagarOVigorDoTreino`) -- sem o "ou medite" de antes.</summary>
+	/// <summary>
+	/// O corte do treino que esvaziou o vigor (`GameServer.PagarOVigorDoTreino`) -- sem o "ou medite" de antes. (2026-12-07, o pedido 314) O
+	/// MORTO, vazio ou nao, ouve uma frase sem comida: ele nao precisa dela (`Nutricao.Digerir`; o dono: *"la n tem comida"*).
+	/// </summary>
 	public static string FraseDoTreinoQueParou(Fighter f) =>
-		f.CurrentNutrition <= 0
+		f.dead
+			? "você está exausto: o treino para. Descanse até o vigor voltar."
+			: f.CurrentNutrition <= 0
 			? "você está exausto: o treino para. Com o estômago vazio o vigor não volta: coma alguma coisa."
 			: "você está exausto: o treino para. Descanse até o vigor voltar -- é a comida que você digere que o recupera.";
 

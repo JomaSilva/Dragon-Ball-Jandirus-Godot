@@ -579,6 +579,63 @@ public sealed partial class GameServer
 		return vivo.Name;
 	}
 
+	// =====================================================================
+	// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS -- a familia AU do robo
+	// =====================================================================
+	/// <summary>(2026-12-11, o pedido 361) O chao, a maquina, a maestria e o limite do corpo deste corpo -- o que a familia AU mexe e devolve.</summary>
+	internal (double Chao, double DaMaquina, double Maestria, double Limite) PalcoV30_GravidadeDoCorpo(int id) =>
+		_players.TryGetValue(id, out ServerPlayer? pl)
+			? (pl.Ficha.Planetgrav, pl.Ficha.gravmult, pl.Ficha.GravMastered, pl.Ficha.weight_cap_hw)
+			: (1, 0, 1, 0);
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O CHAO PUXA ISTO, com esta maestria e a maquina desligada: so os numeros da ficha. Quem acompanha o peso e o
+	/// passe de producao (`Treinar`), e a ficha lenta sai sozinha. `curar` levanta o corpo inteiro (o peso acima do limite esmaga).
+	/// </summary>
+	internal void PalcoV30_Gravidade(int id, double chao, double maestria, bool curar = false)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return;
+		pl.Ficha.Planetgrav = chao;
+		pl.Ficha.gravmult = 0;
+		pl.Ficha.GravMastered = maestria;
+		if (curar) pl.Combate?.Curar();
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) Devolve o que o `PalcoV30_GravidadeDoCorpo` leu, desliga o ganho automatico e levanta o corpo (o peso acima
+	/// do limite esmagou durante a familia: a proxima nao herda o estrago).
+	/// </summary>
+	internal void PalcoV30_DevolverOCorpo(int id, (double Chao, double DaMaquina, double Maestria, double Limite) antes)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return;
+		pl.Ficha.Planetgrav = antes.Chao;
+		pl.Ficha.gravmult = antes.DaMaquina;
+		pl.Ficha.GravMastered = antes.Maestria;
+		pl.Ficha.weight_cap_hw = antes.Limite;
+		pl.Ficha.pesoAlvo = 0;
+		pl.SigAtributos = "";
+		pl.Combate?.Curar();
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) UM PESO QUE CHEGA A ESTE GANHO NO 100%, nesta gravidade: o limite do corpo vai a um numero redondo (o dobro do
+	/// de agora, no minimo 20.000 -- o recorde nao desce, e o corpo nao o alcanca sozinho na cena), e o peso vai pra mochila. Devolve o id dele.
+	/// </summary>
+	internal string PalcoV30_PesoQueChegaA(int id, double vezes)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return "";
+		Jandirus.Core.Stats.Fighter f = pl.Ficha;
+		f.weight_cap_hw = Math.Max(Math.Ceiling(2 * f.weight_cap_hw), 20_000);
+		string pesos = PesoDeTreino.IdDe(vezes / 2 * f.weight_cap_hw / Math.Max(Jandirus.Core.Stats.Esmagamento.Gravidade(f), 1), "");
+		pl.Mochila.Guardar(pesos);
+		MandarMochila(pl);
+		pl.SigAtributos = "";
+		return pesos;
+	}
+
+	/// <summary>(2026-12-11, o pedido 361) O ganho automatico deste corpo, como o servidor o tem (-1 sem o corpo).</summary>
+	internal double PalcoV30_AlvoDoPeso(int id) => _players.TryGetValue(id, out ServerPlayer? pl) ? pl.Ficha.pesoAlvo : -1;
+
 	/// <summary>Os corpos forjados pela bancada saem do mundo (o vivo da transmissao) -- o jogador nao e um deles.</summary>
 	internal void PalcoV30_LimparOsCorposDaBancada() => LimparTudoDaBancada();
 }

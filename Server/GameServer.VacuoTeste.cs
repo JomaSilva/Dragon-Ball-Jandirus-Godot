@@ -207,6 +207,10 @@ public partial class GameServer
 		GD.Print($"[vacuo]   defeitos injetados : {defeitos}   ({defeitos - cegos} pegos, {cegos} passaram batido)");
 		GD.Print($"[vacuo]   provas sem rodar   : {semCobertura}");
 		foreach (string b in buracos) GD.PrintErr($"[vacuo]     - {b}");
+		// (2026-12-08, o pedido 321) O PLACAR NO FORMATO DAS OUTRAS BANCADAS (`N OK, M FALHA`), pro juiz do ciclo de publicacao: verde e
+		// prova verde e defeito pego; vermelho e prova vermelha, defeito que passou batido e prova que nao rodou. Antes da linha de fim,
+		// que e a que quem roda a bancada espera.
+		GD.Print($"[vacuo] ===== {provas - falhas + defeitos - cegos} OK, {falhas + cegos + semCobertura} FALHA =====");
 		GD.Print(falhas == 0 && cegos == 0
 			? "[vacuo] ================ OK -- toda familia esta verde E sabe ficar vermelha ================"
 			: "[vacuo] ================ ATENCAO -- ha familia vermelha ou cega acima ================");
@@ -437,10 +441,13 @@ public partial class GameServer
 	};
 
 	// =====================================================================
-	// FAMILIA 2 -- AS TRES RACAS QUE O DONO NOMEOU
+	// FAMILIA 2 -- AS RACAS QUE O DONO NOMEOU
 	// =====================================================================
 	/// <summary>
-	/// *"todas as racas MENOS a FROST DEMON, ALIEN e MAJIN"*.
+	/// *"todas as racas MENOS a FROST DEMON, ALIEN e MAJIN"*. E desde 2026-12-08 (o pedido 321) o Kai e o Demon:
+	/// *"E kaio e demonios deveriam respirar no espaco tb igual frost demons, majins"*.
+	/// O Demigod, que nasce no Ceu e no Inferno junto com eles, e o Yardrat, que respira no DM, continuam PERDENDO: o dono nao os
+	/// nomeou.
 	///
 	/// **UMA LINHA POR RACA, COM O NOME.** "Alguem nao perde" ficaria verde com a regra invertida, e
 	/// "as tres nao perdem" ficaria verde com a lista vazia se ninguem perdesse. Por isso as tres
@@ -455,8 +462,8 @@ public partial class GameServer
 	/// </summary>
 	private FamiliaDoVacuo AsTresRacasDoDono() => new()
 	{
-		Nome = "FAMILIA 2 -- FROST DEMON, ALIEN E MAJIN NAO PERDEM (uma linha por raca)",
-		Frase = "todas as racas MENOS a FROST DEMON, ALIEN e MAJIN",
+		Nome = "FAMILIA 2 -- FROST DEMON, ALIEN, MAJIN, KAI E DEMON NAO PERDEM (uma linha por raca)",
+		Frase = "todas as racas MENOS a FROST DEMON, ALIEN e MAJIN / (2026-12-08) E kaio e demonios deveriam respirar no espaco tb igual frost demons, majins",
 		Provas = p =>
 		{
 			ServerPlayer icer = CorpoDeVacuo("Frost Demon (proto 'Icer')", Jandirus.Core.Races.FormasDeFrost.Raca, ZonaDoEspaco);
@@ -464,10 +471,18 @@ public partial class GameServer
 			ServerPlayer alien = CorpoDeVacuo("Alien", "Alien", ZonaDoEspaco);
 			ServerPlayer majin = CorpoDeVacuo("Majin", "Majin", ZonaDoEspaco);
 			ServerPlayer filho = CorpoDeVacuo("filho de Majin com humana", "Human", ZonaDoEspaco, racaDoPai: "Majin");
+			// (2026-12-08, o pedido 321) as duas racas novas, e o meio-sangue de pai Demon pela regra de sempre (`racaDoPai`)
+			ServerPlayer kai = CorpoDeVacuo("Kai", "Kai", ZonaDoEspaco);
+			ServerPlayer demon = CorpoDeVacuo("Demon", "Demon", ZonaDoEspaco);
+			ServerPlayer filhoDeDemon = CorpoDeVacuo("filho de Demon com humana", "Human", ZonaDoEspaco, racaDoPai: "Demon");
 
 			ServerPlayer saiyan = CorpoDeVacuo("Saiyajin", "Saiyan", ZonaDoEspaco);
 			ServerPlayer humano = CorpoDeVacuo("Humano", "Human", ZonaDoEspaco);
 			ServerPlayer namek = CorpoDeVacuo("Namekuseijin", "Namekian", ZonaDoEspaco);
+			// (2026-12-08, o pedido 321) ...e o que o pedido NAO nomeou continua sufocando: o Demigod (Ceu e Inferno, como o Kai e o
+			// Demon) e o Yardrat (que respira no DM)
+			ServerPlayer demigod = CorpoDeVacuo("Demigod", "Demigod", ZonaDoEspaco);
+			ServerPlayer yardrat = CorpoDeVacuo("Yardrat", "Yardrat", ZonaDoEspaco);
 
 			var antes = new Dictionary<int, double>();
 			foreach (ServerPlayer pl in _corposDoVacuo) antes[pl.Id] = MenorNucleo(pl);
@@ -487,16 +502,24 @@ public partial class GameServer
 			NaoPerdeu(alien);
 			NaoPerdeu(majin);
 			NaoPerdeu(filho);
+			NaoPerdeu(kai);
+			NaoPerdeu(demon);
+			NaoPerdeu(filhoDeDemon);
 
 			Perdeu(saiyan);
 			Perdeu(humano);
 			Perdeu(namek);
+			Perdeu(demigod);
+			Perdeu(yardrat);
 
 			// E A DIVERGENCIA MEDIDA, dita e nao escondida: o DM da folego a DEZESSEIS racas e este
-			// port da a TRES, porque foi o que o dono pediu. Ver o cabecalho de `Core/World/Vacuo.cs`.
-			p.Prova("a lista deste port tem as 3 do dono (e as 2 grafias de Frost Demon), e nao as 16 do DM",
-					Vacuo.RacasQueRespiram.Length == 4
-					&& !Vacuo.RacaRespira("Yardrat") && !Vacuo.RacaRespira("Kai") && !Vacuo.RacaRespira("Android"),
+			// port da a CINCO, porque foi o que o dono pediu. Ver o cabecalho de `Core/World/Vacuo.cs`.
+			// (2026-12-08, o pedido 321) ESTA REGUA MUDOU DE PROPOSITO: eram 3 racas (4 nomes, o Frost Demon escrito duas vezes) e o Kai
+			// era a prova de que a lista nao era a do DM; agora sao 5 (6 nomes), com o Kai e o Demon, e o Yardrat, o Android e o Demigod
+			// continuam de fora.
+			p.Prova("a lista deste port tem as 5 do dono (e as 2 grafias de Frost Demon), e nao as 16 do DM",
+					Vacuo.RacasQueRespiram.Length == 6 && Vacuo.RacaRespira("Kai") && Vacuo.RacaRespira("Demon")
+					&& !Vacuo.RacaRespira("Yardrat") && !Vacuo.RacaRespira("Android") && !Vacuo.RacaRespira("Demigod"),
 					string.Join(", ", Vacuo.RacasQueRespiram));
 		},
 		Defeitos =
@@ -504,10 +527,29 @@ public partial class GameServer
 			("a lista racial sumiu -- so traje e cargo salvam",
 			 s => s.Respira = (_, _, cargo, traje) => cargo || traje),
 
-			("so a grafia 'Frost Demon' entrou na lista, e 'Icer' (o nome do PROTO) ficou de fora",
+			// (2026-12-08, o pedido 321) ESTE DEFEITO ERA "so a grafia 'Frost Demon' entrou na lista, e 'Icer' (o nome do PROTO) ficou de
+			// fora", e estava CEGO desde que a raca virou "Frost Demon" (`FormasDeFrost.Raca`; o "Icer" e a chave velha, que a carga
+			// reescreve): os dois corpos Frost desta familia tem a mesma raca, e ela ficava verde com ele dentro (a rodada de 2026-10-21
+			// ja dizia ATENCAO). Virou o Frost Demon inteiro de fora.
+			("o Frost Demon ficou de fora da lista (as duas grafias)",
 			 s => s.Respira = (raca, pai, cargo, traje) => cargo || traje
-				  || EhUmaDestas(raca, "Frost Demon", "Alien", "Majin")
-				  || EhUmaDestas(pai, "Frost Demon", "Alien", "Majin")),
+				  || (Vacuo.RacaRespira(raca) && !Jandirus.Core.Races.FormasDeFrost.EhFrost(raca ?? ""))
+				  || (Vacuo.RacaRespira(pai) && !Jandirus.Core.Races.FormasDeFrost.EhFrost(pai ?? ""))),
+
+			// (2026-12-08, o pedido 321) o Kai e o Demon, cada um de fora, e a lista que cresce alem do que o dono nomeou
+			("o Kai ficou de fora da lista (o pedido 321 pela metade)",
+			 s => s.Respira = (raca, pai, cargo, traje) => cargo || traje
+				  || (Vacuo.RacaRespira(raca) && !EhUmaDestas(raca, "Kai"))
+				  || (Vacuo.RacaRespira(pai) && !EhUmaDestas(pai, "Kai"))),
+
+			("o Demon ficou de fora da lista (o filho de Demon junto)",
+			 s => s.Respira = (raca, pai, cargo, traje) => cargo || traje
+				  || (Vacuo.RacaRespira(raca) && !EhUmaDestas(raca, "Demon"))
+				  || (Vacuo.RacaRespira(pai) && !EhUmaDestas(pai, "Demon"))),
+
+			("a lista ganhou racas que o dono nao nomeou (o Yardrat do DM, o Demigod do Ceu e do Inferno)",
+			 s => s.Respira = (raca, pai, cargo, traje) => Vacuo.RespiraNoVacuo(raca, pai, cargo, traje)
+				  || EhUmaDestas(raca, "Yardrat", "Demigod")),
 
 			("a raca do PAI foi ignorada (filho de Majin passou a sufocar)",
 			 s => s.Respira = (raca, _, cargo, traje) => Vacuo.RespiraNoVacuo(raca, null, cargo, traje)),
@@ -1095,6 +1137,9 @@ public partial class GameServer
 			Gestacao meioMajin = FornadaDeVacuo(("Human", "Majin"));
 			Gestacao umEmQuatro = FornadaDeVacuo(("Human", ""), ("Saiyan", ""), ("Majin", ""), ("Namekian", ""));
 			Gestacao ninguem = FornadaDeVacuo(("Human", ""), ("Saiyan", ""), ("Namekian", ""), ("Human", ""));
+			// (2026-12-08, o pedido 321) o Kai e o Demon entraram na lista: o doador de um dos dois da o folego, como o Majin
+			Gestacao soKai = FornadaDeVacuo(("Kai", ""));
+			Gestacao soDemon = FornadaDeVacuo(("Demon", ""));
 
 			void Deriva(string oQue, Gestacao g, bool esperado)
 			{
@@ -1114,6 +1159,8 @@ public partial class GameServer
 				   umEmQuatro, true);
 			Deriva("quatro doadores que NAO respiram nao dao folego nenhum (a metade que segura "
 				   + "todas as linhas de cima)", ninguem, false);
+			Deriva("(o pedido 321) uma fornada com um KAI respira", soKai, true);
+			Deriva("(o pedido 321) ...e uma com um DEMON tambem", soDemon, true);
 
 			p.Prova("a raca 'BioAndroid' NAO esta na lista do Core -- o folego e do DNA e nao do cracha "
 					+ "(cravar a raca la seria o conserto errado, e e o que o DM faz)",
@@ -1133,6 +1180,11 @@ public partial class GameServer
 			ServerPlayer bioMeio = BioDeVacuo("bio de doador meio-Majin", meioMajin);
 			ServerPlayer bioMisto = BioDeVacuo("bio de 4 doadores, UM deles Majin", umEmQuatro);
 			ServerPlayer bioHumano = BioDeVacuo("bio de 4 doadores que nao respiram", ninguem);
+			// (2026-12-08, o pedido 321) O BIO DE DOADOR KAI, o de agora e o que nasceu ANTES do pedido: o parto daquele gravou o bit pela
+			// lista daquele dia (sem o Kai: falso), e e o sangue guardado no parto que o faz respirar agora
+			ServerPlayer bioKai = BioDeVacuo("bio de doador Kai", soKai);
+			ServerPlayer bioKaiDeAntes = BioDeVacuo("bio de doador Kai nascido antes do pedido 321 (o bit do parto falso)", soKai);
+			bioKaiDeAntes.Ficha.bio_dna_respira = false;
 
 			var antes = new Dictionary<int, double>();
 			foreach (ServerPlayer pl in _corposDoVacuo) antes[pl.Id] = MenorNucleo(pl);
@@ -1148,6 +1200,8 @@ public partial class GameServer
 			NaoPerdeu(bioIcer);
 			NaoPerdeu(bioMeio);
 			NaoPerdeu(bioMisto);
+			NaoPerdeu(bioKai);
+			NaoPerdeu(bioKaiDeAntes);
 
 			p.Prova("...e o bio de doadores que nao respiram PERDE, no mesmo segundo, ao lado deles -- "
 					+ "mesma raca, mesma ParentRace, mesma zona, DNA diferente (no DM este respiraria: "
@@ -1181,6 +1235,10 @@ public partial class GameServer
 
 			("todo bio-androide passou a respirar, com ou sem DNA (o DM 1:1 -- que NAO e o pedido)",
 			 s => s.FolegoDoDna = _ => true),
+
+			// (2026-12-08, o pedido 321)
+			("o funil voltou a ler so o bit do parto (o bio de doador Kai nascido antes do pedido 321 sufoca)",
+			 s => s.FolegoDoDna = f => f.bio_dna_respira),
 
 			("o folego concedido parou de chegar ao funil (a linha do `||` em `SufocaAgora`)",
 			 s => s.Respira = (raca, pai, _, traje) => Vacuo.RespiraNoVacuo(raca, pai, false, traje)),
@@ -1337,6 +1395,8 @@ public partial class GameServer
 		bio.Ficha.bio_lab_born = true;
 		bio.Ficha.bio_stage = Jandirus.Core.Races.BioAndroids.Larva;
 		bio.Ficha.bio_dna_respira = PulmaoDaFornada(g) != null;
+		// (2026-12-08, o pedido 321) E O SANGUE, pela mesma linha do parto (`NascerBioAndroide`): o funil tambem o le
+		bio.Ficha.bio_racas_dna = Jandirus.Core.Races.SangueDoBio.DaFornada(g.Amostras.Select(SangueDaAmostra));
 		return bio;
 	}
 

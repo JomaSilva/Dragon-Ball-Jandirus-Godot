@@ -152,6 +152,7 @@ public partial class RoboDasAbas : Node
 		await F15_Skills(menu, cli);
 		await F16_Admin(menu, cli);
 		await F17_Alunos(menu, cli);
+		await Teclas.ComTeclasDeTesteDoGuia(() => F18_Guia(menu, cli)); // (2026-12-14, o pedido 376)
 		F99_ATiraAntesXDepois();
 
 		menu.Fechar();
@@ -200,6 +201,11 @@ public partial class RoboDasAbas : Node
 			Button? b = Botao(menu, aba);
 			Checa($"a aba '{aba}' tem botao na barra", b != null);
 			if (b == null) continue;
+			if (aba == MenuJogo.AbaDoGuia)
+			{
+				Ancestral<ScrollContainer>(b)?.EnsureControlVisible(b);
+				MedirIndiceDoGuia(menu, b);
+			}
 			await Clicar(b);
 			await Quadros(4);
 			Checa($"...e clicar nele abre '{aba}'", menu.AbaDeTeste == aba, menu.AbaDeTeste);

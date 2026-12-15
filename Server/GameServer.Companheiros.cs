@@ -202,6 +202,9 @@ public sealed partial class GameServer
 		f.Ki = f.MaxKi;
 		f.PowerLevel();
 
+		// (2026-12-15, o pedido 389) Cada vez que a capsula abre nasce um corpo novo. O nome pode ter mudado, a especie fica.
+		if (c.Especie == Companheiros.DoSaibaman.Nome) EnsinarOVooAoNpc(corpo);
+
 		PorNoMundo(corpo);
 		corpo.Combate.Letal = dono.Combate?.Letal ?? false;
 		TrocarAparencias(corpo);
@@ -281,6 +284,9 @@ public sealed partial class GameServer
 	/// <summary>A ordem de atacar (ou matar) o alvo marcado, pra criatura de capsula e pro aliado (a aba Allies) -- a mesma regra.</summary>
 	private void MandarAtacar(ServerPlayer pl, ServerPlayer corpo, CompanheiroSolto s, Companheiro c, bool matar)
 	{
+		// (2026-12-15, o pedido 387) Uma ordem de ataque nao pode tornar letal o treino em andamento.
+		if (_treinosDeAmizade.ContainsKey(corpo.Id)) { Avisar(pl, $"{corpo.Name} está ocupado agora."); return; }
+
 		if (!EntendeAOrdem(pl, c, matar ? Companheiros.IntDeMatar : Companheiros.IntDeObedecer)) return;
 		if (pl.AlvoId == 0 || !_players.TryGetValue(pl.AlvoId, out ServerPlayer? alvo)) { Avisar(pl, "marque um alvo primeiro (duplo clique)."); return; }
 		if (alvo == corpo || alvo == pl || alvo.Zone.Hash != pl.Zone.Hash || alvo.Ficha.dead
@@ -302,8 +308,10 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>O `resetState()`: sem presa, e com o corpo refeito (`B.RegrowLimb(); B.health = B.maxhealth`).</summary>
-	private static void LargarAPresa(ServerPlayer corpo, CompanheiroSolto s)
+	private void LargarAPresa(ServerPlayer corpo, CompanheiroSolto s)
 	{
+		// (2026-12-15, o pedido 387) Parar durante o treino encerra o treino. O reset da ordem de ataque curaria o parceiro no meio da luta.
+		if (_treinosDeAmizade.TryGetValue(corpo.Id, out var treino)) { EncerrarOTreinoDeAmizade(treino, FimDoTreinoDeAmizade.Parou); return; }
 		s.Presa = 0;
 		if (corpo.Ficha.KO || corpo.Ficha.dead) return;
 		corpo.Combate.Corpo.Restaurar();
@@ -501,6 +509,9 @@ public sealed partial class GameServer
 		}
 		if (corpo.Ficha.dead || corpo.Ficha.KO) { corpo.Moving = false; return false; }
 		const float T = ZoneCollision.TileSize;
+
+		// (2026-12-15, o pedido 387) O treino vem antes dos reflexos e da ordem de seguir. A troca de zona ainda recolhe a criatura.
+		if (_treinosDeAmizade.TryGetValue(corpo.Id, out var treinoDoDono)) return GuiarOTreinoDeAmizade(corpo, treinoDoDono, out presa, out destino);
 
 		// OS DOIS REFLEXOS, pra quem tem a ordem ligada: o alvo de quem o dono esta batendo, e quem bate no dono.
 		if (s.Presa == 0 && CriaturaDoSolto(s) is { } c)

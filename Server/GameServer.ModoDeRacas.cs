@@ -58,6 +58,14 @@ public partial class GameServer
 		// (2026-12-06, o pedido 300) A PORCENTAGEM DOS GANHOS ATE A DERROTA DO VEGETA NA TERRA -- ver `GameServer.GanhoDaSaga.cs`. O arquivo de
 		// antes nao a tem: vale o padrao do dono, 1%.
 		public double PorcentoDosGanhosAteOVegeta { get; set; } = Jandirus.Core.Stats.CorteDaSaga.PorcentoPadrao;
+		// (2026-12-08, o pedido 323) o BP inicial de raca e classe -- ver `GameServer.BpInicial.cs`. O arquivo de antes nao tem o campo: ligado.
+		public bool BpInicialDeRacaEClasse { get; set; } = true;
+		// (2026-12-11, o pedido 369) O PROXIMO MUNDO: as escolhas do admin pra proxima limpeza total -- ver `GameServer.Limpeza.cs`. O arquivo
+		// de antes nao tem os campos: tudo "como hoje" (o modo vai por extenso, como o de cima; vazio = como hoje).
+		public bool ProximoMundoSemCampeao { get; set; }
+		public bool? ProximoMundoBpInicial { get; set; }
+		public string ProximoMundoRacas { get; set; } = "";
+		public bool ProximoMundoSemPlanetaVegeta { get; set; }
 	}
 
 	private static string TextoDoModo(ModoDeRacas modo) => modo == ModoDeRacas.Aleatorio ? "aleatorio" : "padrao";
@@ -99,6 +107,8 @@ public partial class GameServer
 		GD.Print($"[server] racas dos personagens novos: {SorteioDeRaca.Nome(ModoDeRacas)}");
 		// (2026-12-06, o pedido 300) e a porcentagem dos ganhos ate a derrota do Vegeta, do mesmo arquivo -- ver `GameServer.GanhoDaSaga.cs`
 		CarregarGanhoDaSaga(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor));
+		CarregarBpInicial(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor));   // (2026-12-08, o pedido 323)
+		CarregarProximoMundo(Path.Combine(_store?.Pasta ?? PastaDosSaves(), NomeDoArquivoDoServidor));   // (2026-12-11, o pedido 369)
 		// (2026-11-01, o pedido 213) e os custos do Outro Mundo, do mesmo arquivo -- ver `GameServer.CustosDoAlem.cs`
 		// (2026-12-06, o pedido 299) O arquivo que guardava o padrao velho do passe (7 dias, sem a marca) e REGRAVADO aqui, uma vez, com o 1 e
 		// a marca. So na memoria, ele guardaria "7" sem a marca pra sempre, e o 7 que o admin escrevesse a mao seria trocado a cada boot.
@@ -135,6 +145,8 @@ public partial class GameServer
 			if (!_custosDoAlemLidos) CarregarCustosDoAlem(caminho);
 			// (2026-12-06, o pedido 300) ...e a porcentagem dos ganhos ate a derrota do Vegeta, pela mesma razao
 			if (!_ganhoDaSagaLido) CarregarGanhoDaSaga(caminho);
+			if (!_bpInicialLido) CarregarBpInicial(caminho);   // (2026-12-08, o pedido 323) o bit do arquivo, e nao o padrao por cima dele
+			if (!_proximoMundoLido) CarregarProximoMundo(caminho);   // (2026-12-11, o pedido 369) e as escolhas do proximo mundo, pela mesma razao
 			File.WriteAllText(caminho, JsonSerializer.Serialize(new ConfiguracaoDoServidor
 			{
 				ModoDeRacas = TextoDoModo(ModoDeRacas),
@@ -144,6 +156,12 @@ public partial class GameServer
 				DiasDoPasseDoEnma = Jandirus.Core.World.CustosDoAlem.DiasDoPasse,
 				PasseComOPadraoDeUmDia = true,
 				PorcentoDosGanhosAteOVegeta = Jandirus.Core.Stats.CorteDaSaga.Porcento,   // (2026-12-06, o pedido 300)
+				BpInicialDeRacaEClasse = GameServer.BpInicialDeRacaEClasse,   // (2026-12-08, o pedido 323)
+				// (2026-12-11, o pedido 369) as escolhas do proximo mundo -- ver `GameServer.Limpeza.cs`
+				ProximoMundoSemCampeao = _proximoMundo.SemCampeao,
+				ProximoMundoBpInicial = _proximoMundo.BpInicial,
+				ProximoMundoRacas = _proximoMundo.Racas is { } racas ? TextoDoModo(racas) : "",
+				ProximoMundoSemPlanetaVegeta = _proximoMundo.SemPlanetaVegeta,
 			}, new JsonSerializerOptions { WriteIndented = true }));
 		}
 		catch (Exception e) { GD.PushWarning($"[server] nao deu pra gravar o {NomeDoArquivoDoServidor}: {e.Message}"); }

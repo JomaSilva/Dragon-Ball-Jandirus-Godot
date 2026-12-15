@@ -62,7 +62,7 @@ namespace Jandirus.Server;
 /// -- quem decide o que fazer com o morto continua sendo a triagem, chamada de dentro do laco.
 /// ====================================================================================================
 ///
-/// ============================ AS OITO FAMILIAS ============================
+/// ============================ AS NOVE FAMILIAS ============================
 ///   1. A LINHA DE BASE          -- tres quadros com todo mundo vivo: as quatro consequencias.
 ///   2. A MORTE EM COMBATE       -- dano de verdade ate o vital zerar, com a luta ativa.
 ///   3. O QUADRO ANTERIOR        -- o corpo ja morto no chao, o prazo ainda correndo.
@@ -73,6 +73,8 @@ namespace Jandirus.Server;
 ///   8. O DEFEITO INJETADO       -- o cadaver de volta no `_players`, e as quatro consequencias
 ///      REPROVANDO. Sem esta familia as sete de cima sao frases que eu escrevi e que a bancada
 ///      repetiu.
+///   9. QUEM MATOU SAI DO COMBATE (2026-12-12, o pedido 367) -- o jogador que mata quem brigava com ele fica sem a tag na
+///      hora e volta a se curar; quem ainda briga com outro, o NPC que mata e o defeito injetado ficam com ela.
 /// ==========================================================
 ///
 ///     Godot --headless --path . --host --rede 7981 --tiquedamorte
@@ -97,6 +99,20 @@ public partial class GameServer
 	/// ==========================================================================================================
 	/// </summary>
 	private bool _cadaverNoPlayersDeTeste;
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) O DEFEITO INJETAVEL DA FAMILIA 9: quem mata continua com a tag (o jogo de antes). Lido pela linha do
+	/// conserto (`GameServer.SairDoCombateAoMatar`, no `GameServer.Convivio.cs`). FALSO EM JOGO, SEMPRE; a 9d o liga e o desliga, e o
+	/// `finally` da bancada tambem.
+	/// </summary>
+	internal static bool MatarNaoTiraOCombateDeTeste;
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) OS `S2C.FimDoCombate` MANDADOS, pelo id de quem os recebeu -- o `MandarOFimDoCombate` anota cada um.
+	/// NULO EM JOGO (nada e anotado); a familia 9 o liga com uma lista nova e o desliga no fim, e o `finally` da bancada tambem. Pelo id,
+	/// e nao um contador: o mundo que nasce em volta da bancada nao entra na conta de ninguem.
+	/// </summary>
+	internal static List<int>? FimDoCombateMandadosDeTeste;
 
 	private void AfirmarTm(string oque, bool passou, string detalhe = "")
 	{
@@ -411,6 +427,7 @@ public partial class GameServer
 			OIrmaoDaFilaDeNpc(host, arena, forjados);
 			OIrmaoDaFilaDeVolta(host, arena, forjados);
 			ODefeitoInjetado(host, testemunha, arena, forjados);
+			QuemMatouSaiDoCombate(host, forjados);   // (2026-12-12, o pedido 367) a familia 9
 
 			AfirmarTm("a bancada chegou ao fim (sem esta linha, abortar no meio reportaria '0 falhas')",
 					  true);
@@ -425,6 +442,8 @@ public partial class GameServer
 			// servidor inteiro depois da bancada) rodaria com o defeito ligado.
 			_cadaverNoPlayersDeTeste = false;
 			_tickCount = tickGuardado;
+			MatarNaoTiraOCombateDeTeste = false;   // (2026-12-12, o pedido 367) o defeito injetado da familia 9...
+			FimDoCombateMandadosDeTeste = null;    // ...e a anotacao dos avisos
 
 			// OS CADAVERES QUE ELA ERGUEU. Pelo funil de producao (`DesfazerOCadaver`), que tambem
 			// avisa a zona -- deixa-los seria enfeitar o mapa do dono com um monte de corpo de teste.
@@ -779,5 +798,172 @@ public partial class GameServer
 		AfirmarTm("DESFEITO O DEFEITO: o cadaver volta a nascer sem derrubar nada",
 				  limpo.CadaveresNovos == 1, $"{limpo.CadaveresNovos} cadaveres novos");
 		AfirmarOQuadroInteiro("quadro limpo depois da injecao", limpo);
+	}
+
+	// =====================================================================
+	// 9) QUEM MATOU SAI DO COMBATE (2026-12-12, o pedido 367)
+	// =====================================================================
+	/// <summary>
+	/// ============================ (2026-12-12, o pedido 367) QUEM MATOU SAI DO COMBATE ============================
+	/// O dono: *"ao matar um vilao ou npc ou jogador q vc estava em combate, vc automaticamente deveria sair do modo de combate e poder
+	/// se regenerar"*. Cada sub-caso com corpos NOVOS (os das familias de cima ja morreram ou ja mataram), longe dos palcos delas, e a
+	/// morte e a de sempre: o `MatarNoSoco` -- o `Atacar` de producao e o `Tick()` inteiro, com o algoz de meio bilhao que mata no
+	/// primeiro soco. A janela da troca (10 s) e de parede, e a familia inteira roda em poucos quadros, bem dentro dela.
+	///   9pre a montagem: algoz e vitima JOGADORES (`comDono`), o algoz com folego, sem cura em combate e com um braco ferido;
+	///   9b0  CONTRA-EXEMPLO: com a tag ligada o braco NAO sobe -- e a tag que fecha a cura, entao a subida da 9b e o conserto;
+	///   9a   o jogador que mata sai do combate: os tres relogios a zero, sem `IsInFight`, e UM aviso mandado no `Tick()` do abate;
+	///   9b   ...e volta a se curar ("poder se regenerar"): o braco sobe;
+	///   9c   CONTRA-EXEMPLO da regra (c): com OUTRO corpo da zona na troca com ele, a tag fica e nenhum aviso sai;
+	///   9e   a regra (a): o NPC que mata fica com a tag, e nenhum aviso sai;
+	///   9d   o DEFEITO INJETADO (`MatarNaoTiraOCombateDeTeste`): a tag FICA e nenhum aviso sai -- a regua da 9a ve o jogo de antes.
+	/// Os avisos sao contados pelo id de quem os recebe (`FimDoCombateMandadosDeTeste`): o mundo que nasce em volta nao entra na conta.
+	/// O PALCO E SO DELA: quem sobrou das familias de cima na caixa dos palcos sai antes do primeiro corpo (`TirarDoPalcoDaFamilia9`), e as
+	/// reguas de "nenhum aviso" (9e, 9d) cobram que ninguem mais esteja na troca -- senao a regra (c) as deixaria passar sem medir nada.
+	/// ==================================================================================================================
+	/// </summary>
+	private void QuemMatouSaiDoCombate(ServerPlayer host, List<ServerPlayer> forjados)
+	{
+		GD.Print("[tique] -- 9) quem matou SAI do combate (pedido 367) --");
+		TirarDoPalcoDaFamilia9(host);
+		FimDoCombateMandadosDeTeste = new List<int>();
+		try
+		{
+			OJogadorQueMataSaiDoCombate(host, forjados);
+			QuemAindaBrigaFica(host, forjados);
+			ONpcQueMataFica(host, forjados);
+			ODefeitoQueDeixaATag(host, forjados);
+		}
+		finally
+		{
+			MatarNaoTiraOCombateDeTeste = false;
+			FimDoCombateMandadosDeTeste = null;
+		}
+	}
+
+	/// <summary>(2026-12-12, o pedido 367) Quantos `S2C.FimDoCombate` este corpo recebeu desde o comeco da familia 9.</summary>
+	private static int AvisosDoFim(ServerPlayer p) => FimDoCombateMandadosDeTeste?.Count(id => id == p.Id) ?? 0;
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) Quantos corpos de pe da zona, fora <paramref name="menos"/>, trocaram golpe com <paramref name="quem"/>
+	/// na janela da troca -- o diagnostico da regra (c), pelas portas que ja existiam (`AtacouHaPouco`).
+	/// </summary>
+	private int OutrosNaTroca(ServerPlayer quem, ServerPlayer menos) =>
+		ZoneList(quem.Zone.Hash).Count(o => o != quem && o != menos && !EhCadaver(o) && (AtacouHaPouco(o, quem) || AtacouHaPouco(quem, o)));
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) A CAIXA DOS PALCOS DA FAMILIA 9 (x de -620 a -240, y de -260 a 380 em volta do host) e esvaziada uma vez,
+	/// antes do primeiro corpo dela: quem estiver la -- a testemunha das familias 1-8, o que sobrou delas, um habitante -- vai pra longe. No
+	/// `cz1` a testemunha estava colada no algoz da 9d: o primeiro soco a acertava, e de pe ela segurava a tag pela regra (c) -- o abate nem
+	/// chegava a fila, e a 9d passou com o mutante 367.12 na primeira medida e caiu na segunda (o soco a matou: cadaver nao conta).
+	/// </summary>
+	private void TirarDoPalcoDaFamilia9(ServerPlayer host)
+	{
+		int tirados = 0;
+		foreach (ServerPlayer o in ZoneList(host.Zone.Hash).ToArray())
+		{
+			Vec2 d = o.Pos - host.Pos;
+			if (o == host || d.X < -620 || d.X > -240 || d.Y < -260 || d.Y > 380) continue;
+			o.Pos = host.Pos + new Vec2(-440 + 40 * (tirados % 10), 960 + 40 * (tirados / 10));
+			tirados++;
+		}
+		GD.Print($"[tique]   (palco da familia 9: {tirados} corpo(s) de fora tirados pra longe)");
+	}
+
+	/// <summary>(2026-12-12, o pedido 367) A 9pre, a 9b0, a 9a e a 9b: o par de jogadores, o braco ferido e o abate.</summary>
+	private void OJogadorQueMataSaiDoCombate(ServerPlayer host, List<ServerPlayer> forjados)
+	{
+		ServerPlayer? algoz = ForjarPraTique(host, "Abatedor do Tique", new Vec2(-420, 0), comDono: true, forjados);
+		ServerPlayer? vitima = ForjarPraTique(host, "Abatido do Tique", new Vec2(-400, 0), comDono: true, forjados);
+		if (algoz == null || vitima == null) { AfirmarTm("9pre. (pedido 367) sem palco pra familia 9", false); return; }
+
+		// ---- 9pre: os dois sao jogadores, e o algoz tem com o que se curar ----
+		ArmarOAlgoz(algoz);
+		algoz.Ficha.stamina = algoz.Ficha.maxstamina;   // o folego da cura (`Regeneracao.TemEnergia`)
+		BodyPart? braco = algoz.Combate.Corpo.Achar("Braco esquerdo");
+		if (braco != null) algoz.Combate.Corpo.Ferir(braco, braco.VidaMax * 0.40, letal: true);   // o molde da `--curavivateste`
+		algoz.Combate.SincronizarVida();
+		bool montado = EhJogador(algoz) && EhJogador(vitima) && Regeneracao.TemEnergia(algoz.Ficha) && !algoz.Combate.Corpo.Regen.CuraEmCombate
+					   && braco is { Decepado: false } && braco.Vida < braco.VidaMax;
+		AfirmarTm("9pre. (pedido 367) MONTAGEM: os dois sao JOGADORES, e o algoz tem folego, nao cura em combate e tem um braco ferido",
+				  montado, $"jogadores {EhJogador(algoz)}/{EhJogador(vitima)}, folego {Regeneracao.TemEnergia(algoz.Ficha)}, "
+						   + $"cura em combate {algoz.Combate.Corpo.Regen.CuraEmCombate}, braco {braco?.Vida:0.##}/{braco?.VidaMax:0.##}");
+		if (!montado || braco == null) return;
+
+		// ---- 9b0: CONTRA-EXEMPLO -- com a tag ligada o braco nao sobe ----
+		algoz.Combate.EntrarEmCombate();
+		double antes = braco.Vida;
+		RegenerarPassivo(algoz, 1.0);
+		AfirmarTm("9b0. (pedido 367) CONTRA-EXEMPLO: com a tag LIGADA o braco NAO sobe (e a tag que fecha a cura passiva)",
+				  braco.Vida == antes, $"braco {antes:0.####} -> {braco.Vida:0.####}");
+
+		// ---- 9a: o jogador que mata sai do combate ----
+		(int golpes, _, int quadros) = MatarNoSoco(algoz, vitima);
+		CombatState ca = algoz.Combate;
+		AfirmarTm("9a. (pedido 367) o JOGADOR que matou SAIU do combate: os tres relogios a zero, sem `IsInFight`, e UM aviso no `Tick()` do abate",
+				  vitima.Ficha.dead && ca.EmCombate == 0 && ca.LutandoDeVerdade == 0 && ca.BrigandoComAlguem == 0 && !algoz.Ficha.IsInFight
+				  && AvisosDoFim(algoz) == 1,
+				  $"morta {vitima.Ficha.dead} ({golpes} golpe(s) em {quadros} quadro(s)), tag {ca.EmCombate:0.#}s, curto {ca.LutandoDeVerdade:0.#}s, "
+				  + $"briga {ca.BrigandoComAlguem:0.#}s, IsInFight {algoz.Ficha.IsInFight}, avisos {AvisosDoFim(algoz)}, "
+				  + $"outros na troca {OutrosNaTroca(algoz, vitima)}");
+
+		// ---- 9b: ...e volta a se curar ----
+		antes = braco.Vida;
+		RegenerarPassivo(algoz, 1.0);
+		AfirmarTm("9b. (pedido 367) ...e VOLTA A SE CURAR (\"poder se regenerar\"): o braco ferido sobe",
+				  braco.Vida > antes, $"braco {antes:0.####} -> {braco.Vida:0.####}, tag {ca.EmCombate:0.#}s");
+	}
+
+	/// <summary>(2026-12-12, o pedido 367) A 9c: o CONTRA-EXEMPLO da regra (c) -- quem ainda briga com outro continua em combate.</summary>
+	private void QuemAindaBrigaFica(ServerPlayer host, List<ServerPlayer> forjados)
+	{
+		ServerPlayer? algoz = ForjarPraTique(host, "Abatedor Cercado", new Vec2(-420, 120), comDono: true, forjados);
+		ServerPlayer? vitima = ForjarPraTique(host, "Abatido Cercado", new Vec2(-400, 120), comDono: true, forjados);
+		ServerPlayer? terceiro = ForjarPraTique(host, "Terceiro da Briga", new Vec2(-460, 120), comDono: false, forjados);
+		if (algoz == null || vitima == null || terceiro == null) { AfirmarTm("9c. (pedido 367) sem palco pro contra-exemplo da regra (c)", false); return; }
+
+		ArmarOAlgoz(algoz);
+		MarcarAgressao(vitima: algoz, agressor: terceiro);   // o terceiro acabou de bater nele: a troca dos dois esta viva
+		MatarNoSoco(algoz, vitima);
+		AfirmarTm("9c. (pedido 367) CONTRA-EXEMPLO da regra (c): com OUTRO corpo da zona na troca, quem matou FICA em combate e nenhum aviso sai",
+				  vitima.Ficha.dead && !terceiro.Ficha.dead && OutrosNaTroca(algoz, vitima) > 0 && algoz.Combate.EmCombate > 0
+				  && AvisosDoFim(algoz) == 0,
+				  $"morta {vitima.Ficha.dead}, terceiro de pe {!terceiro.Ficha.dead}, outros na troca {OutrosNaTroca(algoz, vitima)}, "
+				  + $"tag {algoz.Combate.EmCombate:0.#}s, avisos {AvisosDoFim(algoz)}");
+	}
+
+	/// <summary>(2026-12-12, o pedido 367) A 9e: a regra (a) -- o NPC que mata fica com a tag.</summary>
+	private void ONpcQueMataFica(ServerPlayer host, List<ServerPlayer> forjados)
+	{
+		ServerPlayer? algoz = ForjarPraTique(host, "Algoz Sem Dono", new Vec2(-420, 240), comDono: false, forjados);
+		ServerPlayer? vitima = ForjarPraTique(host, "Abatido do Npc", new Vec2(-400, 240), comDono: true, forjados);
+		if (algoz == null || vitima == null) { AfirmarTm("9e. (pedido 367) sem palco pra regra (a)", false); return; }
+
+		ArmarOAlgoz(algoz);
+		MatarNoSoco(algoz, vitima);
+		AfirmarTm("9e. (pedido 367) a regra (a): o NPC que mata FICA com a tag (o \"vc\" do dono e o jogador), e nenhum aviso sai",
+				  vitima.Ficha.dead && !EhJogador(algoz) && OutrosNaTroca(algoz, vitima) == 0 && algoz.Combate.EmCombate > 0
+				  && AvisosDoFim(algoz) == 0,
+				  $"morta {vitima.Ficha.dead}, jogador {EhJogador(algoz)}, outros na troca {OutrosNaTroca(algoz, vitima)}, "
+				  + $"tag {algoz.Combate.EmCombate:0.#}s, avisos {AvisosDoFim(algoz)}");
+	}
+
+	/// <summary>(2026-12-12, o pedido 367) A 9d: o DEFEITO INJETADO -- quem mata continua com a tag (o jogo de antes).</summary>
+	private void ODefeitoQueDeixaATag(ServerPlayer host, List<ServerPlayer> forjados)
+	{
+		ServerPlayer? algoz = ForjarPraTique(host, "Abatedor Injetado", new Vec2(-420, -120), comDono: true, forjados);
+		ServerPlayer? vitima = ForjarPraTique(host, "Abatido Injetado", new Vec2(-400, -120), comDono: true, forjados);
+		if (algoz == null || vitima == null) { AfirmarTm("9d. (pedido 367) sem palco pro defeito injetado", false); return; }
+
+		ArmarOAlgoz(algoz);
+		try
+		{
+			MatarNaoTiraOCombateDeTeste = true;
+			MatarNoSoco(algoz, vitima);
+		}
+		finally { MatarNaoTiraOCombateDeTeste = false; }
+		AfirmarTm("9d. (pedido 367) DEFEITO INJETADO (`MatarNaoTiraOCombateDeTeste`): a tag FICA e nenhum aviso sai -- a 9a ve o jogo de antes",
+				  vitima.Ficha.dead && OutrosNaTroca(algoz, vitima) == 0 && algoz.Combate.EmCombate > 0 && AvisosDoFim(algoz) == 0,
+				  $"morta {vitima.Ficha.dead}, outros na troca {OutrosNaTroca(algoz, vitima)}, tag {algoz.Combate.EmCombate:0.#}s, "
+				  + $"avisos {AvisosDoFim(algoz)}");
 	}
 }

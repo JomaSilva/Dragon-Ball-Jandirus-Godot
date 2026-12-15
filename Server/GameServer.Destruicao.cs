@@ -1335,6 +1335,9 @@ public partial class GameServer
 	/// **METODO E NAO BLOCO INLINE** porque a bancada precisa entrar por aqui: uma checagem que
 	/// escrevesse `pl.Zone` a mao e conferisse o resultado estaria medindo a si mesma. Ver a familia
 	/// do ausente em `GameServer.DestruicaoTeste`.
+	///
+	/// (2026-12-08, o pedido 317) E UM CASO QUE NAO E DE ZONA MORTA: quem escolheu a Terra (`RefugioNaTerra`) e gravou VIVO no mundo
+	/// que o jogo sorteou pra ele acorda na Terra -- ver o bloco no corpo e a familia 13 da `--bercoprova`.
 	/// =====================================================================================================================================
 	/// </summary>
 	private void OndeEsteCorpoPodeAcordar(ServerPlayer pl)
@@ -1342,6 +1345,18 @@ public partial class GameServer
 		if (pl.Zone.Kind == ZoneKey.KindPremade && _catalogo?.Get(pl.Zone) == null
 			&& !Espaco.EhEspaco(pl.Zone))
 		{
+			PousarNoBercoSemPacote(pl);
+			return;
+		}
+
+		// (2026-12-08, o pedido 317) ...E QUEM ESCOLHEU A TERRA E GRAVOU VIVO NO MUNDO QUE O JOGO SORTEOU PRA ELE ACORDA NELA. O dono:
+		// *"Mesmo botando pra spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta aleatorio,
+		// resolva pf"*. E o save de antes do conserto: o verb so guardava a escolha, e o corpo ficava no mundo sorteado (agora o verb o
+		// leva na hora -- `ComandoDeRefugio`). Nao e zona morta, e o resto deste metodo nao o veria. O funil e o da morte
+		// (`PousarNoBercoSemPacote` -> `DestinoDe`); com a Terra morta a escolha nao vale, e o corpo acorda onde gravou.
+		if (pl.RefugioNaTerra && TerraServeDeRefugio() && VivoNoMundoSorteado(pl))
+		{
+			GD.Print($"[server] {pl.Name} escolheu a Terra e deslogou vivo no mundo sorteado '{pl.Zone.Name}' -- o corpo acorda na Terra");
 			PousarNoBercoSemPacote(pl);
 			return;
 		}

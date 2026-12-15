@@ -1056,8 +1056,9 @@ public partial class MenuJogo
 	/// <summary>
 	/// A FICHA DA SKILL: nome, descricao, efeitos, pre-requisitos nomeados, custo, e o botao certo.
 	///
-	/// POR QUE UM PASSO A MAIS: a compra e IRREVERSIVEL na pratica (o esquecimento devolve os marcos,
-	/// mas derruba o que dependia dela) e no card so cabem icone, nome e preco. Sem esta tela o
+	/// POR QUE UM PASSO A MAIS: a compra e IRREVERSIVEL na pratica (o esquecimento derruba o que dependia dela
+	/// e, desde 2026-12-09 -- o pedido 357 --, nao devolve os marcos: so o desejo de resetar as skills os devolve)
+	/// e no card so cabem icone, nome e preco. Sem esta tela o
 	/// jogador clica num nome que nao conhece e descobre o que comprou depois de pago.
 	///
 	/// E ELA DIZ O QUE A SKILL FAZ, nao so o que ela e. O texto do DM descreve a fantasia ("a arte
@@ -1218,7 +1219,8 @@ public partial class MenuJogo
 				//
 				// O BOTAO SO PROMETE O QUE O SERVIDOR PAGA: so a skill COMPRADA com marcos devolve marco, e quem
 				// sabe quais sao e ele (`GameClient.SkillsSemReembolso`, a cauda do `S2C.Skills`). A herdada, a
-				// dada por admin, a ensinada, a do cargo e a da fusao saiam daqui com "reembolsa N" escrito.
+				// dada por admin, a ensinada, a do cargo e a da fusao saiam daqui com "reembolsa N" escrito. (2026-12-09,
+				// o pedido 357) Desde que o esquecer parou de pagar, o servidor manda TODAS: o botao diz sempre "nao devolve".
 				bool devolve = EsquecerPrometeSempreDeTeste || !cli.SkillsSemReembolso.Contains(caminho, StringComparer.OrdinalIgnoreCase);
 				var esquecer = new Button
 				{

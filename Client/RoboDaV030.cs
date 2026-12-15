@@ -20,6 +20,9 @@ namespace Jandirus.Client;
 ///   W  OS PESOS COM A ARTE ESCOLHIDA: o icone da mochila e o desenho no chao sao os da arte, e o painel oferece "Ate o
 ///      limite do corpo" (itens 9 e 10);
 ///   Q  OS PESOS QUE LEMBRAM: o "Equipar" da mochila diz a porcentagem guardada e veste com ela (item 28);
+///   AU O GANHO AUTOMATICO DOS PESOS: o botao so no peso do corpo, so os ganhos que ele alcanca, a virgula do teclado e o peso que segue
+///      a gravidade com o painel ABERTO -- o 100% de quem nao alcanca, o "Equipar" no ganho, o "Desligar" e o que se esconde sem nada a
+///      oferecer (2026-12-11, o pedido 361);
 ///   M  O MAJIN EM PEDACOS: o corpo some, os pedacos da `Majin1` ficam em volta, e na volta a reconstrucao toca a
 ///      `regenerate` da folha do corpo -- ou a da `Majin1`, se a dele nao tiver (item 2b);
 ///   X  O GIGANTE E A CHAMA: o Namekuseijin gigante dobra na tela de quem ve, e a aura acompanha o tamanho do corpo -- o
@@ -165,6 +168,7 @@ public partial class RoboDaV030 : Node
 		await C_OsAvisosPintados(cli, srv);
 		await W_OsPesosComArte(cli, srv, mochila);
 		await Q_OsPesosQueLembram(cli, srv, mochila);
+		await AU_OGanhoAutomatico(cli, srv, mochila);   // (2026-12-11, o pedido 361)
 		await G_OGiro(cli, srv);
 		await MI_AsMiragensDuram(cli, srv);
 		await RA_OModoDasRacas(cli, srv);
@@ -278,6 +282,17 @@ public partial class RoboDaV030 : Node
 				  $"raiva '{linhaDaRaiva}'; zenkai '{linhaDoZenkai}'");
 			Checa("   (contra-exemplo: a linha da primeira versao, com o TAB) a mesma regua a reprova",
 				  !ComASeta($"[color=#{Chat.CorDaRaiva}]\t x[/color]"));
+
+			// (2026-12-10, o pedido 364) E O AVISO DO AQUECIDO: chega no tom proprio, sai no amarelo dele (e nao no dourado do zenkai), com a
+			// seta na frente, e mora na aba Sistema -- ver `AquecimentoDoTreino` e a `Chat.CorDoAquecimento`.
+			srv.PalcoV30_Avisar(cli.LocalId, "dv030: o aquecido da bancada!", Protocol.Fala.AvisoDeAquecimento);
+			bool aquecido = await Ate(() => Chegou("dv030: o aquecido da bancada!", Protocol.Fala.AvisoDeAquecimento), 3);
+			string linhaDoAquecido = Chat.FormatarDeTeste(Protocol.Fala.AvisoDeAquecimento, "x");
+			Checa("(364) **O AVISO DO AQUECIDO CHEGA AMARELO**: atravessa o fio no tom proprio e sai na cor dele, com a seta (e nao no dourado do zenkai)",
+				  aquecido && linhaDoAquecido.Contains(Chat.CorDoAquecimento) && !linhaDoAquecido.Contains(Chat.CorDoZenkai) && ComASeta(linhaDoAquecido),
+				  $"chegou {aquecido}; linha '{linhaDoAquecido}'");
+			Checa("(364) ...e o aviso do aquecido mora na aba Sistema, e nao na Fala",
+				  Chat.AbaMostraDeTeste("Sistema", Protocol.Fala.AvisoDeAquecimento) && !Chat.AbaMostraDeTeste("Fala", Protocol.Fala.AvisoDeAquecimento));
 
 			Jandirus.Server.GameServer.AvisoSemTomDeTeste = true;
 			srv.PalcoV30_Avisar(cli.LocalId, "dv030: a raiva sem tom", Protocol.Fala.AvisoDeRaiva);
@@ -412,6 +427,230 @@ public partial class RoboDaV030 : Node
 			if (cli.Atributos.PesoKg > 0) { cli.SendVerbo("item_tirar", pesos); await Ate(() => cli.Atributos.PesoKg == 0, 6); }
 			srv.PalcoV21_Limpar(cli.LocalId);
 			srv.PalcoV30_EsquecerAPorcentagem(cli.LocalId);
+		}
+	}
+
+	// =====================================================================
+	// AU) O GANHO AUTOMATICO DOS PESOS (2026-12-11, o pedido 361)
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O dono: *"uma opcao pro peso automaticamente acompanhar o multiplicador q vc quer, sem vc toda hora ter q
+	/// colocar uma % do peso"*. Pela mochila e pelo fio, com o peso de verdade no corpo: o botao so no peso vestido, so os ganhos que ele
+	/// alcanca nesta gravidade, a virgula do teclado (*"como 7.5x"*), o peso que segue a gravidade com o painel e a escolha ABERTOS (a critica
+	/// do mapa: escrever a % a 5 Hz fecharia o painel a cada passe -- o sintoma do pedido 362), o 100% de quem nao alcanca, o "Equipar" que
+	/// veste no ganho, o "Desligar" e o que nao aparece sem nada a oferecer. O palco so escreve o chao, a maestria e o limite do corpo; quem
+	/// mexe no peso e o passe de producao.
+	/// </summary>
+	private async Tarefa AU_OGanhoAutomatico(GameClient cli, Jandirus.Server.GameServer srv, TelaDeInventario mochila)
+	{
+		Nota("--- AU: o ganho automatico dos pesos -- o peso acompanha o multiplicador escolhido (o pedido 361) ---");
+		const string Auto = "Ganho automático"; const string Outro = "Outro valor";
+		int id = cli.LocalId;
+		var guardado = srv.PalcoV30_GravidadeDoCorpo(id);
+		string w = "";
+		bool Mult(double x) => Math.Abs(cli.Atributos.PesoMult - x) < 0.05;
+		bool Botao(string texto) => mochila.BotaoDoAutoDeTeste() is { } bt && bt.Texto == texto && bt.Visivel;
+		// o painel do peso que esta no corpo, pela fileira EQUIPADO da mochila -- como o dedo
+		async System.Threading.Tasks.Task<bool> Equipado()
+		{
+			mochila.Abrir();
+			await Quadros(2);
+			bool ok = mochila.ApertarOEquipadoDeTeste(w) != null;
+			await Quadros(1);
+			return ok;
+		}
+		try
+		{
+			srv.PalcoV30_Gravidade(id, 1, 1, curar: true);
+			srv.PalcoV21_Limpar(id);
+			srv.PalcoV30_EsquecerAPorcentagem(id);
+			bool limpo = await Ate(() => cli.Atributos.PesoKg == 0 && cli.Atributos.PesoPct == 0 && cli.Atributos.PesoAlvo == 0
+										 && Math.Abs(cli.Atributos.Gravidade - 1) < 0.01, 6);
+			w = srv.PalcoV30_PesoQueChegaA(id, 3.56);
+			bool chegou = await Ate(() => w.Length > 0 && cli.Mochila.Quantos(w) == 1, 4);
+			cli.SendVerbo($"item_{PesoDeTreino.AcaoAuto}", $"{w}/2");
+			bool ligou = await Ate(() => cli.Atributos.PesoVestido == w && cli.Atributos.PesoAlvo == 20 && Mult(2) && cli.Atributos.PesoAlvoMax == 35, 6);
+			Checa("AU0. (o pedido 361) (montagem) um peso que chega a 3,56x no 100% na gravidade 1, e o automatico em 2x pelo verbo da mochila: ele "
+				  + "veste, e a ficha lenta diz o ganho escolhido e o maximo (em decimos)",
+				  limpo && chegou && ligou, $"limpo {limpo}; peso '{w}' na mochila {chegou}; ligou {ligou}: alvo {cli.Atributos.PesoAlvo}, maximo "
+				  + $"{cli.Atributos.PesoAlvoMax}, ganho {cli.Atributos.PesoMult:0.##}x, {cli.Atributos.PesoKg:N0} kg");
+			if (!limpo || !chegou || !ligou) return;
+
+			// ---- AU1: o botao so no peso do corpo, e so os ganhos que ele alcanca ----
+			srv.PalcoV21_Dar(id, CatalogoDeItens.Pesos);
+			await Ate(() => cli.Mochila.Quantos(CatalogoDeItens.Pesos) == 1, 4);
+			mochila.Abrir();
+			await Quadros(3);
+			bool abriuDeFabrica = mochila.AbrirAcoesDeTeste(CatalogoDeItens.Pesos);
+			bool autoNoDeFabrica = mochila.AcoesAbertasDeTeste().Exists(a => a.Texto.StartsWith(Auto, StringComparison.Ordinal));
+			bool doCorpo = mochila.ApertarOEquipadoDeTeste(w) != null;
+			await Quadros(1);
+			bool botao1 = Botao($"{Auto}: 2x");
+			bool escolha = mochila.ApertarAcaoDeTeste(Auto);
+			await Quadros(1);
+			List<string> alvos1 = mochila.AlvosDoAutoDeTeste();
+			Checa("AU1. (o pedido 361) **O GANHO AUTOMATICO SO NO PESO DO CORPO, E SO O QUE ELE ALCANCA** (*\"se eu por um peso q n tem como chegar "
+				  + "nesses ganhos, ele n vai ter essa opcao\"*): o painel do peso de fabrica nao tem o botao; o do peso vestido diz o ganho "
+				  + "escolhido (2x), e a escolha oferece 2x, 3x e \"Outro valor\" -- o 4x passa dos 3,56x deste peso",
+				  abriuDeFabrica && !autoNoDeFabrica && doCorpo && botao1 && escolha && alvos1.SequenceEqual(["2x", "3x", Outro]),
+				  $"de fabrica: abriu {abriuDeFabrica}, com o botao {autoNoDeFabrica}; do corpo {doCorpo}; botao {mochila.BotaoDoAutoDeTeste()}; "
+				  + $"escolha {escolha}: [{string.Join(", ", alvos1)}]");
+
+			// ---- AU2: um botao de ganho liga pelo fio ----
+			bool apertou3 = mochila.ApertarNoAutoDeTeste("3x");
+			bool tres = await Ate(() => cli.Atributos.PesoAlvo == 30 && Mult(3), 6);
+			Checa("AU2. (o pedido 361) **O BOTAO 3x TROCA O GANHO PELO FIO**: o servidor reveste o peso pra 3x de ganho, e a escolha fecha",
+				  apertou3 && tres && mochila.TecladoDeTeste == 0,
+				  $"apertou {apertou3}; alvo {cli.Atributos.PesoAlvo}; ganho {cli.Atributos.PesoMult:0.##}x; escolha aberta {mochila.TecladoDeTeste != 0}");
+
+			// ---- AU3: o ganho digitado, com virgula ----
+			bool abriuOutro = await Equipado() && mochila.ApertarAcaoDeTeste(Auto) && mochila.ApertarNoAutoDeTeste(Outro);
+			await Quadros(1);
+			TecladoNumerico? t = mochila.TecladoDoAutoDeTeste;
+			bool digitou = t != null && t.ApertarTecla("3") && t.ApertarTecla(",") && t.ApertarTecla("5");
+			string visor = t?.VisorDeTeste ?? "";
+			bool confirmou = t != null && t.ApertarTecla("Confirmar");
+			bool tresEMeio = await Ate(() => cli.Atributos.PesoAlvo == 35 && Mult(3.5), 6);
+			Checa("AU3. (o pedido 361) **O GANHO DIGITADO COM UMA CASA** (*\"o jogador pode digitar o valor ate 1 casa decimal nesse multiplicador "
+				  + "como 7.5x\"*): \"Outro valor\" abre o teclado com a virgula, e \"3,5\" confirmado vira 3,5x no servidor",
+				  abriuOutro && digitou && visor == "3,5" && confirmou && tresEMeio,
+				  $"abriu {abriuOutro}; digitou {digitou}; visor '{visor}'; confirmou {confirmou}; alvo {cli.Atributos.PesoAlvo}, "
+				  + $"ganho {cli.Atributos.PesoMult:0.##}x");
+			if (mochila.TecladoDoAutoDeTeste is { } sobrou) sobrou.ApertarTecla("Cancelar");
+			await Quadros(1);
+
+			// ---- AU4: o peso segue a gravidade com o painel ABERTO (a critica do mapa: nada de redesenhar a cada passe) ----
+			if (cli.Atributos.PesoAlvo != 35)
+			{
+				cli.SendVerbo($"item_{PesoDeTreino.AcaoAuto}", $"{w}/3.5");
+				await Ate(() => cli.Atributos.PesoAlvo == 35 && Mult(3.5), 6);
+			}
+			bool painel4 = await Equipado();
+			ulong painel = mochila.AcoesDeTeste;
+			float kg0 = cli.Atributos.PesoKg;
+			srv.PalcoV30_Gravidade(id, 2, 2, curar: true);
+			bool seguiu = await Ate(() => Math.Abs(cli.Atributos.Gravidade - 2) < 0.01 && cli.Atributos.PesoKg < 0.6 * kg0 && Mult(3.5), 6);
+			await Quadros(2);
+			bool mesmoPainel = painel4 && painel != 0 && mochila.AcoesDeTeste == painel;
+			Checa("AU4. (o pedido 361) **NA GRAVIDADE 2 O PESO CAI PRA METADE E O GANHO FICA EM 3,5x** (*\"entrar e sair da gravidade o jogo tem q "
+				  + "recalcular\"*) -- com o painel do peso ABERTO: o mesmo painel, sem redesenho, e o botao escrito no lugar",
+				  seguiu && mesmoPainel && Botao($"{Auto}: {3.5:0.#}x"),
+				  $"seguiu {seguiu}: {kg0:N0} -> {cli.Atributos.PesoKg:N0} kg, ganho {cli.Atributos.PesoMult:0.##}x; o mesmo painel {mesmoPainel}; "
+				  + $"botao {mochila.BotaoDoAutoDeTeste()}");
+
+			// ---- AU5: a escolha aberta acompanha a gravidade no lugar ----
+			bool abriu5 = await Equipado() && mochila.ApertarAcaoDeTeste(Auto);
+			await Quadros(1);
+			List<string> naDois = mochila.AlvosDoAutoDeTeste();
+			ulong escolha5 = mochila.TecladoDeTeste;
+			srv.PalcoV30_Gravidade(id, 1, 1);
+			bool caiu = await Ate(() => cli.Atributos.PesoAlvoMax == 35, 6);
+			await Quadros(2);
+			List<string> naUm = mochila.AlvosDoAutoDeTeste();
+			bool mesmaEscolha = escolha5 != 0 && mochila.TecladoDeTeste == escolha5;
+			srv.PalcoV30_Gravidade(id, 2, 2);
+			bool subiu = await Ate(() => cli.Atributos.PesoAlvoMax == 71, 6);
+			await Quadros(2);
+			bool apertou5 = mochila.ApertarNoAutoDeTeste("5x");
+			bool cinco = await Ate(() => cli.Atributos.PesoAlvo == 50 && Mult(5), 6);
+			Checa("AU5. (o pedido 361) **A ESCOLHA ABERTA SE REESCREVE COM A GRAVIDADE**: na 2 ela oferece de 2x a 7x (7,12x no 100%); na 1, so 2x e "
+				  + "3x -- a mesma escolha, sem fechar; de volta a 2, o 5x aparece e liga",
+				  abriu5 && naDois.SequenceEqual(["2x", "3x", "4x", "5x", "6x", "7x", Outro]) && caiu && naUm.SequenceEqual(["2x", "3x", Outro])
+				  && mesmaEscolha && subiu && apertou5 && cinco,
+				  $"na 2 [{string.Join(", ", naDois)}]; na 1 [{string.Join(", ", naUm)}] (a mesma {mesmaEscolha}); de volta {subiu}; 5x {apertou5}, "
+				  + $"alvo {cli.Atributos.PesoAlvo}, ganho {cli.Atributos.PesoMult:0.##}x");
+
+			// ---- AU6: o peso que nao alcanca fica no 100% ----
+			bool abriu6 = await Equipado();
+			ulong painel6 = mochila.AcoesDeTeste;
+			bool antes6 = Botao($"{Auto}: 5x");
+			srv.PalcoV30_Gravidade(id, 1, 1);
+			double maximo = PesoDeTreino.MaximoDe(w);
+			bool noMaximo = await Ate(() => Math.Abs(cli.Atributos.Gravidade - 1) < 0.01 && Math.Abs(cli.Atributos.PesoKg / maximo - 1) < 0.002
+											&& Mult(3.56), 6);
+			await Quadros(2);
+			bool mesmo6 = abriu6 && painel6 != 0 && mochila.AcoesDeTeste == painel6;
+			Checa("AU6. (o pedido 361) **SEM ALCANCAR O GANHO, O PESO FICA NO 100%** (*\"mesmo em 100% ele n conseguir dar 8x, o peso fica em 100%\"*): "
+				  + "5x escolhido na gravidade 1 -- o peso inteiro (3,56x), e o botao diz \"(no 100%)\" no mesmo painel",
+				  antes6 && noMaximo && mesmo6 && Botao($"{Auto}: 5x (no 100%)"),
+				  $"antes {antes6}; no maximo {noMaximo}: {cli.Atributos.PesoKg:N0} de {maximo:N0} kg, ganho {cli.Atributos.PesoMult:0.##}x; o mesmo "
+				  + $"painel {mesmo6}; botao {mochila.BotaoDoAutoDeTeste()}");
+
+			// ---- AU7: de volta a gravidade, o ganho volta ----
+			srv.PalcoV30_Gravidade(id, 2, 2, curar: true);
+			bool voltou = await Ate(() => Math.Abs(cli.Atributos.Gravidade - 2) < 0.01 && cli.Atributos.PesoAlvoMax == 71 && Mult(5), 6);
+			Checa("AU7. (o pedido 361) **DE VOLTA A GRAVIDADE, O PESO VOLTA AO GANHO ESCOLHIDO** (*\"ao entrar na gravidade novamente, ele vai checar q "
+				  + "eu quero 8x e vai recalcular o peso\"*): na 2, de novo 5x", voltou,
+				  $"gravidade {cli.Atributos.Gravidade:0.#}; maximo {cli.Atributos.PesoAlvoMax}; ganho {cli.Atributos.PesoMult:0.##}x, "
+				  + $"{cli.Atributos.PesoKg:N0} kg");
+
+			// ---- AU8: tirar nao desliga, e o "Equipar" veste no ganho ----
+			mochila.Fechar();
+			cli.SendVerbo("item_tirar", w);
+			bool tirou = await Ate(() => cli.Atributos.PesoKg == 0 && cli.Atributos.PesoVestido == "", 6);
+			mochila.Abrir();
+			await Quadros(3);
+			bool abriu8 = mochila.AbrirAcoesDeTeste(w);
+			string? equipar = mochila.AcoesAbertasDeTeste().Find(a => a.Texto.StartsWith("Equipar", StringComparison.Ordinal)).Texto;
+			bool apertou8 = abriu8 && mochila.ApertarAcaoDeTeste("Equipar");
+			bool vestiu = await Ate(() => cli.Atributos.PesoVestido == w && Mult(5), 6);
+			mochila.Fechar();
+			await Quadros(1);
+			Checa("AU8. (o pedido 361) **TIRAR NAO DESLIGA, E O \"EQUIPAR\" VESTE NO GANHO**: tirado, o automatico fica (5x); o botao diz \"Equipar "
+				  + "(auto 5x)\", e um clique veste de novo em 5x",
+				  tirou && cli.Atributos.PesoAlvo == 50 && equipar == "Equipar (auto 5x)" && apertou8 && vestiu,
+				  $"tirou {tirou}; alvo {cli.Atributos.PesoAlvo}; botao '{equipar}'; apertou {apertou8}; vestiu {vestiu}: ganho {cli.Atributos.PesoMult:0.##}x");
+
+			// ---- AU9: o "Desligar" deixa o peso como esta ----
+			if (cli.Atributos.PesoVestido != w || cli.Atributos.PesoAlvo != 50)
+			{
+				cli.SendVerbo($"item_{PesoDeTreino.AcaoAuto}", $"{w}/5");
+				await Ate(() => cli.Atributos.PesoVestido == w && cli.Atributos.PesoAlvo == 50, 6);
+			}
+			bool desligou = await Equipado() && mochila.ApertarAcaoDeTeste(Auto) && mochila.ApertarNoAutoDeTeste("Desligar");
+			// o servidor desliga na hora; a ficha lenta diz o zero pelo fio quando sai de novo (a gravidade de logo abaixo a manda)
+			bool zerou = await Ate(() => srv.PalcoV30_AlvoDoPeso(id) == 0, 6);
+			await Segundos(0.5);
+			float kg9 = cli.Atributos.PesoKg;
+			srv.PalcoV30_Gravidade(id, 1, 1);
+			await Ate(() => Math.Abs(cli.Atributos.Gravidade - 1) < 0.01, 6);
+			await Segundos(1.5);
+			Checa("AU9. (o pedido 361) **O \"DESLIGAR\" DEIXA O PESO COMO ESTA**: desligado, o peso fica vestido, e a gravidade que muda nao mexe mais nele",
+				  desligou && zerou && kg9 > 0 && Math.Abs(cli.Atributos.PesoKg - kg9) <= kg9 * 0.002 && cli.Atributos.PesoVestido == w
+				  && cli.Atributos.PesoAlvo == 0,
+				  $"desligou {desligou}; zerou {zerou}; {kg9:N0} -> {cli.Atributos.PesoKg:N0} kg; vestido '{cli.Atributos.PesoVestido}'; "
+				  + $"alvo na ficha lenta {cli.Atributos.PesoAlvo}");
+
+			// ---- AU10: o que nao tem o que oferecer nao aparece ----
+			// a escolha com o automatico desligado (o dedo nao acha o "Desligar"), e o peso de fabrica vestido no 100%: nem 1,1x de ganho (o
+			// maximo 10 na ficha lenta), e o botao do automatico existe no painel dele, escondido
+			bool abriu10 = await Equipado() && mochila.ApertarAcaoDeTeste(Auto);
+			await Quadros(1);
+			bool semDesligar = abriu10 && mochila.TecladoDeTeste != 0 && !mochila.ApertarNoAutoDeTeste("Desligar");
+			mochila.ApertarNoAutoDeTeste("Cancelar");
+			await Quadros(1);
+			cli.SendVerbo("item_ajustar", $"{CatalogoDeItens.Pesos}/100");
+			bool deFabrica = await Ate(() => cli.Atributos.PesoVestido == CatalogoDeItens.Pesos && cli.Atributos.PesoAlvoMax == 10, 6);
+			mochila.Abrir();
+			await Quadros(2);
+			bool abriu10b = mochila.ApertarOEquipadoDeTeste(CatalogoDeItens.Pesos) != null;
+			await Quadros(1);
+			(string Texto, bool Visivel)? botao10 = mochila.BotaoDoAutoDeTeste();
+			Checa("AU10. (o pedido 361) **O QUE NAO TEM O QUE OFERECER NAO APARECE**: com o automatico desligado a escolha nao tem o \"Desligar\"; e "
+				  + "no peso de fabrica vestido no 100% (nem 1,1x de ganho) o botao do automatico fica escondido no painel",
+				  semDesligar && deFabrica && abriu10b && botao10 is { Visivel: false },
+				  $"escolha {abriu10}; sem o Desligar {semDesligar}; o de fabrica vestido {deFabrica} (maximo {cli.Atributos.PesoAlvoMax}); "
+				  + $"painel {abriu10b}; botao {botao10}");
+			mochila.Fechar();
+		}
+		finally
+		{
+			if (cli.Atributos.PesoKg > 0 && w.Length > 0) { cli.SendVerbo("item_tirar", w); await Ate(() => cli.Atributos.PesoKg == 0, 6); }
+			mochila.Fechar();
+			srv.PalcoV30_DevolverOCorpo(id, guardado);
+			srv.PalcoV21_Limpar(id);
+			srv.PalcoV30_EsquecerAPorcentagem(id);
+			await Quadros(2);
 		}
 	}
 

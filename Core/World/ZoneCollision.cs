@@ -50,6 +50,49 @@ public sealed class ZoneCollision
 	public bool SemBorda { get; set; }
 
 	private readonly byte[] _bits;
+	// (2026-12-15, o pedido 393) Estampar apenas ao carregar a planta do mapa, ANTES de instancia-la.
+	// A planta cobre o piso, as paredes e a porta. A abertura e o estrago sao estados da partida, separados desta planta.
+	internal IReadOnlySet<int>? RuasDosBairros { get; private set; }
+	private HashSet<int>? _casasDosBairros;
+	private string _zonaDoBairro = "";
+
+	// (2026-12-15, o pedido 393) A casa de pe precisa de uma celula livre na rua para entrar e sair.
+	public bool SoleiraDoBairro(int x, int y) => CasaDoBairro(x, y - 1)
+		&& Bairros.CasaEm(_zonaDoBairro, x, y - 1)?.Soleira == (x, y) && (!Aberta(x, y - 1) || !Aberta(x, y - 2));
+
+	public bool CasaDoBairro(int cx, int cy) =>
+		_casasDosBairros != null && cx >= 0 && cy >= 0 && cx < Width && cy < Height && _casasDosBairros.Contains(cy * Width + cx);
+
+	public void CarimbarBairros(string zona)
+	{
+		if (Width != 500 || Height != 500 || Bairros.De(zona).Count == 0) return;
+		var casas = new HashSet<int>();
+		var dentro = _dentro ??= new byte[_bits.Length];
+		var ruas = new HashSet<int>();
+		foreach (var bairro in Bairros.De(zona))
+		{
+			ruas.UnionWith(bairro.Estradas);
+			foreach (var c in bairro.Casas)
+				for (int y = c.Y; y < c.Y + c.Altura; y++)
+					for (int x = c.X; x < c.X + c.Largura; x++)
+					{
+						if (!c.Contem(x, y)) continue;
+						int i = y * Width + x;
+						casas.Add(i);
+						byte mascara = (byte)(1 << (i & 7));
+						// (2026-12-15, o pedido 393) A mesma parede barra o corpo e a vista. A porta nasce fechada.
+						if (c.Interior(x, y))
+						{
+							dentro[i >> 3] |= mascara;
+							_bits[i >> 3] &= (byte)~mascara;
+						}
+						else _bits[i >> 3] |= mascara;
+					}
+		}
+		_casasDosBairros = casas;
+		_zonaDoBairro = zona;
+		RuasDosBairros = ruas;
+	}
 
 	/// <summary>
 	/// O PLANO DA AGUA -- 1 bit por celula, ou nulo se esta zona nao tiver agua nenhuma.

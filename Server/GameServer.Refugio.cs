@@ -425,6 +425,24 @@ public partial class GameServer
 	internal static bool TerraForaDoRefugioDeTeste;
 
 	/// <summary>
+	/// (2026-12-08, o pedido 317) ESTE CORPO ESTA VIVO NO MUNDO QUE O JOGO SORTEOU PRA ELE -- o da vizinhanca de casa
+	/// (<see cref="ZonaDoRefugioDe"/>, que nao olha a escolha da Terra), onde o recem-nascido de raca sem natal acorda e onde fica
+	/// quem caiu no padrao. E dali que escolher a Terra nao levava a lugar nenhum ate a proxima morte -- o dono: *"Mesmo botando pra
+	/// spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta aleatorio, resolva pf"*. Lida
+	/// pelo verb (`ComandoDeRefugio`) e pelo login (`OndeEsteCorpoPodeAcordar`). O MORTO nao conta: a Terra e a volta da morte, e
+	/// leva-lo seria uma volta de graca.
+	///
+	/// A TERRA TAMBEM NAO CONTA (a revisao do pedido 317): quem nasceu numa orbita irma da Terra e viu a irma morrer tem a PROPRIA
+	/// Terra entre os mundos sorteados (a ancora e o natal, a distancia zero -- ver <see cref="AncoraDoRefugio"/>). Ali escolher a
+	/// Terra nao tem pra onde levar: sem esta linha o verb arrastaria o corpo pro marco a cada clique, e o login a cada entrada. Na
+	/// Terra a escolha so e guardada, como noutro mundo.
+	/// </summary>
+	private bool VivoNoMundoSorteado(ServerPlayer pl) =>
+		!pl.Ficha.dead
+		&& !pl.Zone.Equals(TerraDoRefugio)
+		&& ZonaDoRefugioDe(pl) is { } sorteado && sorteado.Equals(pl.Zone);
+
+	/// <summary>
 	/// O BERCO QUE LEVA A TERRA, pra entrar no MESMO <see cref="PousarNo"/> de todo mundo: o pre-feito pousa no marco do mapa
 	/// dela (`PontoDeNascimento`), o mesmo ponto de quem nasce la -- e e isso que faz dela um ponto de ENCONTRO. O `Natal`
 	/// nao e reescrito, pelo motivo escrito no <see cref="BercoDoRefugio"/>.
@@ -658,7 +676,8 @@ public partial class GameServer
 	/// O CANAL DO REFUGIO. Quatro argumentos, e os de escrever sao os unicos com trava:
 	///   `""`             -- me manda a oferta de novo (o botao do menu abre a tela com isto);
 	///   `"vizinhanca"`   -- eu escolho B2: nenhum dominio meu e ponto de renascimento, e a Terra tambem nao;
-	///   `"terra"`        -- (v0.3.0) eu escolho B3: a Terra, o ponto de encontro (`ServerPlayer.RefugioNaTerra`);
+	///   `"terra"`        -- (v0.3.0) eu escolho B3: a Terra, o ponto de encontro (`ServerPlayer.RefugioNaTerra`) -- e (2026-12-08,
+	///                       o pedido 317) se estou VIVO no mundo que o jogo sorteou pra mim, vou pra ela na hora (`VivoNoMundoSorteado`);
 	///   `<chave>`        -- eu escolho B1: este dominio passa a ser.
 	///
 	/// UMA ESCOLHA SO: cada uma das tres apaga as outras duas. A Terra nao tem campo no livro de dominios porque nao e de
@@ -725,7 +744,19 @@ public partial class GameServer
 			SalvarConquista();
 			pl.RefugioNaTerra = true;
 			Persistir(pl);
-			Avisar(pl, "você escolhe a Terra: renasce nela, o ponto de encontro de todo mundo.");
+
+			// (2026-12-08, o pedido 317) VIVO NO MUNDO QUE O JOGO SORTEOU, A ESCOLHA LEVA NA HORA. O dono:
+			// *"Mesmo botando pra spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta aleatorio,
+			// resolva pf"*. A escolha so valia na proxima volta (a morte), e quem acordou no mundo sorteado -- o recem-nascido de raca
+			// sem natal, ou quem logou depois da explosao -- ficava la, vivo, depois de escolher. Agora o corpo vai pelo funil da volta
+			// (`MandarProBerco`), que ja diz a frase da Terra; por isso a da escolha nao sai junto. Noutro mundo, ou morto, nada se
+			// move: a escolha fica pra proxima volta. Quem nao pode sair agora (`PorQueNaoSaiDaqui`) fica, com a escolha guardada, e le
+			// por que.
+			bool noSorteado = VivoNoMundoSorteado(pl);
+			string preso = noSorteado ? PorQueNaoSaiDaqui(pl) : "";
+			if (noSorteado && preso.Length == 0) MandarProBerco(pl);
+			else if (preso.Length > 0) Avisar(pl, $"você escolhe a Terra e vai pra ela na próxima volta -- agora você não sai daqui: {preso}");
+			else Avisar(pl, "você escolhe a Terra: renasce nela, o ponto de encontro de todo mundo.");
 			OferecerORefugio(pl, podeAbrir: false);
 			return true;
 		}

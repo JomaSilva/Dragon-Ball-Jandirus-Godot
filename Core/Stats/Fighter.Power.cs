@@ -76,6 +76,9 @@ public sealed partial class Fighter
 
 		// --- estado do corpo: pisos generosos pra ferimento nao virar espiral ----------
 		// (2026-10-24) so abaixo da METADE -- do tanque e de cada membro. Ver o bloco acima.
+		// (2026-12-10, o pedido 378) O KI DA RESERVA DO DEMONIC SAIYAN ENTRA AQUI COMO O DA TECLA C: 300% = 3x, linear. O dono, perguntado se o
+		// Ki acima de 100% do Demonic "aumenta o poder ou e so combustivel": "Aumenta o poder". A razao e contra o `MaxKi`, e nao contra a
+		// reserva (`racialReservaDeKi`): a reserva muda so o preco do excesso (`CargaDeKi.Reserva`), e nao a conta do poder.
 		kiratio = PerdaDePoderComoAntesDeTeste ? Math.Max(Ki / Math.Max(MaxKi, 1e-9), 0.6) : RazaoDoKiNoPoder(Ki, MaxKi);
 		double vidaQueConta = PerdaDePoderComoAntesDeTeste ? HP
 							: vidaQuePesa >= 0 ? vidaQuePesa

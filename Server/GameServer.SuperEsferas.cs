@@ -99,6 +99,16 @@ public sealed partial class GameServer
 	/// </summary>
 	private int _cicloDasSupers;
 
+	/// <summary>(2026-12-10, o pedido 360) Ate quando o Super Shenlong descansa do ultimo desejo (segundos do <c>TempoDoMundo</c>;
+	/// 0 = acordado). Vai pro disco no <c>LivroDasSupers</c>; a limpeza o zera.</summary>
+	private double _supersDormemAte;
+
+	/// <summary>O Super Shenlong ainda descansa do ultimo desejo?</summary>
+	private bool SupersDescansam() => _supersDormemAte > TempoDoMundo;
+
+	/// <summary>As horas reais que faltam pro descanso acabar (uma casa), pra recusa, a janela e o placar.</summary>
+	private string HorasDoDescanso() => $"{Math.Max(0, _supersDormemAte - TempoDoMundo) / 3600.0:0.#}";
+
 	/// <summary>Os canais em pe, por jogador. Um jogador so disputa uma esfera por vez.</summary>
 	private readonly Dictionary<int, DisputaDeSuper> _disputasDeSuper = [];
 
@@ -131,6 +141,9 @@ public sealed partial class GameServer
 		// ==========================================================================================
 		public string BenefSig = "", BenefNome = "";
 		public string Pedido = "", AlvoDoPedido = "";
+
+		/// <summary>(2026-12-10, o pedido 360) O fim do descanso do Super Shenlong. No FIM de proposito: um save velho le 0 (acordado).</summary>
+		public double DormemAte;
 	}
 
 	private void CarregarSupers()
@@ -167,6 +180,7 @@ public sealed partial class GameServer
 					_benefNome = l.BenefNome;
 					_pedidoDoBenef = l.Pedido;
 					_alvoDoPedido = l.AlvoDoPedido;
+					_supersDormemAte = l.DormemAte;   // (2026-12-10, o pedido 360)
 				}
 			}
 		}
@@ -227,6 +241,7 @@ public sealed partial class GameServer
 				BenefNome = _benefNome,
 				Pedido = _pedidoDoBenef,
 				AlvoDoPedido = _alvoDoPedido,
+				DormemAte = _supersDormemAte,   // (2026-12-10, o pedido 360)
 			};
 			string tmp = CaminhoDasSupers + ".tmp";
 			System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(l,
@@ -458,10 +473,12 @@ public sealed partial class GameServer
 	/// cai junto, e as sete reaparecem em lugares novos. Aqui "lugares novos" e `_cicloDasSupers + 1`,
 	/// e a posicao continua sendo funcao pura da semente.
 	/// </summary>
-	private void ConsumirAsSupers()
+	private void ConsumirAsSupers(bool depoisDeUmDesejo = false)
 	{
 		_cicloDasSupers++;
 		SoltarAsSupers();
+		// (2026-12-10, o pedido 360) depois de um DESEJO o Super Shenlong dorme 48 h reais (o sdb_reset do admin nao poe pra dormir)
+		if (depoisDeUmDesejo) _supersDormemAte = PrazoEmSegundos(SuperEsferas.SegundosDeDescanso);
 		SalvarSupers();
 
 		AnunciarSupers("As sete Super Esferas se separam e voam para os confins da galáxia.");
@@ -497,6 +514,7 @@ public sealed partial class GameServer
 		_alvoDoPedido = "";
 		_precoPendente = default;
 		_ofertasDeGuarda.Clear();
+		_ofertasDeDoacao.Clear();   // (2026-12-08, o pedido 324)
 	}
 
 	// =====================================================================
@@ -528,6 +546,7 @@ public sealed partial class GameServer
 		for (int n = 1; n <= SuperEsferas.Total; n++) _supers.Add(new SuperEsfera { Numero = n });
 
 		_cicloDasSupers = 0;
+		_supersDormemAte = 0;   // (2026-12-10, o pedido 360) a limpeza acorda o Super Shenlong
 		SoltarAsSupers();
 	}
 
@@ -550,9 +569,11 @@ public sealed partial class GameServer
 		  _supers.Count(s => s.Dono.Length > 0)
 		+ _disputasDeSuper.Count
 		+ _ofertasDeGuarda.Count
+		+ _ofertasDeDoacao.Count   // (2026-12-08, o pedido 324)
 		+ (HaProcuracao ? 1 : 0)
 		+ (string.IsNullOrEmpty(_precoPendente.Conta) ? 0 : 1)
-		+ (_cicloDasSupers > 0 ? 1 : 0);
+		+ (_cicloDasSupers > 0 ? 1 : 0)
+		+ (_supersDormemAte > 0 ? 1 : 0);   // (2026-12-10, o pedido 360) o descanso tambem e o que a limpeza apaga
 
 	// =====================================================================
 	// REDE -- o radar dourado
@@ -775,6 +796,8 @@ public sealed partial class GameServer
 	{
 		Avisar(pl, "-- Super Esferas do Dragão --");
 		Avisar(pl, $"  livres: {_supers.Count(s => s.Dono.Length == 0)}/{SuperEsferas.Total}");
+		if (SupersDescansam())   // (2026-12-10, o pedido 360)
+			Avisar(pl, string.Format(SuperEsferas.FraseDoDescansoNoPlacar, HorasDoDescanso()));
 
 		foreach (var g in _supers.Where(s => s.Dono.Length > 0)
 								 .GroupBy(s => s.DonoNome)

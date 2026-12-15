@@ -132,8 +132,10 @@ public sealed partial class GameServer
 		int total = 0;
 		foreach (ZoneEntry e in _catalogo.Todas)
 		{
-			if (e.Portas.Length == 0 || !Godot.FileAccess.FileExists(e.Portas)) continue;
-			List<PortaDoMapa> lista = PortasDaZona.Parse(Godot.FileAccess.GetFileAsString(e.Portas));
+			// (2026-12-15, o pedido 393) A casa do bairro e publica e usa o mesmo relogio das portas do arquivo.
+			List<PortaDoMapa> lista = e.Portas.Length > 0 && Godot.FileAccess.FileExists(e.Portas)
+				? PortasDaZona.Parse(Godot.FileAccess.GetFileAsString(e.Portas)) : [];
+			lista.AddRange(Bairros.Portas(e.Zona));
 			if (lista.Count == 0) continue;
 			_portasDoMapa[e.Zona] = lista;
 			total += lista.Count;
@@ -144,9 +146,7 @@ public sealed partial class GameServer
 	/// <summary>
 	/// Abre o que alguem encostou e fecha o que passou da hora. Roda no tick cheio.
 	///
-	/// O CUSTO E O NUMERO DE JOGADORES, nao o de portas: so as zonas com gente sao olhadas, e
-	/// mesmo a mais cheia (Namek) tem 29 portas. Um `for` de 29 comparacoes de retangulo por
-	/// jogador por tick nao aparece em perfil nenhum.
+	/// (2026-12-15, o pedido 393) So o corpo em movimento procura portas, inclusive as dos bairros da zona dele.
 	/// </summary>
 	private void TickDasPortas()
 	{
@@ -163,6 +163,14 @@ public sealed partial class GameServer
 			if (vencidas == null) continue;
 			foreach ((int X, int Y) celula in vencidas)
 			{
+				// (2026-12-15, o pedido 393) Nao fechar a porta da casa sobre quem parou no vao.
+				if (MapasDoEstado(zona).Mapa?.CasaDoBairro(celula.X, celula.Y) == true
+					&& _zones.TryGetValue(ZoneKey.Premade(zona).Hash, out var gente)
+					&& gente.Any(o => RegrasDeBloco.CorpoNaCelula(o.Pos, celula.X, celula.Y)))
+				{
+					abertas[celula] = agora + PortaFechaEmMs;
+					continue;
+				}
 				abertas.Remove(celula);
 				MexerNaPorta(zona, celula.X, celula.Y, abrir: false);
 				AnunciarPorta(zona, celula.X, celula.Y, aberta: false);
@@ -256,6 +264,10 @@ public sealed partial class GameServer
 			if (string.Equals(ChaveDeEstado(pl.Zone), zona, StringComparison.OrdinalIgnoreCase))
 				pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
+
+	// (2026-12-15, o pedido 393) Porta de um vizinho aberta antes da viagem do fotografo.
+	internal void AbrirPortaDoBairroDeTeste(string zona, (int X, int Y) p) =>
+		AbrirPorta(ChaveDeEstado(ZoneKey.Premade(zona)), p.X, p.Y, NowMs());
 
 	/// <summary>
 	/// A LISTA INTEIRA pra quem acabou de chegar na zona.

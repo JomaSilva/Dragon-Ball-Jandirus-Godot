@@ -21,7 +21,8 @@ namespace Jandirus.Server;
 /// No lugar, com o corpo do proprio habitante (o ramo `GuiarOTreinoDeAmizade` do `TicarUmCorpo` lhe da a presa e cala os especiais,
 /// como o spar entre habitantes); o golpe letal de quem treina fica desligado; quem se mete encerra; quem cai e posto de pe; os dois ganham
 /// uns segundos sem poder ser atingidos no fim; e a queda nao e derrota (`AoPerderALuta` sai pelo `TreinoDeAmizadeEntre`, como sai pelo
-/// `TreinoDivinoEntre`). O que e daqui: acaba na METADE da vida de um dos dois (ou em um minuto), e o habitante recusa o poder desigual.
+/// `TreinoDivinoEntre`). O que e daqui: acaba na METADE da vida de um dos dois (ou em um minuto), e o habitante recusa o poder desigual --
+/// menos o MAIS FORTE, que (2026-12-08, o pedido 315) pergunta se segura o proprio poder: igual ao de quem pede, ou o dobro dele.
 /// </summary>
 public sealed partial class GameServer
 {
@@ -50,11 +51,13 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// ESTE CORPO E UM HABITANTE COM QUEM SE FAZ AMIZADE? Do mundo (molde, sem dono), pacifico, de um molde que entra
-	/// (`Amizade.MoldeRecrutavel`: so o comum), vivo, sem posse, sem ser copia de ninguem -- e ainda nao e aliado de alguem.
+	/// (`Amizade.MoldeRecrutavel`: so o comum), vivo, sem posse, sem ser copia de ninguem -- e ainda nao e aliado de alguem, nem (2026-12-08,
+	/// pedido 320) o rival de alguem: o corpo do rival tem o menu dele (`GameServer.Rival.cs`), sem presente, sem recrutar.
 	/// </summary>
 	private bool HabitanteDeAmizade(ServerPlayer o) =>
 		EhNpcDoMundo(o) && o.Papel is { Pacifico: true } papel && Amizade.MoldeRecrutavel(papel.Molde.Id)
-		&& o.CerebroDaPosse == null && o.DonoDoClone == 0 && !o.Ficha.dead && !_companheiros.ContainsKey(o.Id);
+		&& o.CerebroDaPosse == null && o.DonoDoClone == 0 && !o.Ficha.dead && !_companheiros.ContainsKey(o.Id)
+		&& !_corposDosRivais.ContainsKey(o.Id);
 
 	/// <summary>O habitante que a tecla E deste jogador alcanca agora: o mais perto, de pe, na caixa de dois tiles por eixo.</summary>
 	private ServerPlayer? HabitanteDaConversa(ServerPlayer pl)
@@ -99,14 +102,47 @@ public sealed partial class GameServer
 			&& Math.Abs(npc.Pos.Y - pl.Pos.Y) <= folga ? npc : null;
 	}
 
+	// (2026-12-15, o pedido 387) No clique ainda precisa ser dele, de pe e ao alcance. A folga e so pro corpo que o menu mostrou.
+	private ServerPlayer? CompanheiroDoTreino(ServerPlayer pl, bool clique)
+	{
+		if (pl.Ficha.Weighted <= 0 || _companheiros.Count == 0) return null;
+		int visto = 0;
+		if (clique && _divinoApontado.TryGetValue(pl.Id, out var menu) && ReferenceEquals(menu.Quem, pl)
+			&& menu.Tipo == Amizade.TipoDoCompanheiro) visto = menu.Corpo;
+		ServerPlayer? perto = null;
+		float menor = float.MaxValue;
+		foreach ((int id, CompanheiroSolto solto) in _companheiros)
+		{
+			if (solto.Dono != pl.Id || (visto != 0 && id != visto)) continue;
+			if (!_players.TryGetValue(id, out ServerPlayer? corpo) || corpo.Ficha.dead || corpo.Ficha.KO || corpo.Zone.Hash != pl.Zone.Hash) continue;
+			Vec2 delta = corpo.Pos - pl.Pos;
+			float alcance = Interacoes.Alcance + (visto == 0 ? 0 : Amizade.FolgaDoMenuAberto);
+			if (Math.Abs(delta.X) > alcance || Math.Abs(delta.Y) > alcance || delta.LengthSquared >= menor) continue;
+			menor = delta.LengthSquared;
+			perto = corpo;
+		}
+		return perto;
+	}
+
 	/// <summary>
 	/// O QUE O APONTADOR DA TECLA E OFERECE DESTE LADO (`ApontarODivinoPerto`): no meio de um treino, a SAIDA, a qualquer distancia (o
-	/// parceiro tambem luta de longe -- o argumento da saida do treino com o Bills); fora dele, o habitante ao alcance, com o menu do laco.
+	/// parceiro tambem luta de longe -- o argumento da saida do treino com o Bills); fora dele, o habitante ao alcance, com o menu do laco --
+	/// e (2026-12-08, pedido 320) antes dele o SEU rival ao alcance, com o menu do rival (a luta e o fim).
 	/// </summary>
 	private (int Corpo, string Tipo, string Nome) HabitanteAoAlcance(ServerPlayer pl)
 	{
 		if (TreinoDeAmizadeDe(pl) is { } t) return (t.Npc.Id, Amizade.TipoEmTreino, t.Npc.Name);
-		if (HabitanteSemMenuDeTeste || HabitanteDaConversa(pl) is not { } npc) return (0, "", "");
+		// (2026-12-15, o pedido 387) Se os dois seguem o dono, ele escolhe o mais proximo. O empate continua com o rival.
+		ServerPlayer? parceiro = CompanheiroDoTreino(pl, clique: false);
+		if (RivalDaConversa(pl) is { } rival && (parceiro == null || (rival.Pos - pl.Pos).LengthSquared <= (parceiro.Pos - pl.Pos).LengthSquared))
+			return (rival.Id, Rivalidade.TipoDoRival, rival.Name);
+		// (2026-12-09, o pedido 354) O KAIOSHIN DO MUNDO ao alcance, com o menu dele (a lingua) -- antes do habitante, como no clique
+		// (`NpcQueEnsinaDoClique`, `GameServer.Linguas.cs`).
+		if (KaioshinDaConversa(pl) is { } kaio) return (kaio.Id, Jandirus.Core.Races.Linguas.TipoDoKaioshin, kaio.Name);
+		ServerPlayer? npc = HabitanteSemMenuDeTeste ? null : HabitanteDaConversa(pl);
+		if (parceiro != null && (npc == null || (parceiro.Pos - pl.Pos).LengthSquared < (npc.Pos - pl.Pos).LengthSquared))
+			return (parceiro.Id, Amizade.TipoDoCompanheiro, parceiro.Name);
+		if (npc == null) return (0, "", "");
 		return (npc.Id, Amizade.Cheio(LacoDe(npc, pl)) ? Amizade.TipoDoAmigo : Amizade.TipoDoHabitante, npc.Name);
 	}
 
@@ -133,12 +169,24 @@ public sealed partial class GameServer
 		switch (cmd)
 		{
 			case Amizade.VerboPresente: DarPresente(pl, arg); return true;
-			case Amizade.VerboTreinar: PedirOTreinoDeAmizade(pl); return true;
+			case Amizade.VerboTreinar: PedirOTreinoDeAmizade(pl, arg); return true;
+			case Amizade.VerboComCompanheiro:
+				if (CompanheiroDoTreino(pl, clique: true) is { } parceiro) PedirOTreinoDeAmizade(pl, "", parceiro);
+				else Avisar(pl, "vista os pesos e chegue perto do seu companheiro pra treinar.");
+				return true;
 			case Amizade.VerboParar:
 				if (TreinoDeAmizadeDe(pl) is { } t) EncerrarOTreinoDeAmizade(t, FimDoTreinoDeAmizade.Parou);
 				else Avisar(pl, "você não está treinando com ninguém.");
 				return true;
 			case Amizade.VerboRecrutar: Recrutar(pl); return true;
+			// (2026-12-08, pedido 320) o rival: tornar (o menu do amigo), a luta e o fim (o menu do rival) -- ver `GameServer.Rival.cs`
+			case Rivalidade.VerboTornar: TornarRival(pl); return true;
+			case Rivalidade.VerboTreinar: TreinarComORival(pl); return true;
+			case Rivalidade.VerboDesfazer: DesfazerARivalidade(pl); return true;
+			// (2026-12-12, o pedido 366) o cartao do rival na aba Allies: seguir, voltar pra casa e ajudar no alvo -- ver `GameServer.Rival.cs`
+			case Rivalidade.VerboSeguir: SeguirORival(pl); return true;
+			case Rivalidade.VerboCasa: MandarORivalPraCasa(pl); return true;
+			case Rivalidade.VerboAjudar: PedirAAjudaDoRival(pl); return true;
 			default: return OrdemAoAliado(pl, cmd, arg);
 		}
 	}
@@ -238,8 +286,14 @@ public sealed partial class GameServer
 		public required ServerPlayer Jogador, Npc;
 		public double Ate;
 		public bool LetalAntes;
+		public bool ComCompanheiro, LetalDoCompanheiro;
 		/// <summary>(2026-10-27, o pedido 124b) Desde quando (relogio dos aliados) os dois estao longe demais; -1 = perto.</summary>
 		public double LongeDesde = -1;
+		/// <summary>
+		/// (2026-12-08, o pedido 315) O PODER QUE O HABITANTE SEGURA, em poder expresso, um numero fixo desde o comeco (0 = ele luta com o que
+		/// tem); e a barra dele de antes do treino, que volta em todo fim (`EncerrarOTreinoDeAmizade`).
+		/// </summary>
+		public double Alvo, BarraAntes = PoderEmUso.Cheio;
 	}
 
 	/// <summary>Os treinos em curso, pelo id do HABITANTE (o ramo dele no `TicarUmCorpo` pergunta por aqui).</summary>
@@ -275,17 +329,24 @@ public sealed partial class GameServer
 	/// <summary>DEFEITO INJETADO (bancada `--aliadosteste`): o habitante aceita treinar com qualquer poder -- o esmagado e o que esmaga.</summary>
 	internal static bool TreinoSemMedoDeTeste;
 
-	/// <summary>"TREINAR": o pedido. Confere quem pede, o habitante ao alcance, se ele esta livre e se o poder dos dois e parecido.</summary>
-	private void PedirOTreinoDeAmizade(ServerPlayer pl)
+	/// <summary>
+	/// "TREINAR": o pedido. Confere quem pede, o habitante ao alcance, se ele esta livre e se o poder dos dois e parecido. (2026-12-08, o
+	/// pedido 315) O habitante MAIS FORTE pergunta antes: `arg` vazio (o botao direto do menu) ou fora das duas opcoes e a pergunta; uma
+	/// delas e a resposta, conferida de novo na hora do clique (ele pode nao ser mais o mais forte).
+	/// (2026-12-15, o pedido 387) Rival e companheiro vem pelo proprio verbo. O mais forte iguala o dono com pesos sem a pergunta.
+	/// </summary>
+	private void PedirOTreinoDeAmizade(ServerPlayer pl, string arg, ServerPlayer? parceiro = null)
 	{
 		if (PorQueNaoConversa(pl) is { } recusa) { Avisar(pl, recusa); return; }
 		if (TreinoDeAmizadeDe(pl) != null) { Avisar(pl, "você já está treinando com alguém."); return; }
 		if (MestreDe(pl) != null) { Avisar(pl, "você já está no meio de uma luta com eles."); return; }
 		if (EstaFundido(pl.Id) || pl.NomeDeFusao.Length > 0) { Avisar(pl, "desfaça a fusão antes: o treino é de um contra um."); return; }
 		if (PrensadoPelaGravidade(pl)) { Avisar(pl, "você mal se aguenta de pé nesta gravidade: não há como treinar assim."); return; }
-		if (HabitanteDoClique(pl) is not { } npc) { Avisar(pl, "não há nenhum habitante ao seu lado pra treinar."); return; }
+		if ((parceiro ?? HabitanteDoClique(pl)) is not { } npc) { Avisar(pl, "não há nenhum habitante ao seu lado pra treinar."); return; }
 
-		if (TreinoDeAmizadeDe(npc) != null || npc.Rotina is { Afazer: Jandirus.Core.Ai.Afazer.Sparring } || PresaDoNpc(npc) != null)
+		// O companheiro sem molde nao e um hostil. Quem decide se ja tem alvo e a ordem do dono.
+		bool ocupado = _companheiros.TryGetValue(npc.Id, out CompanheiroSolto? solto) ? solto.Presa != 0 : PresaDoNpc(npc) != null;
+		if (TreinoDeAmizadeDe(npc) != null || npc.Rotina is { Afazer: Jandirus.Core.Ai.Afazer.Sparring } || ocupado)
 		{
 			Falar(npc, Protocol.Fala.Diz, "Agora não, estou ocupado.");
 			Avisar(pl, $"{npc.Name} está ocupado agora.");
@@ -303,8 +364,41 @@ public sealed partial class GameServer
 
 		// A "INTELIGENCIA MINIMA" DO SPAR ENTRE HABITANTES (`Rotina.Convite`), com o limiar do `rotina.json`: ninguem treina com quem o
 		// esmagaria, nem com quem ele esmagaria. Pelo poder EXPRESSO -- quem baixa o proprio poder (Power Down) consegue o treino.
+		// (2026-12-08, o pedido 315) ...E O HABITANTE MAIS FORTE BAIXA O DELE. O dono: "outra coisa faca com q alguns npcs ao pedir pra
+		// treinar via spar, caso eles sejam mais fortes eles podem abaixar o poder ai vai abrir um menu de opcoes perguntando se ele iguala a
+		// voce ou se vc quer uma luta dificil (ele abaixa o proprio poder pra ficar 2x seu poder atual) e comeca o spar". Os "alguns" sao
+		// todo habitante cuja passiva nao prende a barra em 100% (`SeguraOPoderNoTreino`). Sem a resposta, a pergunta: a fala dele e as duas
+		// opcoes (`S2C.Escolhas`). Com ela, o poder que ele segura, um numero fixo: o de quem pede agora, ou o dobro dele -- sem passar do
+		// poder inteiro do habitante (a barra nao passa de 100%). Igual ou mais fraco, como antes.
 		double razao = RazaoDePoder(pl, npc);
-		if (!TreinoSemMedoDeTeste && Amizade.PoderDesigual(razao, _rotina.RazaoDePoderQueAssusta))
+		double barraAntes = npc.Ficha.powerMod, alvo = 0;
+		string modo = "";
+		// (2026-12-15, o pedido 387) O peso ja entrou no poder expresso. A barra do parceiro segura esse valor, inclusive abaixo
+		// de 1%, sem gravar nada no BP do rival, do aliado ou da capsula. O cidadao continua perguntando se deve igualar ou dobrar.
+		bool comPeso = pl.Ficha.Weighted > 0 && pl.Ficha.expressedBP > 0;
+		bool maisForte = npc.Ficha.expressedBP > pl.Ficha.expressedBP;
+		if (parceiro != null && comPeso && maisForte)
+		{
+			alvo = pl.Ficha.expressedBP;
+			modo = $"{npc.Name} segura o próprio poder: agora ele se iguala a você.";
+		}
+		else if (parceiro == null && maisForte && (comPeso || SeguraOPoderNoTreino(npc)))
+		{
+			if (arg != Amizade.RotuloIgualar && arg != Amizade.RotuloLutaDificil)
+			{
+				Falar(npc, Protocol.Fala.Diz, Sortear(Amizade.FalasDaPergunta));
+				MandarEscolhas(pl, Amizade.VerboTreinar, [Amizade.RotuloIgualar, Amizade.RotuloLutaDificil]);
+				return;
+			}
+			bool igual = arg == Amizade.RotuloIgualar;
+			double dobro = Amizade.VezesOPoderNaLutaDificil * pl.Ficha.expressedBP;
+			alvo = igual ? pl.Ficha.expressedBP : Math.Min(dobro, PoderInteiroDoHabitante(npc));
+			bool semODobro = !igual && alvo < dobro;
+			modo = igual ? $"{npc.Name} segura o próprio poder: agora ele se iguala a você."
+				: semODobro ? $"{npc.Name} luta com o poder inteiro: ele não chega ao dobro do seu."
+				: $"{npc.Name} segura o próprio poder: agora ele tem o dobro do seu.";
+		}
+		else if (!TreinoSemMedoDeTeste && Amizade.PoderDesigual(razao, _rotina.RazaoDePoderQueAssusta))
 		{
 			Falar(npc, Protocol.Fala.Diz, Sortear(razao > 1 ? Amizade.FalasDeForteDemais : Amizade.FalasDeFracoDemais));
 			Avisar(pl, $"{npc.Name} recusa: o poder de vocês é desigual demais pra um treino (ninguém treina com quem o esmagaria).");
@@ -316,8 +410,12 @@ public sealed partial class GameServer
 			Jogador = pl, Npc = npc,
 			Ate = _relogioDosAliados + Amizade.SegundosDoTreino,
 			LetalAntes = pl.Combate.Letal,
+			ComCompanheiro = solto != null, LetalDoCompanheiro = npc.Combate.Letal,
+			Alvo = alvo,
+			BarraAntes = barraAntes,
 		};
 		_treinosDeAmizade[npc.Id] = t;
+		if (t.Alvo > 0) SegurarOPoderDoHabitante(t);   // ja na largada
 		pl.Combate.Letal = false;   // o treino nao mata nem aleija: o golpe letal volta no fim
 		npc.Combate.Letal = false;
 		npc.Rotina?.Interromper("treino com um jogador");
@@ -330,8 +428,41 @@ public sealed partial class GameServer
 		Falar(npc, Protocol.Fala.Diz, Sortear(Amizade.FalasDoTreinoAceito));
 		Avisar(pl, $"o treino com {npc.Name} começou: ninguém se machuca de verdade, e acaba quando um dos dois chegar à metade da vida "
 				 + $"(ou em {Amizade.SegundosDoTreino:0} s). Pra parar antes: [E] e \"{Amizade.RotuloParar}\".");
+		if (modo.Length > 0) Avisar(pl, modo);
 		GD.Print($"[server] amizade: {pl.Name} comecou a treinar com {npc.Name} (poder {razao:0.00}x)");
 		MandarAliados(pl);
+	}
+
+	/// <summary>
+	/// (2026-12-08, o pedido 315) ESTE HABITANTE SEGURA O PODER NUM TREINO? Todos, menos quem tem a passiva que prende a barra em 100%: a
+	/// Unmatched Ferocity do kit Primal (`EstadoRacial`, "puts you to 100% release"). Pelo KIT, e nao pela passiva acesa: ela pode acender no
+	/// meio do treino. (2026-12-15, o pedido 387) Com pesos o alvo combinado prevalece sobre a Ferocidade so durante o treino.
+	/// </summary>
+	private static bool SeguraOPoderNoTreino(ServerPlayer npc) =>
+		(KitDoCorpo(npc) & Jandirus.Core.Races.Passivas.KitDaAtiva(Jandirus.Core.Races.Passivas.Ferocidade)) == Jandirus.Core.Races.KitRacial.Nenhum;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 315) O PODER INTEIRO DO HABITANTE AGORA (a barra em 100%), pela conta de producao: a barra cheia e o poder refeito
+	/// (`RepercutirPoder`). Nao pelo `PoderEmUso.SemABarra`: ele divide por uma barra de no minimo 1%, e a barra segurada desce abaixo disso
+	/// (o habitante muito mais forte que se iguala a um fraco). Deixa a barra cheia: quem chama a acerta depois.
+	/// </summary>
+	private double PoderInteiroDoHabitante(ServerPlayer npc)
+	{
+		npc.Ficha.powerMod = PoderEmUso.Cheio;
+		RepercutirPoder(npc);
+		return npc.Ficha.expressedBP;
+	}
+
+	/// <summary>
+	/// (2026-12-08, o pedido 315) O HABITANTE SEGURA O PODER NO ALVO DO TREINO: a barra e a fracao do poder inteiro de AGORA que da o alvo,
+	/// sem o piso de 1% da barra (ela e o ultimo fator do poder, e a conta sai exata) e sem passar de 100%. Na largada e a cada tique do juiz:
+	/// a raiva, a carga ou um ganho de BP mexem no poder inteiro, e o alvo fica onde estava.
+	/// </summary>
+	private void SegurarOPoderDoHabitante(TreinoDeAmizade t)
+	{
+		double inteiro = PoderInteiroDoHabitante(t.Npc);
+		t.Npc.Ficha.powerMod = inteiro > 0 ? Math.Min(PoderEmUso.Cheio, t.Alvo / inteiro) : PoderEmUso.Cheio;
+		RepercutirPoder(t.Npc);
 	}
 
 	/// <summary>DEFEITO INJETADO (bancada `--aliadosteste`): o treino nao cala os especiais do habitante -- ele luta como numa briga de verdade.</summary>
@@ -358,7 +489,8 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// O JUIZ, a cada tique: o parceiro ainda esta aqui (e vivo)? Alguem de fora bateu? Algum dos dois chegou a metade da vida (ou caiu)?
-	/// O minuto passou? Alguem se afastou? E o golpe letal de quem treina continua desligado.
+	/// O minuto passou? Alguem se afastou? E o golpe letal de quem treina continua desligado -- e (2026-12-08, o pedido 315) o habitante que
+	/// segura o poder volta ao alvo do treino (`SegurarOPoderDoHabitante`).
 	/// </summary>
 	private void JulgarOTreinoDeAmizade(TreinoDeAmizade t)
 	{
@@ -385,6 +517,7 @@ public sealed partial class GameServer
 		else t.LongeDesde = -1;
 
 		if (p.Combate.Letal) p.Combate.Letal = false;
+		if (t.Alvo > 0) SegurarOPoderDoHabitante(t);   // a cada tique: o alvo e fixo, o poder inteiro nao
 	}
 
 	/// <summary>
@@ -423,11 +556,16 @@ public sealed partial class GameServer
 		if (npcNoMundo)
 		{
 			if (n.Cerebro is { } cerebro) cerebro.LutaDeTreino = false;
+			if (t.ComCompanheiro) n.Combate.Letal = t.LetalDoCompanheiro;
 			n.RancorAte = 0;
 			n.UltimoAgressor = 0;
 			if (n.Ficha.KO) CurarPraLuta(n);
 			n.Combate.Carencia = Math.Max(n.Combate.Carencia, Amizade.SegundosDeFolegoAoFim);
 		}
+		// (2026-12-08, o pedido 315) A BARRA DE ANTES VOLTA EM TODO FIM -- e aqui que todo fim passa: o habitante que segurou o poder no
+		// treino nao sai dele com o poder baixo. Nem o que morreu ou saiu do mundo (esse so nao tem o poder refeito).
+		if (t.Alvo > 0) n.Ficha.powerMod = t.BarraAntes;
+		if (t.Alvo > 0 && npcNoMundo) RepercutirPoder(n);
 		if (jogadorNoMundo)
 		{
 			p.Combate.Letal = t.LetalAntes;
@@ -441,7 +579,11 @@ public sealed partial class GameServer
 
 		bool vale = fim is FimDoTreinoDeAmizade.Tempo or FimDoTreinoDeAmizade.JogadorCedeu or FimDoTreinoDeAmizade.HabitanteCedeu;
 		GD.Print($"[server] amizade: o treino de {p.Name} com {n.Name} acabou: {fim}");
-		if (vale && jogadorNoMundo && npcNoMundo && LacoNovo(n, p) is { } l)
+		// (2026-12-08, pedido 320) A LUTA DE RIVAL nao mexe na amizade (ele nao e mais habitante de amizade): mexe na razao -- ver
+		// `FimDaLutaDeRival`. O pagamento do treino logo abaixo e o mesmo.
+		bool deRival = vale && jogadorNoMundo && npcNoMundo && EhORivalDe(n, p);
+		if (deRival) FimDaLutaDeRival(p, n, fim);
+		else if (vale && jogadorNoMundo && npcNoMundo && !t.ComCompanheiro && LacoNovo(n, p) is { } l)
 		{
 			Amizade.VirarODia(l, DiaDoMundo);
 			bool estavaCheio = Amizade.Cheio(l);

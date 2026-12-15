@@ -22,6 +22,9 @@ namespace Jandirus.Server;
 ///     procedural q a patrulha Galáctica nunca viu ele la, ele pode se esconder deles la"*). A zona segura do ponto de chegada continua
 ///     valendo pra eles como pra todo mundo (o pedido 113: ninguem luta la dentro).
 ///   * A MEMORIA: todo planeta em que a nave pousou fica anotado na ficha; voltar a ele e ser achado em 10 s, e nao em 60.
+///   * A ONDA: (2026-12-09, o pedido 346) cada personagem tem a sua -- depois que um esquadrao pousa ou cai, o proximo so vem quando ela
+///     vence (`PatrulhaGalactica.SegundosEntreOndas`: 10 min no nivel 1, 2 min no maximo). Ela fica na ficha: sair do planeta e voltar
+///     (ou sair do jogo) nao chama nave antes da hora; a prisao e o Deus da Destruicao, que zeram a ficha, zeram a onda.
 ///   * A PRISAO: o procurado nocauteado por um patrulheiro e levado ao PLANETA PRISAO (`PatrulhaGalactica.ZonaDaPrisao`) pela pena do nivel
 ///     (ate 1 h); a ficha zera. Enquanto a pena corre nada o tira de la -- o campo de forca e a primeira pergunta de toda saida do planeta
 ///     (`PorQueAsEsferasPrendem`, que a decolagem, as naves e os teleportes ja perguntam), e o corpo vivo que aparecer fora dela (o morto
@@ -58,6 +61,9 @@ public sealed partial class GameServer
 
 		/// <summary>Ate quando ele cumpre pena no planeta prisao (ms reais; 0 = livre).</summary>
 		public long PresoAte;
+
+		/// <summary>(2026-12-09, o pedido 346) Quando a onda dele vence: antes disso nenhuma nave da Patrulha pousa atras dele (ms reais; 0 = ja).</summary>
+		public long ProximaOndaEm;
 
 		/// <summary>Quem o denunciou e ate quando a denuncia paga.</summary>
 		public string Denunciante = "", NomeDoDenunciante = "";
@@ -308,7 +314,7 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// UM SEGUNDO DA PATRULHA: a prisao (quem cumpre pena fica no planeta prisao; quem cumpriu e solto), e a cacada de cada procurado online
-	/// -- a nave que pousa na hora dela, o esquadrao derrubado (outro em 2 min; no nivel maximo, o Deus da Destruicao), o procurado que sai do
+	/// -- a nave que pousa na hora dela, o esquadrao derrubado (outro quando a onda do nivel vence; no nivel maximo, o Deus da Destruicao), o procurado que sai do
 	/// planeta (a nave vai embora). Chamado pela bancada tambem, com o relogio adiantado.
 	/// </summary>
 	internal void TickDaPatrulha()
@@ -354,7 +360,8 @@ public sealed partial class GameServer
 				c = new Cacada
 				{
 					Alvo = pl.Id, Zona = pl.Zone,
-					ChegaEm = agora + (long)((conhecido ? PatrulhaGalactica.SegundosNoPlanetaConhecido : PatrulhaGalactica.SegundosNoPlanetaNovo) * 1000),
+					ChegaEm = Math.Max(agora + (long)((conhecido ? PatrulhaGalactica.SegundosNoPlanetaConhecido : PatrulhaGalactica.SegundosNoPlanetaNovo) * 1000),
+									   f.ProximaOndaEm),   // (o pedido 346) e nunca antes da onda dele vencer
 				};
 				_cacadas[pl.Id] = c;
 				if (conhecido) Avisar(pl, "PATRULHA GALÁCTICA: você já foi visto neste planeta -- uma nave está a caminho.");
@@ -368,7 +375,7 @@ public sealed partial class GameServer
 			}
 
 			// ---- O ESQUADRAO DERRUBADO: os caidos sobem na nave e ela vai embora; no nivel maximo, o Deus da Destruicao; abaixo dele, outro
-			// esquadrao em 2 min
+			// esquadrao quando a onda do nivel vencer (o pedido 346; ate ele, 2 min pra todos)
 			// (o pedido 202) so com todas as naves no chao: antes disso o esquadrao ainda esta chegando
 			if (c.NoCeu.Count > 0 || !c.Patrulheiros.TrueForAll(id => !_players.TryGetValue(id, out ServerPlayer? npc) || npc.Ficha.dead || npc.Ficha.KO)) continue;
 			RecolherOEsquadrao(c);
@@ -381,7 +388,8 @@ public sealed partial class GameServer
 				if (c.Patrulheiros.Count > 0) continue;
 			}
 			c.Pousou = false;
-			c.ChegaEm = agora + (long)(PatrulhaGalactica.SegundosEntreEsquadroes * 1000);
+			f.ProximaOndaEm = c.ChegaEm = agora + (long)(PatrulhaGalactica.SegundosEntreOndas(nivel) * 1000);   // (o pedido 346) contada da queda
+			SalvarAPatrulha();
 		}
 	}
 
@@ -404,6 +412,7 @@ public sealed partial class GameServer
 								 + _rng.NextDouble() * (PatrulhaGalactica.SegundosEntrePodsMax - PatrulhaGalactica.SegundosEntrePodsMin)));
 		}
 		c.Pousou = true;
+		f.ProximaOndaEm = NowMs() + (long)(PatrulhaGalactica.SegundosEntreOndas(nivel) * 1000);   // (2026-12-09, o pedido 346) a onda conta do pouso
 
 		string chave = ChaveDoAvistamento(pl.Zone);
 		if (!f.Avistado.Contains(chave)) f.Avistado.Add(chave);
@@ -644,6 +653,7 @@ public sealed partial class GameServer
 		f.PatrulheirosDerrotados = 0;
 		f.Denunciante = f.NomeDoDenunciante = "";
 		f.DenunciaAte = 0;
+		f.ProximaOndaEm = 0;   // (2026-12-09, o pedido 346) a ficha limpa nao guarda onda
 	}
 
 	/// <summary>O criminoso eliminado pelo Deus da Destruicao (o Bills chamado, ou o jogador com o titulo): a ficha se encerra, e o jornal conta.</summary>
@@ -676,8 +686,81 @@ public sealed partial class GameServer
 		if (PrisaoSemCampoDeForcaDeTeste || !NaZonaDaPrisao(pl.Zone) || FichaOuNulo(pl) is not { } f) return "";
 		long falta = f.PresoAte - NowMs();
 		if (falta <= 0) return "";
-		return PatrulhaGalactica.FraseDoCampoDeForca($"{falta / 60_000}min{falta % 60_000 / 1000:00}s");
+		return PatrulhaGalactica.FraseDoCampoDeForca(TextoDaFalta(falta));
 	}
+
+	// =====================================================================
+	// O ADMIN E A PRISAO
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-09, os pedidos 337 e 338) O ADMIN TIRA ALGUEM DA PRISAO OU MUDA A PENA DELE -- o dono: *"faca um comando de adm q permita eu
+	/// tirar alguem da prisao da patrulha galatica"* e *"o adm ter a opcao de mudar o tempo maximo de prisao de cada um na unidade de
+	/// minutos"*. O `admin_soltar_preso NOME` (o `/release`) solta agora; o `admin_pena_do_preso NOME|MINUTOS` (o `/prisontime`) poe a pena
+	/// que FALTA em minutos contados de agora -- 0 solta, e sem minutos so diz quanto falta.
+	///   * O PRESO e achado no jogo pelo nome (ou id) e, FORA DELE, pela ficha gravada (`FichaDaPatrulha.Nome`): a soltura vale no proximo
+	///     login, e a pena nova corre igual (o relogio da pena e o real).
+	///   * SOLTAR E VENCER A PENA AGORA: o tique da Patrulha solta no segundo seguinte com o recado de sempre, e o campo de forca abre. O
+	///     preso nao le que foi um admin (a regra do pedido 258); a pena nova ele le na hora, tambem sem o admin.
+	///   * Escolhas minhas, a confirmar: os minutos sao o que falta (e nao a pena inteira desde a prisao), ate um ano
+	///     (`PatrulhaGalactica.MinutosDaPenaDoAdmin`); quem nao esta preso nao e preso por aqui.
+	/// </summary>
+	private void AdminPenaDoPreso(ServerPlayer adm, string arg, bool soltar)
+	{
+		string[] partes = arg.Split('|', 2);
+		string nome = partes[0].Trim();
+		string textoDosMinutos = soltar ? "0" : partes.Length > 1 ? partes[1].Trim() : "";
+		double minutos = 0;
+		if (textoDosMinutos.Length > 0
+			&& (!double.TryParse(textoDosMinutos.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+								  System.Globalization.CultureInfo.InvariantCulture, out minutos)
+				|| minutos < 0 || minutos > PatrulhaGalactica.MinutosDaPenaDoAdmin))
+		{
+			Avisar(adm, $"[admin] minutos inválidos: '{textoDosMinutos}' (de 0 a {PatrulhaGalactica.MinutosDaPenaDoAdmin:0}; 0 solta)");
+			return;
+		}
+		long agora = NowMs();
+		ServerPlayer? online = PorNome(nome);
+		FichaDaPatrulha? f = online != null ? FichaOuNulo(online) : null;
+		if (f is null) { online = null; f = FichaPresaPeloNome(nome, agora); }   // o NPC de mesmo nome nao esconde o preso fora do jogo
+		if (f is null || f.PresoAte <= agora)
+		{
+			Avisar(adm, $"[admin] {nome} não está preso no {PatrulhaGalactica.NomeDaPrisao}.");
+			return;
+		}
+		string quem = online?.Name ?? f.Nome;
+		if (textoDosMinutos.Length == 0)
+		{
+			Avisar(adm, $"[admin] {quem}: faltam {TextoDaFalta(f.PresoAte - agora)} de pena no {PatrulhaGalactica.NomeDaPrisao}.");
+			return;
+		}
+
+		if (minutos <= 0)
+		{
+			f.PresoAte = agora;   // a pena vence agora: o tique solta com o recado de sempre (fora do jogo, no proximo login)
+			Avisar(adm, online != null
+				? $"[admin] {quem} sai livre do {PatrulhaGalactica.NomeDaPrisao} agora."
+				: $"[admin] {quem} está fora do jogo: sai livre do {PatrulhaGalactica.NomeDaPrisao} no próximo login.");
+		}
+		else
+		{
+			f.PresoAte = agora + (long)(minutos * 60_000);   // a pena nova, contada de agora
+			if (online != null) Avisar(online, $"PATRULHA GALÁCTICA: a sua pena foi revista -- faltam {TextoDaFalta(f.PresoAte - agora)}.");
+			Avisar(adm, $"[admin] a pena de {quem} agora termina daqui a {TextoDaFalta(f.PresoAte - agora)}.");
+		}
+		SalvarAPatrulha();
+		Registrar(adm, minutos <= 0 ? $"soltou {quem} da prisao da Patrulha" : $"pos a pena de {quem} em {minutos:0.##} min");
+	}
+
+	/// <summary>A ficha PRESA de quem esta fora do jogo, pelo nome gravado nela (o `admin_soltar_preso` e o `admin_pena_do_preso`).</summary>
+	private FichaDaPatrulha? FichaPresaPeloNome(string nome, long agora)
+	{
+		GarantirAPatrulha();
+		return nome.Length == 0 ? null
+			: _patrulha.Values.FirstOrDefault(x => x.PresoAte > agora && string.Equals(x.Nome, nome, StringComparison.OrdinalIgnoreCase));
+	}
+
+	/// <summary>O que falta da pena, como o campo de forca e o admin dizem: `12min05s`.</summary>
+	private static string TextoDaFalta(long ms) => $"{ms / 60_000}min{ms % 60_000 / 1000:00}s";
 
 	// =====================================================================
 	// A RECOMPENSA

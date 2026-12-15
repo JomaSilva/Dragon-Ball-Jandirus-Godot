@@ -10,16 +10,24 @@ namespace Jandirus.Client;
 ///
 /// ELA NAO DECIDE NADA. Abre quando o servidor manda a lista (`S2C.DestinosDoKaiKai`, a resposta ao verbo apertado sem destino -- o
 /// botao do verbo ou a tecla); cada linha tem a arte do planeta, o nome que se le (o batismo, se houver) e o botao "Teletransportar"
-/// (o mesmo texto do Instant Transmission na aba Sense), que manda `Kai_Kai:chave`. Quem confere a porta, o Ki cheio e se o destino
-/// ainda esta na lista e o servidor (`GameServer.KaiKai.cs`); a resposta vem no chat. A tela fecha no clique, como o `input()` do DM.
+/// (o mesmo texto do Instant Transmission na aba Sense), que manda `verbo:chave` (`Kai_Kai:Namek`). Quem confere a porta e o preco de
+/// cada verbo, e se o destino ainda esta na lista, e o servidor (`GameServer.KaiKai.cs`); a resposta vem no chat. A tela fecha no clique,
+/// como o `input()` do DM.
 ///
-/// DUAS PARTES: os doze de sempre numa grade de duas colunas (cabem sem rolar numa tela de 720) e, embaixo, os mundos gerados que
-/// algum jogador ja pisou, um por linha, com a gravidade (que e por que se vai a um mundo gerado). No meio da tela, por cima do jogo,
-/// como a janela da estatua: e um gesto que se faz parado. Nenhum botao pega o foco do teclado (ENTER e a tecla de falar).
+/// DUAS PARTES: os destinos fixos numa grade de duas colunas (os doze do Kai Kai cabem sem rolar numa tela de 720) e, embaixo, os mundos
+/// gerados que algum jogador ja pisou, um por linha, com a gravidade (que e por que se vai a um mundo gerado) -- a segunda parte so nas
+/// telas que alcancam mundo gerado. No meio da tela, por cima do jogo, como a janela da estatua: e um gesto que se faz parado. Nenhum
+/// botao pega o foco do teclado (ENTER e a tecla de falar).
 ///
 /// (2026-10-29) A BUSCA (o pedido 154, o dono: *"adicionar barra de pesquisa no kai kai pq dps de um tempo tem mts planetas"*): um campo
 /// no alto filtra as linhas pelo nome que se le, sem acento e sem maiuscula (`RastroDoSense.Normalizar`, a regra da busca do Sense e da
 /// Tech). So ele pega o teclado, e so com o clique; enquanto o tem, os atalhos do jogo ficam mudos (<see cref="Digitando"/>).
+///
+/// (2026-12-07, o pedido 312) A MESMA TELA PRA CINCO VERBOS. O dono: "esse poder do demonic deveria ser igual ao kai kai q ja funciona
+/// perfeitamente no game". O fio traz o verbo na frente da lista (`FioDoKaiKai.Ler`), e a tela dele (`KaiKai.TelaDe`) da o titulo, o
+/// subtitulo, o rotulo dos fixos e se a parte dos mundos gerados existe: o Kai Kai e o Devil Bringer (a mesma lista e o mesmo salto; o
+/// Devil sem o Ceu), e o Rasgo Dimensional, o Atalho Sagrado e o juiz (`Go_To_Heaven_Or_Hell`), cada um so com os destinos dele. A busca
+/// e a mesma nas cinco. Uma janela de escolha por vez: abrir esta fecha a `TelaDeEscolha`, e a `TelaDeEscolha` fecha esta.
 /// </summary>
 public partial class TelaDoKaiKai : CanvasLayer
 {
@@ -53,6 +61,10 @@ public partial class TelaDoKaiKai : CanvasLayer
 	private VBoxContainer _conteudo = null!;
 	private LineEdit _busca = null!;
 	private Label _semAchado = null!;
+	// (2026-12-07, o pedido 312) o titulo e o subtitulo, reescritos a cada `Abrir` com os da tela do verbo, e a tela do verbo de agora
+	private Label _titulo = null!;
+	private Label _subtitulo = null!;
+	private TelaDeDestinos _tela = KaiKai.TelaKaiKai;
 	// (2026-10-29) as linhas desenhadas, com o nome que a busca le (ja sem acento e sem maiuscula)
 	private readonly List<(Control Cartao, string Nome)> _cartoes = [];
 	private readonly List<DestinoDoKaiKai> _destinos = [];
@@ -77,6 +89,23 @@ public partial class TelaDoKaiKai : CanvasLayer
 
 	/// <summary>Quantas listas o servidor ja mandou (abrindo a tela ou nao) -- o robo sabe por aqui que a resposta chegou.</summary>
 	public int Recebidas { get; private set; }
+
+	/// <summary>(2026-12-07, o pedido 312) A tela do verbo que veio com a ultima lista (antes da primeira, a do Kai Kai).</summary>
+	public TelaDeDestinos TelaAberta => _tela;
+
+	/// <summary>(2026-12-07, o pedido 312) O titulo e o subtitulo escritos na tela -- o robo os confere por aqui.</summary>
+	public string TituloNaTela => _titulo.Text;
+
+	public string SubtituloNaTela => _subtitulo.Text;
+
+	/// <summary>(2026-12-07, o pedido 312) O rotulo da parte dos destinos fixos, como esta escrito (o `Tema.Rotulo` e em maiusculas).</summary>
+	public string RotuloDosFixosNaTela => _conteudo.GetNodeOrNull<Label>(NomeDoRotuloDosFixos)?.Text ?? "";
+
+	/// <summary>(2026-12-07, o pedido 312) A parte dos mundos gerados esta desenhada? So nas telas que os alcancam.</summary>
+	public bool SecaoDosGeradosNaTela => _conteudo.GetNodeOrNull<Label>(NomeDoRotuloDosGerados) != null;
+
+	private const string NomeDoRotuloDosFixos = "RotuloDosFixos";
+	private const string NomeDoRotuloDosGerados = "RotuloDosGerados";
 
 	/// <summary>(2026-10-29) A linha de um destino esta a vista (a busca nao a escondeu)? Falso = nao esta la, ou a busca a tirou.</summary>
 	public bool Visivel(string chave) => _cartoes.Exists(c => IsInstanceValid(c.Cartao) && c.Cartao.Visible
@@ -108,9 +137,19 @@ public partial class TelaDoKaiKai : CanvasLayer
 	// ABRIR E FECHAR
 	// =====================================================================
 	/// <summary>A lista do servidor chegou: desenha e abre. O menu do P sai da frente (os dois moram no meio da tela, e quem apertou o
-	/// verbo la dentro ja fez o que tinha pra fazer nele).</summary>
-	public void Abrir(List<DestinoDoKaiKai> lista)
+	/// verbo la dentro ja fez o que tinha pra fazer nele). (2026-12-07, o pedido 312) A tela e a do verbo que veio no fio: o titulo, o
+	/// subtitulo, as partes e o pedido do clique sao os dele; e a janela de escolha sai da frente.</summary>
+	public void Abrir(string verbo, List<DestinoDoKaiKai> lista)
 	{
+		// um verbo sem tela neste cliente (servidor de outra versao) nao abre nada: o clique mandaria um pedido que ninguem pediu
+		if (KaiKai.TelaDe(verbo) is not { } tela)
+		{
+			GD.Print($"[kaikai] verbo desconhecido na tela de destinos: '{verbo}'");
+			return;
+		}
+		_tela = tela;
+		_titulo.Text = tela.Titulo;
+		_subtitulo.Text = tela.Subtitulo;
 		_destinos.Clear();
 		_destinos.AddRange(lista);
 		Recebidas++;
@@ -118,6 +157,7 @@ public partial class TelaDoKaiKai : CanvasLayer
 		Desenhar();
 		if (NaoAbreDeTeste) return;
 		if (MenuJogo.NaFrenteDoJogo) MenuJogo.Instancia?.Fechar();
+		TelaDeEscolha.Instancia?.Fechar();   // uma janela de escolha por vez
 		_raiz.Visible = true;
 	}
 
@@ -139,7 +179,7 @@ public partial class TelaDoKaiKai : CanvasLayer
 	/// <summary>O CLIQUE: a tela fecha e o pedido vai. O resto (a porta, o Ki, se o destino ainda esta la) e do servidor.</summary>
 	private void Ir(DestinoDoKaiKai d)
 	{
-		string pedido = BotaoSemDestinoDeTeste ? "Kai_Kai" : "Kai_Kai:" + d.Chave;
+		string pedido = BotaoSemDestinoDeTeste ? _tela.Verbo : _tela.Verbo + ":" + d.Chave;   // (2026-12-07, o pedido 312) o verbo da tela
 		UltimoPedido = pedido;
 		Fechar();
 		GameClient.Instance?.SendHabilidade(pedido);
@@ -153,7 +193,8 @@ public partial class TelaDoKaiKai : CanvasLayer
 	/// mesma escolha da carta (<see cref="ArteDePlaneta.EstadoDoPreFeito"/>), com tres que a carta nao tem: o Desert usa a arte de Vampa
 	/// (`planetState = "Vampa"` com `planetType = "Desert"`, `Planets.dm:141-144`), as duas estacoes tem a delas, e o Outro Mundo -- que
 	/// o DM alcanca "via Interdimension" (`Planets.dm:26`) -- a da Interdimension. O mundo gerado usa o icone do BIOMA, a mesma escolha
-	/// da carta e do disco no espaco (`ArteDePlaneta.EstadoDoBioma`), tirado da seed que a chave traz.
+	/// da carta e do disco no espaco (`ArteDePlaneta.EstadoDoBioma`), tirado da seed que a chave traz. (2026-12-07, o pedido 312) O Cume
+	/// Sagrado do Atalho (`God_Realm`, o Reino Divino) nao tem arte na folha: usa a do Paraiso, e nao a selva de quem nao tem nenhuma.
 	/// </summary>
 	public static string EstadoDaArte(DestinoDoKaiKai d)
 	{
@@ -167,6 +208,7 @@ public partial class TelaDoKaiKai : CanvasLayer
 			"Large_Space_Station" => "large_space_station",
 			"Small_Space_Station" => "small_space_station",
 			"Afterlife" => "interdimension",
+			"God_Realm" => "heaven",
 			_ => ArteDePlaneta.EstadoDoPreFeito(d.Chave),
 		};
 	}
@@ -212,14 +254,15 @@ public partial class TelaDoKaiKai : CanvasLayer
 		tudo.AddThemeConstantOverride("separation", 6);
 		painel.AddChild(tudo);
 
-		Label titulo = Texto("KAI KAI", 22, Tema.Destaque);
-		titulo.HorizontalAlignment = HorizontalAlignment.Center;
-		tudo.AddChild(titulo);
-		// (2026-10-27, o pedido 135) o salto custa pouco Ki (10% do Ki de um Kai recem-nascido), e nao mais o tanque inteiro
-		Label sub = Texto("Escolha o planeta: você aparece lá na hora, com quem estiver colado em você. Gasta só um pouco de Ki.", 13, Tema.TextoFraco);
-		sub.HorizontalAlignment = HorizontalAlignment.Center;
-		sub.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-		tudo.AddChild(sub);
+		// (2026-12-07, o pedido 312) o titulo e o subtitulo sao os da tela do verbo (`KaiKai.Telas`, reescritos no `Abrir`); nascem com os
+		// do Kai Kai. O subtitulo do Kai Kai diz o preco do pedido 135 (pouco Ki), e nao mais o tanque inteiro.
+		_titulo = Texto(_tela.Titulo, 22, Tema.Destaque);
+		_titulo.HorizontalAlignment = HorizontalAlignment.Center;
+		tudo.AddChild(_titulo);
+		_subtitulo = Texto(_tela.Subtitulo, 13, Tema.TextoFraco);
+		_subtitulo.HorizontalAlignment = HorizontalAlignment.Center;
+		_subtitulo.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+		tudo.AddChild(_subtitulo);
 
 		// (2026-10-29, o pedido 154) A BUSCA: o unico controle que pega o teclado, e so com o clique
 		_busca = new LineEdit
@@ -272,18 +315,27 @@ public partial class TelaDoKaiKai : CanvasLayer
 		_porChave.Clear();
 		_cartoes.Clear();
 
-		_conteudo.AddChild(Tema.Rotulo("os doze de sempre"));
+		// (2026-12-07, o pedido 312) o rotulo dos fixos e o da tela do verbo ("os doze de sempre" no Kai Kai, "os onze" no Devil Bringer)
+		Label fixos = Tema.Rotulo(_tela.RotuloDosFixos);
+		fixos.Name = NomeDoRotuloDosFixos;
+		_conteudo.AddChild(fixos);
 		var grade = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		grade.AddThemeConstantOverride("h_separation", 8);
 		grade.AddThemeConstantOverride("v_separation", 6);
 		_conteudo.AddChild(grade);
 		foreach (DestinoDoKaiKai d in _destinos.Where(d => !d.Gerado)) grade.AddChild(Linha(d));
 
-		_conteudo.AddChild(Tema.Rotulo("mundos que algum jogador já pisou"));
-		List<DestinoDoKaiKai> gerados = [.. _destinos.Where(d => d.Gerado)];
-		if (gerados.Count == 0)
-			_conteudo.AddChild(Texto("Nenhum mundo gerado foi pisado ainda.", 13, Tema.TextoFraco));
-		foreach (DestinoDoKaiKai d in gerados) _conteudo.AddChild(Linha(d));
+		// (2026-12-07, o pedido 312) a parte dos mundos gerados so existe nas telas que os alcancam (o Kai Kai e o Devil Bringer)
+		if (_tela.ComGerados)
+		{
+			Label rotulo = Tema.Rotulo("mundos que algum jogador já pisou");
+			rotulo.Name = NomeDoRotuloDosGerados;
+			_conteudo.AddChild(rotulo);
+			List<DestinoDoKaiKai> gerados = [.. _destinos.Where(d => d.Gerado)];
+			if (gerados.Count == 0)
+				_conteudo.AddChild(Texto("Nenhum mundo gerado foi pisado ainda.", 13, Tema.TextoFraco));
+			foreach (DestinoDoKaiKai d in gerados) _conteudo.AddChild(Linha(d));
+		}
 		Filtrar();   // a busca sobrevive ao redesenho
 	}
 

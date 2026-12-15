@@ -1,4 +1,6 @@
 using Godot;
+using Jandirus.Core.Appearance;
+using CorpoDeForma = Jandirus.Core.Forms.CorpoDeForma;
 using Jandirus.Server;
 using Tarefa = System.Threading.Tasks.Task;
 
@@ -156,6 +158,17 @@ public partial class RoboDaBarra : Node
 		("R12", "o QUADRO DE FRENTE: cada camada do rosto e o quadro de frente de maior duracao da folha dela no boneco, refeito pelo robo"),
 		("R13", "a TINTA chega ao rosto: no SSJ1 a iris do rosto e o verde de olho da forma (a arte do olho e preta), e no repouso nao e"),
 		("R14", "o MACACO: no Oozaru o rosto e so a folha do macaco, na escala da conta (abaixo de 4), com o topo no terco de cima; e volta"),
+		// (2026-12-14, o pedido 383) A prancha de 45 retratos, cada um com sua propria janela de 104 por 88.
+		("R15", "as bases e formas da prancha usam as folhas pedidas e a foto foi gravada"),
+		("R16", "os seis corpos humanos conservam o mesmo recorte a 4x"),
+		("R17", "as pupilas das outras bases ficam centradas em X = 52, mesmo com a cauda de lado"),
+		("R18", "as pupilas ficam em Y = 60 e a cabeca cabe acima do risco, inclusive com antenas e cristas"),
+		("R19", "as pontas dos chifres largos cabem na foto com os olhos no mesmo lugar"),
+		("R20", "a larva e os dois bebes cabem inteiros, centrados acima do risco"),
+		("R21", "o Namekuseijin gigante tem o mesmo busto do porte normal"),
+		("R22", "Saibaman e Neo Tuffle conservam o rosto da propria folha"),
+		("R23", "GoldIcer conserva o rosto mesmo sem a camada de olhos"),
+		("R24", "a base Frost de 40 px e a forma de 32 px alinham o corpo e a camada de olhos"),
 	];
 
 	private int _ok, _falhou, _eu, _fichas;
@@ -216,6 +229,158 @@ public partial class RoboDaBarra : Node
 	private static void Nota(string texto) => GD.Print($"{P}  --   {texto}");
 
 	public override void _Ready() => _ = Rodar();
+
+	// (2026-12-14, o pedido 383) Os numeros sao da arte de frente aberta, em pixels da janela a 100%.
+	// A folha de olhos tem duas colunas de 1 por 2. Na foto de gente a caixa delas vai de (44,56) ate (60,64).
+	private enum GrupoDeFoto { Humano, Comum, Largo, Miudo, Gigante, Proprio, Ouro, Alto }
+
+	private sealed record Amostra(string Nome, GrupoDeFoto Grupo, RostoNoPainel Rosto, Rect2I Janela, string Folha, int Topo, int Largura)
+	{
+		public Rect2I Corpo, Olhos;
+	}
+
+	private async Tarefa FotosDasBases()
+	{
+		var cat = VisualCatalog.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/visual.json"));
+		var tela = new SubViewport { Name = "FotosDasBases", World2D = new World2D() };
+		AddChild(tela);
+		try
+		{
+			tela.Size = new Vector2I(728, 968);
+			tela.TransparentBg = true;
+			tela.Disable3D = true;
+			tela.CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Nearest;
+			tela.RenderTargetClearMode = SubViewport.ClearMode.Always;
+			tela.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+			var fundo = new ColorRect { Color = new Color("101a2c"), Size = tela.Size };
+			tela.AddChild(fundo);
+			var fotos = new List<Amostra>();
+
+			void Posar(string nome, string raca, Appearance ap, string folha, int topo, GrupoDeFoto grupo = GrupoDeFoto.Comum,
+					   int largura = 0, string genero = "Male", CorpoDeForma forma = CorpoDeForma.Nenhum)
+			{
+				var lugar = new Vector2I(12 + fotos.Count % 6 * 120, 12 + fotos.Count / 6 * 120);
+				fundo.AddChild(new ColorRect { Color = CorDoFundo, Position = lugar, Size = new Vector2(104, 88) });
+				var legenda = new Label
+				{
+					Text = nome, Position = lugar + new Vector2I(-7, 90), Size = new Vector2(118, 20),
+					HorizontalAlignment = HorizontalAlignment.Center, AutoTranslateMode = AutoTranslateModeEnum.Disabled,
+				};
+				legenda.AddThemeFontSizeOverride("font_size", 13);
+				fundo.AddChild(legenda);
+
+				var modelo = new CharacterVisual { Visible = false };
+				tela.AddChild(modelo);
+				modelo.SetProcess(false);
+				modelo.Vestir(cat, ap, raca, genero);
+				if (ap.FormasDeFrost.Count == 3) modelo.CorpoDaForma(Jandirus.Core.Forms.Catalogo.Def("frost6"));
+				else if (forma != CorpoDeForma.Nenhum) modelo.CorpoDaForma(forma);
+				var rosto = new RostoNoPainel { Position = lugar };
+				tela.AddChild(rosto);
+				rosto.PosarDeTeste(modelo);
+				modelo.QueueFree();
+				fotos.Add(new(nome, grupo, rosto, new Rect2I(lugar, new Vector2I(104, 88)), folha, topo, largura));
+			}
+
+			string[] tons = ["Pale", "Tan", "Black"];
+			foreach (string genero in new[] { "Male", "Female" })
+				for (int i = 0; i < tons.Length; i++)
+					Posar($"Humano {genero[0]}{i + 1}", "Human", new() { Corpo = i }, $"New{tons[i]}{genero}", 28, GrupoDeFoto.Humano, genero: genero);
+
+			Posar("Majin M1", "Majin", new(), "Majin", 12);
+			Posar("Majin M2", "Majin", new() { Corpo = 1 }, "Majin1", 12);
+			Posar("Majin M3", "Majin", new() { Corpo = 2 }, "Kid Buu", 24);
+			Posar("Majin F1", "Majin", new(), "Female Majin", 12, genero: "Female");
+			Posar("Majin F2", "Majin", new() { Corpo = 1 }, "female majin base (small)", 28, genero: "Female");
+			Posar("Majin puro", "Majin", new() { Corpo = 104 }, "MajinForm5", 16, forma: CorpoDeForma.MajinPuro);
+
+			for (int i = 1; i <= 3; i++)
+				Posar($"Bio {i}", "BioAndroid", new() { Corpo = i }, $"Bio Android {i}", i == 3 ? 4 : 8);
+			Posar("Bio Golden", "BioAndroid", new() { Corpo = 3 }, "Bio Android 6", 4, forma: CorpoDeForma.BioGolden);
+			Posar("Bio Max", "BioAndroid", new() { Corpo = 3 }, "Bio Android - Form 5", 4, forma: CorpoDeForma.BioMax);
+			Posar("Larva", "BioAndroid", new(), "Cell Larva", 6, GrupoDeFoto.Miudo, 96);
+
+			Posar("Frost", "Frost Demon", new() { FormasDeFrost = ["Frostdemon Form 4"] }, "Frostdemon Form 4", 28);
+			Posar("Frost largo", "Frost Demon", new() { FormasDeFrost = ["Changeling 1 Large"] }, "Changeling 1 Large", 18, GrupoDeFoto.Largo, 93);
+			Posar("Demon 1", "Demon", new() { Corpo = 1 }, "Demon - Form 1", 20);
+			Posar("Demon 2", "Demon", new() { Corpo = 2 }, "Demon4", 12);
+			Posar("Demon 3", "Demon", new() { Corpo = 3 }, "DemonForm1", 18, GrupoDeFoto.Largo, 96);
+			Posar("Satan", "Demon", new() { Corpo = 4 }, "Satan", 27, GrupoDeFoto.Largo, 84);
+
+			Posar("Namek", "Namekian", new() { Tom = 1 }, "Namek Young", 28);
+			Posar("Namek gigante", "Namekian", new() { Tom = 1, Gigante = true }, "Namek Young", 28, GrupoDeFoto.Gigante);
+			Posar("Saibaman", "Saibaman", new(), "Saibaman - Form 1", 28, GrupoDeFoto.Proprio, 56);
+			Posar("Neo Tuffle", "Tsujin", new() { CorpoDoTuffle = true }, "Bebi 1 Alt", 28, GrupoDeFoto.Proprio, 64);
+			Posar("Bebe M", "Human", new() { Bebe = true }, "Baby Boy", 8, GrupoDeFoto.Miudo, 56);
+			Posar("Bebe F", "Human", new() { Bebe = true }, "Baby Girl", 8, GrupoDeFoto.Miudo, 56, "Female");
+
+			Posar("Androide", "Android", new(), "GochekAndroid", 8);
+			Posar("Alien", "Alien", new() { Corpo = 13 }, "Demon3", 4);
+			Posar("Arlian", "Arlian", new(), "Arlian", 12);
+			Posar("Spirit Doll", "SpiritDoll", new(), "Spirit Doll", 20);
+			Posar("Kai M", "Kai", new(), "Konatsu", 28);
+			Posar("Kai F", "Kai", new(), "Alien 10", 28, genero: "Female");
+			for (int i = 1; i <= 4; i++)
+				Posar($"Majin saga {i}", "Majin", new() { Corpo = 100 + i }, $"Majin - Form {i}", i == 1 ? 16 : 12);
+			Posar("Demon", "Demon", new(), "Base_Skully", 28);
+			Posar("Makyo", "Makyo", new(), "Makyojin", 28);
+			const string normal = "Frostdemon Form 4", ouro = "GoldIcer";
+			Posar("Frost 32 a 40", "Frost Demon", new() { FormasDeFrost = [normal, ouro, normal] }, ouro, 12, GrupoDeFoto.Ouro);
+			Posar("Frost 40", "Frost Demon", new() { FormasDeFrost = [ouro] }, ouro, 12, GrupoDeFoto.Alto);
+			Posar("Frost 40 a 32", "Frost Demon", new() { FormasDeFrost = [ouro, normal, ouro] }, normal, 28, GrupoDeFoto.Alto);
+
+			await Desenhados(3);
+			string caminho = ProjectSettings.GlobalizePath("user://dbarra-10-bases.png");
+			using var prancha = tela.GetTexture().GetImage();
+			bool gravou = prancha != null && !prancha.IsEmpty() && prancha.SavePng(caminho) == Error.Ok;
+			if (gravou) Nota($"foto {caminho}");
+
+			// Sem o fundo, a caixa do alfa e a silhueta visivel depois do recorte. Depois apagar so as outras
+			// folhas nos espelhos desta prancha. O que sobra e a iris desenhada, sem perguntar ao enquadramento.
+			fundo.Visible = false;
+			await Desenhados(3);
+			using var corpos = tela.GetTexture().GetImage();
+			var faltam = new List<string>();
+			foreach (var f in fotos)
+			{
+				using var corpo = corpos.GetRegion(f.Janela);
+				f.Corpo = corpo.GetUsedRect();
+				if (!f.Corpo.HasArea() || !f.Rosto.FolhasDeTeste.Any(p => p.EndsWith("/" + f.Folha + ".png", StringComparison.Ordinal)))
+					faltam.Add(f.Nome);
+				foreach (var s in f.Rosto.GetNode<Node2D>("Pilha").GetChildren().OfType<Sprite2D>())
+					if (!FolhaDe(s.Texture).EndsWith("/Eyes_Black.png", StringComparison.Ordinal)) s.Visible = false;
+			}
+			Regua("R15", gravou && fotos.Count == 45 && faltam.Count == 0, $"foto {gravou}, {fotos.Count} amostras, faltam [{string.Join(", ", faltam)}]");
+			await Desenhados(3);
+			using var olhos = tela.GetTexture().GetImage();
+			foreach (var f in fotos)
+			{
+				using var recorte = olhos.GetRegion(f.Janela);
+				f.Olhos = recorte.GetUsedRect();
+			}
+
+			void Conferir(string id, GrupoDeFoto grupo, int esperadas, Func<Amostra, bool> certa)
+			{
+				var lote = fotos.Where(f => f.Grupo == grupo).ToArray();
+				var erros = lote.Where(f => !certa(f)).Select(f => $"{f.Nome} corpo {f.Corpo} olhos {f.Olhos}").ToArray();
+				Regua(id, lote.Length == esperadas && erros.Length == 0, $"{lote.Length}/{esperadas} amostras {string.Join(", ", erros)}");
+			}
+
+			var pupilas = new Rect2I(44, 56, 16, 8);
+			Conferir("R16", GrupoDeFoto.Humano, 6, f => f.Olhos == pupilas && f.Corpo == new Rect2I(20, 28, 64, 60));
+			Conferir("R17", GrupoDeFoto.Comum, 27, f => f.Olhos.Position.X == 44 && f.Olhos.End.X == 60);
+			Conferir("R18", GrupoDeFoto.Comum, 27, f => f.Olhos.Position.Y == 56 && f.Olhos.End.Y == 64 && f.Corpo.Position.Y == f.Topo);
+			Conferir("R19", GrupoDeFoto.Largo, 3, f => f.Olhos == new Rect2I(46, 57, 12, 6) && f.Corpo.Position.Y == f.Topo
+				&& f.Corpo.Size.X == f.Largura && f.Corpo.Position.X > 0 && f.Corpo.End.X < 104);
+			Conferir("R20", GrupoDeFoto.Miudo, 3, f => !f.Olhos.HasArea() && f.Corpo == new Rect2I(52 - f.Largura / 2, f.Topo, f.Largura, 80 - 2 * f.Topo));
+			Conferir("R21", GrupoDeFoto.Gigante, 1, f => f.Olhos == pupilas && f.Corpo == new Rect2I(16, 28, 72, 60)
+				&& f.Corpo == fotos.Single(n => n.Nome == "Namek").Corpo && f.Rosto.EscalaDeTeste == 2);
+			Conferir("R22", GrupoDeFoto.Proprio, 2, f => !f.Olhos.HasArea() && f.Corpo == new Rect2I(52 - f.Largura / 2, 28, f.Largura, 60));
+			Conferir("R23", GrupoDeFoto.Ouro, 1, f => !f.Olhos.HasArea() && f.Corpo == new Rect2I(20, 12, 76, 76));
+			Conferir("R24", GrupoDeFoto.Alto, 2, f => f.Olhos == pupilas && f.Corpo.Position.Y == f.Topo);
+		}
+		finally { tela.QueueFree(); }
+	}
 
 	private async Tarefa Rodar()
 	{
@@ -316,6 +481,33 @@ public partial class RoboDaBarra : Node
 		await Andando(p);
 		await AForma(cli, srv, p);
 		await OMacaco(cli, srv, p);
+		await FotosDasBases();
+		await RelogioDoTreino(srv, hud);
+	}
+
+	// (2026-12-15, o pedido 390) Mesmo jogador, sem reenviar a ficha nem reconstruir o HUD.
+	private async Tarefa RelogioDoTreino(GameServer srv, Hud hud)
+	{
+		Label tempo = hud.RelogioDoTreinoDeTeste;
+		try
+		{
+			srv.AquecerNaFoto(_eu, 0.95, 0);
+			await Segundos(0.5);
+			bool parcial = !tempo.Visible;
+			srv.AquecerNaFoto(_eu, 1, 0);
+			bool cheio = await Ate(() => tempo.IsVisibleInTree() && tempo.Text.EndsWith("5:00"), 6);
+			await Segundos(1.2);
+			Rect2 t = tempo.GetGlobalRect(), e = hud.EfetivoNaTelaDeTeste;
+			Afirmar("AQ3. so a barra cheia mostra 5:00 fixo sob o efetivo", parcial && cheio && tempo.Text.EndsWith("5:00")
+				&& t.Position.Y >= e.End.Y && Mathf.Abs(t.End.X - e.End.X) < 2, $"{tempo.Text} em {t}, efetivo {e}");
+			await Foto("10-aquecimento");
+			srv.AquecerNaFoto(_eu, 0, 64000);
+			bool corre = await Ate(() => tempo.Text.EndsWith("1:03"), 6) && await Ate(() => tempo.Text.EndsWith("1:02"), 5);
+			srv.AquecerNaFoto(_eu, 0, 1600);
+			bool fim = await Ate(() => tempo.Text.EndsWith("0:01"), 5) && await Ate(() => !tempo.Visible && tempo.Text == "", 5);
+			Afirmar("AQ4. a contagem perde segundos e some ao expirar", corre && fim, $"{tempo.Text}, corre {corre}, fim {fim}");
+		}
+		finally { srv.AquecerNaFoto(_eu, 0, 0); }
 	}
 
 	// =====================================================================
@@ -1655,6 +1847,8 @@ public partial class RoboDaBarra : Node
 		bool cena = virou && await Ate(() => !srv.EmCenaDeTeste(_eu) && !Transformacao.PrendendoOCorpo, 45);
 		await Segundos(0.5);
 		bool assentou = cena && await RostoAssentado(rosto, 10);
+		// (2026-12-15, o pedido 390) A faixa de 92 px da chegada de um chefe cobre a foto. A R14 continua exigindo o rosto inteiro.
+		assentou = assentou && await Ate(() => CenaDaChegada.NaTelaDeTeste == null, 10);
 		Image? foto = await Foto("9-macaco");
 		Image? semRosto = await FotoSemRosto(p);
 		bool aindaMacaco = EhMacaco();

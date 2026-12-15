@@ -47,6 +47,13 @@ public partial class Chat : CanvasLayer
 
 	private readonly List<Linha> _linhas = [];
 
+	/// <summary>
+	/// (2026-12-11, o pedido 373) OS AVISOS QUE ACENDEM UMA TELA, alem da linha: o urgente (o cartao, `AvisoUrgenteNaTela`) e o anuncio do
+	/// admin (a tela do meio, `AnuncioNaTela`). Moram na aba Sistema (a linha dela no <see cref="Filtros"/>). Propriedade, e nao campo: a lista
+	/// nasce a cada leitura, sem depender da ordem dos inicializadores estaticos.
+	/// </summary>
+	private static Protocol.Fala[] AvisosNaTela => [Protocol.Fala.AvisoUrgente, Protocol.Fala.AnuncioDoAdmin];
+
 	/// <summary>Os filtros de cima. Cada um e um conjunto de canais.</summary>
 	private static readonly (string Nome, Protocol.Fala[] Canais)[] Filtros =
 	[
@@ -54,7 +61,7 @@ public partial class Chat : CanvasLayer
 		("Fala", [Protocol.Fala.Diz, Protocol.Fala.Sussurro]),
 		("RP", [Protocol.Fala.Emote, Protocol.Fala.Pensa]),
 		("OOC", [Protocol.Fala.Ooc, Protocol.Fala.Looc]),
-		("Sistema", [Protocol.Fala.Sistema, Protocol.Fala.AvisoDeRaiva, Protocol.Fala.AvisoDeZenkai, Protocol.Fala.AvisoUrgente]),
+		("Sistema", [Protocol.Fala.Sistema, Protocol.Fala.AvisoDeRaiva, Protocol.Fala.AvisoDeZenkai, .. AvisosNaTela, Protocol.Fala.AvisoDeAquecimento]),
 	];
 
 	private int _filtro;
@@ -494,6 +501,17 @@ public partial class Chat : CanvasLayer
 			Protocol.Fala.AvisoDeZenkai =>
 				$"{hora}[color=#{CorDoZenkai}]» {oque}[/color]",
 
+			// (2026-12-10, o pedido 364) O AVISO DO AQUECIDO, no amarelo-limao (longe do dourado do zenkai) -- o dono: *"o jogo avisa com uma
+			// cor amarela no chat q ele esta aquecido"*. Ver `AquecimentoDoTreino`.
+			Protocol.Fala.AvisoDeAquecimento =>
+				$"{hora}[color=#{CorDoAquecimento}]\u00bb {oque}[/color]",
+
+			// (2026-12-11, o pedido 373) O ANUNCIO DO ADMIN, VERMELHO E GRANDE -- o dono: *"no chat deve aparecer com uma cor vermelha e bem
+			// grande o texto"*. O vermelho puro (longe do rosado do urgente e do fogo da raiva), na letra `TamanhoDoAnuncio` (a do chat e 15);
+			// a hora fica pequena. A tela do meio sai junto (`AnuncioNaTela`).
+			Protocol.Fala.AnuncioDoAdmin =>
+				$"{hora}[font_size={TamanhoDoAnuncio}][color=#{CorDoAnuncio}]\u00bb {oque}[/color][/font_size]",
+
 			// (2026-11-01, o pedido 216) O AVISO URGENTE, em negrito no vermelho-rosado (longe do vermelho-fogo da raiva): o Deus da
 			// Destruicao sabendo que alguem mata os Kaioshins. O cartao da tela sai junto (`AvisoUrgenteNaTela`).
 			Protocol.Fala.AvisoUrgente =>
@@ -536,6 +554,16 @@ public partial class Chat : CanvasLayer
 
 	/// <summary>(2026-11-01, o pedido 216) A cor do aviso urgente -- a do chat e a do cartao (`AvisoUrgenteNaTela`). Publica pra bancada.</summary>
 	public const string CorDoUrgente = "ff3b6b";
+
+	/// <summary>(2026-12-10, o pedido 364) A cor do aviso do aquecido: o amarelo do pedido, longe do dourado do zenkai. Publica pra bancada.</summary>
+	public const string CorDoAquecimento = "fff44f";
+
+	/// <summary>(2026-12-11, o pedido 373) A cor do anuncio do admin -- a da linha do chat e a da frase da tela do meio (`AnuncioNaTela`): o
+	/// vermelho do pedido. Publica pra bancada (`--diagadmin`).</summary>
+	public const string CorDoAnuncio = "ff2020";
+
+	/// <summary>(2026-12-11, o pedido 373) A letra do anuncio no chat: "bem grande", quase o dobro dos 15 do chat. Publica pra bancada.</summary>
+	public const int TamanhoDoAnuncio = 26;
 
 	/// <summary>A LINHA COMO ELA SAI NO PAINEL, pra uma fala do servidor sem autor. SO PRA BANCADA (`--diagv030`).</summary>
 	public static string FormatarDeTeste(Protocol.Fala canal, string texto) => Formatar(new Linha(canal, "", texto, "00:00"));

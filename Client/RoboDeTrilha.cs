@@ -161,8 +161,22 @@ public partial class RoboDeTrilha : Node
 	/// <summary>A cadencia do soco, que o servidor manda na ficha. Ver `RoboDeSoco`.</summary>
 	private double _cadencia = Jandirus.Net.Protocol.AttackPoseMs / 1000.0;
 
+	/// <summary>
+	/// (2026-12-12, o pedido 367) O MODO `--diagfimdecombate` (o `Client/Boot.cs` o liga): em vez dos roteiros da trilha, o do fim do
+	/// combate -- ver <see cref="RodarOFimDoCombate"/>. A maquina de fases do `_Process` fica calada desde o primeiro quadro (`_acabou`).
+	/// </summary>
+	public bool ModoFimDoCombate;
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) A CONTRAPROVA DO MODO (`--fimdecombatesurdo`): o cliente ignora o `S2C.FimDoCombate`, como o jogo de
+	/// antes. Lido pela linha do conserto (`World.FimDoCombateDoServidor`). FALSO EM JOGO, SEMPRE; o fim do modo o desliga.
+	/// </summary>
+	internal static bool FimDoCombateSurdoDeTeste;
+
 	public override void _Ready()
 	{
+		// (2026-12-12, o pedido 367) O MODO DO FIM DO COMBATE: so o roteiro dele, e nenhuma fase da trilha
+		if (ModoFimDoCombate) { _acabou = true; _ = RodarOFimDoCombate(); return; }
 		// ESTE MUNDO E MEU? Copiado do `RoboDeCena:100` e pelo mesmo motivo escrito la: com a porta
 		// tomada o `--host` nao vira servidor nenhum e o cliente entra no mundo DE OUTRA SESSAO -- e
 		// esta bancada SOCA um NPC e transforma o corpo duas vezes. Ha outra sessao neste repo agora.
@@ -663,6 +677,7 @@ public partial class RoboDeTrilha : Node
 	// vazadas -- lambda nao se cancela num `-=`.
 	public override void _ExitTree()
 	{
+		if (ModoFimDoCombate) DesmontarOFimDoCombate();   // (2026-12-12, o pedido 367) a contraprova desligada e o palco fora
 		AudioDirector.EspiaoDeMusica -= Anotou;
 		if (C is not { } cli) return;
 		cli.SheetUpdated -= AoReceberFicha;
@@ -1731,6 +1746,160 @@ public partial class RoboDeTrilha : Node
 			: $"===== BANCADA DA TRILHA: {_falhas.Count} FALHA(S) =====\n[trilha-bancada]   "
 			  + string.Join("\n[trilha-bancada]   ", _falhas));
 		GetTree().Quit();
+	}
+
+	// =====================================================================
+	// (2026-12-12, o pedido 367) O MODO DO FIM DO COMBATE (`--diagfimdecombate`)
+	// =====================================================================
+	/// <summary>
+	/// ============================ (2026-12-12, o pedido 367) QUEM MATOU SAI DO COMBATE, NO CLIENTE ============================
+	/// O dono: *"ao matar um vilao ou npc ou jogador q vc estava em combate, vc automaticamente deveria sair do modo de combate e poder
+	/// se regenerar"*. O servidor tira a tag de quem matou (a familia 9 da `--tiquedamorte` prova o lado dele) e manda o
+	/// `S2C.FimDoCombate` so pra ele, no tique SEGUINTE ao abate -- e o que o faz chegar DEPOIS do `S2C.Hit` do golpe fatal, que rearma o
+	/// espelho do cliente (`World._lutaAte`) ao chegar. Este modo mede o cliente pela REDE de verdade (`--host --rede`: o servidor e o
+	/// cliente no mesmo processo, o fio LiteNetLib local), com o palco do servidor (`GameServer.TrilhaPalco.cs`, os `PalcoFC_`):
+	///   F1 PRECONDICAO: socos num alvo FORTE (nao morre) ate o `S2C.Hit` armar o espelho (`World.NaLuta`) -- sem isto o "falso" da F2
+	///      seria de graca;
+	///   F2 o robo vira algoz (5e8, letal), o alvo vai a 1 de BP, e o soco que mata deixa o espelho NO CHAO em ate 1 s -- sem o conserto
+	///      (ou com o aviso mandado ANTES do golpe) ele fica nos 90 s;
+	///   F3 ...e no chao continua por 3 s: nenhum pacote atrasado o rearmou;
+	///   F4 no diario de trocas de faixa (o mesmo da trilha, `AudioDirector.EspiaoDeMusica`), depois da morte, a troca assinada pelo pacote
+	///      ("tirou a tag") e nenhuma "tag de combate SUBIU" depois dela: quem parou a musica foi o pacote, e nao o relogio. (O espiao
+	///      anota a camada que SOBRA no topo, e nao a `Combate`: a troca e achada pelo motivo, como a queda pelo relogio da trilha.)
+	/// O ACASO DO MUNDO QUE NASCE (`--host`): `--semfauna`, a fila do povoamento esperada e o povo da zona tirado (`PalcoC_SemPovo`) antes
+	/// do alvo; e se OUTRO corpo trocou golpe com o robo nos 10 s, a regra (c) do pedido seguraria a tag DE PROPOSITO: SEM MEDIDA, que
+	/// conta como FALHA e nunca como OK. Com o chao em perigo (planeta explodindo, chefe de saga) a musica de luta e do perigo: a F4 e SEM
+	/// MEDIDA. `--fimdecombatesurdo` e a contraprova: o cliente ignora o pacote, e F2, F3 e F4 reprovam.
+	/// ====================================================================================================================
+	/// </summary>
+	private async System.Threading.Tasks.Task RodarOFimDoCombate()
+	{
+		try { await RoteiroDoFimDoCombate(); }
+		catch (Exception e)
+		{
+			FcAfirmar("(montagem) o roteiro correu ate o fim sem excecao", false, $"{e.GetType().Name}: {e.Message}");
+			GD.Print(e.ToString());
+		}
+		finally { DesmontarOFimDoCombate(); }
+		FecharOFimDoCombate();
+	}
+
+	private int _fcOk, _fcFalhou, _fcEu, _fcAlvo;
+	private readonly HashSet<string> _fcMedidas = [];
+	private static readonly string[] FcReguas = ["F1", "F2", "F3", "F4"];
+	private static double FcAgora => Time.GetTicksUsec() / 1_000_000.0;
+	private static Jandirus.Server.GameServer? FcServidor => Jandirus.Server.GameServer.Instance;
+
+	private static void FcNota(string texto) => GD.Print($"[fimdecombate]   --    {texto}");
+
+	private void FcAfirmar(string nome, bool cond, string detalhe = "")
+	{
+		if (cond) { _fcOk++; GD.Print($"[fimdecombate]   OK    {nome}" + (detalhe.Length > 0 ? $": {detalhe}" : "")); }
+		else { _fcFalhou++; GD.Print($"[fimdecombate]   FALHA {nome}: {detalhe}"); }
+	}
+
+	private bool FcMontagem(string nome, bool cond, string detalhe = "")
+	{
+		FcAfirmar($"(montagem) {nome}", cond, detalhe);
+		return cond;
+	}
+
+	private void FcRegua(string id, string nome, bool cond, string detalhe)
+	{
+		_fcMedidas.Add(id);
+		FcAfirmar($"{id}. (pedido 367) {nome}", cond, detalhe);
+	}
+
+	/// <summary>Espera, quadro a quadro, ate <paramref name="cond"/> (que pode agir a cada quadro) ou o prazo; devolve a ultima resposta.</summary>
+	private async System.Threading.Tasks.Task<bool> FcAte(Func<bool> cond, double segundos)
+	{
+		double fim = FcAgora + segundos;
+		while (FcAgora < fim)
+		{
+			if (cond()) return true;
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		}
+		return cond();
+	}
+
+	private async System.Threading.Tasks.Task RoteiroDoFimDoCombate()
+	{
+		GD.Print("[fimdecombate] ================ QUEM MATOU SAI DO COMBATE (pedido 367) ================");
+		FimDoCombateSurdoDeTeste = Array.IndexOf(OS.GetCmdlineArgs(), "--fimdecombatesurdo") >= 0;
+		if (FimDoCombateSurdoDeTeste) FcNota("CONTRAPROVA (`--fimdecombatesurdo`): o cliente ignora o `S2C.FimDoCombate` -- F2, F3 e F4 TEM de reprovar");
+
+		// ---- a montagem: o servidor deste processo, o meu corpo no mundo, a zona sem povo e o espelho da tag no chao ----
+		bool comServidor = await FcAte(() => FcServidor is { Running: true }, 60);
+		if (!FcMontagem("o servidor deste mundo roda neste processo (o `--host` subiu; porta tomada: nada foi forcado)", comServidor)) return;
+		Jandirus.Server.GameServer srv = FcServidor!;
+		bool pronto = await FcAte(() => C is { Connected: true, LocalId: > 0 } && Mundo?.PosicaoLocal != null, 60);
+		if (!FcMontagem("em 60 s o cliente conectou e o meu corpo esta no mundo", pronto)) return;
+		_fcEu = C!.LocalId;
+		bool vazia = await FcAte(() => srv.PorNascerNoPovoamentoDeTeste == 0, 40);
+		if (!FcMontagem("em 40 s a fila do povoamento da zona esvaziou", vazia, $"{srv.PorNascerNoPovoamentoDeTeste} corpo(s) na fila")) return;
+		FcNota($"{srv.PalcoC_SemPovo(_fcEu)} corpo(s) sem cliente sairam da zona (ninguem mais na troca: a regra (c) do pedido)");
+		if (Mundo!.NaLuta) { Mundo.AdiantarAQuedaDaTagDeTeste(0.05); await FcAte(() => Mundo?.NaLuta == false, 2); }
+		if (!FcMontagem("o espelho da tag (`World.NaLuta`) esta no chao antes do primeiro soco", Mundo?.NaLuta == false)) return;
+		AudioDirector.EspiaoDeMusica += Anotou;   // o diario da trilha (o `_ExitTree` e o fim do modo desassinam)
+		_fcAlvo = srv.PalcoFC_PorOAlvo(_fcEu);
+		if (!FcMontagem("o alvo nasceu colado a leste do robo (sem cerebro, 1e9 de BP)", _fcAlvo != 0)) return;
+
+		// ---- F1 PRECONDICAO: o golpe que me envolve arma o espelho, com o alvo vivo ----
+		bool morreuCedo = false;
+		bool armou = await FcAte(() => { morreuCedo |= srv.PalcoFC_Socar(_fcEu, _fcAlvo); return Mundo?.NaLuta == true; }, 10);
+		FcRegua("F1", "PRECONDICAO: os socos no alvo forte armaram o espelho da tag (`World.NaLuta`) pelo `S2C.Hit`, com o alvo VIVO",
+				armou && !morreuCedo, $"NaLuta {Mundo?.NaLuta}, alvo morto {morreuCedo}, tag no servidor {srv.PalcoFC_TagNoServidor(_fcEu):0.#}s");
+		if (!armou || morreuCedo) return;
+
+		// ---- F2: o soco que mata tira a tag do cliente ----
+		srv.PalcoFC_Enfraquecer(_fcEu, _fcAlvo);
+		bool matou = await FcAte(() => srv.PalcoFC_Socar(_fcEu, _fcAlvo), 10);
+		if (!FcMontagem("o robo (5e8, letal) matou o alvo (1 de BP) pelo soco de producao em 10 s", matou)) return;
+		int marcoDaMorte = _diario.Count;
+		if (srv.PalcoFC_OutroNaTroca(_fcEu, _fcAlvo))
+		{
+			FcRegua("F2", "o soco que MATOU deixou o espelho da tag no chao", false,
+					"SEM MEDIDA: outro corpo trocou golpe com o robo nos 10 s -- a regra (c) seguraria a tag DE PROPOSITO");
+			return;
+		}
+		bool caiu = await FcAte(() => Mundo?.NaLuta == false, 1.0);
+		FcRegua("F2", "o soco que MATOU deixou o espelho da tag NO CHAO em ate 1 s (o `S2C.FimDoCombate` chegou depois do `S2C.Hit` fatal)",
+				caiu, $"NaLuta {Mundo?.NaLuta}, tag no servidor {srv.PalcoFC_TagNoServidor(_fcEu):0.#}s");
+
+		// ---- F3: ...e continua no chao ----
+		bool rearmou = await FcAte(() => Mundo?.NaLuta == true, 3.0);
+		FcRegua("F3", "...e o espelho CONTINUA no chao por 3 s (nenhum pacote atrasado o rearmou)", !rearmou && Mundo?.NaLuta == false,
+				$"rearmou {rearmou}, NaLuta {Mundo?.NaLuta}, tag no servidor {srv.PalcoFC_TagNoServidor(_fcEu):0.#}s");
+
+		// ---- F4: quem parou a musica foi o pacote ----
+		List<Troca> depois = _diario.GetRange(marcoDaMorte, _diario.Count - marcoDaMorte);
+		int tirou = depois.FindIndex(t => t.Motivo.Contains("tirou a tag"));
+		bool subiuDepois = tirou >= 0 && depois.Skip(tirou + 1).Any(t => t.Motivo.Contains("tag de combate SUBIU"));
+		Jandirus.Core.World.PerigoDoChao perigo = Mundo?.PerigoDoChaoDeTeste ?? Jandirus.Core.World.PerigoDoChao.Nenhum;
+		FcRegua("F4", "no diario, depois da morte, a musica de luta parou pelo pacote (\"tirou a tag\") e nenhuma tag SUBIU depois",
+				perigo == Jandirus.Core.World.PerigoDoChao.Nenhum && tirou >= 0 && !subiuDepois,
+				perigo != Jandirus.Core.World.PerigoDoChao.Nenhum
+					? $"SEM MEDIDA: o chao esta em perigo ({perigo}) e a trilha de combate e dele"
+					: $"{depois.Count} troca(s) depois da morte; \"tirou a tag\" {(tirou >= 0 ? $"na {tirou + 1}a" : "NENHUMA")}, SUBIU depois {subiuDepois}");
+	}
+
+	/// <summary>(2026-12-12, o pedido 367) DEVOLVE TUDO: a contraprova desligada, o espiao fora, o palco fora. Pode rodar duas vezes.</summary>
+	private void DesmontarOFimDoCombate()
+	{
+		FimDoCombateSurdoDeTeste = false;
+		AudioDirector.EspiaoDeMusica -= Anotou;
+		FcServidor?.PalcoFC_Tirar();
+	}
+
+	private void FecharOFimDoCombate()
+	{
+		foreach (string id in FcReguas)
+			if (!_fcMedidas.Contains(id)) FcAfirmar($"{id}. (pedido 367) (a fase dela nao rodou)", false, "SEM MEDIDA");
+		FcNota($"diario de trocas de faixa do modo: {_diario.Count} troca(s)");
+		foreach (Troca t in _diario) FcNota($"  {t.T,8:0.00}s  {t.Nome,-40}  {t.Dono,-14} <- {t.Motivo}");
+		// O VEREDITO NA ULTIMA LINHA: e com ele que a regex de fim do lancador casa
+		GD.Print(_fcFalhou == 0 ? $"[fimdecombate] ===== TUDO OK ({_fcOk} reguas) =====" : $"[fimdecombate] ===== {_fcFalhou} FALHA(S) =====");
+		GetTree().Quit(_fcFalhou == 0 ? 0 : 1);
 	}
 
 	// =====================================================================

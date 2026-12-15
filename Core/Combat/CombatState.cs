@@ -757,6 +757,21 @@ public sealed class CombatState
 	}
 
 	/// <summary>
+	/// (2026-12-12, o pedido 367) SAI DO COMBATE NA HORA -- o avesso do <see cref="EntrarEmCombate"/>: os tres relogios que ele arma vao a
+	/// zero. O dono: *"ao matar um vilao ou npc ou jogador q vc estava em combate, vc automaticamente deveria sair do modo de combate e
+	/// poder se regenerar etc"*. Sem a tag volta a valer o que pergunta por ela -- a cura passiva (`Regeneracao.PodeCurar`), o tratar-se,
+	/// o descansar. Quem chama e o funil da derrota no servidor, so pra quem matou (`GameServer.SairDoCombateAoMatar`). O `IsInFight` cai
+	/// junto e na hora: o `Tick` seguinte daria o mesmo, mas ate la quem perguntasse leria uma luta que ja acabou.
+	/// </summary>
+	public void SairDoCombate()
+	{
+		EmCombate = 0;            // a tag de 90 s (a que fecha a cura)
+		LutandoDeVerdade = 0;     // o curto de 10 s (o `F.IsInFight`)
+		BrigandoComAlguem = 0;    // a briga com alguem
+		F.IsInFight = false;
+	}
+
+	/// <summary>
 	/// DEFEITO INJETADO (bancada `--reverterteste`): o nocaute nao mexe no Ki -- o estado de antes de
 	/// 2026-10-10, em que quem caia acima de 100% continuava acima de 100%. Lido pela propria linha do
 	/// conserto, em <see cref="Nocautear"/>.

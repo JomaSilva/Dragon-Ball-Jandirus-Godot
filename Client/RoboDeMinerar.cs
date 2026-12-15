@@ -26,6 +26,9 @@ namespace Jandirus.Client;
 ///      de assentar maquina espera. Contraprova: a carteira tocando o `TechMudou`, como na primeira versao.
 ///   3. A ferramenta que entra na mochila muda a taxa na tela (pa, depois furadeira). Contraprova: com a
 ///      ferramenta sem contar, a tela volta a dizer "com as maos".
+///  3b. (2026-12-11, o pedido 362) COM A MOCHILA ABERTA, A CARTEIRA DE CADA SEGUNDO NAO FECHA AS OPCOES DO ITEM: minerando com
+///      a furadeira, o clique de verdade no slot que atravessa uma carteira abre o painel de acoes, o painel fica por tres
+///      carteiras e os botoes de largar se reescrevem no lugar. Contraprova: a carteira que redesenha a tela inteira (o jogo de antes).
 ///   4. ANDAR derruba (o corpo local larga a atividade na hora, e o servidor para de pagar); e andando o verb
 ///      nao comeca.
 ///   5. O verb de novo para; o botao "Parar" da faixa para. E um QUADRO LONGO entre o clique e a leitura nao
@@ -216,6 +219,7 @@ public partial class RoboDeMinerar : Node
 		GameClient.CarteiraTocaOSinoDaTechDeTeste = false;
 		LocalPlayer.PedidoDeMineracaoVenceNoRelogioDeTeste = false;
 		CatalogoDeItens.FerramentaVoltaACavarDeTeste = false;
+		TelaDeInventario.CarteiraRedesenhaTudoDeTeste = false;   // (2026-12-11, o pedido 362)
 		(GetTree().Root.FindChild("Inventario", true, false) as TelaDeInventario)?.Fechar();
 		Recurso.FerramentaNaoContaDeTeste = false;
 		Recurso.ReservaNaoRegeneraDeTeste = false;
@@ -280,6 +284,7 @@ public partial class RoboDeMinerar : Node
 		await F1_OVerbPoeOCorpoMinerando(cli, srv, corpo, faixa);
 		await F2_OsRecursosChegam(cli, srv, faixa);
 		await F3_AFerramentaMudaATaxa(cli, srv, faixa);
+		await F3b_AMochilaAguentaACarteira(cli, srv);   // (2026-12-11, o pedido 362)
 		await F4_AndarDerruba(cli, srv, corpo, faixa);
 		await F5_OVerbDeNovoEOBotaoParam(cli, srv, corpo, faixa);
 		await F6_AgirDerruba(cli, srv, corpo, faixa);
@@ -568,6 +573,134 @@ public partial class RoboDeMinerar : Node
 			faixa.TextoDeTeste);
 		Recurso.FerramentaNaoContaDeTeste = false;
 		await Ate(() => cli.Mineracao.Ferramenta == Ferramenta.Furadeira, 3);
+	}
+
+	// ---------------------------------------------------------------------- 3b. a mochila aberta e a carteira (o pedido 362)
+	/// <summary>
+	/// (2026-12-11, o pedido 362) A CARTEIRA DE CADA SEGUNDO NAO FECHA AS OPCOES DO ITEM. O dono: *"estudar , mineirar etc, forca o menu
+	/// inteiro do inventario atualizar entao vc n consegue clicar direito nas opcoes sem elas fecharem"*. Minerando com a furadeira (uma
+	/// carteira por segundo), com a mochila aberta e o mouse DE VERDADE (`Viewport.PushInput`, como a `RoboDaAbertura`: o motor diz quem
+	/// esta sob o mouse, o botao aperta quando o mouse desce e o `Pressed` sai quando ele sobe):
+	///   MC0. a mochila abre com os dois botoes de largar escritos com o saldo, e apagados sem saldo -- a frase de sempre;
+	///   MC1. o clique no slot que ATRAVESSA uma carteira (desce, a carteira chega, sobe) abre o painel de acoes do item;
+	///   MC2. o painel aberto fica, o MESMO, por tres carteiras;
+	///   MC3. os botoes de largar sao os MESMOS nos de quando a mochila abriu, com o saldo novo escrito neles;
+	///   MCx. contraprova (`TelaDeInventario.CarteiraRedesenhaTudoDeTeste`, o jogo de antes): o clique que atravessa a carteira se perde
+	///        (o slot em que o mouse desceu foi solto), o clique entre duas carteiras abre o painel, e a carteira seguinte o fecha.
+	/// A mochila fecha no fim: o F4 anda pelo teclado.
+	/// </summary>
+	private async System.Threading.Tasks.Task F3b_AMochilaAguentaACarteira(GameClient cli, Jandirus.Server.GameServer srv)
+	{
+		Nota("--- 3b: a mochila aberta e a carteira de cada segundo (o pedido 362) ---");
+		TelaDeInventario? tela = TelaDeInventario.Instancia;
+		Conferir(tela != null && srv.MinerandoDeTeste(_eu) && cli.Mochila.Quantos(CatalogoDeItens.Furadeira) > 0 && cli.Recursos >= 1,
+			"MC. (362) (montagem) minerando com a furadeira na mochila e recursos no bolso, e a tela da mochila existe");
+		if (tela == null) return;
+
+		Viewport vp = GetViewport();
+		void MouseEm(Vector2 pm) => vp.PushInput(new InputEventMouseMotion { Position = pm, GlobalPosition = pm }, true);
+		void BotaoDoMouse(Vector2 pb, bool desce) => vp.PushInput(new InputEventMouseButton
+		{
+			ButtonIndex = MouseButton.Left, Pressed = desce, Position = pb, GlobalPosition = pb, ButtonMask = desce ? MouseButtonMask.Left : 0,
+		}, true);
+		async System.Threading.Tasks.Task<bool> UmaCarteira()
+		{
+			int n0 = _carteiras;
+			return await Ate(() => _carteiras > n0, 3);
+		}
+		// o slot VIVO da furadeira (o redesenho solta os velhos no fim do quadro) e os dois botoes de largar (o meta `largar`), na ordem
+		Button? SlotDaFuradeira() => Todos(tela).OfType<Button>()
+			.FirstOrDefault(s => !s.IsQueuedForDeletion() && s.HasMeta("item") && s.GetMeta("item").AsString() == CatalogoDeItens.Furadeira);
+		List<Button> BotoesDeLargar() => [.. Todos(tela).OfType<Button>().Where(bl => !bl.IsQueuedForDeletion() && bl.HasMeta("largar"))];
+		// O PONTO DO SLOT: o mouse vai ao meio dele (ou mais pra direita, se algo cobre o meio) e o MOTOR diz se e ele que esta embaixo
+		Vector2? PontoDoSlot(Button slot)
+		{
+			foreach (float fx in new[] { 0.5f, 0.85f })
+			{
+				Rect2 r = slot.GetGlobalRect();
+				var pp = new Vector2(r.Position.X + r.Size.X * fx, r.Position.Y + r.Size.Y * 0.5f);
+				MouseEm(pp);
+				if (vp.GuiGetHoveredControl() is { } sob && sob.GetInstanceId() == slot.GetInstanceId()) return pp;
+			}
+			return null;
+		}
+		// UM CLIQUE NO SLOT DA FURADEIRA: o mouse desce; ATRAVESSANDO, espera uma carteira antes de subir (senao sobe no mesmo quadro)
+		async System.Threading.Tasks.Task<bool> ClicarNoSlot(bool atravessando)
+		{
+			if (SlotDaFuradeira() is not { } alvo || PontoDoSlot(alvo) is not { } ponto) return false;
+			BotaoDoMouse(ponto, true);
+			bool veio = !atravessando || await UmaCarteira();
+			BotaoDoMouse(ponto, false);
+			return veio;
+		}
+		// os dois botoes de largar com a frase de sempre e o saldo de agora, apagados sem saldo
+		bool SaldosEscritos(List<Button> ls)
+		{
+			double zeniAgora = Math.Floor(cli.Zeni), recursosAgora = Math.Floor(cli.Recursos);
+			return ls.Count == 2 && ls[0].Text == $"Largar zeni ({zeniAgora:N0})" && ls[0].Disabled == (zeniAgora < 1)
+				   && ls[1].Text == $"Largar recursos ({recursosAgora:N0})" && ls[1].Disabled == (recursosAgora < 1);
+		}
+		string Fileira() => string.Join(" | ", BotoesDeLargar().Select(fl => $"{fl.Text}{(fl.Disabled ? " (apagado)" : "")} #{fl.GetInstanceId()}"));
+		int Acoes() => tela.AcoesAbertasDeTeste().Count;
+
+		try
+		{
+			tela.Abrir();
+			List<Button> largar0 = BotoesDeLargar();
+			ulong[] idsDosBotoes = [.. largar0.Select(x0 => x0.GetInstanceId())];
+			double recursos0 = cli.Recursos;
+			Conferir(SaldosEscritos(largar0),
+				"MC0. (362) a mochila abre com os dois botoes de largar escritos com o saldo (a frase de sempre), e apagados sem saldo", Fileira());
+			await Quadros(2);   // a grade assenta: o conteiner arruma os filhos no fim do quadro
+			bool sobOMouse = SlotDaFuradeira() is { } daGrade && PontoDoSlot(daGrade) != null;
+			Conferir(sobOMouse, "MC. (362) (montagem) o slot da furadeira esta na grade, e o motor diz que e ele que esta sob o mouse",
+				$"slot {SlotDaFuradeira()?.GetGlobalRect()}; sob o mouse {vp.GuiGetHoveredControl()?.GetPath()}");
+
+			bool atravessou = await ClicarNoSlot(atravessando: true);
+			await Quadros(2);
+			Conferir(atravessou && Acoes() > 0,
+				"MC1. (362) **O CLIQUE NAO SE PERDE**: o mouse desce no slot, a carteira chega, o mouse sobe -- e o painel de acoes do item abre",
+				$"a carteira veio no meio do clique: {atravessou}; {Acoes()} acoes");
+
+			if (Acoes() == 0) await ClicarNoSlot(atravessando: false);   // (a MC2 nao depende da MC1: o clique num quadro so abre o painel)
+			string primeira = tela.AcoesAbertasDeTeste().Select(a0 => a0.Texto).FirstOrDefault() ?? "";
+			Button? daAcao = Todos(tela).OfType<Button>().FirstOrDefault(ba => !ba.IsQueuedForDeletion() && ba.IsVisibleInTree() && ba.Text == primeira);
+			int vieram = 0;
+			for (int i = 0; i < 3; i++)
+				if (await UmaCarteira()) vieram++;
+			await Quadros(2);
+			bool mesmoPainel = primeira.Length > 0 && daAcao != null && IsInstanceValid(daAcao) && !daAcao.IsQueuedForDeletion() && daAcao.IsVisibleInTree();
+			Conferir(vieram == 3 && mesmoPainel && Acoes() > 0,
+				"MC2. (362) **AS OPCOES NAO FECHAM**: com o painel do item aberto chegam tres carteiras, e ele continua la -- o mesmo, sem piscar",
+				$"{vieram} carteiras; o botao \"{primeira}\" do painel vivo: {mesmoPainel}; {Acoes()} acoes");
+
+			List<Button> largarAgora = BotoesDeLargar();
+			bool mesmosNos = largarAgora.Select(x1 => x1.GetInstanceId()).SequenceEqual(idsDosBotoes);
+			Conferir(mesmosNos && cli.Recursos > recursos0 && SaldosEscritos(largarAgora),
+				"MC3. (362) **A CARTEIRA SE ESCREVE NO LUGAR**: os botoes de largar sao os mesmos de quando a mochila abriu, com o saldo novo",
+				$"recursos {recursos0:0} -> {cli.Recursos:0}; os mesmos nos: {mesmosNos}; {Fileira()}");
+
+			// A CONTRAPROVA: a carteira redesenha a tela inteira, como ate hoje
+			TelaDeInventario.CarteiraRedesenhaTudoDeTeste = true;
+			tela.Abrir();
+			await Quadros(2);
+			ulong slotAntes = SlotDaFuradeira()?.GetInstanceId() ?? 0;
+			bool atravessouComODefeito = await ClicarNoSlot(atravessando: true);
+			await Quadros(2);
+			bool perdeu = Acoes() == 0;
+			bool trocou = SlotDaFuradeira() is { } novo && novo.GetInstanceId() != slotAntes;
+			bool abriuEntreDuas = await ClicarNoSlot(atravessando: false) && Acoes() > 0;
+			bool fechouNaSeguinte = await UmaCarteira() && Acoes() == 0;
+			Conferir(atravessouComODefeito && perdeu && trocou && abriuEntreDuas && fechouNaSeguinte,
+				"MCx. (362) (defeito injetado: a carteira redesenha a tela inteira, o jogo de antes) o clique que atravessa a carteira se perde, o"
+				+ " clique entre duas abre o painel e a carteira seguinte o fecha -- as reguas de cima sabem reprovar",
+				$"atravessou {atravessouComODefeito}; perdeu {perdeu}; slot trocado {trocou}; entre duas abriu {abriuEntreDuas}; fechou {fechouNaSeguinte}");
+		}
+		finally
+		{
+			TelaDeInventario.CarteiraRedesenhaTudoDeTeste = false;
+			tela.Fechar();
+		}
 	}
 
 	// ---------------------------------------------------------------------- 4. andar derruba

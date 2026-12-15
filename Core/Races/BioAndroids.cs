@@ -170,11 +170,13 @@ public static class BioAndroids
 	///
 	/// OS PASSOS: um jogador absorvido vale um passo, e um NPC um quinto (ESCOLHA -- o dono: "bem menos"). Cinco passos fazem os cinco marcos,
 	/// e o sexto sobe a forma. No perfeito o marco 5 e o teto: dali pra cima e a Super Perfeita, que e forma e tem os requisitos dela.
+	/// (2026-12-09, o pedido 345) O VILAO ALEATORIO (`TipoDeNpc.Vilao`: o vilao avulso e o foragido da Patrulha) vale o passo do JOGADOR --
+	/// o dono: *"viloes aleatorios dao o mesmo milestone de evolucao de bio androide q jogadores"* (ver `GameServer.ContarAbsorcaoDoBio`).
 	/// ========================================================================================================================================
 	/// </summary>
 	public const int MarcosPorForma = 5;
 
-	/// <summary>Os passos de cada absorcao (ESCOLHA: o NPC vale um quinto do jogador).</summary>
+	/// <summary>Os passos de cada absorcao (ESCOLHA: o NPC vale um quinto do jogador; o vilao aleatorio vale o do jogador, o pedido 345).</summary>
 	public const double PassoDoJogador = 1, PassoDoNpc = 0.2;
 
 	/// <summary>O multiplicador da forma semi-perfeita e o da perfeita, no marco zero -- a porta da Super Perfeita le o segundo.</summary>
@@ -227,6 +229,37 @@ public static class BioAndroids
 	/// (`Client/CorpoSecando.cs`).
 	/// </summary>
 	public const double SegundosDaExecucao = 5, DevolveAExecucao = 0.20;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 334; 2026-12-09, o 343) A FRACAO DA REGRA DO 334, que dava 10% do BP BASE de quem o bio bebe. Desde o pedido 343
+	/// a execucao do bio NAO DA PODER: a fracao so reconta o `AbsorbBP` de antes do 334 (`RecontarAbsorcaoAntiga`) e serve ao defeito
+	/// `BioAbsorcaoSomaPoderDeTeste` da bancada.
+	/// </summary>
+	public const double FracaoDaAbsorcao = 0.10;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 334; 2026-12-09, o 343) O recado de quem entra com o absorvido recontado (`RecontarAbsorcaoAntiga`): a absorcao
+	/// nao da mais poder, e o que ele ja tinha ficou em 10%, somado.
+	/// </summary>
+	public const string RecadoDaRecontagem =
+		"a absorção do Bio mudou: ela não dá mais poder, só faz você evoluir -- e o que você já tinha absorvido pela regra antiga ficou em 10%, somado ao seu.";
+
+	/// <summary>
+	/// (2026-12-08, o pedido 334) O BIO QUE BEBEU PELA REGRA DE ANTES -- o BP inteiro de cada vitima no `AbsorbBP`, contado pela media
+	/// (`AbsorbDeterminesBP`) -- passa a valer pela de agora: o absorvido recontado a 10% e a media desligada, como se a regra fosse esta
+	/// desde o comeco. Devolve se recontou; com a media desligada nao reconta de novo, entao vale uma vez so. O bio com a media ligada e
+	/// nada absorvido (o selo do Majin a ligava em toda tentativa) so a desliga, sem recado: nao havia o que recontar.
+	/// (2026-12-09, o pedido 343) A RECONTAGEM FICA: a execucao nao da mais poder, mas o dono nao mandou tirar o que ja foi absorvido
+	/// (ESCOLHA a confirmar; o pedido 356, tirar o `AbsorbBP`, espera a escolha dele).
+	/// </summary>
+	public static bool RecontarAbsorcaoAntiga(Stats.Fighter f)
+	{
+		if (!EhBio(f.Race) || !f.AbsorbDeterminesBP) return false;
+		f.AbsorbDeterminesBP = false;
+		if (f.AbsorbBP <= 0) return false;
+		f.AbsorbBP = Math.Round(f.AbsorbBP * FracaoDaAbsorcao);
+		return true;
+	}
 
 	/// <summary>
 	/// (2026-10-17) A ORDEM DA CAUDA NA ABSORCAO DE COMBATE -- o adendo do dono: braco esquerdo, braco direito, perna esquerda, perna direita,

@@ -13,8 +13,10 @@ namespace Jandirus.Client;
 ///   E0. a regra do Core, sem tela: a forca de cada pedido, o nome por planeta, o nome que nao serve, a ida e volta do texto do verbo;
 ///   E1. a aba World: "Erguer Estátua do Dragão" esta la, e os dois "Erguer + gravar o SUPREMO" nao (o supremo mora no menu);
 ///   E2. o botao ABRE o menu, e ainda nao ha estatua -- foto `estatua-1-erguer`;
-///   E3. o nome, 2 pedidos e "Matar alguém" desligado: a Riqueza diz 25.000.000 na hora -- fotos `estatua-2-escolhas` e `estatua-2b-desligado`;
-///       com 3 pedidos o Matar e o Ressuscitar TODOS apagam; CONTRA-EXEMPLO (`JanelaDaEstatua.ForcaInteiraNaTelaDeTeste`): 50.000.000;
+///   E3. o nome, 2 pedidos e "Matar alguem" desligado: a Riqueza diz 1.500.000 na hora e os Marcos 1 (2026-12-09, o pedido 359: os 3
+///       milhoes das esferas comuns divididos pelos pedidos; a forca dividida se ve nos Marcos) -- fotos `estatua-2-escolhas` e
+///       `estatua-2b-desligado`; com 3 pedidos o Matar e o Ressuscitar TODOS apagam e a Riqueza diz 1.000.000; CONTRA-EXEMPLO
+///       (`JanelaDaEstatua.ForcaInteiraNaTelaDeTeste`): 2 Marcos;
 ///   E4. o supremo em zeni, e "Erguer a estátua": a estatua do servidor tem o nome, os 2 pedidos, o Matar desligado, o supremo -- e o
 ///       zeni foi cobrado;
 ///   E5. o dragao de pe: a janela de desejos com o nome, a Riqueza dividida, sem o Matar, e a linha "Configurar o dragão" -- foto
@@ -82,8 +84,10 @@ public partial class RoboDaEstatua : Node
 		await Segundos(0.6);
 		Conferir(abriu && srv.PalcoES_SetDaqui(eu) == null,
 				 $"E2. O BOTAO ABRE O MENU DA ESTATUA, E AINDA NAO HA ESTATUA (ele nao ergue nada sozinho) [na tela {j.NaTela}; set {srv.PalcoES_SetDaqui(eu) != null}]");
-		Conferir(j.ConfigDesenhada == "cfg|nome=|pedidos=1" && j.DescricaoDesenhada("dinheiro").Contains("50.000.000", StringComparison.Ordinal),
-				 $"E2b. ...e ele abre com 1 pedido, todos os desejos ligados e a Riqueza inteira [{j.ConfigDesenhada}; {j.DescricaoDesenhada("dinheiro")}]");
+		// (2026-12-09, o pedido 359) a Riqueza inteira das esferas comuns sao 3.000.000 (era 50.000.000, o numero do DM)
+		Conferir(j.ConfigDesenhada == "cfg|nome=|pedidos=1" && j.DescricaoDesenhada("dinheiro") == "3.000.000 de zeni no bolso.",
+				 $"E2b. ...e ele abre com 1 pedido, todos os desejos ligados e a Riqueza inteira (3.000.000, o pedido 359) "
+				 + $"[{j.ConfigDesenhada}; {j.DescricaoDesenhada("dinheiro")}]");
 		Fotografar("user://estatua-1-erguer.png");
 
 		// ---------------------------------------------------------- E3. as escolhas
@@ -92,10 +96,13 @@ public partial class RoboDaEstatua : Node
 		Marcar(j, "Desejo_matar", false);
 		await Quadros(4);
 		string riqueza = j.DescricaoDesenhada("dinheiro");
-		Conferir(riqueza.Contains("25.000.000", StringComparison.Ordinal) && j.ConfigDesenhada == "cfg|nome=Mega Shenron|pedidos=2|sem=matar"
-				 && j.ResumoDesenhado.StartsWith("MEGA SHENRON", StringComparison.Ordinal),
-				 $"E3. O NOME, 2 PEDIDOS E O MATAR DESLIGADO: a Riqueza diz 25.000.000 NA HORA (a força dividida), o resumo diz MEGA SHENRON [{riqueza}; "
-				 + $"{j.ConfigDesenhada}; {j.ResumoDesenhado}]");
+		// (2026-12-09, o pedido 359) 1.500.000: os 3 milhoes das esferas comuns divididos pelos 2 pedidos. A riqueza nao segue mais a forca
+		// dividida, entao a forca se mede nos Marcos (1 Marco com 2 pedidos) -- e e neles que o contra-exemplo E3c reprova esta regua
+		Conferir(riqueza == "1.500.000 de zeni no bolso." && j.DescricaoDesenhada("marcos").StartsWith("1 Marco.", StringComparison.Ordinal)
+				 && j.ConfigDesenhada == "cfg|nome=Mega Shenron|pedidos=2|sem=matar" && j.ResumoDesenhado.StartsWith("MEGA SHENRON", StringComparison.Ordinal),
+				 $"E3. O NOME, 2 PEDIDOS E O MATAR DESLIGADO: a Riqueza diz 1.500.000 NA HORA (os 3 milhoes divididos pelos pedidos, o pedido 359), "
+				 + $"os Marcos 1 (a forca dividida), o resumo diz MEGA SHENRON [{riqueza}; {j.DescricaoDesenhada("marcos")}; {j.ConfigDesenhada}; "
+				 + $"{j.ResumoDesenhado}]");
 		Fotografar("user://estatua-2-escolhas.png");
 		RolarAte(j, "Linha_matar");
 		await Quadros(3);
@@ -105,8 +112,9 @@ public partial class RoboDaEstatua : Node
 		await Quadros(3);
 		bool matarApagado = j.FindChild("Desejo_matar", true, false) is CheckBox { Disabled: true }
 							&& j.FindChild("Desejo_reviver_todos", true, false) is CheckBox { Disabled: true };
-		Conferir(matarApagado && j.DescricaoDesenhada("dinheiro").Contains("16.666.667", StringComparison.Ordinal),
-				 $"E3b. COM 3 PEDIDOS o Matar e o Ressuscitar TODOS apagam, e a Riqueza cai pra um terço [{j.DescricaoDesenhada("dinheiro")}]");
+		// (2026-12-09, o pedido 359) um terco dos 3 milhoes das esferas comuns
+		Conferir(matarApagado && j.DescricaoDesenhada("dinheiro") == "1.000.000 de zeni no bolso.",
+				 $"E3b. COM 3 PEDIDOS o Matar e o Ressuscitar TODOS apagam, e a Riqueza cai pra um terco: 1.000.000 [{j.DescricaoDesenhada("dinheiro")}]");
 		Apertar(j, "Pedidos2");
 		await Quadros(2);
 
@@ -115,8 +123,10 @@ public partial class RoboDaEstatua : Node
 			JanelaDaEstatua.ForcaInteiraNaTelaDeTeste = true;
 			Apertar(j, "Pedidos2");
 			await Quadros(2);
-			Conferir(j.DescricaoDesenhada("dinheiro").Contains("50.000.000", StringComparison.Ordinal),
-					 $"E3c. (defeito injetado: o menu ignora a força dividida) a Riqueza volta a dizer 50.000.000 com 2 pedidos -- a regua de E3 REPROVA [{j.DescricaoDesenhada("dinheiro")}]");
+			// (2026-12-09, o pedido 359) a riqueza nao segue mais a forca (sao os 3 milhoes divididos pelos pedidos): o defeito aparece nos Marcos
+			Conferir(j.DescricaoDesenhada("marcos").StartsWith("2 Marcos.", StringComparison.Ordinal),
+					 $"E3c. (defeito injetado: o menu ignora a força dividida) os Marcos voltam a 2 com 2 pedidos -- a regua de E3 REPROVA "
+					 + $"[{j.DescricaoDesenhada("marcos")}]");
 		}
 		finally { JanelaDaEstatua.ForcaInteiraNaTelaDeTeste = false; }
 		Apertar(j, "Pedidos2");
@@ -145,9 +155,10 @@ public partial class RoboDaEstatua : Node
 		await Segundos(1.2);
 		List<(string Id, string Nome, bool Pode, string Motivo)> linhas = janela.LinhasDesenhadas();
 		EntradaDoDragao? daRiqueza = cli.MenuDoDragao?.Entrada("dinheiro");
-		Conferir(abriuADoDragao && daRiqueza != null && daRiqueza.Desc.Contains("25.000.000", StringComparison.Ordinal)
+		// (2026-12-09, o pedido 359) a Riqueza dividida: os 3 milhoes das esferas comuns pelos 2 pedidos do set
+		Conferir(abriuADoDragao && daRiqueza != null && daRiqueza.Desc == "1.500.000 de zeni no bolso."
 				 && !linhas.Any(l => l.Id == "matar") && linhas.Any(l => l.Id == AcoesDoDragao.Configurar),
-				 $"E5. O DRAGAO DE PE: a janela de desejos diz MEGA SHENRON, a Riqueza dividida (25.000.000), sem o Matar, e com \"Configurar o dragão\" "
+				 $"E5. O DRAGAO DE PE: a janela de desejos diz MEGA SHENRON, a Riqueza dividida (1.500.000), sem o Matar, e com \"Configurar o dragão\" "
 				 + $"[\"{janela.NomeDesenhado}\"; riqueza: {daRiqueza?.Desc}; linhas: {string.Join(",", linhas.Select(l => l.Id))}]");
 		Fotografar("user://estatua-3-desejos.png");
 

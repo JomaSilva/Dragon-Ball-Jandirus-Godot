@@ -207,6 +207,13 @@ public sealed class Habitat
 		Embaralhar(regioes, rng);
 		int total = 0;
 		foreach (int b in regioes) { Embaralhar(porBloco[b]!, rng); total += porBloco[b]!.Count; }
+		// (2026-12-15, o pedido 393) Usar primeiro as vagas nas ruas. Manter o sorteio dentro da quadra, a distancia e a distribuicao pelo planeta.
+		if (mapa.RuasDosBairros is { } ruas)
+		{
+			foreach (int b in regioes)
+				porBloco[b] = porBloco[b]!.OrderByDescending(p => ruas.Contains(p.Item2 * w + p.Item1)).ToList();
+			regioes = regioes.OrderByDescending(b => ruas.Contains(porBloco[b]![0].Item2 * w + porBloco[b]![0].Item1)).ToList();
+		}
 
 		// 5) A ORDEM DE NASCIMENTO: sempre a regiao de MENOR razao (tomadas / vagas); empate, a
 		//    que veio primeiro no embaralho. Ver a regra 3 do cabecalho.

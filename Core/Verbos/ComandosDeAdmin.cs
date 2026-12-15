@@ -463,6 +463,14 @@ public static class ComandosDeAdmin
 		NoJogador("ko", "admin_kb", "Põe um jogador no chão.", false, "Knock Out Target", "nocautear"),
 		NoJogador("kill", "admin_matar", "Mata um jogador. Ele renasce pelo caminho normal.", false, "Kill Target", "matar"),
 		NoJogador("sendspawn", "admin_spawn_alvo", "Manda um jogador de volta ao ponto de partida.", false, "Send Target To Spawn"),
+		// (2026-12-09, os pedidos 337 e 338) a prisao da Patrulha Galactica: soltar e mudar a pena -- ver `Server/GameServer.PatrulhaGalactica.cs`
+		NoJogador("release", "admin_soltar_preso", "Tira um jogador da prisão da Patrulha Galáctica agora (online ou não).", false, "", "soltar"),
+		new("prisontime", "admin_pena_do_preso", "A pena de um preso da Patrulha Galáctica, em minutos contados de agora (0 solta). "
+			+ "Sem minutos, mostra quanto falta.")
+		{
+			Argumentos = [Jog(), Arg("minutos", TipoDeArgumento.Numero, opcional: true)],
+			Apelidos = ["pena"],
+		},
 		Seco("spawn", "admin_spawn", "Volta você ao seu ponto de partida.", "Goto Spawn"),
 		NoJogador("assess", "admin_ficha", "A ficha completa de um jogador, sem sigilo (sem nome: a sua).", true, "Assess Target", "ficha"),
 		NoJogador("boot", "admin_expulsar", "Desconecta um jogador. Ele pode voltar.", false, "Boot Target", "kick", "expulsar"),
@@ -558,6 +566,21 @@ public static class ComandosDeAdmin
 		{
 			Argumentos = [Arg("porcento", TipoDeArgumento.Numero, opcional: true)],
 		},
+		// (2026-12-08, o pedido 323) o BP inicial de raca e classe -- ver `Server/GameServer.BpInicial.cs`
+		new("bpinicial", "admin_bp_inicial", "O BP inicial de raça e classe: 1 liga, 0 desliga (desligado, todo personagem novo nasce "
+			+ "com 10 de BP). Sem nada, mostra.")
+		{
+			Argumentos = [Op("valor", true, "1", "0")],
+		},
+		// (2026-12-11, o pedido 369) o proximo mundo: o que a proxima limpeza total faz -- ver `Server/GameServer.Limpeza.cs`
+		new("nextworld", "admin_proximo_mundo", "O próximo mundo: o que a próxima limpeza total faz. campeao 1|0 (campeão do wipe), bp e aleatorias "
+			+ "1|0|- (o BP inicial e as raças aleatórias; - = como hoje), vegeta 1|0 (0 = sem o Planeta Vegeta, com a saga do Freeza nele "
+			+ "já pulada). Sem nada, mostra.")
+		{
+			Argumentos = [Op("qual", true, "campeao", "bp", "aleatorias", "vegeta"), Op("valor", true, "1", "0", "-")],
+			Separador = ' ',
+			Apelidos = ["proximomundo"],
+		},
 		new("weather", "admin_clima", "Força um clima neste planeta por 20 min (a força vai de 0.05 a 1).")
 		{
 			Argumentos = [Arg("clima", TipoDeArgumento.Clima), Arg("forca", TipoDeArgumento.Numero, opcional: true)],
@@ -571,7 +594,7 @@ public static class ComandosDeAdmin
 		Seco("hellvillain", "admin_inferno", "Faz um vilão de saga já derrotado escapar no Inferno agora.", "Summon Hell Villain"),
 		Seco("champion", "admin_campeao", "Faz o campeão do mundo anterior despertar na Terra agora.", "Summon Wipe Champion"),
 		Seco("sagas", "admin_sagas", "Lista as sagas e em que pé cada uma está.", ""),
-		new("sagareset", "admin_saga_resetar", "Recomeça uma saga e tira os chefes dela do mundo.") { Argumentos = [Arg("saga", TipoDeArgumento.Saga)] },
+		new("sagareset", "admin_saga_resetar", "Tira os chefes de uma saga e confere o marco de novo.") { Argumentos = [Arg("saga", TipoDeArgumento.Saga)] },
 		new("saganow", "admin_saga_agora", "Faz os chefes de uma saga chegarem agora.") { Argumentos = [Arg("saga", TipoDeArgumento.Saga)] },
 		new("sagaskip", "admin_saga_pular", "Fecha uma saga como vencida.") { Argumentos = [Arg("saga", TipoDeArgumento.Saga)] },
 		Seco("killplanet", "admin_morte_lenta", "Acende o pavio lento DESTE planeta: 20 minutos, e no fim ele explode.", "Kill This Planet (slow)"),

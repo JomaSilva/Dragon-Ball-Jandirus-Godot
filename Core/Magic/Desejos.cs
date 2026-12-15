@@ -136,11 +136,38 @@ public static class Desejos
 	/// <summary>`WishPower*=1.1` do "Nothing (Waste Wish)" (`WishTable.dm:154`).</summary>
 	public const double GordoDoDesejoVazio = 1.1;
 
-	/// <summary>`wishpower = 1.05` da falha do Super Saiyan (`WishTable.dm:445`).</summary>
-	public const double GordoDaFalha = 1.05;
-
-	/// <summary>`originator.zenni+=50000000` (`WishTable.dm:308`).</summary>
+	/// <summary>
+	/// `originator.zenni+=50000000` (`WishTable.dm:308`). (2026-12-09, o pedido 359) Desde o nerf das esferas comuns ela e so a BASE dos
+	/// dragoes fortes: as Black Star dao 5 x ela (250 milhoes) e o Super Shenlong 20 x (o <see cref="ZeniDoSuperDesejo"/>, um bilhao). A
+	/// riqueza das esferas comuns e a <see cref="ZeniDasEsferasComuns"/>.
+	/// </summary>
 	public const double ZeniDoDesejo = 50_000_000;
+
+	/// <summary>
+	/// (2026-12-09, o pedido 359) A RIQUEZA DAS ESFERAS COMUNS -- o set de jogador (e as copias dele) e o Porunga: 3.000.000 DIVIDIDOS
+	/// PELOS PEDIDOS QUE O SET TEM. O dono: *"Acho q seria bom nerfar o desejo de dinheiro das esferas normais pra 3 milhoes no caso de 1
+	/// pedido ou 1 milhao por pedido se tiver 3 pedidos como porunga de namek, assim sendo 2 pedidos 1.5m cada (divide os 3 pelo numero de
+	/// pedidos q o set tem)"*. Um pedido = 3.000.000; dois = 1.500.000 cada; tres (o Porunga) = 1.000.000 cada. O divisor e o `Desejos`
+	/// do set (os pedidos que ele TEM), e nao os que sobram: o terceiro pedido do Porunga vale o mesmo que o primeiro.
+	///
+	/// ============================ DESVIO DO DM ============================
+	/// O `WishTable.dm:308` da 50.000.000 em qualquer dragao, de um pedido ou de tres. Aqui as esferas comuns dao 3.000.000 divididos pelos
+	/// pedidos (o dono, acima). As Black Star e o Super Shenlong ficam como estavam (250 milhoes e um bilhao): o dono falou das "esferas
+	/// normais" -- se eles entram no nerf e pergunta pra ele.
+	/// ======================================================================
+	/// </summary>
+	public const double ZeniDasEsferasComuns = 3_000_000;
+
+	/// <summary>
+	/// (2026-12-09, o pedido 359) A RIQUEZA DE UM PEDIDO DIANTE DESTE DRAGAO, pelo fator dele (`GameServer.FatorDoDragao`) e pelos pedidos
+	/// que o set tem. Do fator das Black Star pra cima (5 nelas, 20 no Super) e a base do DM vezes o fator; abaixo dele (o set de jogador e
+	/// o Porunga) sao os <see cref="ZeniDasEsferasComuns"/> divididos pelos pedidos -- a forca dividida do set nao entra de novo: os 3
+	/// milhoes ja se dividem pelos pedidos. Uma conta so pro desejo (`GameServer.DesejoDeDinheiro`) e pras duas janelas
+	/// (<see cref="DescricaoNoDragao"/>).
+	/// </summary>
+	public static double ZeniDoDesejoNoDragao(double fator, int pedidosDoSet) =>
+		fator >= EsferasNegras.MultiplicadorDaBlackStar ? ZeniDoDesejo * fator
+		: ZeniDasEsferasComuns / Math.Clamp(pedidosDoSet, 1, 3);
 
 	/// <summary>
 	/// `SDB_WISH_ZENNI 5000000` (`ProceduralSpace.dm:43`) -- a riqueza do **Super** Shenron.
@@ -264,13 +291,23 @@ public static class Desejos
 				Patamar = 0 },
 
 		// -------------------------------------------------- TrueWishPower >= 2
+		// (2026-12-09, o pedido 359) o texto fixo e o de um pedido (3.000.000); a janela de cada dragao diz o numero dele (`DescricaoNoDragao`)
 		new() { Id = "dinheiro", Dm = "Cash", Linha = "WishTable.dm:306-309",
 				Nome = "Riqueza", Patamar = 2,
-				Desc = "50.000.000 de zeni no bolso." },
+				Desc = "3.000.000 de zeni no bolso." },
 
 		new() { Id = "marcos", Dm = "Milestones", Linha = "WishTable.dm:360-371",
 				Nome = "Marcos", Patamar = 2,
 				Desc = "2 Marcos. UMA VEZ por personagem, pra sempre." },
+
+		// (2026-12-09, o pedido 357) RESETAR AS SKILLS -- sem par no DM. O dono: *"faca com q n de pra rembolsar milestone das skills somente
+		// se usar as esferas pra resetar as skills"*: o `skill_esquecer` nao devolve mais marco, e este desejo e a unica porta por onde os
+		// Marcos gastos voltam. NESTA TABELA de proposito, no patamar dos Marcos: todo dragao o oferece (o Shenron, o Porunga, os sets de
+		// jogador, as Black Star e o Super Shenlong, que copia a lista). O efeito e `GameServer.DesejoDeResetarAsSkills`, so pra quem pede.
+		new() { Id = IdDeResetarAsSkills, Dm = "(regra do dono, 2026-12-09)", Linha = "sem par no DM -- o pedido 357",
+				Nome = "Resetar as skills", Patamar = 2,
+				Desc = "Você esquece todas as skills que comprou com Marcos e recebe todos esses Marcos de volta, pra comprar de novo. "
+					 + "As ensinadas, as herdadas, as dadas e as do cargo ficam." },
 
 		new() { Id = "tecnologia", Dm = "Technology", Linha = "WishTable.dm:376-382",
 				Nome = "Tecnologia", Patamar = 2,
@@ -342,9 +379,10 @@ public static class Desejos
 				Desc = "Um mundo destruído volta a existir." },
 
 		// -------------------------------------------------- TrueWishPower >= 6
-		new() { Id = "super_saiyajin", Dm = "Super Saiyan", Linha = "WishTable.dm:409-455",
-				Nome = "Super Saiyajin", Patamar = 6, PedeSangueSaiyajin = true,
-				Desc = "Libera o Super Saiyajin. Quem já o tem ganha o SSJ2 -- mas só se alguém no mundo já o tiver alcançado." },
+		// (2026-12-09, o pedido 357) O "SUPER SAIYAN" (`WishTable.dm:409-455`) SAIU DESTA TABELA -- o dono: *"tira os pedidos da esferas de
+		// poder liberar super saiyajins"*. Nenhum dragao libera o SSJ nem o SSJ2: nem o Shenron, nem o Porunga, nem um set de jogador, nem as
+		// Black Star, nem o Super Shenlong (que copia esta lista). O set gravado antes com ele desligado o perde calado
+		// (`ConfigDaEstatua.Aposentados`). O portao `PedeSangueSaiyajin` fica na definicao, sem desejo nenhum que o use.
 
 		// -------------------------------------------------- TrueWishPower >= 7 E Wishs <= 2
 		new() { Id = "reviver_todos", Dm = "Revive-All", Linha = "WishTable.dm:238-251",
@@ -551,6 +589,12 @@ public static class Desejos
 	/// <summary>(2026-10-31, o pedido 197) O desejo do Super Shenlong que revela a sala da dilatacao escolhida.</summary>
 	public const string IdDaSalaRevelada = "sdb_sala_do_tempo";
 
+	/// <summary>
+	/// (2026-12-09, o pedido 357) O desejo que esquece as skills compradas com Marcos e devolve todos eles -- o efeito
+	/// (`GameServer.Conceder`) e a janela (`GameServer.MenuDoDragao.cs`) perguntam por ele.
+	/// </summary>
+	public const string IdDeResetarAsSkills = "resetar_skills";
+
 	/// <summary>(2026-10-21) DEFEITO INJETADO (bancada `--desejoteste`): a janela com o texto fixo de cada desejo, os numeros do Shenron.</summary>
 	public static bool DescricaoFixaDeTeste;
 
@@ -560,7 +604,9 @@ public static class Desejos
 	/// </summary>
 	/// <param name="marcos">Os marcos deste dragao (o Super tem os 15 dele, e nao o fator).</param>
 	/// <param name="temCriador">O set tem quem o criou (o Super e as Black Star nao): o "o CRIADOR nao pode pedir" so vale com ele.</param>
-	public static string DescricaoNoDragao(DesejoDef d, double fator, int marcos, bool temCriador)
+	/// <param name="pedidosDoSet">(2026-12-09, o pedido 359) Os pedidos que o set TEM (o `Desejos` dele, e nao os que sobram): a riqueza das
+	/// esferas comuns se divide por eles (<see cref="ZeniDoDesejoNoDragao"/>). Sem valor padrao de proposito: quem chama diz o set.</param>
+	public static string DescricaoNoDragao(DesejoDef d, double fator, int marcos, bool temCriador, int pedidosDoSet)
 	{
 		if (DescricaoFixaDeTeste) return d.Desc;
 		var br = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
@@ -571,7 +617,8 @@ public static class Desejos
 		return d.Id switch
 		{
 			"nada" => $"Você não pede nada -- e as esferas ficam {Vezes((GordoDoDesejoVazio - 1) * 100 * fator)}% mais fortes.",
-			"dinheiro" => $"{Num(ZeniDoDesejo * fator)} de zeni no bolso.",
+			// (2026-12-09, o pedido 359) a riqueza pela mesma conta do desejo: nas esferas comuns, 3.000.000 divididos pelos pedidos do set
+			"dinheiro" => $"{Num(ZeniDoDesejoNoDragao(fator, pedidosDoSet))} de zeni no bolso.",
 			// (2026-10-22, r2) "1 Marco", e nao "1 Marcos": a forca dividida da 1 Marco no set de 2 ou 3 pedidos
 			"marcos" => $"{marcos} {(marcos == 1 ? "Marco" : "Marcos")}. UMA VEZ por personagem, pra sempre.",
 			"tecnologia" => $"Um tratado que vale {Num(100 * fator)} x (sua tecnologia)² de estudo.",

@@ -257,27 +257,107 @@
       "inteligencia": 50, "agressividade": 60, "coragem": 80, "furia": 70,
       "perfil": { "voa": 0.5, "ki": 0.6 },
       "nomesPorRaca": {
-        "Saiyan":      ["Vegeta", "Nappa", "Raditz", "Tarble", "Cabba", "Caulifla", "Kale", "Renso", "Toma", "Borgos", "Shugesh", "Fasha", "Celipa", "Gine", "Onio", "Leek", "Berry", "Spinach", "Daikon", "Tsumuri", "Totepo", "Panbukin", "Seripa", "Caraya", "Letti"],
-        "Human":       ["Krillin", "Yamcha", "Tien", "Chiaotzu", "Roshi", "Hercule", "Videl", "Sharpner", "Erasa", "Mark", "Jack", "Sam", "Lena", "Mira", "Otto", "Lime", "Suno", "Upa", "Bora", "Pamput", "Caroni", "Pirozhki", "Chobi", "Nam", "Annin"],
-        "Namekian":    ["Piccolo", "Nail", "Dende", "Cargo", "Kami", "Slug", "Katas", "Tsuno", "Moori", "Esca", "Maima", "Taitan", "Dengar", "Saichi", "Muri", "Cymbal", "Drum", "Tambourine", "Piano", "Tamo"],
-
-        "Tsujin":      ["Kaji", "Renbu", "Sora", "Hakuto", "Iwane", "Yura"],
-        "Saibaman":    ["Broto", "Talo", "Verde", "Raiz", "Espinho", "Bulbo"],
-        "Heran":       ["Bojack", "Zangya", "Bido", "Bujin", "Kogu", "Hera"],
-        "Meta":        ["Getti", "Cooler-9", "Nucleo", "Circuito", "Falange", "Ferrolho"],
-
-        "Gray":        ["Zeeun", "Abo", "Kado", "Sansho", "Misokatsun", "Ebifurya"],
-        "Kanassa":     ["Toolo", "Kanas", "Vidente", "Ohme", "Rasil", "Nubi"],
-        "Yardrat":     ["Pybara", "Yadrat", "Selipa", "Nunn", "Torbie", "Kamin"],
-
-        "Frost Demon": ["Kuriza", "Chilled", "Frost", "Berryblue", "Nevo", "Glace"],
-        "Arlian":      ["Lesoy", "Atla", "Moah", "Quilha", "Elitra", "Tarsa"],
-        "Makyo":       ["Garlic", "Nicky", "Ginger", "Sansho", "Spice", "Vinegar"],
-
-        "Majin":       ["Bibidi", "Yamu", "Spopovich", "Pui Pui", "Dabura", "Mijuu"],
-        "Demigod":     ["Kibito", "Shin", "Ogum", "Tapion", "Minosha", "Elu"],
-        "Shapeshifter":["Oolong", "Puar", "Nezu", "Miira", "Fantoche", "Talco"],
-        "Alien":       ["Zarbon", "Dodoria", "Cui", "Appule", "Raspberry", "Blueberry", "Orlen", "Namole"]
+        "Saiyan": [
+          "Vegeta", "Nappa", "Raditz", "Tarble", "Cabba", "Caulifla", "Kale", "Renso",
+          "Toma", "Borgos", "Shugesh", "Fasha", "Celipa", "Gine", "Onio", "Leek",
+          "Berry", "Spinach", "Daikon", "Tsumuri", "Totepo", "Panbukin", "Seripa", "Caraya",
+          "Letti", "Rukola", "Seleri", "Barto", "Kalei", "Cressi", "Papriko", "Ervi",
+          "Chikori", "Cenora", "Porro", "Nabia", "Garli", "Kabu", "Ravano", "Mandi",
+          "Mizuna", "Cebora", "Alfacei", "Aspara", "Uruka", "Cebal", "Parsli", "Sorrel",
+          "Menta", "Linho"
+        ],
+        "Human": [
+          "Krillin", "Yamcha", "Tien", "Chiaotzu", "Roshi", "Hercule", "Videl", "Sharpner",
+          "Erasa", "Mark", "Jack", "Sam", "Lena", "Mira", "Otto", "Lime",
+          "Suno", "Upa", "Bora", "Pamput", "Caroni", "Pirozhki", "Chobi", "Nam",
+          "Annin", "Toru", "Riku", "Kenta", "Akio", "Sana", "Nori", "Fumi",
+          "Emi", "Yui", "Niko", "Mako", "Daisuke", "Haru", "Mika", "Ren",
+          "Eiko", "Hina", "Satomi", "Kaito", "Gin", "Nao", "Ota", "Isao",
+          "Kira", "Keiko", "Jin", "Aiko", "Yuzo", "Natsumi", "Toshi"
+        ],
+        "Namekian": [
+          "Piccolo", "Nail", "Dende", "Cargo", "Kami", "Slug", "Katas", "Tsuno",
+          "Moori", "Esca", "Maima", "Taitan", "Dengar", "Saichi", "Muri", "Cymbal",
+          "Drum", "Tambourine", "Piano", "Tamo", "Sitaru", "Bongo", "Gamba", "Tuba",
+          "Liru", "Oboe", "Viola", "Mandole", "Bandor", "Fife", "Dholi", "Bansur",
+          "Kalim", "Koto", "Timpal", "Daira", "Rabab", "Taiko", "Gongu", "Dulci",
+          "Shaku", "Violon", "Lutea", "Ocarin", "Sarod"
+        ],
+        "Tsujin": [
+          "Kaji", "Renbu", "Sora", "Hakuto", "Iwane", "Yura", "Akari", "Hideo",
+          "Tada", "Iori", "Saki", "Rikuo", "Shino", "Minori", "Toki", "Makoto",
+          "Junpei", "Hotaru"
+        ],
+        "Saibaman": [
+          "Broto", "Talo", "Verde", "Raiz", "Espinho", "Bulbo", "Ramo", "Dalia",
+          "Musgo", "Cipon", "Rizon", "Cerna", "Nodia", "Sementeira", "Arilo", "Folhi",
+          "Pinha", "Rabicho"
+        ],
+        "Heran": [
+          "Bojack", "Zangya", "Bido", "Bujin", "Kogu", "Hera", "Kiraun", "Zephra",
+          "Hanul", "Kovun", "Jorel", "Herai", "Jango", "Vessa", "Reko", "Tovun",
+          "Sunya", "Varo"
+        ],
+        "Meta": [
+          "Getti", "Cooler-9", "Nucleo", "Circuito", "Falange", "Ferrolho", "Flux-5", "Vetor-2",
+          "Neo-1", "Helix-8", "Eon-4", "Fio-7", "Elo-6", "Nix-0", "Volt-2", "Nano-5",
+          "Hexa-7", "Bit-3"
+        ],
+        "Gray": [
+          "Zeeun", "Abo", "Kado", "Sansho", "Misokatsun", "Ebifurya", "Ylir", "Uhn",
+          "Aevu", "Bori", "Ziem", "Veen", "Lio", "Koru", "Umer", "Hylo",
+          "Oji", "Mura"
+        ],
+        "Kanassa": [
+          "Toolo", "Kanas", "Vidente", "Ohme", "Rasil", "Nubi", "Nami", "Coral",
+          "Mylo", "Riff", "Aroa", "Kaia", "Orua", "Moray", "Naia", "Shalu",
+          "Lirra", "Siren"
+        ],
+        "Yardrat": [
+          "Pybara", "Yadrat", "Selipa", "Nunn", "Torbie", "Kamin", "Paya", "Taban",
+          "Yurri", "Noma", "Zabu", "Bira", "Dalo", "Nuru", "Lamak", "Ramin",
+          "Oshu", "Zuri", "Palku", "Torun", "Muriya", "Naru", "Dovai", "Tempa",
+          "Juma", "Riho"
+        ],
+        "Frost Demon": [
+          "Kuriza", "Chilled", "Frost", "Berryblue", "Nevo", "Glace", "Nivis", "Yukio",
+          "Frima", "Aishel", "Boreal", "Nevian", "Floe", "Hielo", "Eira", "Sorba",
+          "Isen", "Yuki", "Alba", "Nevi", "Cryon", "Rima", "Aislin", "Frisel",
+          "Eir", "Snowen", "Hailo", "Celsi", "Firna", "Skadi"
+        ],
+        "Arlian": [
+          "Lesoy", "Atla", "Moah", "Quilha", "Elitra", "Tarsa", "Lyria", "Mantis",
+          "Elyra", "Tarso", "Nymphi", "Anthe", "Nymar", "Scarai", "Vespin", "Clype",
+          "Acaro", "Larvi", "Tissa", "Crisali", "Papilo", "Melli", "Nerva", "Ocelli",
+          "Arani", "Tarsel", "Epi", "Hyla"
+        ],
+        "Makyo": [
+          "Garlic", "Nicky", "Ginger", "Sansho", "Spice", "Vinegar", "Nagel", "Allia",
+          "Tarro", "Origo", "Saffi", "Melis", "Thyma", "Chive", "Fennel", "Kesra",
+          "Cinna", "Tuli", "Merga", "Miso", "Peri", "Poppy", "Sassu", "Salvia",
+          "Cori", "Anisa", "Laven", "Zurra"
+        ],
+        "Majin": [
+          "Bibidi", "Yamu", "Spopovich", "Pui Pui", "Dabura", "Mijuu", "Mimi", "Bobi",
+          "Nubu", "Jaju", "Lulu", "Popoia", "Muju", "Pika", "Ruru", "Mobi",
+          "Kiki", "Mumau"
+        ],
+        "Demigod": [
+          "Kibito", "Shin", "Ogum", "Tapion", "Minosha", "Elu", "Zenoa", "Elys",
+          "Naira", "Solun", "Rhea", "Elian", "Sorel", "Theia", "Astra", "Aruna",
+          "Faron", "Taran"
+        ],
+        "Shapeshifter": [
+          "Oolong", "Puar", "Nezu", "Miira", "Fantoche", "Talco", "Doro", "Lomi",
+          "Kimo", "Pochi", "Mimu", "Yoko", "Taro", "Hobi", "Piko", "Remi",
+          "Ema", "Kumo"
+        ],
+        "Alien": [
+          "Zarbon", "Dodoria", "Cui", "Appule", "Raspberry", "Blueberry", "Orlen", "Namole",
+          "Nashi", "Pitaya", "Berri", "Momo", "Anju", "Guavi", "Kaki", "Pomel",
+          "Yuzu", "Acai", "Pera", "Nektar", "Limetta", "Tamar", "Ringo", "Kinnow",
+          "Caram", "Rambu", "Saba", "Gojin", "Ume", "Papai", "Lichi", "Guaran"
+        ]
       },
       "_notaNomes": "As TRES primeiras pools sao literais do npc_random_name (PlanetPopulation.dm:340-354). As outras treze sao NOVAS: o DM so povoava Terra, Vegeta e Namek, entao ele nunca precisou de nome pra Icer, Arlia, Makyo_Star nem pras racas que so o berco deste port poe num planeta. Onde havia nome canonico do desenho ele foi usado; o resto e inventado. Raca sem pool cai no 'nome' do molde -- o 'Stranger' do original com outro texto.",
       "_nota": "SEM 'racas' e SEM 'nomes' de proposito: a raca vem do berco do planeta onde ele nasce, e o nome vem do sorteio da propria raca. A faixa de BP cobre as tres do DM de uma vez (make_human 500-3500, make_saiyan_commoner 800-5000, make_namekian 1500-4000: PlanetPopulation.dm:362,390,407). O temperamento e o behavior_vals = list(80,70,5,50) do mob/npc/Citizen (:74) -- coragem 80 (nao foge), furia 70 (barragem), agressividade alta porque o chase_speed dele e 2 e nao 3. escadaAutomatica: false porque um habitante nao e um Super Saiyajin dormente."
@@ -300,14 +380,54 @@
       "inteligencia": 50, "agressividade": 40, "coragem": 70, "furia": 40,
       "perfil": { "voa": 0.6, "ki": 0.5 },
       "nomesPorRaca": {
-        "Human":    ["Olibu", "Arqua", "Chapuchai", "Papoi", "Tapkar", "Lena", "Mira", "Otto", "Suno", "Upa", "Bora", "Annin"],
-        "Saiyan":   ["Bardock", "Gine", "Toma", "Fasha", "Celipa", "Borgos", "Shugesh", "Totepo", "Panbukin", "Tsumuri"],
-        "Namekian": ["Nail", "Katas", "Tsuno", "Moori", "Esca", "Maima", "Saichi", "Muri"],
-        "Alien":    ["Pikkon", "Torbie", "Caterpy", "Froug", "Maraikoh", "Orlen"],
-        "Tsujin":   ["Kaji", "Renbu", "Sora", "Hakuto", "Iwane", "Yura"],
-        "Yardrat":  ["Pybara", "Selipa", "Nunn", "Kamin"],
-        "Kanassa":  ["Toolo", "Kanas", "Vidente", "Ohme"],
-        "Arlian":   ["Lesoy", "Atla", "Moah", "Quilha"]
+        "Human": [
+          "Olibu", "Arqua", "Chapuchai", "Papoi", "Tapkar", "Lena", "Mira", "Otto",
+          "Suno", "Upa", "Bora", "Annin", "Toru", "Riku", "Kenta", "Akio",
+          "Sana", "Nori", "Fumi", "Emi", "Yui", "Niko", "Mako", "Daisuke",
+          "Haru", "Mika", "Ren", "Eiko", "Hina", "Satomi", "Kaito", "Gin",
+          "Nao", "Ota", "Isao", "Kira", "Keiko", "Jin", "Aiko", "Yuzo",
+          "Natsumi", "Toshi"
+        ],
+        "Saiyan": [
+          "Bardock", "Gine", "Toma", "Fasha", "Celipa", "Borgos", "Shugesh", "Totepo",
+          "Panbukin", "Tsumuri", "Rukola", "Seleri", "Barto", "Kalei", "Cressi", "Papriko",
+          "Ervi", "Chikori", "Cenora", "Porro", "Nabia", "Garli", "Kabu", "Ravano",
+          "Mandi", "Mizuna", "Cebora", "Alfacei", "Aspara", "Uruka", "Cebal", "Parsli",
+          "Sorrel", "Menta", "Linho"
+        ],
+        "Namekian": [
+          "Nail", "Katas", "Tsuno", "Moori", "Esca", "Maima", "Saichi", "Muri",
+          "Sitaru", "Bongo", "Gamba", "Tuba", "Liru", "Oboe", "Viola", "Mandole",
+          "Bandor", "Fife", "Dholi", "Bansur", "Kalim", "Koto", "Timpal", "Daira",
+          "Rabab", "Taiko", "Gongu", "Dulci", "Shaku", "Violon", "Lutea", "Ocarin",
+          "Sarod"
+        ],
+        "Alien": [
+          "Pikkon", "Torbie", "Caterpy", "Froug", "Maraikoh", "Orlen", "Nashi", "Pitaya",
+          "Berri", "Momo", "Anju", "Guavi", "Kaki", "Pomel", "Yuzu", "Acai",
+          "Pera", "Nektar", "Limetta", "Tamar", "Ringo", "Kinnow", "Caram", "Rambu",
+          "Saba", "Gojin", "Ume", "Papai", "Lichi", "Guaran"
+        ],
+        "Tsujin": [
+          "Kaji", "Renbu", "Sora", "Hakuto", "Iwane", "Yura", "Akari", "Hideo",
+          "Tada", "Iori", "Saki", "Rikuo", "Shino", "Minori", "Toki", "Makoto",
+          "Junpei", "Hotaru"
+        ],
+        "Yardrat": [
+          "Pybara", "Selipa", "Nunn", "Kamin", "Paya", "Taban", "Yurri", "Noma",
+          "Zabu", "Bira", "Dalo", "Nuru", "Lamak", "Ramin", "Oshu", "Zuri",
+          "Palku", "Torun", "Muriya", "Naru", "Dovai", "Tempa", "Juma", "Riho"
+        ],
+        "Kanassa": [
+          "Toolo", "Kanas", "Vidente", "Ohme", "Nami", "Coral", "Mylo", "Riff",
+          "Aroa", "Kaia", "Orua", "Moray", "Naia", "Shalu", "Lirra", "Siren"
+        ],
+        "Arlian": [
+          "Lesoy", "Atla", "Moah", "Quilha", "Lyria", "Mantis", "Elyra", "Tarso",
+          "Nymphi", "Anthe", "Nymar", "Scarai", "Vespin", "Clype", "Acaro", "Larvi",
+          "Tissa", "Crisali", "Papilo", "Melli", "Nerva", "Ocelli", "Arani", "Tarsel",
+          "Epi", "Hyla"
+        ]
       },
       "_nota": "(2026-10-16) A ALMA do Outro Mundo e do Ceu -- o dono: 'colocar npcs no outro mundo, npcs mortos com a aureula etc'. 'alma': true faz o habitante nascer MORTO, de AUREOLA e DE PE (Server/GameServer.Almas.cs); a conversa e a de quem morreu ('conversaDoAlem' no rotina.json). 'racas' crava as racas MORTAIS: sem ela o sorteio usaria o berco do lugar, e quem nasce no Ceu sao os Kai e os Semideuses VIVOS. Os nomes sao de mortos da obra: a tripulacao do Bardock e os lutadores do torneio do Outro Mundo (Pikkon, Olibu, Arqua, Torbie, Caterpy...)."
     },
@@ -329,13 +449,47 @@
       "inteligencia": 45, "agressividade": 70, "coragem": 75, "furia": 75,
       "perfil": { "voa": 0.5, "ki": 0.6 },
       "nomesPorRaca": {
-        "Alien":  ["Ginyu", "Recoome", "Burter", "Jeice", "Guldo", "Zarbon", "Dodoria", "Cui", "Appule", "Raspberry", "Blueberry"],
-        "Frost Demon": ["Salza", "Neiz", "Dore", "Kuriza", "Chilled", "Frost"],
-        "Saiyan": ["Nappa", "Raditz", "Turles", "Paragus", "Daikon", "Leek"],
-        "Heran":  ["Bojack", "Zangya", "Bido", "Bujin", "Kogu"],
-        "Makyo":  ["Garlic", "Nicky", "Ginger", "Sansho", "Spice", "Vinegar"],
-        "Majin":  ["Spopovich", "Yamu", "Pui Pui", "Yakon"],
-        "Human":  ["Tao", "General Blue", "Coronel Silver", "General White", "Murasaki", "Sargento Metallic"]
+        "Alien": [
+          "Ginyu", "Recoome", "Burter", "Jeice", "Guldo", "Zarbon", "Dodoria", "Cui",
+          "Appule", "Raspberry", "Blueberry", "Nashi", "Pitaya", "Berri", "Momo", "Anju",
+          "Guavi", "Kaki", "Pomel", "Yuzu", "Acai", "Pera", "Nektar", "Limetta",
+          "Tamar", "Ringo", "Kinnow", "Caram", "Rambu", "Saba", "Gojin", "Ume",
+          "Papai", "Lichi", "Guaran"
+        ],
+        "Frost Demon": [
+          "Salza", "Neiz", "Dore", "Kuriza", "Chilled", "Frost", "Nivis", "Yukio",
+          "Frima", "Aishel", "Boreal", "Nevian", "Floe", "Hielo", "Eira", "Sorba",
+          "Isen", "Yuki", "Alba", "Nevi", "Cryon", "Rima", "Aislin", "Frisel",
+          "Eir", "Snowen", "Hailo", "Celsi", "Firna", "Skadi"
+        ],
+        "Saiyan": [
+          "Nappa", "Raditz", "Turles", "Paragus", "Daikon", "Leek", "Rukola", "Seleri",
+          "Barto", "Kalei", "Cressi", "Papriko", "Ervi", "Chikori", "Cenora", "Porro",
+          "Nabia", "Garli", "Kabu", "Ravano", "Mandi", "Mizuna", "Cebora", "Alfacei",
+          "Aspara", "Uruka", "Cebal", "Parsli", "Sorrel", "Menta", "Linho"
+        ],
+        "Heran": [
+          "Bojack", "Zangya", "Bido", "Bujin", "Kogu", "Kiraun", "Zephra", "Hanul",
+          "Kovun", "Jorel", "Herai", "Jango", "Vessa", "Reko", "Tovun", "Sunya",
+          "Varo"
+        ],
+        "Makyo": [
+          "Garlic", "Nicky", "Ginger", "Sansho", "Spice", "Vinegar", "Nagel", "Allia",
+          "Tarro", "Origo", "Saffi", "Melis", "Thyma", "Chive", "Fennel", "Kesra",
+          "Cinna", "Tuli", "Merga", "Miso", "Peri", "Poppy", "Sassu", "Salvia",
+          "Cori", "Anisa", "Laven", "Zurra"
+        ],
+        "Majin": [
+          "Spopovich", "Yamu", "Pui Pui", "Yakon", "Mimi", "Bobi", "Nubu", "Jaju",
+          "Lulu", "Popoia", "Muju", "Pika", "Ruru", "Mobi", "Kiki", "Mumau"
+        ],
+        "Human": [
+          "Tao", "General Blue", "Coronel Silver", "General White", "Murasaki", "Sargento Metallic", "Toru", "Riku",
+          "Kenta", "Akio", "Sana", "Nori", "Fumi", "Emi", "Yui", "Niko",
+          "Mako", "Daisuke", "Haru", "Mika", "Ren", "Eiko", "Hina", "Satomi",
+          "Kaito", "Gin", "Nao", "Ota", "Isao", "Kira", "Keiko", "Jin",
+          "Aiko", "Yuzo", "Natsumi", "Toshi"
+        ]
       },
       "_nota": "(2026-10-16) A ALMA do Inferno -- o dono: 'npcs mortos com a aureula etc, no inferno tb'. Mesmo molde de habitante da 'alma', com a conversa de quem esta preso la ('conversaDoInferno') e um temperamento mais quente. Os nomes sao dos capangas e viloes menores que a obra mandou pro Inferno: a Forca Ginyu, os soldados do Freeza e do Cooler, o bando do Bojack, a Red Ribbon. Os VILOES DE SAGA (Freeza, Cell, Boo) NAO entram aqui: eles aparecem as vezes como luta de chefe (Core/Npc/ViloesDoInferno.cs)."
     },
@@ -377,10 +531,34 @@
       "escadaAutomatica": false,
       "inteligencia": 65, "agressividade": 68, "coragem": 85, "furia": 65,
       "nomesPorRaca": {
-        "Human":    ["Yamu", "Pamput", "Caroni", "Pirozhki", "Nam", "Ranfan", "Giran", "Bacterian", "Kranberi", "Otokosuki"],
-        "Saiyan":   ["Toma", "Borgos", "Shugesh", "Fasha", "Onio", "Leek", "Daikon", "Tsumuri", "Caraya", "Letti"],
-        "Namekian": ["Tsuno", "Moori", "Esca", "Maima", "Taitan", "Dengar", "Saichi", "Tambourine", "Piano", "Tamo"],
-        "Frost Demon": ["Frieza", "Cooler", "Frost", "Chilled", "Kuriza", "Glacien", "Polaris", "Arctica", "Iceberg", "Snowre"]
+        "Human": [
+          "Yamu", "Pamput", "Caroni", "Pirozhki", "Nam", "Ranfan", "Giran", "Bacterian",
+          "Kranberi", "Otokosuki", "Toru", "Riku", "Kenta", "Akio", "Sana", "Nori",
+          "Fumi", "Emi", "Yui", "Niko", "Mako", "Daisuke", "Haru", "Mika",
+          "Ren", "Eiko", "Hina", "Satomi", "Kaito", "Gin", "Nao", "Ota",
+          "Isao", "Kira", "Keiko", "Jin", "Aiko", "Yuzo", "Natsumi", "Toshi"
+        ],
+        "Saiyan": [
+          "Toma", "Borgos", "Shugesh", "Fasha", "Onio", "Leek", "Daikon", "Tsumuri",
+          "Caraya", "Letti", "Rukola", "Seleri", "Barto", "Kalei", "Cressi", "Papriko",
+          "Ervi", "Chikori", "Cenora", "Porro", "Nabia", "Garli", "Kabu", "Ravano",
+          "Mandi", "Mizuna", "Cebora", "Alfacei", "Aspara", "Uruka", "Cebal", "Parsli",
+          "Sorrel", "Menta", "Linho"
+        ],
+        "Namekian": [
+          "Tsuno", "Moori", "Esca", "Maima", "Taitan", "Dengar", "Saichi", "Tambourine",
+          "Piano", "Tamo", "Sitaru", "Bongo", "Gamba", "Tuba", "Liru", "Oboe",
+          "Viola", "Mandole", "Bandor", "Fife", "Dholi", "Bansur", "Kalim", "Koto",
+          "Timpal", "Daira", "Rabab", "Taiko", "Gongu", "Dulci", "Shaku", "Violon",
+          "Lutea", "Ocarin", "Sarod"
+        ],
+        "Frost Demon": [
+          "Frieza", "Cooler", "Frost", "Chilled", "Kuriza", "Glacien", "Polaris", "Arctica",
+          "Iceberg", "Snowre", "Nivis", "Yukio", "Frima", "Aishel", "Boreal", "Nevian",
+          "Floe", "Hielo", "Eira", "Sorba", "Isen", "Yuki", "Alba", "Nevi",
+          "Cryon", "Rima", "Aislin", "Frisel", "Eir", "Snowen", "Hailo", "Celsi",
+          "Firna", "Skadi"
+        ]
       }
     },
 
@@ -403,7 +581,13 @@
       "nome": "Soldado Saiyajin",
       "tipo": "inimigo",
       "racas": ["Saiyan"],
-      "nomes": ["Toma", "Borgos", "Shugesh", "Fasha", "Celipa", "Onio", "Leek", "Berry", "Spinach", "Daikon"],
+      "nomes": [
+        "Toma", "Borgos", "Shugesh", "Fasha", "Celipa", "Onio", "Leek", "Berry",
+        "Spinach", "Daikon", "Rukola", "Seleri", "Barto", "Kalei", "Cressi", "Papriko",
+        "Ervi", "Chikori", "Cenora", "Porro", "Nabia", "Garli", "Kabu", "Ravano",
+        "Mandi", "Mizuna", "Cebora", "Alfacei", "Aspara", "Uruka", "Cebal", "Parsli",
+        "Sorrel", "Menta", "Linho"
+      ],
       "generos": ["Male", "Male", "Male", "Female"],
       "bpMin": 3000, "bpMax": 45000,
       "marcosBase": 3, "marcosPorDecada": 1.5,
@@ -421,7 +605,13 @@
       "tipo": "inimigo",
       "racas": ["Namekian"],
       "classe": "Warrior clan",
-      "nomes": ["Nail", "Cymbal", "Drum", "Tambourine", "Piano", "Muri", "Moori", "Esca"],
+      "nomes": [
+        "Nail", "Cymbal", "Drum", "Tambourine", "Piano", "Muri", "Moori", "Esca",
+        "Sitaru", "Bongo", "Gamba", "Tuba", "Liru", "Oboe", "Viola", "Mandole",
+        "Bandor", "Fife", "Dholi", "Bansur", "Kalim", "Koto", "Timpal", "Daira",
+        "Rabab", "Taiko", "Gongu", "Dulci", "Shaku", "Violon", "Lutea", "Ocarin",
+        "Sarod"
+      ],
       "bpMin": 5000, "bpMax": 120000,
       "marcosBase": 4, "marcosPorDecada": 1.6,
       "dadas": ["/datum/skill/ki/Ki_Wave", "/datum/skill/namek/SuperNamek"],
@@ -450,7 +640,81 @@
       "agressividade": 90,
       "coragem": 85,
       "furia": 60,
-      "nomes": ["Garra", "Corvo", "Navalha", "Brutus", "Cicatriz", "Víbora", "Escorpião", "Carrasco", "Abutre", "Ferrão", "Trovão", "Chacal"],
+      "nomesPorRaca": {
+        "Human": [
+          "Kuroda", "Gendo", "Shigure", "Raizo", "Enji", "Katsu", "Dokan", "Saigo",
+          "Hajiro", "Gozan", "Kiba", "Renga", "Akuma", "Jirota", "Ozeki", "Kenzan",
+          "Mugen", "Zanto", "Hogai", "Kasen"
+        ],
+        "Saiyan": [
+          "Brassok", "Kohlra", "Tarnik", "Karvon", "Jalpen", "Berrak", "Bietra", "Ruibar",
+          "Brokkon", "Pimentor", "Kardok", "Garlok", "Chardak", "Korjet", "Reddik", "Parsnak",
+          "Rukon", "Salsor", "Narkol", "Kabrach"
+        ],
+        "Namekian": [
+          "Dravun", "Zurna", "Djembo", "Krumor", "Sordin", "Basun", "Cimbrex", "Karnet",
+          "Khomus", "Trombuk", "Buzuk", "Brondo", "Kravik", "Kornak", "Darbuk", "Organo",
+          "Granok", "Zambu", "Tamtar", "Garmon"
+        ],
+        "Frost Demon": [
+          "Kryoz", "Glazior", "Frigard", "Borex", "Aizik", "Haelzar", "Subzair", "Fryst",
+          "Kraygel", "Permafraz", "Gelidor", "Blizzor", "Boreiz", "Nivalor", "Skryme", "Rimzar",
+          "Vostok", "Hailzer", "Glayde", "Coldrak"
+        ],
+        "Arlian": [
+          "Kharax", "Mandrix", "Scollex", "Stygor", "Venatrix", "Chytin", "Rachnor", "Gryllak",
+          "Tarsix", "Velkhan", "Skarab", "Vesprax", "Strigon", "Hexor", "Formax", "Veskar"
+        ],
+        "Makyo": [
+          "Wasabak", "Serrak", "Shogara", "Muskat", "Harissak", "Caynar", "Kurkum", "Habanor",
+          "Sumak", "Anisar", "Zaffrak", "Garlon", "Pepperak", "Jalgar", "Cuminor", "Mustrad"
+        ],
+        "Alien": [
+          "Kiwarl", "Pitangor", "Zitrak", "Lychor", "Jambrok", "Melzor", "Berrion", "Kumkor",
+          "Morzak", "Dravor", "Granat", "Pomrax", "Damzun", "Durion", "Rakambor", "Figraz",
+          "Tangar", "Zerola", "Uvork", "Pomeg"
+        ],
+        "Yardrat": [
+          "Zaburan", "Kedro", "Dargan", "Trumal", "Fenrir", "Zaruk", "Orban", "Nabrek",
+          "Votar", "Karmun", "Telram", "Dorig"
+        ],
+        "Tsujin": [
+          "Gendai", "Koguro", "Tanzai", "Gashiro", "Kuron", "Kenzaki", "Saion", "Hagan",
+          "Zekkei", "Orokai", "Naito", "Kiyora"
+        ],
+        "Saibaman": [
+          "Rizark", "Brolkar", "Venok", "Espinar", "Torvak", "Urtigok", "Folkor", "Carduk",
+          "Bulsak", "Heraiz", "Mandrux", "Caktos"
+        ],
+        "Heran": [
+          "Barkan", "Gyrro", "Jorvan", "Torzak", "Zengor", "Merkan", "Vygor", "Jirek",
+          "Herzak", "Kopran", "Voskar", "Balgen"
+        ],
+        "Meta": [
+          "Z-13", "Krypt-7", "Vex-88", "Krom-0", "Error-4", "Sigma-9", "Razor-5", "Delta-3",
+          "Glitch-6", "Oxi-11", "Ferro-09", "Zed-99"
+        ],
+        "Gray": [
+          "Xyrnak", "Xevor", "Ghorak", "Sulkor", "Kythar", "Ulgrin", "Vohr", "Xeren",
+          "Mogrol", "Zalkir", "Gynar", "Fyrx"
+        ],
+        "Kanassa": [
+          "Thalrox", "Narvor", "Dagon", "Velkor", "Pirak", "Murrax", "Leviak", "Torgul",
+          "Kragan", "Rassik", "Sharkor", "Gulzar"
+        ],
+        "Majin": [
+          "Mazabo", "Biruba", "Gobubo", "Jubaru", "Zamzom", "Padiboo", "Maksim", "Gubazu",
+          "Vizimo", "Buzugi", "Krazoo", "Mozu"
+        ],
+        "Demigod": [
+          "Erebos", "Tyras", "Varkon", "Lykan", "Fenron", "Noctis", "Sargon", "Khaos",
+          "Thessar", "Oberan", "Talrok", "Ikaros"
+        ],
+        "Shapeshifter": [
+          "Kagero", "Maskar", "Veylo", "Mimest", "Doppra", "Shador", "Mirrox", "Mutor",
+          "Chimor", "Kuroi", "Phantor", "Yark"
+        ]
+      },
       "_nota": "O VILAO AVULSO das quests de viloes (item 12 do playtest de 2026-10-10; `Core/Npc/VilaoAvulso.cs` e `GameServer.Viloes.cs`). Tipo proprio ('vilao'): nasce so pelo evento, e o recorte que desliga o 'inimigo' comum nao o barra. A FORCA e daqui: 'bpRelativo' 1.0 = a media de BP dos jogadores VIVOS do planeta onde ele nasce (+-15%; dono, 2026-10-23 -- era a do servidor inteiro, e o veterano de outro planeta fazia o vilao do novato), com 'bpPiso' por baixo (500: num planeta so de novatos o vilao nao pode nascer seis vezes mais forte que todo mundo). Sem 'racas': usa as racas do berco do planeta onde nasce; num planeta GERADO, onde ninguem tem berco, ele vem de fora -- Alien (Core/Npc/VilaoAvulso.cs, RacasDoForasteiro)."
     },
 
@@ -459,7 +723,13 @@
       "nome": "Soldado do Freeza",
       "tipo": "soldado",
       "racas": ["Alien"],
-      "nomes": ["Appule", "Cui", "Orlen", "Banan", "Raspberry", "Blueberry", "Tagoma", "Shisami", "Kikono", "Sorbet", "Napple", "Mint", "Ledgic", "Abo", "Kado", "Rozie"],
+      "nomes": [
+        "Appule", "Cui", "Orlen", "Banan", "Raspberry", "Blueberry", "Tagoma", "Shisami",
+        "Kikono", "Sorbet", "Napple", "Mint", "Ledgic", "Abo", "Kado", "Rozie",
+        "Nashi", "Pitaya", "Berri", "Momo", "Anju", "Guavi", "Kaki", "Pomel",
+        "Yuzu", "Acai", "Pera", "Nektar", "Limetta", "Tamar", "Ringo", "Kinnow",
+        "Caram", "Rambu", "Saba", "Gojin", "Ume", "Papai", "Lichi", "Guaran"
+      ],
       "nomesUnicos": true,
       "generos": ["Male", "Male", "Male", "Female"],
       "corpo": "Tropa do Freeza",
@@ -699,11 +969,10 @@
       ],
       "corpo": "Yardrat",
       "nomes": [
-        "Yadrat",
-        "Selipa",
-        "Nunn",
-        "Torbie",
-        "Kamin"
+        "Yadrat", "Selipa", "Nunn", "Torbie", "Kamin", "Paya", "Taban", "Yurri",
+        "Noma", "Zabu", "Bira", "Dalo", "Nuru", "Lamak", "Ramin", "Oshu",
+        "Zuri", "Palku", "Torun", "Muriya", "Naru", "Dovai", "Tempa", "Juma",
+        "Riho"
       ],
       "_nota": "(2026-10-27) O POVO DO PLANETA YARDRAT -- o pedido 109 ('vai ter npcs dessa raça andando por la'). O habitante de sempre (o 'cidadao'), com a raca e os nomes cravados: o planeta e gerado, e nao ha berco Yardrat pra raca sair dele. Nasce com o chao (Server/GameServer.Yardrat.cs). (2026-10-27, o pedido 130) O CORPO CRAVADO: a lista da raca tem o Yardrat e mais seis corpos humanos (os do jogador escolher), e o sorteio do NPC caia quase sempre num humano -- o dono: 'n esta spawnando npcs com icone de yardrat'. O nome do mestre (Pybara) saiu da lista do povo."
     },
@@ -1176,6 +1445,34 @@
         { "bp": 530000 }
       ],
       "_nota": "BEV_FREEZA1_BP (BossEvents.dm:53). UM degrau: nao ha o que disparar, e por isso ele nao transforma."
+    },
+
+    {
+      "id": "broly_vampa",
+      "nome": "Broly",
+      "tipo": "chefe",
+      "_nota": "(2026-12-15, o pedido 394) Os 100 bilhoes sao da base. A forma e a rampa da luta se aplicam uma vez, como no jogador.",
+      "racas": ["Saiyan"],
+      "classe": "Legendary",
+      "generos": ["Male"],
+      "corpo": "NewTanMale",
+      "cabelo": "Broly",
+      "corDoCabelo": [10, 10, 10],
+      "roupa": ["Clothes_TankTopandPants", "ClothesSaiyanShoes", "BrolyWaistrobe"],
+      "perfil": { "voa": 1, "ki": 1 },
+      "dadas": ["/datum/skill/ki/Ki_Wave", "/datum/skill/ki/Afterimage"],
+      "vocacao": ["/datum/skill/tree/Body", "/datum/skill/tree/Spirit"],
+      "nivelDasSkills": 90,
+      "inteligencia": 75, "agressividade": 95, "coragem": 100, "furia": 100,
+      "escadaAutomatica": false,
+      "ascendePorDecisao": false,
+      "maestria": 0,
+      "estagios": [
+        { "nome": "Base", "bp": 100000000000, "gatilhoMembro": 0.70, "cura": 0.5 },
+        { "nome": "Wrathful", "bp": 100000000000, "forma": "wrathful", "gatilhoMembro": 0.50, "cura": 0.5 },
+        { "nome": "Super Saiyajin C-Type", "bp": 100000000000, "forma": "c_type", "gatilhoMembro": 0.25, "cura": 0.5 },
+        { "nome": "Super Saiyajin Full Power", "bp": 100000000000, "forma": "legendary" }
+      ]
     },
 
     {

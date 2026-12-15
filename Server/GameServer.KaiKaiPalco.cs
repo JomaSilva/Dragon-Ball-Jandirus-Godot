@@ -7,6 +7,8 @@ namespace Jandirus.Server;
 /// O palco do robo <c>--diagkaikai</c> (2026-10-23). O robo e o servidor rodam no mesmo processo (<c>--host</c>). Quem decide o salto
 /// continua sendo o verbo de producao (`KaiKaiG11`) e o tique de producao (`TickDoKaiKai`, que aqui roda no tique de verdade); o palco
 /// so monta a cena: a skill, o Ki, a carona colada, o mundo do livro e o Kaioshin forjado que salta pra quem olha ver.
+/// (2026-12-07, o pedido 312) Quem joga ganha tambem os outros quatro verbos que abrem a mesma tela -- o Devil Bringer, o Rasgo
+/// Dimensional, o Atalho Sagrado e o juiz (`Go_To_Heaven_Or_Hell`, do cargo `Judge`) -- pros passos novos do robo.
 /// </summary>
 public partial class GameServer
 {
@@ -28,7 +30,15 @@ public partial class GameServer
 		if (!_players.TryGetValue(id, out ServerPlayer? eu)) return false;
 		BatismosSoNaMemoriaDeTeste = true;
 		eu.Livro ??= new Jandirus.Core.Skills.SkillBook();
-		if (!eu.Livro.Sabe(PathDoKaiKaiKK)) eu.Livro.Dar(PathDoKaiKaiKK);
+		// (2026-12-08, o pedido 312) o Atalho e o juiz sao skills de CARGO: dadas pelo `Dar`, a reconciliacao de 1 Hz (`ReconciliarDadiva`)
+		// as tirava de quem nao tem o trono antes do clique do robo, e os botoes sumiam. A copia ENSINADA de skill de cargo que nunca
+		// se ensinou fica (`DadivaDeCargo.Revogavel`).
+		foreach (string path in PathsDoPalcoKK)
+			if (!eu.Livro.Sabe(path))
+			{
+				if (path == PathDoAtalhoKK || path == PathDoJuizKK) eu.Livro.DarComoEnsinada(path);
+				else eu.Livro.Dar(path);
+			}
 		MandarSkills(eu, forcar: true);
 		PalcoKK_Encher(id);
 
@@ -51,6 +61,15 @@ public partial class GameServer
 		GD.Print($"[kaikai] palco: {eu.Name} com o Kai Kai, carona colada, {m.A.Nome} no livro como {BatismoDoPalcoKK}");
 		return true;
 	}
+
+	/// <summary>(2026-12-07, o pedido 312) As cinco skills que o palco da: as que abrem a tela de destinos.</summary>
+	private static readonly string[] PathsDoPalcoKK = [PathDoKaiKaiKK, PathDoDevilBringerKK, PathDoRasgoKK, PathDoAtalhoKK, PathDoJuizKK];
+
+	/// <summary>(2026-12-07, o pedido 312) Quanto Ki quem joga gastou desde o ultimo `PalcoKK_Encher` (o robo confere o preco do salto).</summary>
+	internal double PalcoKK_KiGasto(int id) => _players.TryGetValue(id, out ServerPlayer? eu) ? eu.Ficha.MaxKi - eu.Ficha.Ki : -1;
+
+	/// <summary>(2026-12-07, o pedido 312) O preco do salto pela tela (o do Kai Kai, e agora tambem o do Devil Bringer): a regua K8c do robo.</summary>
+	internal double PalcoKK_Preco() => CustoDoKaiKai;
 
 	/// <summary>Ki cheio e o espaco recomposto (a recarga de 1 s de todo salto de planeta): pronto pra apertar de novo.</summary>
 	internal void PalcoKK_Encher(int id)
@@ -142,7 +161,9 @@ public partial class GameServer
 	internal void PalcoKK_Limpar(int id)
 	{
 		KaiKaiSomeNaHoraDeTeste = KaiKaiClaraoNaHoraDeTeste = false;
-		if (_players.TryGetValue(id, out ServerPlayer? eu) && eu.Livro?.Sabe(PathDoKaiKaiKK) == true) eu.Livro.Esquecer(PathDoKaiKaiKK);
+		if (_players.TryGetValue(id, out ServerPlayer? eu) && eu.Livro != null)
+			foreach (string path in PathsDoPalcoKK)
+				if (eu.Livro.Sabe(path)) eu.Livro.Esquecer(path);
 		_kaiKaiEmCurso.Clear();
 		_corposDoKaiKai.Clear();
 	}

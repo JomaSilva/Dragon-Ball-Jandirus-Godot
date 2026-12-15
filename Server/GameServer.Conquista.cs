@@ -354,7 +354,7 @@ public partial class GameServer
 		var perto = new List<SistemaSolar>();
 		Sistemas.PorPerto(seedDoUniverso, corpo.Pos, perto);
 		foreach (SistemaSolar s in perto)
-			for (int k = 0; k < s.Orbitas; k++)
+			for (int k = 0; k < s.CorposNoEspaco; k++)   // (2026-12-15, o pedido 394) inclui Vampa
 				if (s.Planeta(k).Seed == corpo.Seed) return (s.Id.Sx, s.Id.Sy, k);
 
 		return (0, 0, -1);
@@ -376,7 +376,7 @@ public partial class GameServer
 			return null;
 		}
 
-		if (d.K < 0 || Sistemas.Do(SeedDoUniverso, d.Sx, d.Sy) is not { } s || d.K >= s.Orbitas) return null;
+		if (d.K < 0 || Sistemas.Do(SeedDoUniverso, d.Sx, d.Sy) is not { } s || d.K >= s.CorposNoEspaco) return null;
 		PlanetaNoEspaco corpo = s.Planeta(d.K);
 		return corpo.Seed == d.Seed ? corpo : null;
 	}

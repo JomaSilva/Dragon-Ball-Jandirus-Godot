@@ -578,6 +578,15 @@ public sealed class CharacterSave
     /// Kaioshin voltou a vida nesse meio tempo) e, como o de cima, nao gravada em `DeJogador`.
     /// </summary>
     public bool DeveAMorteDosKaioshins;
+
+    /// <summary>
+    /// (2026-12-11, o pedido 372) A CLASSE DESTE PERSONAGEM VEIO DO ADMIN: ele nasceu da garantia de classe rara (`admin_classe_rara`, gasta
+    /// no `CreateChar`). O dono: *"por ser coisa de adm libera ter mais um lssj"* -- o Lendario e o Corrupted Majin marcados NAO ocupam a
+    /// vaga unica do servidor (`GameServer.DonoDaClasseUnica`), e nada os veda. Escrito so pelo `CreateChar`
+    /// (`GameServer.MarcarAClasseDoAdmin`); a copia viva e `ServerPlayer.ClasseRaraDoAdmin`, e o `DeJogador` a devolve ao disco. O save
+    /// de antes do pedido abre sem a marca: o Lendario que o admin deu antes dele conta como natural.
+    /// </summary>
+    public bool ClasseRaraDoAdmin;
 }
 
 /// <summary>
@@ -665,6 +674,14 @@ public sealed class AccountSave
     /// nao sorteada; gasta quando um Frost Demon nasce na vaga. Ver `GameServer.ClasseDoFrost.cs`.
     /// </summary>
     public string?[] ClassesDoFrost = new string?[AccountStore.Slots];
+
+    /// <summary>
+    /// (2026-12-11, o pedido 371) OS INSTANTES DAS CRIACOES DE PERSONAGEM DA ULTIMA HORA (o `NowMs` de cada uma), que o limite de criacao
+    /// conta -- o dono: *"cada conta pode so criar 3 personagens a cada 1hora"* (a nao ser o adm). Escrito so pelo `CreateChar`, no mesmo
+    /// gravar da vaga; apagar um personagem nao tira nada daqui. A conta gravada antes deste pedido abre com a lista vazia. Ver
+    /// `GameServer.CriacaoRecusada.cs`.
+    /// </summary>
+    public List<long> CriacoesRecentes = [];
 }
 
 /// <summary>(v0.3.0) O sorteio de uma vaga vazia: a raca e a sub-raca (Primal Saiyan, o cla do Namekuseijin; vazia nas outras).</summary>
@@ -1596,6 +1613,9 @@ public sealed class AccountStore(string pasta)
         Y = pl.Pos.Y,
         CriadoEm = pl.CriadoEm,
         VistoEm = agora,
+        // (2026-12-11, o pedido 372) A MARCA DA CLASSE QUE O ADMIN DEU volta pro disco -- sem esta linha o primeiro autosave a apagaria, e o
+        // Lendario do admin passaria a ocupar a vaga unica. Ver `CharacterSave.ClasseRaraDoAdmin`.
+        ClasseRaraDoAdmin = pl.ClasseRaraDoAdmin,
     };
 
     /// <summary>O bloco <see cref="CharacterSave.Transe"/> deste corpo, ou nulo se ele nao esta numa mente.</summary>
@@ -1697,33 +1717,33 @@ public sealed class AccountStore(string pasta)
             && s.Ficha?.Class == Jandirus.Core.Races.FormasDeFrost.ClasseMutante)
             pl.Visual.FormasDeFrost = Jandirus.Core.Races.FormasDeFrost.DesentortarDoMutante(pl.Visual.FormasDeFrost);
 
-        // ============================ A COR DA AURA: SAVE ANTIGO NAO TEM, E NAO PRECISA TER ============================
-        // O `??=` E A MIGRACAO INTEIRA. Nao ha ramo "personagem velho" nenhum: a cor e uma funcao
-        // PURA de nome + instante de criacao (ver `CorDeAura.De`), e essa dupla esta gravada em
-        // todo save desde sempre. Quem nasceu ontem e quem nasceu antes desta funcionalidade caem
-        // na mesma conta e recebem a mesma cor -- todo login, pra sempre.
+        // ============================ A COR DA AURA: O JOGADOR NAO GUARDA, ELA VEM DO KI ============================
+        // (2026-12-11, o pedido 363) O dono: "sincronize a cor da aura com a cor padrao dos ataques de ki do personagem" -- e
+        // escolheu "Aura segue o ki". O campo da aura FICA NULO no jogador e quem le passa pelo funil `CorDeAura.DaFicha`: nulo, a
+        // aura vem do `CorKi` (o `??=` logo abaixo), levada pra faixa da folha do DM (`CorDeAura.DoKi`).
         //
-        // AQUI, E NAO NA HORA DE DESENHAR, pela mesma razao que o `Mochila.Sanear` logo acima:
-        // este metodo e o funil unico "save -> jogador em jogo" (o `Entrar` e o unico chamador), e
-        // dele a cor sai de graca pro `JoinAccepted`, pro `PeerLook` de todo mundo da zona e pro
-        // clone (que copia o `Visual` do dono).
+        // ANULAR, E NAO SO DEIXAR DE DERIVAR: todo save gravado ate hoje TEM o campo -- o sorteio de nome + instante
+        // (`CorDeAura.De`) ia pro disco no primeiro `Persistir`. Com o `??=` de antes ele seguiria de override, e a aura de quem ja
+        // existe nunca seguiria o ki. Anulando aqui, o personagem novo e o antigo caem na mesma conta, sem ramo de migracao, e o
+        // proximo `Persistir` grava o nulo. VOLTAR O BINARIO DE ANTES E SEGURO: ele le o nulo e deriva o sorteio de novo.
         //
-        // E ELA VAI PRO DISCO no primeiro `Persistir`, o que e desejado e nao efeito colateral: o
-        // campo e o OVERRIDE (o dia do verb `Aura_Color()` do DM escreve nele). Gravado ou
-        // derivado, o valor e o mesmo -- por isso apagar o campo do JSON a mao devolve a MESMA cor,
-        // que e como esta migracao foi provada.
+        // AQUI, E NAO NA HORA DE DESENHAR: este metodo e o funil unico "save -> jogador em jogo" (o `Entrar` e o unico chamador), e
+        // dele a ficha sai pro `JoinAccepted`, pro `PeerLook` de todo mundo da zona e pro clone (que copia o `Visual` do dono e por
+        // isso acende a aura do ki dele).
         // ==========================================================================================
-        pl.Visual.CorAura ??= Jandirus.Core.Appearance.CorDeAura.De(s.Nome, s.CriadoEm);
+        pl.Visual.CorAura = null;
 
         // A COR DO TIRO, o SEGUNDO sorteio do original (`CharacterCreation.dm:28-30`), pela MESMA
         // migracao de uma linha e pelas mesmas razoes -- e ela vale pra todo personagem que ja
         // existe, que e o ponto: eles nunca tiveram uma cor de tiro propria (o port usava a da
         // chama), e ganham a que teriam tido, igual em todo login. Ver `Appearance.CorKi`.
+        // (2026-12-11, o pedido 363) A "MESMA migracao" e a de antes do pedido (o `??=` da aura, que virou o nulo acima). Esta linha
+        // ficou sozinha, e e dela que a aura do jogador sai: ki trocado (o `ca_cor`), aura trocada.
         pl.Visual.CorKi ??= Jandirus.Core.Appearance.CorDoTiro.De(s.Nome, s.CriadoEm);
 
         // ============================ O BERCO: MESMA MIGRACAO, MESMO MOTIVO ============================
         // Zero = save de antes do berco (ou save de um personagem que nasceu na Terra cravada). A
-        // conta e a MESMA dupla que a cor da aura acabou de usar duas linhas acima -- nome + instante
+        // conta e a MESMA dupla que a cor do ki acabou de usar logo acima (a aura nao a usa mais: o pedido 363) -- nome + instante
         // de criacao --, e ela esta em todo save desde sempre. Nao ha ramo "personagem velho": ele
         // ganha o berco que teria se nascesse hoje, e ganha o MESMO em todo login, pra sempre.
         //
@@ -1811,8 +1831,21 @@ public sealed class AccountStore(string pasta)
         pl.Race = Jandirus.Core.Races.FormasDeFrost.Canonica(pl.Race);
         pl.Ficha.Race = pl.Race;   // o mesmo motivo: o divisor de idade e por raca
         Jandirus.Core.Races.FormasDeFrost.RenomearNaFicha(pl.Ficha);
+        // (2026-12-08, o pedido 327) a classe do corpo roubado gravada com o nome do DM ("Kaio") volta como "Saiyan Kai" -- nos dois campos
+        // da ficha e no jogador (o `Genome.Build` busca os stats da classe pelo nome exato)
+        pl.Ficha.Class = Jandirus.Core.Forms.Catalogo.ClasseCanonica(pl.Ficha.Class);
+        if (pl.Ficha.Genoma != null) pl.Ficha.Genoma.Class = Jandirus.Core.Forms.Catalogo.ClasseCanonica(pl.Ficha.Genoma.Class);
+        pl.Class = Jandirus.Core.Forms.Catalogo.ClasseCanonica(pl.Class);
+        // (2026-12-08, o pedido 327) ...e o Saiyan Kai que despertou o ki divino DEPOIS do desejo despertou sem o sangue (0%, e nao os 33%
+        // do Kaioshin que ele era): a maestria sobe ao piso do sangue divino. A maestria so cresce, entao o piso nao tira nada de ninguem.
+        if (pl.Ficha.godki is { awakened: true } kiDivino
+            && string.Equals(pl.Ficha.Class, Jandirus.Core.Forms.Catalogo.ClasseRose, StringComparison.Ordinal))
+            kiDivino.mastery = Math.Max(kiDivino.mastery, Jandirus.Core.Forms.DespertarDivino.MaestriaDoSangueDivino);
         pl.Pos = new Vec2(s.X, s.Y);
         pl.CriadoEm = s.CriadoEm;
+        // (2026-12-11, o pedido 372) a marca da classe que o admin deu, do disco pro corpo (o `DeJogador` a devolve). Ver
+        // `CharacterSave.ClasseRaraDoAdmin`.
+        pl.ClasseRaraDoAdmin = s.ClasseRaraDoAdmin;
 
         // ============================ A SALA DO TEMPO ============================
         // AQUI, e nao no bloco de forma/disciplina do `GameServer`, porque este metodo se declara

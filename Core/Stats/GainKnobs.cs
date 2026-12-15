@@ -162,9 +162,42 @@ public static class GainKnobs
 
 	/// <summary>
 	/// (2026-10-28, o pedido 143) A MAESTRIA DE GRAVIDADE 3x MAIS LENTA: *"triplique o tempo da maestria"*. Divide o que cada passe de
-	/// ficha (`Fighter.GravGain`) e cada golpe (`Fighter.AttackGain`) somam na maestria.
+	/// ficha (`Fighter.GravGain`) e cada golpe (`Fighter.AttackGain`) somam na maestria. (2026-12-07, o pedido 311) Abaixo de
+	/// <see cref="MaestriaRapidaAte"/> esse passo dividido ainda vale <see cref="PressaDaMaestria"/> vezes; de 10x pra cima e so ele.
 	/// </summary>
 	public const double LentidaoDaMaestria = 3;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 311) ATE ONDE A MAESTRIA DE GRAVIDADE SOBE DEPRESSA: 10x. O dono: *"Faca com q ganho de maestria de gravidade
+	/// seja bem mais rapido quando for masterizar ate gravidade 10x, acima de 10x fica a velocidade lenta atual"*. Com a maestria ABAIXO
+	/// disto (estrito: quem tem 10,0 ja anda no lento), o passo do `Fighter.GravGain` e o do `Fighter.AttackGain` valem
+	/// <see cref="PressaDaMaestria"/> vezes o de hoje, e o pedaco que passaria de 10,0 volta ao lento. Vale pelo NIVEL da maestria, em
+	/// qualquer gravidade. Ver `Fighter.MaestriaDepoisDoPasso`.
+	/// </summary>
+	public const double MaestriaRapidaAte = 10;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 311) QUANTAS VEZES MAIS DEPRESSA a maestria de gravidade sobe abaixo de <see cref="MaestriaRapidaAte"/>: 10 --
+	/// o *"bem mais rapido"* do dono; o numero e meu (a confirmar). A conta: o Humano parado num chao de 10x ia de 1x a 10x em 24.281 passes
+	/// de 0,00037 (5 por segundo), ~81 min; agora em ~8,1 min. Com 3 seriam ~27 min, com 5 ~16 min (o ritmo do DM original, ~17,6), com 20 ~4.
+	/// </summary>
+	public const double PressaDaMaestria = 10;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 311) A GRAVIDADE DO NOVATO: num chao de ATE isto (o total, planeta mais maquina: 10x de planeta sim, a maquina
+	/// em 10 na Terra -- 11x -- nao), o corpo de JOGADOR esmagado pela gravidade tem o alivio de <see cref="DanoMaximoDoNovato"/>. O dono:
+	/// *"caso o jogador n tenha 10x masterizada ele n sofra tanto dano ao entrar nela, pq a galera ta levando HORAS pra masterizar 10x pq
+	/// ficam morrendo"*. Ver `Esmagamento.AliviaONovato`.
+	/// </summary>
+	public const double GravidadeDoNovato = 10;
+
+	/// <summary>
+	/// (2026-12-07, o pedido 311) O DANO MAXIMO DO NOVATO, por segundo e por membro, da parte da GRAVIDADE: `min(o de hoje, isto * (1 -
+	/// maestria/gravidade))`, sem o nocaute na hora. Num chao de 10x: dominando 1x, 0,225/s (eram 20); 2x, 0,2 (17); 3x, 0,175 (17); 5x,
+	/// 0,125 (0,5); 9x, a conta do DM (0,011). Com a <see cref="PressaDaMaestria"/> de 10, o Humano parado em 10x desde 1x domina 10x em
+	/// ~8,1 min com ~47 de vida no nucleo, sem desmaiar (o maior numero que ainda nao o derruba e ~0,39). O numero e meu (a confirmar).
+	/// </summary>
+	public const double DanoMaximoDoNovato = 0.25;
 
 	/// <summary>
 	/// (2026-10-28, o pedido 143) A PODA DE UMA VEZ: quem tinha mais que isto de maestria (subida no ritmo de antes) volta pra isto no
@@ -304,7 +337,8 @@ public static class GainKnobs
 	/// <summary>
 	/// O INIMIGO NO MODO LETAL (`CombatState.Letal`) multiplica o ganho por isto -- o golpe dado, o levado, o ki e as reservas da luta. O dono:
 	/// *"caso o inimigo estaja no modo lethal de combate ou seja uma batalha de vida ou morte, os ganhos devem aumentar bastante"*. Escolha minha,
-	/// a confirmar: o dobro. So o letal do INIMIGO conta (o de quem ganha, nao). As regras estao em `GameServer.Ganhos.cs`.
+	/// a confirmar: o dobro. So o letal do INIMIGO conta (o de quem ganha, nao). As regras estao em `GameServer.Ganhos.cs`. (2026-12-08, o
+	/// pedido 322) E quem ganha MORTO nao leva o dobro: o dono, *"tao abusando disso e virou meio q um meta"*.
 	/// </summary>
 	public static double GanhoContraInimigoLetal = 2;
 
@@ -385,6 +419,20 @@ public static class GainKnobs
 	/// sem, e sem o bonus dela. Falso em jogo, sempre.
 	/// </summary>
 	public static bool PvpSemTrocaDeTeste;
+
+	// --- o aquecimento do self train (2026-12-10, o pedido 364) ---------------------------------------------
+	// O dono: *"self train acumula uma barra de aquecimento invisivel pros jogadores, ao qual ao encher ela, o jogo avisa com uma cor amarela
+	// no chat q ele esta aquecido, e apos iniciar um combate ele durante 5min vai ter 25% de ganhos a mais, tanto pve como pvp"*. Quem le e o
+	// `AquecimentoDoTreino` (Fighter.Training.cs); a bancada e a familia 15 da `--ganhoteste`.
+
+	/// <summary>(2026-12-10, o pedido 364) Quantos segundos de T pago enchem a barra do aquecimento: 5 minutos (o passe de 5 Hz soma 0,2 s).</summary>
+	public static double SegundosPraAquecer = 300;
+
+	/// <summary>(2026-12-10, o pedido 364) Quanto dura o aquecido depois que a primeira troca o arma: 5 minutos de relogio.</summary>
+	public static double SegundosAquecido = 300;
+
+	/// <summary>(2026-12-10, o pedido 364) O ganho do aquecido: 25% a mais na luta (o golpe, o levado e as reservas), no PvE e no PvP.</summary>
+	public static double GanhoAquecido = 1.25;
 
 	// --- zonas especiais -------------------------------------------------------
 	/// <summary>Sala do Tempo: 1 dia la = 1 ano de treino (28 dias x 10 meses).</summary>

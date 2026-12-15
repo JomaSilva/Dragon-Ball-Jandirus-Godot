@@ -319,6 +319,12 @@ public static class Interacoes
 		Npc.Amizade.TipoDoHabitante => Npc.Amizade.AcoesDoHabitante,
 		Npc.Amizade.TipoDoAmigo => Npc.Amizade.AcoesDoAmigo,
 		Npc.Amizade.TipoEmTreino => Npc.Amizade.AcoesNoTreino,
+		// (2026-12-15, o pedido 387) O servidor aponta o companheiro do dono que veste pesos.
+		Npc.Amizade.TipoDoCompanheiro => Npc.Amizade.AcoesDoCompanheiro,
+		// (2026-12-08, pedido 320) O SEU RIVAL (o habitante que a amizade cheia tornou rival): a luta de rival e o fim -- ver `Npc.Rivalidade`.
+		Npc.Rivalidade.TipoDoRival => Npc.Rivalidade.AcoesDoRival,
+		// (2026-12-09, o pedido 354) O KAIOSHIN DO MUNDO: so o "Aprender a lingua" (a nativa dele ou a dos Deuses) -- ver `Races.Linguas`.
+		Races.Linguas.TipoDoKaioshin => Races.Linguas.AcoesDoKaioshin,
 
 		"AppleTree" =>
 		[

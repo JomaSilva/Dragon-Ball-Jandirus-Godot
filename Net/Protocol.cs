@@ -115,7 +115,7 @@ public static class Protocol
         Alvo = 12,         // "e nele que eu estou mirando" (0 = solta o alvo)
         Aprender = 13,     // "quero comprar esta skill" (typepath)
         Transformar = 14,  // subir (1) ou descer (0) a escada de transformacao
-        Habilidade = 15,   // usar uma habilidade ativa, por id ("regenerar", ...)
+        Habilidade = 15,   // usar uma habilidade ativa, por id ("regenerar", ...); corpo no `Net/FioDaHabilidade.cs` (pedido 312: ate 256)
         Cargo = 16,        // "" = me manda a lista de cargos; senao = reivindico este
         Tech = 17,         // tecnologia: comando + argumento ("construir", "Research_Station")
         Estilo = 18,       // trocar de estilo de luta ("" ou "-" = soltar a postura)
@@ -298,6 +298,13 @@ public static class Protocol
         // (2026-11-01, o pedido 216) O AVISO URGENTE -- o dono: *"o player deus da destruição recebe um aviso urgente q alguem ta matando um
         // kaioshin"*. Vermelho no chat e um cartao na tela (`AvisoUrgenteNaTela`). Ver `GameServer.VidaLigada.cs`.
         AvisoUrgente = 203,
+        // (2026-12-10, o pedido 364) O AVISO DO AQUECIDO -- o dono: *"o jogo avisa com uma cor amarela no chat q ele esta aquecido"*. Mora na
+        // aba Sistema; a cor e a `Chat.CorDoAquecimento`. Ver `AquecimentoDoTreino`.
+        AvisoDeAquecimento = 204,
+        // (2026-12-11, o pedido 373) O ANUNCIO DO ADMIN -- o dono: *"faca com q announcement de adm apareca no meio da tela dos jogadores e
+        // nao so no chat"*. Vermelho e grande no chat (`Chat.CorDoAnuncio`), na aba Sistema, e a tela do meio com o video e o som do anuncio
+        // (`AnuncioNaTela`). So o anuncio do admin fala nele: o `/announce`, o cartao "Aviso ao servidor" e o `anunciar` do terminal.
+        AnuncioDoAdmin = 205,
     }
 
     /// <summary>
@@ -838,8 +845,10 @@ public static class Protocol
         /// <summary>
         /// (2026-10-23) A TELA DO KAI KAI: os destinos que o Kai Kai de quem recebe alcanca AGORA -- os doze de sempre e os mundos
         /// gerados do livro de batismo, sem os destruidos. Sai pra quem apertou o verbo SEM destino (o botao ou a tecla), e so
-        /// depois da porta do Ki cheio, como o `input()` do DM; o cliente abre a tela ao receber. Corpo escrito e lido em
+        /// depois da porta do salto (o preco dele), como o `input()` do DM; o cliente abre a tela ao receber. Corpo escrito e lido em
         /// `Net/FioDoKaiKai.cs`. Ver `GameServer.KaiKai.cs`.
+        /// (2026-12-07, o pedido 312) O corpo comeca pelo VERBO: a mesma tela serve o Kai Kai, o Devil Bringer, o Rasgo Dimensional, o
+        /// Atalho Sagrado e o Ir ao Ceu ou ao Inferno (`KaiKai.Telas`), cada um com a lista e as regras dele.
         /// </summary>
         DestinosDoKaiKai = 180,
 
@@ -897,6 +906,27 @@ public static class Protocol
         /// aba Admin os escrevem. Ver `Core/World/CustosDoAlem.cs` e `GameServer.CustosDoAlem.cs`.
         /// </summary>
         CustosDoAlem = 189,
+
+        /// <summary>
+        /// (2026-12-07, o pedido 312) A JANELA DE ESCOLHA DE UMA SKILL: o que o aperto nu mandava DIGITAR no chat vira uma lista de
+        /// botoes (o dono: "Telepathy e outras skills como na imagem n estao funcionando como deveriam"). So pra quem apertou; o clique
+        /// volta pelo `C2S.Habilidade`. Corpo escrito e lido em `Net/FioDaEscolha.cs`. Ver `GameServer.EscolhaDeTecnica.cs`.
+        /// </summary>
+        EscolhaDaTecnica = 190,
+
+        /// <summary>
+        /// (2026-12-12, o pedido 367) VOCE SAIU DO COMBATE: voce matou quem estava em combate com voce, e o servidor tirou a sua tag. Sem
+        /// corpo; so pra quem matou, pelo canal e a entrega do `S2C.Hit` cheio (`ChannelReliable` + `ReliableOrdered`) e no tique SEGUINTE
+        /// ao abate -- e isso que o faz chegar depois do golpe fatal, que rearma o espelho do cliente. O cliente zera o espelho da tag
+        /// (`World._lutaAte`) e para a musica de luta. Ver `GameServer.SairDoCombateAoMatar` (`GameServer.Convivio.cs`).
+        /// </summary>
+        FimDoCombate = 191,
+
+        /// <summary>
+        /// (2026-12-14, o pedido 377) As quests deste jogador. Um byte de contagem, depois origem, titulo, rodape e tarefas
+        /// (um byte de contagem e pares de texto e bool). Zero apaga o painel. Ver FioDasQuests.
+        /// </summary>
+        Quests = 192,
 
         /// <summary>
         /// O QUE DA PRA LEVAR DE QUEM ESTA NOCAUTEADO AO MEU ALCANCE -- a resposta do verbo `saquear` (item 9b do
@@ -2236,6 +2266,14 @@ public static class Protocol
         /// </summary>
         public float IdadeMult;
 
+        /// <summary>
+        /// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS, em decimos de multiplicador: o escolhido (`Fighter.pesoAlvo`; 0 = desligado)
+        /// e o que o peso vestido da no 100% nesta gravidade (0 sem peso). A mochila escreve com eles o botao "Ganho automatico" e os ganhos
+        /// que a escolha oferece. No FIM do pacote, depois da idade.
+        /// </summary>
+        public byte PesoAlvo;
+        public byte PesoAlvoMax;
+
         /// <summary>Quantos kg dos pesos estao NO CORPO agora (`Fighter.Weighted`): a aba Equip escreve "vestindo X kg".</summary>
         public float PesoKg;
 
@@ -2344,6 +2382,7 @@ public static class Protocol
             w.Put(Ascensao);
             w.Put(Karma); w.Put(TemReputacao); w.Put(Reputacao);
             w.Put(IdadeMult);
+            w.Put(PesoAlvo); w.Put(PesoAlvoMax);   // (2026-12-11, o pedido 361)
         }
 
         public static AtributosState Read(NetDataReader r) => new()
@@ -2387,6 +2426,8 @@ public static class Protocol
             TemReputacao = r.GetBool(),
             Reputacao = r.GetFloat(),
             IdadeMult = r.GetFloat(),
+            PesoAlvo = r.GetByte(),   // (2026-12-11, o pedido 361)
+            PesoAlvoMax = r.GetByte(),
         };
 
         private static (ushort, float)[] LerMaestrias(NetDataReader r)
@@ -3009,8 +3050,10 @@ public static class Protocol
     /// COMPRADO com marcos (`SkillBook.FoiComprada`): a herdada pela absorcao Namekuseijin, a que um admin deu, a
     /// ensinada, a do kit do cargo e a emprestada pela fusao nao devolvem nada. Quem sabe e o servidor -- a compra
     /// e do livro DELE, e o kit e a fusao sao estado de agora --, entao vai o RESULTADO da pergunta que o
-    /// `skill_esquecer` faz (`GameServer.DevolveMarcoAoEsquecer`), e a tela escreve o que ele vai fazer. Vai a
-    /// lista das que NAO devolvem porque ela e a curta: quase tudo num livro foi comprado.
+    /// `skill_esquecer` faz (`GameServer.SkillsSemReembolso`), e a tela escreve o que ele vai fazer. Ia a
+    /// lista das que NAO devolvem porque ela era a curta: quase tudo num livro foi comprado. (2026-12-09, o
+    /// pedido 357) Desde que o `skill_esquecer` parou de devolver marco, a lista e TODAS as aprendidas -- e o
+    /// cliente de antes desta versao, que le a mesma cauda, ja escreve "nao devolve marco" em toda ficha.
     /// ==========================================================================================================
     ///
     /// ============================ OS VERBS ATIVOS VIAJAM PELO MESMO MOTIVO ============================
@@ -3141,6 +3184,9 @@ public struct SheetState
     /// Quem a define e o Core -- <see cref="Jandirus.Core.Stats.Fighter.Inteireza"/>. Aqui ela so viaja.
     /// </summary>
     public double Inteireza;
+
+    // (2026-12-15, o pedido 390) Zero esconde o relogio. A barra pronta ainda nao consome tempo.
+    public int AquecimentoS;
 
     /// <summary>
     /// O MULTIPLICADOR TOTAL sobre o BP base (`expressedBP / BP`), pra aba Forms.
@@ -3372,6 +3418,7 @@ public struct SheetState
         w.Put(SocoMs); w.Put(MembrosRuins); w.Put(Estado); w.Put(Estado2); w.Put(Escape);
         w.Put(Estado3);
         w.Put(Raciais ?? "");
+        w.Put(AquecimentoS);
     }
 
     public static SheetState Read(NetDataReader r) => new()
@@ -3387,6 +3434,7 @@ public struct SheetState
         Escape = r.GetByte(),
         Estado3 = r.GetByte(),
         Raciais = r.GetString(2048),
+        AquecimentoS = r.GetInt(),
     };
 }
 

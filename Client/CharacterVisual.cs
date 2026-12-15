@@ -856,6 +856,9 @@ public partial class CharacterVisual : Node2D
 			: _ficha is { CabeloDeVelho: true } ? Tinta.DaFicha(GrisalhoNaArte())
 			: _ficha is { } f && !VisualCatalog.CabeloNatural(_racaDaFicha) ? Tinta.DaFicha(f.CorCabelo) : Tinta.Nenhuma,
 		CamadaTingida.Olho => _ficha is { } f2 ? Tinta.DaFicha(f2.CorOlho) : Tinta.Nenhuma,
+		// (2026-12-09, o pedido 341) O RABO DO SAIYAJIN PURO E MARROM fora de forma: a matiz `RaboDoSaiyajin` (ver la). Antes do braco
+		// geral, que pelo cabelo natural do Saiyajin deixava a arte cinza crua. O meio-Saiyajin (`Halfbreed`) segue no braco geral.
+		CamadaTingida.Rabo when _racaDaFicha == "Saiyan" => Tinta.DaFicha(RaboDoSaiyajin, matiz: true),   // (o pedido 341) marrom
 		CamadaTingida.Rabo => !RaboSemACorDoCabeloDeTeste && _ficha is { CorCabelo: { } cc }
 							  && !VisualCatalog.CabeloNatural(_racaDaFicha)
 			? Tinta.DaFicha(new Rgb((byte)(cc.R / 2), (byte)(cc.G / 2), (byte)(cc.B / 2))) : Tinta.Nenhuma,
@@ -886,6 +889,19 @@ public partial class CharacterVisual : Node2D
 	/// cabelo -- o estado de antes de 2026-10-10. Lido pela propria linha do rabo, em <see cref="BaseDaFicha"/>.
 	/// </summary>
 	public static bool RaboSemACorDoCabeloDeTeste;
+
+	/// <summary>
+	/// ============================ O RABO DO SAIYAJIN E MARROM (2026-12-09, o pedido 341) ============================
+	/// O dono: *"os rabos dos saiyajins dps de um tempo ficam pretos ao inves de se manterem marrons"*, e depois *"rabo do saiyajin
+	/// sempre deve ser marrom a nao ser q ele se transforme"*. A arte do rabo (`Tail.png`, a mesma do `Tail.dmi`) e CINZA (#313131 e
+	/// #4d4d4d), e o Saiyajin puro nao a pintava (o cabelo dele e natural, `VisualCatalog.CabeloNatural`): o "marrom" que se via era a
+	/// luz quente do ceu, e o "preto", a noite, o espaco e os interiores. A MATIZ c36824 (a luminancia x 2, no `Personagem.gdshader`)
+	/// leva os dois tons da arte aos do pelo do Oozaru (`oozaruhayate.png`: o #4b280e, e o #763f16 junto do brilho #6f3c15) -- e o
+	/// mesmo bicho. So o Saiyajin PURO: o meio-Saiyajin segue com a metade da cor do cabelo (o pedido antigo dele), e o dono disse
+	/// "saiyajin". A forma que pinta o rabo (`Catalogo.CorDoRabo`) continua vencendo no `PintarRabo`; a que nao pinta deixa o marrom.
+	/// ==============================================================================================================
+	/// </summary>
+	private static readonly Rgb RaboDoSaiyajin = new(0xc3, 0x68, 0x24);
 
 	/// <summary>
 	/// ============================ A TINTA DO CORPO: A FICHA, O POTENCIAL E A FORMA ============================

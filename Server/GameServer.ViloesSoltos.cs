@@ -14,8 +14,9 @@ namespace Jandirus.Server;
 ///   * (2026-10-31, o pedido 200) TODO VILAO SOLTO FICA DOIS DIAS DO JOGO NUM PLANETA. (O pedido 206) Nao vencido neles -- e sem luta
 ///     com gente perto dele (`SoltoEmLuta`), que segura o prazo --, ele SAI (`SairDoPlaneta`): o corpo e a tropa somem, a missao da
 ///     Patrulha acaba (ela perde o rastro), e ele fica sumido tres dias antes de atacar outro planeta (`VoltarAAtacar`) -- o INVASOR (o
-///     Freeza, com o exercito; o Boo) sorteia um pre-feito vivo ou um mundo sorteado com gente; o CACADOR (o Cell) vai pro planeta do
-///     mais forte. E assim ate alguem o vencer.
+///     Freeza, com o exercito; o Boo) sorteia um planeta com povo (`PlanetasComPovo`: pre-feito povoado ou mundo com civilizacao, o pedido
+///     227; sem nenhum, nao invade naquela rodada -- 2026-12-07, o pedido 313: *"faca q n tenha como spawnar villao aleatorio em planeta sem
+///     civilizacao"*); o CACADOR (o Cell) vai pro planeta do mais forte, se ele tem povo (senao, o mesmo sorteio). E assim ate alguem o vencer.
 ///   * (2026-10-31, o pedido 200) ONDE ELE ESTA NAO VAI PRO CHAT DE NINGUEM: vira MISSAO pra quem e da Patrulha Galactica
 ///     (`MissaoDeInvasao`, `GameServer.CargoDaPatrulha.cs` -- com o botao da carta e o zeni da missao) e noticia no jornal do dia.
 ///   * O CORPO SO EXISTE COM GENTE LA (*"so nascem nos planetas que estao invadindo"*): o primeiro jogador que pisa no planeta o encontra --
@@ -189,15 +190,25 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// O PLANETA DA INVASAO: os pre-feitos vivos e os mundos sorteados onde ha gente agora, menos o de agora (e o planeta prisao, que nao e
-	/// da carta). Nulo = nenhum.
+	/// O PLANETA DA INVASAO: um planeta com povo (`PlanetasComPovo`), menos o de agora. Nulo = nenhum: quem chama nao invade naquela rodada
+	/// (o sumido tenta de novo daqui a um minuto; a vitoria da saga sem planeta nenhum nao solta o vilao).
 	/// </summary>
-	private ZoneKey? SortearPlanetaDeInvasao(ZoneKey? fora)
+	private ZoneKey? SortearPlanetaDeInvasao(ZoneKey? fora) => SortearPlanetaDeInvasao(fora, PlanetasComPovo(fora));
+
+	/// <summary>
+	/// O MESMO SORTEIO, com a lista dos planetas com povo dada -- a bancada (`--vilaoteste`, o pedido 313) pergunta pelo caso que o
+	/// universo de verdade quase nunca produz: a lista VAZIA.
+	/// </summary>
+	internal ZoneKey? SortearPlanetaDeInvasao(ZoneKey? fora, List<ZoneKey> comPovo)
 	{
 		// (2026-11-02, o pedido 227) PRIMEIRO OS PLANETAS COM POVO: os pre-feitos povoados e os mundos com civilizacao -- *"dao prioridade [...]
-		// pra planetas q tenham npcs"*. So sem nenhum vale o sorteio de antes. Ver `GameServer.ViloesInvasores.cs`.
-		if (!SoltoSemPrioridadeDePovoDeTeste && PlanetasComPovo(fora) is { Count: > 0 } comPovo)
+		// pra planetas q tenham npcs"*. Ver `GameServer.ViloesInvasores.cs`.
+		if (!SoltoSemPrioridadeDePovoDeTeste && comPovo.Count > 0)
 			return comPovo[Math.Clamp(SorteioDoPlanetaDeTeste ?? _rng.Next(comPovo.Count), 0, comPovo.Count - 1)];
+		// (2026-12-07, o pedido 313) SEM PLANETA COM POVO, NENHUM: a reserva de antes (todo pre-feito vivo, Arconia inclusa, e o mundo sorteado
+		// com jogador, civilizado ou nao) fechou -- o dono: *"faca q n tenha como spawnar villao aleatorio em planeta sem civilizacao"*. Ela so
+		// continua como o jogo de antes do pedido 227 (o defeito injetado da `--soltosteste`, S13).
+		if (!SoltoSemPrioridadeDePovoDeTeste) return null;
 
 		var candidatos = new List<ZoneKey>();
 		foreach (PlanetaNoEspaco p in Espaco.PreFeitos())
@@ -306,6 +317,7 @@ public sealed partial class GameServer
 		npc.Ficha.KiDeChefe = true;
 		npc.Combate.Letal = true;
 		v.Corpo = npc.Id;
+		IniciarCerco(npc);   // (2026-12-15, o pedido 391) a saga acabou, ele invade outro planeta
 		v.Desembarcou = false;
 		v.ProximoSoldado = 0;
 
@@ -339,7 +351,12 @@ public sealed partial class GameServer
 		if (!CabeMaisUmCorpo(v.Zona, Povoamento.MaxPorZona, Povoamento.MaxNoServidor, out _)) return;
 		ulong lugar = ++_lugarDaTropa;
 		if (NascerNpc(ViloesSoltos.MoldeDoSoldado, v.Zona, PontoDeHabitante(v.Zona, lugar), lugar) is { } s)
+		{
 			_tropa[s.Id] = new SoldadoDaTropa { Elo = v.MarcaDaTropa };
+			// (2026-12-15, o pedido 391) A reposicao de tropas nao traz consigo outra cidade de pe.
+			if (_players.TryGetValue(v.Corpo, out var chefe) && _cercosDosViloes.TryGetValue(chefe, out var cerco))
+				IniciarCerco(s, cerco.Povo);
+		}
 	}
 
 	/// <summary>O corpo e a tropa saem do mundo (sem gente no planeta, ou ele mudou de planeta). O vilao continua solto.</summary>

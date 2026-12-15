@@ -40,6 +40,10 @@ public sealed partial class GameServer
 		foreach (ServerPlayer pl in _players.Values)
 			if (ReferenceEquals(pl.Combate, c)) { corpo = pl; break; }
 		if (corpo == null || _simulacoes.ContainsKey(corpo.Id)) return;
+		// (2026-12-11, o pedido 361) E O DESMAIO DESLIGA O GANHO AUTOMATICO DO PESO, NA HORA (o dono, perguntado: *"Sim, desliga"*) --
+		// o funil e este porque o passe e a troca de zona so veem o corpo que AINDA esta no chao: o desmaio que comeca e acaba entre dois
+		// passes (a luta que acaba no nocaute e levanta o perdedor, a cura na hora) passaria por eles sem desligar. Ver `ManterOPesoNoAlvo`.
+		ManterOPesoNoAlvo(corpo);   // o desmaio, na hora
 
 		bool mexeu = false;
 		foreach (Obra o in _noChao)

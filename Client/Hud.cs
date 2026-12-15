@@ -38,7 +38,12 @@ public partial class Hud : CanvasLayer
 
 	/// <summary>(2026-10-31, o robo `--diagbionome`) o nome que o painel do canto desenhou por ultimo.</summary>
 	public string NomeDesenhadoDeTeste => _nome?.Text ?? "";
+	/// <summary>(2026-12-09, o pedido 358, o robo `--diagespacovoo`) o que o canto da hora desenhou por ultimo.</summary>
+	public string HoraDesenhadaDeTeste => _hora?.Text ?? "";
 	private Label _mira = null!, _letal = null!, _hora = null!, _efetivo = null!;
+	private Label _aquecimento = null!;
+	internal Label RelogioDoTreinoDeTeste => _aquecimento;
+	internal Rect2 EfetivoNaTelaDeTeste => _efetivo.GetGlobalRect();
 	private LuaNoCeu _lua = null!;
 
 	/// <summary>O mostrador da lua. A bancada confere que ele so aparece com a lua no ceu.</summary>
@@ -117,6 +122,9 @@ public partial class Hud : CanvasLayer
 
 		MontarEsquerda(raiz);
 		MontarDireita(raiz);
+		// (2026-12-14, o pedido 377) O painel do corpo comanda a escala do holograma logo abaixo dele.
+		_questsDoHud = new PainelDeQuests { Name = "Quests" };
+		raiz.AddChild(_questsDoHud);
 		MontarRodape(raiz);
 		// O CONVITE DO TORNEIO, no canto inferior direito (pedido do dono, 2026-09-06). Ver `PainelDoTorneio`.
 		_torneio = new PainelDoTorneio { Name = "Torneio" };
@@ -125,6 +133,7 @@ public partial class Hud : CanvasLayer
 		// do torneio (dono, 2026-10-13). Ver `PainelDePedidos`.
 		var pedidos = new PainelDePedidos { Name = "Pedidos" };
 		raiz.AddChild(pedidos);
+		_pilhaDoHud = pedidos;
 		// (2026-10-31, o pedido 198) O AVISO DO JORNAL GALACTICO mora na MESMA pilha dos pedidos (o canto inferior direito que o dono pediu):
 		// a pilha ja sabe nao tapar o convite do torneio, e um cartao a mais cresce pra cima como os outros. Ver `JornalGalactico`.
 		pedidos.AddChild(new AvisoDoJornal { Name = "AvisoDoJornal" });
@@ -290,6 +299,12 @@ public partial class Hud : CanvasLayer
 		var linhaBp = new HBoxContainer();
 		linhaBp.AddThemeConstantOverride("separation", 8);
 		v.AddChild(linhaBp);
+
+		// (2026-12-15, o pedido 390) Alinhado ao efetivo, sem reservar altura antes de aquecer.
+		_aquecimento = new Label { Name = "Aquecimento", Visible = false, HorizontalAlignment = HorizontalAlignment.Right };
+		_aquecimento.AddThemeFontSizeOverride("font_size", 13);
+		_aquecimento.AddThemeColorOverride("font_color", new Color(Chat.CorDoAquecimento));
+		v.AddChild(_aquecimento);
 		MontarOPoderEmUso(v);   // a linha "USANDO 40% DO PODER" / "PODER ESCONDIDO", logo abaixo do BP -- so aparece fora do padrao. Ver `Hud.PoderEmUso.cs`
 
 		_bp = new Label { Text = "" };
@@ -391,10 +406,18 @@ public partial class Hud : CanvasLayer
 		_ajuda.AnchorLeft = 0.5f; _ajuda.AnchorRight = 0.5f;
 		_ajuda.AnchorTop = 1; _ajuda.AnchorBottom = 1;
 		_ajuda.OffsetLeft = -230; _ajuda.OffsetRight = 230;
+		// (2026-12-14, o pedido 376) Na foto de 720 linhas a voz cobria o rodape e o F1 ficava fora da tela.
+		// A grade dita a altura minima. Crescer para cima conserva a margem inferior com todas as teclas.
 		_ajuda.OffsetTop = -268; _ajuda.OffsetBottom = -56;
+		_ajuda.GrowVertical = Control.GrowDirection.Begin;
 		_ajuda.Visible = false;
 		_ajuda.MouseFilter = Control.MouseFilterEnum.Ignore;
-		raiz.AddChild(_ajuda);
+		// (2026-12-14, o pedido 376) A primeira coluna da ajuda coincide com o chat, que fica na camada 2.
+		// Somente a lista sobe de camada. A dica de rodape fica no HUD e o painel conserva o tema que herdava da raiz.
+		var camadaDaAjuda = new CanvasLayer { Name = "CamadaDaAjuda", Layer = 3 };
+		AddChild(camadaDaAjuda);
+		Tema.Aplicar(_ajuda);
+		camadaDaAjuda.AddChild(_ajuda);
 
 		_gradeAjuda = new GridContainer { Columns = 2 };
 		_gradeAjuda.AddThemeConstantOverride("h_separation", 18);
@@ -506,6 +529,9 @@ public partial class Hud : CanvasLayer
 		// QUEM CALCULA E O SERVIDOR (`Fighter.Inteireza`, pelo `peakexBP`). Aqui nao ha conta
 		// nenhuma pra copiar: sem scouter o cliente nem recebe os dois lados da fracao.
 		_efetivo.Text = $"{f.Inteireza * 100:0}% efetivo";
+		int tempo = f.AquecimentoS;
+		_aquecimento.Text = tempo > 0 ? $"Aquecimento {tempo / 60}:{tempo % 60:00}" : "";
+		_aquecimento.Visible = tempo > 0;
 		_efetivo.AddThemeColorOverride("font_color",
 			f.Inteireza >= 0.9 ? Tema.Bom : f.Inteireza <= 0.5 ? Tema.Perigo : Tema.Texto);
 
@@ -578,7 +604,10 @@ public partial class Hud : CanvasLayer
 		// dizer duas vezes a mesma coisa em dois cantos da tela.
 		if (World.Instancia?.Ceu is { } ceu)
 		{
-			string txt = Jandirus.Core.World.Ceu.NomeDaHora(ceu.Hora);
+			// (2026-12-09, o pedido 358 do dono: "tira o poente no espaco") NO ESPACO O CANTO DA HORA FICA VAZIO: o vacuo nao tem ceu, e o
+			// `Ceu.RelogioDaZona` o da como o crepusculo parado -- a hora que o `NomeDaHora` chama de "poente". A lua ja some la sozinha.
+			bool noEspaco = GameClient.Instance is { } cli && Jandirus.Core.World.Espaco.EhEspaco(cli.Zone);
+			string txt = noEspaco ? "" : Jandirus.Core.World.Ceu.NomeDaHora(ceu.Hora);
 			if (World.Instancia.TempoQueFaz is { Ativo: true } tq)
 				txt += " · " + Jandirus.Core.World.Clima.Nome(tq.Tipo);
 			_hora.Text = txt;

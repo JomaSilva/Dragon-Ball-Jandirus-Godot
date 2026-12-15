@@ -25,10 +25,17 @@ public static class EsferasNegras
 	public const double MultiplicadorDaBlackStar = 5;
 
 	/// <summary>
-	/// Depois do desejo unico, pedra por um ano do jogo -- o mesmo prazo do set de jogador
+	/// Depois do desejo unico, pedra por 24 h REAIS (2026-12-10, o pedido 360; o dono: "o cooldown das black star estao mt estranhos
+	/// (mt longos) cooldown delas deveriam ser 24h da vida real"). Antes era um ano do jogo, o mesmo prazo do set de jogador
 	/// (<see cref="Esferas.OffTimeDeJogador"/>, 112 h). Knob so deste set.
 	/// </summary>
-	public const double OffTimeEmAnos = 1;
+	public const double HorasDePedra = 24;
+
+	/// <summary>As <see cref="HorasDePedra"/> em segundos do relogio do mundo (o prazo que o desejo grava).</summary>
+	public const double SegundosDePedra = HorasDePedra * 3600;
+
+	/// <summary>O mesmo prazo em anos do jogo, so pro <c>OffTime</c> do set (ninguem o le pra contar a espera).</summary>
+	public static double OffTimeEmAnos => SegundosDePedra / Esferas.SegundosPorAno;
 
 	public const int Desejos = 1;
 

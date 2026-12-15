@@ -22,8 +22,8 @@ public partial class JornalGalactico : Control
 	/// <summary>O tamanho da janela, em px de tela.</summary>
 	private const float Largura = 640f, Altura = 470f;
 
-	/// <summary>Quanto dura o tremor de holograma ao abrir.</summary>
-	private const double SegundosDoTremor = 0.45;
+	/// <summary>(2026-12-14, o pedido 377) A varredura que o jornal usa, para a bancada comparar com a das quests.</summary>
+	public ColorRect Varredura { get; private set; } = null!;
 
 	/// <summary>As cores do holograma.</summary>
 	internal static readonly Color Ciano = new(0.55f, 1f, 1f), CianoFundo = new(0.02f, 0.14f, 0.2f, 0.88f), CianoBorda = new(0.35f, 0.95f, 1f, 0.95f);
@@ -31,7 +31,7 @@ public partial class JornalGalactico : Control
 	private Control _janela = null!;
 	private Label _data = null!;
 	private VBoxContainer _lista = null!;
-	private double _desdeQueAbriu = SegundosDoTremor;
+	private double _desdeQueAbriu = Holograma.SegundosDoTremor;
 
 	/// <summary>A janela esta na tela?</summary>
 	public bool NaTela => Visible;
@@ -69,17 +69,7 @@ public partial class JornalGalactico : Control
 		AddChild(_janela);
 
 		var painel = new PanelContainer { AnchorRight = 1, AnchorBottom = 1 };
-		var caixa = new StyleBoxFlat
-		{
-			BgColor = CianoFundo,
-			BorderColor = CianoBorda,
-			ShadowColor = new Color(0.3f, 0.9f, 1f, 0.35f),
-			ShadowSize = 16,
-		};
-		caixa.SetBorderWidthAll(2);
-		caixa.SetCornerRadiusAll(6);
-		caixa.SetContentMarginAll(16);
-		painel.AddThemeStyleboxOverride("panel", caixa);
+		painel.AddThemeStyleboxOverride("panel", Holograma.Caixa(16, 6, 16));
 		_janela.AddChild(painel);
 
 		var v = new VBoxContainer();
@@ -115,20 +105,8 @@ public partial class JornalGalactico : Control
 
 		// AS LINHAS DE VARREDURA, por cima do painel e sem pegar o mouse: o "holografico" do pedido. Um shader de tres linhas -- as faixas
 		// finas paradas e uma faixa clara que desce devagar --, no lugar de uma textura que ninguem desenhou.
-		var varredura = new ColorRect { AnchorRight = 1, AnchorBottom = 1, MouseFilter = MouseFilterEnum.Ignore };
-		varredura.Material = new ShaderMaterial
-		{
-			Shader = new Shader
-			{
-				Code = "shader_type canvas_item;\n"
-					   + "void fragment() {\n"
-					   + "  float linha = step(2.0, mod(FRAGCOORD.y, 4.0));\n"
-					   + "  float faixa = 1.0 - smoothstep(0.0, 0.06, abs(fract(TIME * 0.18) - UV.y));\n"
-					   + "  COLOR = vec4(0.55, 1.0, 1.0, 0.035 * linha + 0.07 * faixa);\n"
-					   + "}\n",
-			},
-		};
-		_janela.AddChild(varredura);
+		Varredura = Holograma.NovaVarredura();
+		_janela.AddChild(Varredura);
 
 		Visible = false;
 		SetProcess(false);
@@ -173,7 +151,7 @@ public partial class JornalGalactico : Control
 	{
 		// O TREMOR DE HOLOGRAMA ao abrir: a opacidade pisca e assenta.
 		_desdeQueAbriu += delta;
-		float a = _desdeQueAbriu >= SegundosDoTremor ? 1f : 0.55f + 0.45f * Mathf.Abs(Mathf.Sin((float)_desdeQueAbriu * 38f));
+		float a = Holograma.AlfaDoTremor(_desdeQueAbriu);
 		Modulate = new Color(1, 1, 1, a);
 	}
 

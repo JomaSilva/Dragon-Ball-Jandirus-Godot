@@ -267,7 +267,9 @@ public static class RegrasDeBloco
 		if (mapa.EhAgua(cx, cy)) return RecusaDeBloco.Agua;
 		if (mapa.EhNuvem(cx, cy)) return RecusaDeBloco.Nuvem;
 		if (mapa.Indestrutivel(cx, cy)) return RecusaDeBloco.Duro;
-		if (mapa.NasceuDentro(cx, cy)) return RecusaDeBloco.Predio;
+		// (2026-12-15, o pedido 393) Piso publico e porta, mesmo aberta, continuam parte do predio enquanto estiver de pe.
+		if (mapa.SoleiraDoBairro(cx, cy)) return RecusaDeBloco.Predio;
+		if (mapa.CasaDoBairro(cx, cy) ? !caiu : mapa.NasceuDentro(cx, cy)) return RecusaDeBloco.Predio;
 
 		// CENARIO DE PE: o bit do arquivo, que nao caiu. Cobre o muro, a arvore que e tile, a porta do
 		// mapa (aberta ou fechada -- ela nao esta na lista de estrago) e a mobilia que o mapa trouxe.

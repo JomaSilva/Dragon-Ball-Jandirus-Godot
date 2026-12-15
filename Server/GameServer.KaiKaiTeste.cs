@@ -25,6 +25,16 @@ namespace Jandirus.Server;
 /// Dimensional pousam no `PontoDeNascimento`, em chao firme -- e nao no `SpawnPos` fixo, que em Namek e agua
 /// (`ChegadaNoPontoFixoDeTeste`, `GameServer.Tecnicas.G4.cs`).
 ///
+/// (2026-12-07, o pedido 312) A FAMILIA 10 e a mesma tela nos outros quatro verbos que escolhem planeta: o Devil Bringer pelo funil do
+/// Kai Kai (a lista sem o Ceu, o preco do Kai Kai, a concentracao), o Rasgo Dimensional, o Atalho Sagrado e o juiz -- cada tela com o
+/// verbo dela no fio, e nenhum aperto nu mandando digitar. O dono: "esse poder do demonic deveria ser igual ao kai kai q ja funciona
+/// perfeitamente no game".
+///
+/// (2026-12-08, pedido 319) A FAMILIA 11 e o lado do God Realm do Atalho Sagrado, que passou a ser so do cargo Anjo: o tique da o atalho
+/// ao Anjo; o Arconian Guardian e a copia ensinada (a do Bio) veem so Arconia e ouvem a frase do Anjo quando digitam o God Realm, sem
+/// pagar nada; o Anjo ve os dois lados e chega no God Realm com a carona. O dono: "Somente cargo anjo poderia abrir o god realm, e mt op
+/// pra maioria dos ranks". A 10f mudou junto: o Atalhador sem trono ve so Arconia.
+///
 ///     Godot --headless --server --port 10830 --kaikaiteste
 /// ==================================================================================
 /// </summary>
@@ -89,6 +99,8 @@ public partial class GameServer
 			OMundoQueAindaNaoNasceuKK(m);
 			AEsperaQueDesisteKK(m);
 			AChegadaNoBercoKK();
+			OsOutrosVerbosDaTelaKK(m);
+			OAtalhoDoAnjoKK();
 		}
 		catch (Exception e)
 		{
@@ -100,7 +112,7 @@ public partial class GameServer
 			KaiKaiListaNoChatDeTeste = KaiKaiSoOsDozeDeTeste = KaiKaiListaODestruidoDeTeste = KaiKaiNomeRepetidoEscolheDeTeste = false;
 			KaiKaiSemClaraoDeTeste = KaiKaiSomeNaHoraDeTeste = KaiKaiClaraoNaHoraDeTeste = false;
 			KaiKaiNaoEsperaOMundoDeTeste = KaiKaiCobraNaEsperaDeTeste = KaiKaiEsperaMudaDeTeste = false;
-			ChegadaNoPontoFixoDeTeste = false;
+			ChegadaNoPontoFixoDeTeste = CumeAbertoATodosDeTeste = false;
 			EscutaDoKaiKai = null;
 			EscutaDaTransmissao = claraoAntes;
 			_kaiKaiEmCurso.Clear();
@@ -178,11 +190,19 @@ public partial class GameServer
 	}
 
 	/// <summary>A ultima lista que foi pra tela deste corpo (vazia = nenhuma).</summary>
-	private static List<DestinoDoKaiKai> DaTelaKK(ServerPlayer pl)
+	private static List<DestinoDoKaiKai> DaTelaKK(ServerPlayer pl) => DaTelaKK(pl, out _);
+
+	/// <summary>(2026-12-07, o pedido 312) ...e o verbo da tela que ela abriu ("" = nenhuma).</summary>
+	private static List<DestinoDoKaiKai> DaTelaKK(ServerPlayer pl, out string verbo)
 	{
+		verbo = "";
 		if (EscutaDoKaiKai == null) return [];
 		for (int i = EscutaDoKaiKai.Count - 1; i >= 0; i--)
-			if (EscutaDoKaiKai[i].Quem == pl.Id) return EscutaDoKaiKai[i].Lista;
+			if (EscutaDoKaiKai[i].Quem == pl.Id)
+			{
+				verbo = EscutaDoKaiKai[i].Verbo;
+				return EscutaDoKaiKai[i].Lista;
+			}
 		return [];
 	}
 
@@ -209,15 +229,16 @@ public partial class GameServer
 			new("Heaven", "Paraíso", Gerado: false, Aqui: false),
 		];
 		var w = new NetDataWriter();
-		FioDoKaiKai.Escrever(w, ida);
-		List<DestinoDoKaiKai> volta = FioDoKaiKai.Ler(new NetDataReader(w.CopyData()));
-		AfirmarKK("1a. a lista volta igual do fio: chave, nome com acento, 'mundo gerado' e 'voce esta aqui'",
-				  volta.SequenceEqual(ida), TelaEmTexto(volta));
+		FioDoKaiKai.Escrever(w, "Devil_Bringer", ida);
+		List<DestinoDoKaiKai> volta = FioDoKaiKai.Ler(new NetDataReader(w.CopyData()), out string verbo);
+		// (2026-12-07, o pedido 312) o fio leva o VERBO da tela na frente, e ele volta tambem
+		AfirmarKK("1a. a lista volta igual do fio: chave, nome com acento, 'mundo gerado' e 'voce esta aqui' -- e o verbo da tela",
+				  volta.SequenceEqual(ida) && verbo == "Devil_Bringer", $"{verbo} | {TelaEmTexto(volta)}");
 
 		string comprido = new string('x', FioDoKaiKai.MaxNome) + "🌍";
 		var w2 = new NetDataWriter();
-		FioDoKaiKai.Escrever(w2, [new DestinoDoKaiKai("#1", comprido, true, false)]);
-		List<DestinoDoKaiKai> cortado = FioDoKaiKai.Ler(new NetDataReader(w2.CopyData()));
+		FioDoKaiKai.Escrever(w2, "Kai_Kai", [new DestinoDoKaiKai("#1", comprido, true, false)]);
+		List<DestinoDoKaiKai> cortado = FioDoKaiKai.Ler(new NetDataReader(w2.CopyData()), out _);
 		AfirmarKK("1b. nome acima do teto chega CORTADO no teto, e nao vazio (o leitor do LiteNetLib devolve vazio acima do teto)",
 				  cortado.Count == 1 && cortado[0].Nome.Length == FioDoKaiKai.MaxNome && cortado[0].Chave == "#1",
 				  cortado.Count == 1 ? $"{cortado[0].Nome.Length} letras" : "nada");
@@ -643,6 +664,7 @@ public partial class GameServer
 
 		ServerPlayer demo = ForjarComSkills("Demonio", CorredorLivre(12), 5_000, [PathDoDevilBringerKK], efeitosDeSkill: true);
 		List<string> falas = ApertarEOuvir(demo, "Devil_Bringer:Namek");
+		TerminarOKaiKaiDeTeste(demo.Id);   // (2026-12-07, o pedido 312) o Devil Bringer e o salto do Kai Kai: concentra antes de sumir
 		AfirmarKK("9c. ...o Devil Bringer tambem", NoBerco(demo), $"{demo.Zone.Name} {CelulaEmTextoKK(mapa, demo.Pos)} | {Ultimos(falas)}");
 
 		ServerPlayer rasgo = ForjarComSkills("Rasgador", CorredorLivre(12), 5_000, [PathDoRasgoKK], efeitosDeSkill: true);
@@ -665,6 +687,7 @@ public partial class GameServer
 
 			demo = ForjarComSkills("Demonio", CorredorLivre(12), 5_000, [PathDoDevilBringerKK], efeitosDeSkill: true);
 			UsarHabilidade(demo, "Devil_Bringer:Namek");
+			TerminarOKaiKaiDeTeste(demo.Id);
 			rasgo = ForjarComSkills("Rasgador", CorredorLivre(12), 5_000, [PathDoRasgoKK], efeitosDeSkill: true);
 			UsarHabilidade(rasgo, "RiftTeleport:Namek");
 			AfirmarKK("9g. ...e as de 9c e 9d tambem: o Devil Bringer e o Rasgo caem na agua",
@@ -677,6 +700,217 @@ public partial class GameServer
 					  foraComDefeito.Contains("Namek"), string.Join(", ", foraComDefeito));
 		}
 		finally { ChegadaNoPontoFixoDeTeste = false; }
+	}
+
+	// =====================================================================
+	// 10) OS OUTROS QUATRO VERBOS DA TELA (2026-12-07, o pedido 312)
+	// =====================================================================
+	private const string PathDoAtalhoKK = "/datum/skill/rank/Holy_Shortcut";
+	private const string PathDoJuizKK = "/datum/skill/rank/Judge";
+
+	/// <summary>
+	/// O dono: "esse poder do demonic deveria ser igual ao kai kai q ja funciona perfeitamente no game". O Devil Bringer passa pelo funil do
+	/// Kai Kai (a tela com o verbo dele, os onze sem o Ceu e os mundos do livro, o preco do Kai Kai e a concentracao antes de sumir), e o
+	/// Rasgo, o Atalho e o juiz abrem a mesma tela com as listas deles. O clique e a chave da tela (`verbo:chave`).
+	/// </summary>
+	private void OsOutrosVerbosDaTelaKK(MundosDoKaiKaiKK m)
+	{
+		GD.Print("[kaikai] -- 10) OS OUTROS VERBOS DA TELA: o Devil Bringer pelo funil do Kai Kai; o Rasgo, o Atalho e o juiz pela mesma tela");
+		_kaiKaiEmCurso.Clear();
+		LimparTudoDaBancada();
+		var nus = new List<string>();
+
+		ServerPlayer demo = ForjarComSkills("Demonio", CorredorLivre(12), 5_000, [PathDoDevilBringerKK], efeitosDeSkill: true);
+		EscutaDoKaiKai = [];
+		List<string> falas = ApertarEOuvir(demo, "Devil_Bringer");
+		nus.AddRange(falas);
+		List<DestinoDoKaiKai> tela = DaTelaKK(demo, out string verbo);
+		string[] onze = [.. DestinosDoDevilBringerG11.Where(d => _catalogo?.Get(d) != null)];
+		AfirmarKK("10a. Devil_Bringer nu: a TELA do Kai Kai com o verbo Devil_Bringer -- os onze sem o Ceu, na ordem, e os mundos do livro",
+				  verbo == "Devil_Bringer" && onze.Length == 11 && tela.Take(11).Select(d => d.Chave).SequenceEqual(onze)
+				  && !tela.Exists(d => d.Chave == "Heaven") && tela.Exists(d => d.Chave == m.ChaveA && d.Gerado)
+				  && Disse(falas, "na tela do Devil Bringer"), $"{verbo} | {TelaEmTexto(tela)} | {Ultimos(falas)}");
+
+		double kiAntes = demo.Ficha.Ki;
+		UsarHabilidade(demo, "Devil_Bringer:Namek");
+		bool concentrou = FaseDoKaiKaiDeTeste(demo.Id) != null;
+		TerminarOKaiKaiDeTeste(demo.Id);
+		AfirmarKK("10b. Devil_Bringer:Namek concentra como o Kai Kai, chega em Namek e paga SO o preco do Kai Kai (antes zerava o Ki)",
+				  concentrou && demo.Zone.Name == "Namek" && Math.Abs(demo.Ficha.Ki - (kiAntes - CustoDoKaiKai)) < 1e-6,
+				  $"concentrou {concentrou}, {demo.Zone.Name}, Ki {demo.Ficha.Ki:0} (antes {kiAntes:0}, preco {CustoDoKaiKai:0})");
+
+		ServerPlayer demo2 = ForjarComSkills("Demonio2", CorredorLivre(12), 5_000, [PathDoDevilBringerKK], efeitosDeSkill: true);
+		falas = ApertarEOuvir(demo2, "Devil_Bringer:Heaven");
+		AfirmarKK("10c. Devil_Bringer:Heaven recusa (o Ceu nao e dele), com o Ki intacto e sem salto",
+				  Disse(falas, "Ceu") && Math.Abs(demo2.Ficha.Ki - demo2.Ficha.MaxKi) < 1e-9 && FaseDoKaiKaiDeTeste(demo2.Id) == null,
+				  Ultimos(falas));
+
+		demo2.Ficha.Ki = CustoDoKaiKai / 2;
+		EscutaDoKaiKai = [];
+		falas = ApertarEOuvir(demo2, "Devil_Bringer");
+		AfirmarKK("10d. Devil_Bringer com Ki abaixo do preco: a tela nao abre, e a recusa diz de quem e o preco ('o Devil Bringer pede')",
+				  DaTelaKK(demo2).Count == 0 && Disse(falas, "o Devil Bringer pede"), Ultimos(falas));
+
+		ServerPlayer rasgo = ForjarComSkills("Rasgador", CorredorLivre(12), 5_000, [PathDoRasgoKK], efeitosDeSkill: true);
+		EscutaDoKaiKai = [];
+		falas = ApertarEOuvir(rasgo, "RiftTeleport");
+		nus.AddRange(falas);
+		tela = DaTelaKK(rasgo, out verbo);
+		string[] doRasgo = [.. DestinosDoRasgoG4.Where(d => _catalogo?.Get(d) != null)];
+		AfirmarKK("10e. RiftTeleport nu: a tela com o verbo RiftTeleport, os destinos do rasgo que tem mapa e nenhum mundo gerado",
+				  verbo == "RiftTeleport" && tela.Select(d => d.Chave).SequenceEqual(doRasgo) && !tela.Exists(d => d.Gerado)
+				  && Disse(falas, "na tela do rasgo"), $"{verbo} | {TelaEmTexto(tela)} | {Ultimos(falas)}");
+
+		ServerPlayer atalho = ForjarComSkills("Atalhador", CorredorLivre(12), 5_000, [PathDoAtalhoKK], efeitosDeSkill: true);
+		EscutaDoKaiKai = [];
+		falas = ApertarEOuvir(atalho, "Holy_Shortcut");
+		nus.AddRange(falas);
+		tela = DaTelaKK(atalho, out verbo);
+		UsarHabilidade(atalho, "Holy_Shortcut:Arconia");
+		// (2026-12-08, pedido 319) o Atalhador nao tem trono: o lado do God Realm e so do Anjo (a familia 11), e a tela dele so tem Arconia
+		AfirmarKK("10f. Holy_Shortcut nu de quem NAO e Anjo: a tela so com Arconia (o pedido 319); o clique (`Holy_Shortcut:Arconia`, a chave) salta",
+				  verbo == "Holy_Shortcut" && tela.Select(d => d.Chave).SequenceEqual(new[] { "Arconia" }) && atalho.Zone.Name == "Arconia",
+				  $"{verbo} | {TelaEmTexto(tela)} | {atalho.Zone.Name} | {Ultimos(falas)}");
+
+		ServerPlayer juiz = ForjarComSkills("Juiz", CorredorLivre(12), 5_000, [PathDoJuizKK], efeitosDeSkill: true);
+		EscutaDoKaiKai = [];
+		falas = ApertarEOuvir(juiz, "Go_To_Heaven_Or_Hell");
+		nus.AddRange(falas);
+		tela = DaTelaKK(juiz, out verbo);
+		UsarHabilidade(juiz, "Go_To_Heaven_Or_Hell:Hell");
+		AfirmarKK("10g. Go_To_Heaven_Or_Hell nu: a tela com o Ceu e o Inferno, sem mandar digitar; o clique (`:Hell`, a chave) atravessa",
+				  verbo == "Go_To_Heaven_Or_Hell" && tela.Select(d => d.Chave).SequenceEqual(new[] { "Heaven", "Hell" })
+				  && !Disse(falas, "Go_To_Heaven_Or_Hell:") && juiz.Zone.Name == "Hell",
+				  $"{verbo} | {TelaEmTexto(tela)} | {juiz.Zone.Name} | {Ultimos(falas)}");
+
+		(ServerPlayer kai, _, _) = CenaKK();
+		nus.AddRange(ApertarEOuvir(kai, "Kai_Kai"));
+		AfirmarKK("10h. nenhum dos cinco apertos nus manda digitar ('para ir:')", !Disse(nus, "para ir:"), Ultimos(nus));
+
+		KaiKaiListaNoChatDeTeste = true;
+		try
+		{
+			ServerPlayer demo3 = ForjarComSkills("Demonio3", CorredorLivre(12), 5_000, [PathDoDevilBringerKK], efeitosDeSkill: true);
+			EscutaDoKaiKai = [];
+			falas = ApertarEOuvir(demo3, "Devil_Bringer");
+			AfirmarKK("10i. (defeito injetado: a lista volta pro chat) a tela nao vai, e o chat manda digitar o verbo do Devil Bringer",
+					  DaTelaKK(demo3).Count == 0 && Disse(falas, "para ir: Devil_Bringer"), Ultimos(falas));
+		}
+		finally { KaiKaiListaNoChatDeTeste = false; }
+	}
+
+	// =====================================================================
+	// 11) SO O ANJO ABRE O GOD REALM (2026-12-08, pedido 319)
+	// =====================================================================
+	/// <summary>A chave do cargo de Anjo (`Ranks.cs`), escrita aqui de novo: a regua nao pergunta a chave ao codigo que ela mede.</summary>
+	private const string CargoDoAnjoKK = "angel";
+
+	/// <summary>A chave do cargo que reivindica o atalho e fica so com o lado de Arconia (`Ranks.cs`).</summary>
+	private const string CargoDoGuardiaoKK = "arconianguardian";
+
+	/// <summary>A frase de quem nao e Anjo e pede o God Realm (a mesma do `AtalhoSagradoG8`).</summary>
+	private const string FraseDoCumeKK = "só o Anjo abre o caminho pro God Realm.";
+
+	/// <summary>
+	/// O dono: "Somente cargo anjo poderia abrir o god realm, e mt op pra maioria dos ranks". Os tronos sao os de verdade (`Ocupar`, sem
+	/// gravar: o personagem vai junto e a vaga nao se prende de novo) e voltam como estavam no fim; cada corpo de trono tem conta propria
+	/// (os forjados dividem a `bancada_projetil`, e um trono nela faria de todos eles o mesmo cargo). O tique de 1 Hz e o
+	/// `ReconciliarDadiva` de cada jogador: a bancada o chama direto (corpo forjado nao e jogador, e o tique o pularia).
+	/// </summary>
+	private void OAtalhoDoAnjoKK()
+	{
+		GD.Print("[kaikai] -- 11) SO O ANJO ABRE O GOD REALM: o Anjo ve e chega; o Arconian Guardian e a copia ensinada ficam com Arconia");
+		_kaiKaiEmCurso.Clear();
+		LimparTudoDaBancada();
+		var tronosAntes = new Dictionary<string, string>(_tronos, StringComparer.OrdinalIgnoreCase);
+		var personagensAntes = new Dictionary<string, (string Conta, int Slot, string Nome)>(_personagensDosTronos, StringComparer.OrdinalIgnoreCase);
+		try
+		{
+			ServerPlayer novo = ForjarComSkills("AnjoNovo", CorredorLivre(12), 5_000, efeitosDeSkill: true);
+			novo.Conta = "bancada_kaikai_anjo";
+			bool antesDoTrono = novo.Livro!.Sabe(PathDoAtalhoKK);
+			Ocupar(CargoDoAnjoKK, novo);
+			ReconciliarDadiva(novo);
+			AfirmarKK("11a. o tique DA o Atalho Sagrado a quem senta no trono de Anjo (o kit do cargo, o pedido 319)",
+					  !antesDoTrono && CargoDe(novo) == CargoDoAnjoKK && novo.Livro.Sabe(PathDoAtalhoKK),
+					  $"antes do trono {antesDoTrono}; cargo '{CargoDe(novo)}'; sabe {novo.Livro.Sabe(PathDoAtalhoKK)}");
+
+			ServerPlayer guardiao = ForjarComSkills("Guardiao", CorredorLivre(12), 5_000, efeitosDeSkill: true);
+			guardiao.Conta = "bancada_kaikai_guardiao";
+			Ocupar(CargoDoGuardiaoKK, guardiao);
+			ReconciliarDadiva(guardiao);
+			EscutaDoKaiKai = [];
+			List<string> falas = ApertarEOuvir(guardiao, "Holy_Shortcut");
+			List<DestinoDoKaiKai> tela = DaTelaKK(guardiao, out string verbo);
+			AfirmarKK("11b. o Arconian Guardian continua com o atalho (o tique o da), mas a tela dele so tem Arconia -- sem o God Realm",
+					  guardiao.Livro!.Sabe(PathDoAtalhoKK) && verbo == "Holy_Shortcut" && tela.Select(d => d.Chave).SequenceEqual(new[] { "Arconia" }),
+					  $"sabe {guardiao.Livro.Sabe(PathDoAtalhoKK)} | {verbo} | {TelaEmTexto(tela)} | {Ultimos(falas)}");
+
+			ZoneKey ondeEstava = guardiao.Zone;
+			double kiAntes = guardiao.Ficha.Ki;
+			EscutaDoKaiKai = [];
+			falas = ApertarEOuvir(guardiao, "Holy_Shortcut:God_Realm");
+			List<string> falasDoCume = ApertarEOuvir(guardiao, "Holy_Shortcut:cume");
+			AfirmarKK("11c. o God Realm DIGITADO pelo Arconian Guardian (e o apelido 'cume') e recusado com a frase do Anjo -- o Ki intacto, sem salto",
+					  Disse(falas, FraseDoCumeKK) && Disse(falasDoCume, FraseDoCumeKK) && guardiao.Zone.Equals(ondeEstava)
+					  && Math.Abs(guardiao.Ficha.Ki - kiAntes) < 1e-9 && DaTelaKK(guardiao).Count == 0,
+					  $"{guardiao.Zone.Name}, Ki {guardiao.Ficha.Ki:0} (antes {kiAntes:0}) | {Ultimos(falas)} | {Ultimos(falasDoCume)}");
+
+			// a copia ENSINADA sem trono: a que o Bio herda de um doador com o cargo (`SangueDoBio.cs`), e que o tique nunca tira
+			ServerPlayer herdeiro = ForjarComSkills("Herdeiro", CorredorLivre(12), 5_000, efeitosDeSkill: true);
+			herdeiro.Conta = "bancada_kaikai_herdeiro";
+			herdeiro.Livro!.DarComoEnsinada(PathDoAtalhoKK);
+			ReconciliarDadiva(herdeiro);
+			EscutaDoKaiKai = [];
+			List<string> falasNu = ApertarEOuvir(herdeiro, "Holy_Shortcut");
+			tela = DaTelaKK(herdeiro);
+			ondeEstava = herdeiro.Zone;
+			kiAntes = herdeiro.Ficha.Ki;
+			falas = ApertarEOuvir(herdeiro, "Holy_Shortcut:God_Realm");
+			AfirmarKK("11d. a copia ENSINADA sem trono (a do Bio) fica no livro, mas so com Arconia -- e o God Realm digitado e recusado com o Ki intacto",
+					  herdeiro.Livro.Sabe(PathDoAtalhoKK) && CargoDe(herdeiro).Length == 0 && tela.Select(d => d.Chave).SequenceEqual(new[] { "Arconia" })
+					  && Disse(falas, FraseDoCumeKK) && herdeiro.Zone.Equals(ondeEstava) && Math.Abs(herdeiro.Ficha.Ki - kiAntes) < 1e-9,
+					  $"sabe {herdeiro.Livro.Sabe(PathDoAtalhoKK)}; cargo '{CargoDe(herdeiro)}' | {TelaEmTexto(tela)} | {herdeiro.Zone.Name} "
+					  + $"| {Ultimos(falasNu)} | {Ultimos(falas)}");
+
+			// o Anjo que salta tem o atalho no livro desde a forja (e nao pelo tique): a regua da tela e do salto nao depende da 11a
+			Vec2 chao = CorredorLivre(12);
+			ServerPlayer anjo = ForjarComSkills("Anjo", chao, 5_000, [PathDoAtalhoKK], efeitosDeSkill: true);
+			anjo.Conta = "bancada_kaikai_anjo_salta";
+			ServerPlayer colado = Forjar("ColadoNoAnjo", chao + new Vec2(ZoneCollision.TileSize, 0), bp: 1_000);
+			Ocupar(CargoDoAnjoKK, anjo);
+			EscutaDoKaiKai = [];
+			falas = ApertarEOuvir(anjo, "Holy_Shortcut");
+			tela = DaTelaKK(anjo, out verbo);
+			List<string> falasDoSalto = ApertarEOuvir(anjo, "Holy_Shortcut:God_Realm");
+			AfirmarKK("11e. o ANJO ve o God Realm e Arconia na tela, e o clique (`Holy_Shortcut:God_Realm`) o leva ao God Realm -- com quem estava colado",
+					  verbo == "Holy_Shortcut" && tela.Select(d => d.Chave).SequenceEqual(new[] { "God_Realm", "Arconia" })
+					  && anjo.Zone.Name == "God_Realm" && colado.Zone.Name == "God_Realm",
+					  $"{verbo} | {TelaEmTexto(tela)} | anjo em {anjo.Zone.Name}, colado em {colado.Zone.Name} | {Ultimos(falas)} | {Ultimos(falasDoSalto)}");
+
+			CumeAbertoATodosDeTeste = true;
+			try
+			{
+				_saltoPronto.Remove(guardiao.Id);
+				guardiao.Ficha.Ki = guardiao.Ficha.MaxKi;
+				EscutaDoKaiKai = [];
+				ApertarEOuvir(guardiao, "Holy_Shortcut");
+				List<DestinoDoKaiKai> comDefeito = DaTelaKK(guardiao);
+				falas = ApertarEOuvir(guardiao, "Holy_Shortcut:God_Realm");
+				AfirmarKK("11f. (defeito injetado: o God Realm aberto a todo cargo) as reguas de 11b e 11c REPROVAM -- o Arconian Guardian o ve e chega nele",
+						  comDefeito.Exists(d => d.Chave == "God_Realm") && guardiao.Zone.Name == "God_Realm" && !Disse(falas, FraseDoCumeKK),
+						  $"{TelaEmTexto(comDefeito)} | {guardiao.Zone.Name} | {Ultimos(falas)}");
+			}
+			finally { CumeAbertoATodosDeTeste = false; }
+		}
+		finally
+		{
+			CumeAbertoATodosDeTeste = false;
+			_tronos.Clear();
+			foreach (var kv in tronosAntes) _tronos[kv.Key] = kv.Value;
+			_personagensDosTronos.Clear();
+			foreach (var kv in personagensAntes) _personagensDosTronos[kv.Key] = kv.Value;
+		}
 	}
 
 	/// <summary>Esta posicao cai numa celula em que um corpo a pe fica (`ServeDeChao`: nem parede, nem beirada, nem agua, nem nuvem)?</summary>

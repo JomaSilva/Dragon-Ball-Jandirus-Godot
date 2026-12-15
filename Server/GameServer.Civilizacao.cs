@@ -44,6 +44,58 @@ public sealed partial class GameServer
 	/// <summary>A cidade desta zona, se ela e um mundo com civilizacao carregado.</summary>
 	internal CidadeProcedural? CidadeDa(ZoneKey zona) => _cidades.GetValueOrDefault(zona.Hash);
 
+	// (2026-12-15, o pedido 393) A porta identifica a casa mesmo se o primeiro golpe ja levou a fachada.
+	private IEnumerable<CidadeProcedural> CidadesDoCerco(ZoneKey zona)
+	{
+		if (zona.Kind == ZoneKey.KindPremade) return Bairros.De(zona.Name);
+		return CidadeDa(zona) is { } c ? [c] : [];
+	}
+
+	// (2026-12-15, o pedido 393) A porta aberta por um visitante ainda esta de pe. O piso livre tambem faz parte da casa.
+	// A cidade gerada continua com o teste das paredes do gerador.
+	private static bool ParteDeCasaDePe(ZoneCollision mapa, CidadeProcedural.Casa casa, int x, int y, HashSet<(int X, int Y)>? caidas) =>
+		casa.Contem(x, y) && (mapa.CasaDoBairro(x, y) ? caidas?.Contains((x, y)) != true : !mapa.Aberta(x, y) && mapa.BloqueadaNoArquivo(x, y));
+
+	private IEnumerable<(int X, int Y)> AlvosDaCidade(ZoneKey zona)
+	{
+		if (MapaDaZonaOuCatalogo(zona) is not { } mapa) yield break;
+		var caidas = _cenarioCaido.GetValueOrDefault(ChaveDeEstado(zona));
+		// (2026-12-15, o pedido 393) Com as cidades maiores, indexar as obras uma vez por busca em vez de percorrer a lista a cada casa.
+		var ocupadas = _noChao.Where(o => o.Zona.Equals(zona)).Select(o => Jandirus.Core.Tech.CatalogoDeObras.Celula(o.X, o.Y)).ToHashSet();
+		foreach (var bairro in CidadesDoCerco(zona))
+			foreach (var casa in bairro.Casas)
+				if (AindaDePe(casa)) yield return casa.Porta;
+
+		bool AindaDePe(CidadeProcedural.Casa casa)
+		{
+			for (int y = casa.Y; y < casa.Y + casa.Altura; y++)
+				for (int x = casa.X; x < casa.X + casa.Largura; x++)
+					if (ParteDeCasaDePe(mapa, casa, x, y, caidas) && BlocoEm(zona, x, y) == null
+						&& !ocupadas.Contains((x, y)) && !RochaNaCelula(zona, x, y)) return true;
+			return false;
+		}
+	}
+
+	private bool AtacarCidade(ZoneKey zona, int x, int y, ServerPlayer vilao)
+	{
+		if (!vilao.Zone.Equals(zona) || MapaDaZonaOuCatalogo(zona) is not { } mapa) return false;
+		Vec2 porta = mapa.CentroDaCelula(x, y);
+		if ((vilao.Pos - porta).Length > AlcanceDoCerco || NaZonaSeguraDoNascimento(zona, porta)) return false;
+		var caidas = _cenarioCaido.GetValueOrDefault(ChaveDeEstado(zona));
+		foreach (var bairro in CidadesDoCerco(zona))
+			foreach (var c in bairro.Casas)
+			{
+				if (c.Porta != (x, y)) continue;
+				bool caiu = false;
+				for (int cy = c.Y; cy < c.Y + c.Altura; cy++)
+					for (int cx = c.X; cx < c.X + c.Largura; cx++)
+						if (ParteDeCasaDePe(mapa, c, cx, cy, caidas))
+							caiu |= DerrubarParteDoCenario(zona, cx, cy, zona.Kind == ZoneKey.KindProcedural);
+				return caiu;
+			}
+		return false;
+	}
+
 	/// <summary>
 	/// O MOLDE DO POVO DESTE MUNDO, montado uma vez e guardado no catalogo: o habitante comum (`cidadao`) com a raca procedural, os nomes
 	/// dela, os dois generos e o poder multiplicado pela gravidade. A raca entra no catalogo de racas junto. Nulo sem os catalogos.

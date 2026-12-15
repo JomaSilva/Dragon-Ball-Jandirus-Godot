@@ -283,10 +283,10 @@ public sealed partial class GameServer
 	/// up, down, shielding, or flying to do this."* Portada literal -- carregando (`Carregando`), com o
 	/// Ki Shield de pe (`EscudoDePeG3`) ou voando (`Voando`) a cor nao muda, e o jogador ouve por que.
 	///
-	/// ============================ SO A DO TIRO, E NAO A DA AURA -- DIVERGENCIA DECLARADA ============================
-	/// O verb do DM chama `Aura_Color()` e `Blast_Color()` em sequencia. A cor da AURA deste port e
-	/// sorteada por decisao do dono (ver a criacao em `GameServer.cs`: *"o dono pediu a sorteada"*), e
-	/// este lote e sobre os ataques de ki; a aura fica como esta.
+	/// ============================ E A AURA VEM JUNTO (2026-12-11, o pedido 363) ============================
+	/// O verb do DM chama `Aura_Color()` e `Blast_Color()` em sequencia, e este port so escreve a do TIRO -- mas a aura do jogador
+	/// SEGUE o ki (o dono: *"Aura segue o ki"*; ver `CorDeAura.DaFicha`), entao trocar o ki aqui troca a aura junto, pelo mesmo
+	/// `ReapresentarAparencia`. Nao ha campo de aura pra escrever: o do jogador fica nulo (`AccountStore.ParaJogador`).
 	/// ==================================================================================================
 	///
 	/// `sortear` = o `rand(0,255)` por canal da criacao (`CharacterCreation.dm:28-30`), pelo mesmo

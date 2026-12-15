@@ -61,7 +61,9 @@ public sealed partial class GameServer
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl) || FichaOuNulo(pl)?.Missao is not { Npc: > 0 } m
 			|| !_players.TryGetValue(m.Npc, out ServerPlayer? f)) return;
-		f.Ficha.KO = true;
+		// (2026-12-09, o pedido 344) o nocaute de verdade (`Nocautear`, com o relogio): o foragido derrotado agora fica no chao enquanto ele
+		// dura, e o `KO` escrito na mao, sem relogio, o deixaria caido pra sempre
+		Nocautear(f);
 		AoPerderALuta(f, pl, morreu: false);
 	}
 }

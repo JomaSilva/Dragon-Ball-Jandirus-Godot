@@ -80,7 +80,9 @@ public static class Companheiros
 
 	// Os numeros sao os das tres capsulas e dos tres `mob/npc/pet` (`companion_list.dm:86-108` e `:222-289`):
 	// `linked_mob_bp`, `linked_bp_mod`, `linked_mob_intelligence`, e o `MaxKi`/`KiMod` do tipo.
-	public static readonly Especie DoSaibaman = new("Saibaman", "Saibaman", 1000, 0.8, 2, 5, 1);
+	// (2026-12-15, o pedido 389) Os 5 de Ki originais derrubam o voo no primeiro tique. Aos 45 cabem a decolagem
+	// (3,2), os 3 segundos que a IA pede (7 por segundo) e a reserva de pouso (4 vezes os 5 que derrubam).
+	public static readonly Especie DoSaibaman = new("Saibaman", "Saibaman", 1000, 0.8, 2, 45, 1);
 	public static readonly Especie DaBoneca = new("Doll", "SpiritDoll", 1, 0.7, 8, 100, 2);
 	public static readonly Especie DoInterceptador = new("Interceptor", RacaDoInterceptador, 1, 0.5, 4, 5, 1);
 

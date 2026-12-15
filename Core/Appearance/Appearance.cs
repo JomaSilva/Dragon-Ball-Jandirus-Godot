@@ -104,14 +104,15 @@ public sealed class Appearance
     /// sorteada no nascimento -- `AuraR/G/B = rand(0,255)` (`CharacterCreation.dm:25-27`), somada
     /// (`ICON_ADD`) sobre a `colorablebigaura` em `:32-40`.
     ///
-    /// NULO NAO E "sem cor", E "ainda nao escrita": quem le DERIVA de nome + instante de criacao
-    /// (<see cref="CorDeAura.De"/>), que e o par que todo save ja tem. Por isso um personagem de
-    /// antes desta funcionalidade nao precisa de ramo de migracao nenhum -- ele cai na MESMA regra
-    /// do personagem novo, e a cor dele e estavel entre logins porque a conta e pura.
+    /// NULO NAO E "sem cor", E "derive": quem le passa pelo funil <see cref="CorDeAura.DaFicha"/>.
+    /// (2026-12-11, o pedido 363) A AURA SEGUE O KI -- o dono: *"sincronize a cor da aura com a cor padrao dos ataques de ki do
+    /// personagem"*, e escolheu *"Aura segue o ki"*. Nulo, a aura e a do <see cref="CorKi"/> levada pra faixa da folha do DM
+    /// (<see cref="CorDeAura.DoKi"/>), e a chama acesa (a conta mais viva do pedido 233) sai no tom do ki. NO JOGADOR O CAMPO FICA
+    /// NULO: o `AccountStore.ParaJogador` o anula em todo login, e o sorteio que todo save de antes tem aqui (o
+    /// <see cref="CorDeAura.De"/>, de nome + instante de criacao, gravado no primeiro `Persistir`) sai sem ramo de migracao.
     ///
-    /// E POR ISSO O CAMPO EXISTE MESMO SENDO DERIVAVEL: ele e o OVERRIDE. O DM deixa o jogador
-    /// trocar a cor depois (o verb `Aura_Color()`, `CharacterCreation.dm:129-151`), e esse dia
-    /// escreve aqui sem que ninguem mais precise saber. E a mesma semantica de
+    /// PREENCHIDO E O OVERRIDE, e ganha do ki: o NPC e o bicho, que sorteiam a deles pelo LUGAR onde nasceram
+    /// (<see cref="CorDeAura.DeSemente"/>), e os palcos das bancadas. E a mesma semantica de
     /// <see cref="CorCabelo"/> / <see cref="CorOlho"/>: nulo = o padrao, preenchido = a escolha.
     ///
     /// ANULAVEL TAMBEM POR SEGURANCA DE SAVE, e isso foi MEDIDO nas duas direcoes (save velho no
@@ -157,6 +158,9 @@ public sealed class Appearance
     /// pura de nome + instante de criacao, que todo save ja tem. Sem ramo de migracao, sem campo
     /// obrigatorio, e estavel entre logins. O campo existe pelo mesmo motivo do outro -- ser o
     /// OVERRIDE do dia em que houver uma tela pra escolher.
+    ///
+    /// (2026-12-11, o pedido 363) E A AURA DO JOGADOR SAI DAQUI: o funil <see cref="CorDeAura.DaFicha"/> leva esta cor pra faixa da
+    /// folha do DM (<see cref="CorDeAura.DoKi"/>). Trocar o ki (o `ca_cor`, a mesa de tecnicas) troca a aura junto.
     /// </summary>
     public Rgb? CorKi;
 
@@ -473,6 +477,36 @@ public static class CorDeAura
     /// </summary>
     public static Rgb De(string nome, long criadoEm) =>
         DeSemente(Jandirus.Core.Forms.LimiaresPessoais.SementeDe(nome, criadoEm));
+
+    /// <summary>
+    /// (2026-12-11, o pedido 363) A COR DA AURA QUE SEGUE O KI -- o dono: *"sincronize a cor da aura com a cor padrao dos ataques de
+    /// ki do personagem, e estranho o a aura ser rosa mas os ataques de ki serem verdes"*; perguntado, escolheu *"Aura segue o ki"*.
+    ///
+    /// O KI E O SORTEIO CRU DO DM (<see cref="CorDoTiro"/>, um `rand(0,255)` por canal) e a aura mora na FAIXA DA FOLHA (cada canal de
+    /// <see cref="PicoDaFolha"/> a 255): cada canal vai a `200 + 55 x c / max`, com `max` o canal mais forte do ki. O mais forte fica
+    /// em 255 e os outros descem ate 200 na proporcao deles -- e a conta mais viva do pedido 233 (<see cref="Viva"/>) desfaz
+    /// exatamente isso: a chama acesa sai em `255 x c / max`, o ki no brilho maximo, no MESMO tom e na MESMA saturacao. Ki verde
+    /// (0,120,50) -> faixa (200,255,223) -> chama (0,255,107); o rosa (200,40,160) -> (255,211,244) -> (255,51,204).
+    ///
+    /// KI SEM TOM (cinza, branco ou o preto) DA A AURA BRANCA: os tres canais iguais vao a 255. O preto (`max` zero) nao tem
+    /// proporcao nenhuma e cai no mesmo branco dos cinzas, sem dividir por zero.
+    /// </summary>
+    public static Rgb DoKi(Rgb ki)
+    {
+        int max = Math.Max(ki.R, Math.Max(ki.G, ki.B));
+        if (max == 0) return Rgb.Branco;
+        byte Levar(byte c) => (byte)Math.Round(PicoDaFolha + (255.0 - PicoDaFolha) * c / max);
+        return new Rgb(Levar(ki.R), Levar(ki.G), Levar(ki.B));
+    }
+
+    /// <summary>
+    /// (2026-12-11, o pedido 363) A COR DA AURA DE UMA FICHA -- o FUNIL UNICO: o cliente (`Aura.CorPessoalDe`), o log de entrada do
+    /// servidor e as bancadas leem por aqui, e ninguem le o <see cref="Appearance.CorAura"/> cru. Preenchido, ele e OVERRIDE e ganha
+    /// (o NPC, o bicho, os palcos de bancada); nulo -- todo jogador --, a aura vem do <see cref="Appearance.CorKi"/>
+    /// (<see cref="DoKi"/>). Sem nenhum dos dois (uma ficha montada na mao) devolve nulo, e quem chama escolhe a reserva: o cliente
+    /// pinta o `Aura.CorDoKiCru`.
+    /// </summary>
+    public static Rgb? DaFicha(Appearance ap) => ap.CorAura ?? (ap.CorKi is { } ki ? DoKi(ki) : (Rgb?)null);
 }
 
 /// <summary>

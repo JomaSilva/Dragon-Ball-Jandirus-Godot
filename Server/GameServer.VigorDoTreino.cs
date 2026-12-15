@@ -38,11 +38,12 @@ public sealed partial class GameServer
 	/// na briga...): elas dizem o que fazer agora, e esta diz quanto esperar.
 	///
 	///   * EXAUSTO (o vigor nao paga nem um passe -- a mesma pergunta do corte, `Cansaco.AguentaTreinar`): recusado JA NO PEDIDO, com
-	///     quanto falta de descanso e que e a comida que recupera (`Cansaco.FraseDoTreinoRecusado`); o cliente larga a pose, como em toda
-	///     recusa. Antes o pedido passava e o treino caia no primeiro passe.
+	///     quanto falta de descanso e que e a comida que recupera (`Cansaco.FraseDoTreinoRecusado`; pro morto, so o quanto falta --
+	///     2026-12-07, o pedido 314, o dono: *"la n tem comida"*); o cliente larga a pose, como em toda recusa. Antes o pedido passava e o
+	///     treino caia no primeiro passe.
 	///   * COM O ESTOMAGO VAZIO: o aviso de que sem comida o vigor nao volta, A CADA TENTATIVA -- na recusa ele vem dentro da frase; aceito,
-	///     numa linha propria. Quem tem o vigor travado no cheio (o Majin, o androide de energia infinita, o morto) nao ouve: pra ele comida
-	///     nao conta.
+	///     numa linha propria. Quem tem o vigor travado no cheio (o Majin, o androide de energia infinita) nao ouve: pra ele comida nao conta.
+	///     Nem o morto (2026-12-07, o pedido 314): ele digere sem comida (`Nutricao.Digerir`) -- o dono: *"la n tem comida"*.
 	/// </summary>
 	private bool PedidoDeTreinoAguenta(ServerPlayer pl)
 	{
@@ -53,11 +54,11 @@ public sealed partial class GameServer
 			double falta = Cansaco.SegundosAteAguentarTreinar(f, SegundosPorFicha);
 			GD.Print($"[server] {pl.Name}: o pedido de treinar foi recusado (exausto: vigor {f.stamina / Math.Max(f.maxstamina, 1e-9):P1}, "
 					 + $"nutricao {f.CurrentNutrition:0.##}, falta {(double.IsFinite(falta) ? $"{falta:0.#} s" : "sem fim")})");
-			Avisar(pl, Cansaco.FraseDoTreinoRecusado(falta));
+			Avisar(pl, Cansaco.FraseDoTreinoRecusado(falta, f.dead));
 			MandarEfeito(pl, Jandirus.Core.Stats.TreinoEMeditacao.EfeitoDeQueCaiu, 0);
 			return false;
 		}
-		if (f.CurrentNutrition <= 0 && !Nutricao.VigorSempreCheio(f) && !EstomagoVazioCaladoDeTeste)
+		if (f.CurrentNutrition <= 0 && !f.dead && !Nutricao.VigorSempreCheio(f) && !EstomagoVazioCaladoDeTeste)
 			Avisar(pl, Cansaco.AvisoDoEstomagoVazio);
 		return true;
 	}

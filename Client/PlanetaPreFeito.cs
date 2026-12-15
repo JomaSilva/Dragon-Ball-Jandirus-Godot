@@ -29,6 +29,58 @@ public partial class PlanetaPreFeito : Planeta
 {
 	private PintorDePedacos? _pintor;
 
+	// (2026-12-15, o pedido 393) A fachada e o interior ocupam os mesmos tiles. So a casa do olho troca de desenho.
+	private TileMapLayer? _bairros, _moveisDosBairros;
+	private Vector2I? _celulaVisitada;
+	private string _zonaDosBairros = "";
+	internal CidadeProcedural.Casa? CasaRevelada { get; private set; }
+
+	private static void PintarNoBairro(TileMapLayer camada, Vector2I celula, TileVisual tile)
+	{
+		if (PlanetaProcedural.Resolver(tile, out int fonte, out Vector2I quadro))
+			camada.SetCell(celula, fonte, quadro);
+	}
+
+	internal bool VisitarCasa(Vector2I? pes)
+	{
+		if (_bairros == null || _celulaVisitada == pes) return false;
+		_celulaVisitada = pes;
+		CidadeProcedural.Casa? nova = null;
+		if (pes is { } p && Bairros.CasaEm(_zonaDosBairros, p.X, p.Y) is { } c && (c.Porta == (p.X, p.Y) || c.Interior(p.X, p.Y)))
+			nova = c;
+		if (nova == CasaRevelada) return false;
+		if (CasaRevelada is { } anterior) DesenharCasa(anterior, dentro: false);
+		CasaRevelada = nova;
+		if (nova is { } atual) DesenharCasa(atual, dentro: true);
+		return true;
+	}
+
+	private void DesenharCasa(CidadeProcedural.Casa c, bool dentro)
+	{
+		if (_bairros == null || _moveisDosBairros == null) return;
+		var bairro = Bairros.De(_zonaDosBairros).First(b => b.Casas.Contains(c));
+		var parede = bairro.Fachadas![c.Material].Parede;
+		var piso = Bairros.Piso(c);
+		for (int y = c.Y; y < c.Y + c.Altura; y++)
+			for (int x = c.X; x < c.X + c.Largura; x++)
+			{
+				// A frente de cada ala, inclusive o piso do vao da porta, continua no lugar.
+				if (!c.Contem(x, y) || !c.Contem(x, y + 1)) continue;
+				var celula = new Vector2I(x, y);
+				// AplicarEstrago apaga as duas camadas. Nem a saida para o cache pode repor o que ja caiu.
+				if (_bairros.GetCellSourceId(celula) < 0) continue;
+				if (!dentro)
+				{
+					_moveisDosBairros.EraseCell(celula);
+					if (bairro.TileEm(x, y) is { } telha) PintarNoBairro(_bairros, celula, telha);
+					continue;
+				}
+				bool livre = c.Interior(x, y);
+				PintarNoBairro(_bairros, celula, livre ? piso : parede);
+				if (livre && Bairros.Movel(c, x, y) is { } movel) PintarNoBairro(_moveisDosBairros, celula, movel);
+			}
+	}
+
 	/// <summary>
 	/// AS CELULAS DESTE MAPA, como o `.pedacos` as trouxe -- ja lidas, e imutaveis. Quem as le alem do pintor
 	/// e o mapa da aba World (`MapasDosLugares`), numa thread de trabalho: sem isto ele releria 2,5 MB do
@@ -57,7 +109,7 @@ public partial class PlanetaPreFeito : Planeta
 	///
 	/// Idempotente: reentrar numa zona que ficou no cache so repovoa o que a camera quer agora.
 	/// </summary>
-	public void Semear(string arquivo, Vector2? centro = null, Vector2I? vazioEmVoltaDe = null)
+	public void Semear(string arquivo, Vector2? centro = null, Vector2I? vazioEmVoltaDe = null, string zona = "")
 	{
 		if (_pintor == null)
 		{
@@ -76,6 +128,23 @@ public partial class PlanetaPreFeito : Planeta
 			}
 
 			Pedacos = dados;
+
+			// (2026-12-15, o pedido 393) Uma camada pequena fora da paginacao. O estrago da zona apaga a casa para quem chegar depois tambem.
+			if (Bairros.De(zona) is { Count: > 0 } bairros && GetNodeOrNull<TileMapLayer>("Chao")?.TileSet is { } conjunto)
+			{
+				_zonaDosBairros = zona;
+				_bairros = new TileMapLayer { Name = "Bairros", TileSet = conjunto, ZIndex = -1, CollisionEnabled = false };
+				_moveisDosBairros = new TileMapLayer { Name = "MoveisDosBairros", TileSet = conjunto, ZIndex = -1, CollisionEnabled = false };
+				foreach (var bairro in bairros)
+				{
+					// (2026-12-15, o pedido 393) A porta animada fica por cima do piso, sem uma porta fechada pintada por baixo.
+					var vaos = bairro.Casas.ToDictionary(c => c.Porta, c => Bairros.Piso(c));
+					foreach (var (x, y, tile) in bairro.Celulas())
+						PintarNoBairro(_bairros, new Vector2I(x, y), vaos.GetValueOrDefault((x, y), tile));
+				}
+				AddChild(_bairros);
+				AddChild(_moveisDosBairros);
+			}
 			var doArquivo = new FonteDoArquivo(dados, this);
 
 			// O VAZIO SO EXISTE ONDE ALGUEM PEDIU. Toda outra zona continua com a fonte de sempre,

@@ -299,11 +299,16 @@ public partial class RoboDeDesejos : Node
 		janela.ApertarBotao("Pedir");
 		for (double t = 0; t < 3 && srv.SetDoPalcoDeTeste(eu).Pedidos == 0; t += 0.1) yield return 0.1;
 		yield return 0.5;
-		// (2026-10-22) A FORCA DIVIDIDA: o set do palco tem 3 pedidos, e cada um vale um terco da forca -- a riqueza e um terco dos 50.000.000
-		double riqueza = Desejos.ZeniDoDesejo * ConfigDaEstatua.ForcaDeCadaPedido(srv.SetDoPalcoDeTeste(eu).Desejos);
+		// (2026-10-22) A FORCA DIVIDIDA: o set do palco tem 3 pedidos, e cada um vale um terco da forca
+		// (2026-12-09, o pedido 359) ...e a riqueza das esferas comuns sao 3.000.000 divididos pelos pedidos que o set tem: 1.000.000 aqui
+		const double riqueza = 1_000_000;
+		// (2026-12-09, o pedido 359) o rotulo fica o de antes: esta regua ja reprova sem o 359 (o clique na linha sem alvo nao chega
+		// ao CONFIRMAR) e o ciclo compara a falha pelo rotulo sem os numeros
 		Afirmar($"PEDIR concede: +{riqueza:N0} de zeni no servidor (a força dividida pelos 3 pedidos), e UM pedido gasto",
-				Math.Abs((srv.CorpoDosDesejosDeTeste(eu)?.Zeni ?? 0) - (zeniAntes + riqueza)) < 1 && srv.SetDoPalcoDeTeste(eu).Pedidos == 1,
-				$"zeni {zeniAntes:N0} -> {srv.CorpoDosDesejosDeTeste(eu)?.Zeni:N0}, pedidos {srv.SetDoPalcoDeTeste(eu).Pedidos}");
+				srv.SetDoPalcoDeTeste(eu).Desejos == 3 && Math.Abs((srv.CorpoDosDesejosDeTeste(eu)?.Zeni ?? 0) - (zeniAntes + riqueza)) < 1
+				&& srv.SetDoPalcoDeTeste(eu).Pedidos == 1,
+				$"PRECONDICAO o set do palco tem {srv.SetDoPalcoDeTeste(eu).Desejos} pedidos (3); zeni {zeniAntes:N0} -> "
+				+ $"{srv.CorpoDosDesejosDeTeste(eu)?.Zeni:N0}, pedidos {srv.SetDoPalcoDeTeste(eu).Pedidos}");
 		Afirmar("...e a janela continua aberta, de volta na lista, com a contagem nova (restam 2 de 3)",
 				janela.NaTela && janela.EtapaDeTeste == "Lista" && janela.ContagemDesenhada.Contains("2 de 3", StringComparison.Ordinal),
 				janela.ContagemDesenhada);

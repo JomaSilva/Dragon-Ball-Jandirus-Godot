@@ -178,6 +178,21 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
+	/// (2026-12-11, o pedido 369) O PROXIMO MUNDO SEM CAMPEAO: o admin escolheu, antes da limpeza, que o mundo novo nao tenha campeao do
+	/// wipe -- ver o fim de `GameServer.Limpeza.cs`. Roda com a pasta ja limpa: o guardado sai da memoria E do disco (a vassoura poupa o
+	/// arquivo dele de proposito, e o proximo boot o leria de volta). Nada fica esperando o mundo novo.
+	/// </summary>
+	private void DescartarOCampeaoDoWipe()
+	{
+		if (_campeao != null)
+			GD.Print($"[campeao] o proximo mundo nao tem campeao (escolha do admin): '{_campeao.Personagem.Nome}' sai da memoria e do disco");
+		_campeao = null;
+		_corpoDoCampeao = 0;
+		try { if (_store != null && System.IO.File.Exists(CaminhoDoCampeao)) System.IO.File.Delete(CaminhoDoCampeao); }
+		catch (Exception e) { GD.PushWarning($"[campeao] nao deu pra apagar o {ArquivoDoCampeao}: {e.Message}"); }
+	}
+
+	/// <summary>
 	/// O PERSONAGEM DE MAIOR BP BASE de toda conta do disco -- com o save de AGORA de quem esta online (o do disco e o do ultimo autosave, e
 	/// o portao da limpeza ja fechou). Fora as contas de bancada e quem esta abaixo do piso. Nulo = ninguem. Tambem e a linha da previa.
 	/// </summary>

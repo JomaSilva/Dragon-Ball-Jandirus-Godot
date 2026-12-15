@@ -76,6 +76,11 @@ public sealed class RaceCatalog
 		}
 
 		// (2026-10-18) A INTELIGENCIA DO DONO por cima do DM: o Humano dobrada, o Tsufurujin o dobro dela. Ver `InteligenciaDaRaca`.
+		// (2026-12-08, o pedido 327) A CLASSE DO CORPO ROUBADO SE CHAMA "Saiyan Kai"; o `races.json` e gerado do DM, onde ela e "Kaio", e a
+		// chave gerada nao muda (a proxima extracao a refaria). O nome novo le o MESMO bloco de stats.
+		if (cat._protos.TryGetValue("Saiyan", out RaceProto? saiyajin)
+			&& saiyajin.ClassStats.TryGetValue(Forms.Catalogo.ClasseRoseLegada, out Dictionary<string, double>? doKaio))
+			saiyajin.ClassStats[Forms.Catalogo.ClasseRose] = doKaio;
 		InteligenciaDaRaca.Aplicar(cat);
 		return cat;
 	}

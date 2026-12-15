@@ -1132,6 +1132,7 @@ public partial class GameServer
 		quemBate.Ficha.expressedBP = alvo.Ficha.expressedBP = 1_000;
 		quemBate.Ficha.hiddenpotential = 0;
 		quemBate.Ficha.tmp_activ_gains = 0;
+		quemBate.Ficha.aquecimento = quemBate.Ficha.aquecidoAte = 0;   // (2026-12-10, o pedido 364) a barra e o prazo do aquecido: nenhuma medida herda os de outra
 		quemBate.Ficha.BPBuffer = 0;
 		quemBate.Combate.Recarga = 0;
 		quemBate.AtaqueAte = 0;

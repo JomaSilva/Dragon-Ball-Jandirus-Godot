@@ -32,6 +32,10 @@ public partial class MenuJogo
 	/// <summary>O titulo do cartao das amizades em andamento.</summary>
 	internal const string TituloDasAmizades = "Amizades em andamento";
 
+	/// <summary>(2026-12-12, o pedido 366) O titulo do cartao do rival, e o meta `aliado` dele e dos botoes dele (aliado nenhum tem id -1).</summary>
+	internal const string TituloDoRival = "Seu rival";
+	internal const int MetaDoRival = -1;
+
 	/// <summary>A largura minima de um cartao de aliado: cabe no menu minimo, e dois cabem lado a lado na tela larga.</summary>
 	private const float LarguraMinimaDoCartaoDeAliado = 380f;
 
@@ -84,6 +88,8 @@ public partial class MenuJogo
 			foreach (AliadoNaAba a in s.Aliados) CartaoDoAliado(cli, a, fila);
 		}
 
+		// (2026-12-12, o pedido 366) o cartao do rival, logo depois dos aliados -- o dono: *"podendo fica na mesma aba dos npcs companion"*
+		if (s.Rival is { } rival) CartaoDoRival(rival);
 		VBoxContainer am = Cartao(TituloDasAmizades);
 		if (s.Amizades.Count == 0) Nota("Nenhuma amizade em andamento.", am);
 		foreach (AmizadeNaAba z in s.Amizades)
@@ -188,6 +194,50 @@ public partial class MenuJogo
 		c.AddChild(dispensar);
 	}
 
+	/// <summary>
+	/// (2026-12-12, o pedido 366) O CARTAO DO RIVAL: quem ele e, como esta (ao seu lado, a bordo ou em casa; ajudando; caido -- as pilulas
+	/// do cartao do aliado), a raca, a casa, o poder (ESCRITO pelo servidor) e os botoes: "Seguir" ou "Voltar pra casa", e "Ajudar no alvo",
+	/// desligado e com o tempo que falta enquanto a recarga de 6 h corre. O cartao e os botoes levam o meta `aliado` = -1: o robo os acha
+	/// por ai, sem confundir com o "Seguir" de um aliado. O botao so pede: o servidor confere tudo (`GameServer.Rival.cs`, secao 5).
+	/// </summary>
+	private void CartaoDoRival(RivalNaAba r)
+	{
+		bool seguindo = (r.Estado & EstadoDoRival.Seguindo) != 0, noMundo = (r.Estado & EstadoDoRival.NoMundo) != 0;
+		VBoxContainer c = Cartao(TituloDoRival);
+		if (c.GetParent() is PanelContainer card)
+		{
+			card.CustomMinimumSize = new Vector2(LarguraMinimaDoCartaoDeAliado, 0);
+			card.SetMeta("aliado", MetaDoRival);
+			card.SetMeta("titulo", r.Nome);
+		}
+
+		c.AddChild(Cabecalho(r.Nome, Tema.Texto,
+			(seguindo ? (noMundo ? "AO SEU LADO" : "A BORDO") : "EM CASA", seguindo ? Tema.Bom : Tema.TextoFraco),
+			((r.Estado & EstadoDoRival.Ajudando) != 0 ? "AJUDANDO" : "", Tema.Destaque),
+			((r.Estado & EstadoDoRival.Caido) != 0 ? "CAÍDO" : "", Tema.Perigo)));
+		Linha("Raça", Jandirus.Core.Races.NomeDaRaca.Bonito(r.Raca), null, c);
+		Linha("Casa", r.Onde, null, c);
+		Linha("Poder", r.Poder, null, c);
+
+		var ordens = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+		ordens.AddThemeConstantOverride("h_separation", 4);
+		ordens.AddThemeConstantOverride("v_separation", 4);
+		c.AddChild(ordens);
+		Ordem(ordens, seguindo ? Rivalidade.RotuloCasa : Rivalidade.RotuloSeguir, seguindo ? Rivalidade.VerboCasa : Rivalidade.VerboSeguir, "",
+			  MetaDoRival, seguindo ? "ele deixa de seguir você e volta pra casa dele" : "ele passa a seguir você, até por outras zonas");
+		int falta = r.MinutosAteAjuda;
+		var ajudar = new Button
+		{
+			Text = falta > 0 ? $"pronto em {falta / 60}h{falta % 60:00}m" : Rivalidade.RotuloAjudar,
+			Disabled = falta > 0,
+			FocusMode = Control.FocusModeEnum.None,
+			TooltipText = "ele vem lutar contra o alvo que você marcou (duplo clique) -- uma vez a cada 6 horas",
+		};
+		ajudar.SetMeta("aliado", MetaDoRival);
+		ajudar.SetMeta("verbo", Rivalidade.VerboAjudar);
+		ajudar.Pressed += () => GameClient.Instance?.SendVerbo(Rivalidade.VerboAjudar, "");
+		ordens.AddChild(ajudar);
+	}
 	/// <summary>Um botao de ordem: manda o verbo com o argumento, e leva o id do aliado em metadado (o robo acha o botao do cartao certo).</summary>
 	private static void Ordem(Control pai, string rotulo, string verbo, string arg, int aliado, string dica)
 	{

@@ -169,7 +169,8 @@ public sealed partial class GameServer
 	/// </summary>
 	private static void NaBeiraDoDesmaioRj(ServerPlayer pl)
 	{
-		double meioGolpe = Esmagamento.DanoPorSegundo(pl.Ficha) / 2;
+		// (2026-12-07, o pedido 311) o golpe do tique e o deste corpo: o de jogador (o novato aliviado num chao de ate 10x) ou o de NPC
+		double meioGolpe = Esmagamento.DanoPorSegundo(pl.Ficha, EhJogador(pl)) / 2;
 		foreach (BodyPart parte in pl.Combate.Corpo.Partes)
 			if (!parte.Decepado && parte.Papel == Vitalidade.Nucleo) parte.Vida = parte.VidaMax * Regras.LimiarQuebra + meioGolpe;
 		pl.Combate.SincronizarVida();

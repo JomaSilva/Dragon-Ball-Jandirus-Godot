@@ -33,6 +33,11 @@ public static class Habilidades
 	/// </summary>
 	public static void Montar(string raca)
 	{
+		// (2026-12-09, o pedido 343) O "ABSORVER" DESTE CORPO SELA (a dica do Majin) OU BEBE (a do bio)? A pergunta do servidor
+		// (`GameServer.SelaPeloAbsorver`: corpo de Majin que nao e bio): o Majin, e o meio-Majin que sabe o Buu Absorb -- o cliente nao sabe a
+		// raca do pai, e a arvore do Majin so vende a skill pro sangue Majin. Ate o 343 so a raca escolhia, e o meio-Majin lia a dica do bio.
+		bool selaPeloAbsorver = raca == "Majin"
+			|| (!Jandirus.Core.Races.BioAndroids.EhBio(raca) && PosseDoCliente.Atual.SabeTecnica(Jandirus.Core.Combat.AbsorcaoMajin.Verbo));
 		Verbos.Limpar();
 		// `Verbos.Limpar()` apaga TUDO, inclusive os verbs fixos de Other/Admin. Sem isto eles
 		// sumiriam na primeira troca de personagem e so voltariam no relog.
@@ -200,20 +205,25 @@ public static class Habilidades
 		Verbos.Registrar(new Verbo(
 			"Absorver",
 			Verbos.Skills,
-			raca == "Majin"
+			selaPeloAbsorver
 				? "Puxa pra dentro de você alguém NOCAUTEADO e vivo ao seu lado.\n\n"
 				  + "Um JOGADOR não morre: ele vai VIVO pro interior do seu corpo, acorda inteiro e encara uma "
 				  + "IMAGEM sua, com metade do seu poder. Enquanto ele estiver lá dentro você usa 10% do poder "
 				  + "dele, as técnicas dele e veste as roupas dele.\n\n"
 				  + "Ele ESCAPA se vencer a imagem, se morrer lá dentro, se você for nocauteado ou se você o "
 				  + "expelir -- e você perde na hora o que tinha por causa dele.\n\n"
-				  + "Um NPC é devorado por inteiro: morre, e rende os mesmos 10% até você cair."
+				  + "Um NPC é devorado por inteiro: morre, e rende os mesmos 10% até você cair.\n\n"
+				  // (2026-12-09, o pedido 343) o teto de 3x e a digestao do NPC (`AbsorcaoMajin.Escapa`, `AbsorcaoMajin.DigestaoDoNpcMs`)
+				  + "Quem tiver mais de 3x o seu poder base ESCAPA sozinho. E cada NPC devorado precisa ser DIGERIDO antes do próximo: 1 hora se "
+				  + "ele tinha de 1x a 3x o seu poder base, menos quanto mais fraco ele era (nunca menos de 2 minutos). Absorver um jogador não espera."
 				// (2026-10-17) A EXECUCAO E A ESCADA DE MARCOS -- o adendo do dono (`GameServer.Absorcao.cs`, `BioAndroids.Andar`).
 				: "Uma EXECUÇÃO: você crava a cauda em alguém NOCAUTEADO e vivo ao seu lado e o bebe por 5 segundos, parado -- andar, "
 				  + "cair ou ele se levantar desfaz. A vítima SECA, morre e some, sem cadáver.\n\n"
-				  + "Você recupera 20% da vida, do fôlego e do Ki, e ganha o poder dela -- mas ele entra pela MÉDIA com o seu, e não "
-				  + "pela soma: absorver serve pra compensar, não pra treinar.\n\n"
-				  + "E é assim que você EVOLUI: cada jogador vale um marco, e um NPC um quinto; cinco marcos por forma, e o sexto sobe a "
+				  // (2026-12-09, o pedido 343) a execucao nao da poder
+				  + "Você recupera 20% da vida, do fôlego e do Ki -- e NÃO ganha poder nenhum: absorver serve pra evoluir.\n\n"
+				  // (2026-12-09, o pedido 345) o vilao aleatorio vale o marco do jogador
+				  + "E é assim que você EVOLUI: cada jogador (ou vilão aleatório) vale um marco, e um NPC um quinto; cinco marcos por "
+				  + "forma, e o sexto sobe a "
 				  + "forma -- semi-perfeito, depois a PERFEITA. Um androide de energia infinita pula direto pra forma seguinte; o de "
 				  + "absorção é máquina por dentro e não se bebe. A larva não tem os órgãos pra isso.\n\n"
 				  // (2026-10-17) A ABSORCAO DE COMBATE (`GameServer.EstocadaDeAbsorcao`)
@@ -230,6 +240,9 @@ public static class Habilidades
 			"O sangue Majin te dá o selo do Majin: puxa pra dentro de você alguém NOCAUTEADO e vivo ao seu lado, em vez de bebê-lo.\n\n"
 			+ "Um JOGADOR não morre: vai VIVO pro interior do seu corpo e encara uma IMAGEM sua, com metade do seu poder. Enquanto ele "
 			+ "estiver lá dentro você usa 10% do poder dele, as técnicas dele e veste as roupas dele. Um NPC é absorvido por inteiro.\n\n"
+			// (2026-12-09, o pedido 343) o teto de 3x e a digestao valem pro selo do sangue Majin
+			+ "Quem tiver mais de 3x o seu poder base ESCAPA sozinho, e cada NPC precisa ser digerido antes do próximo (até 1 hora; um "
+			+ "jogador não espera).\n\n"
 			+ "Selar NÃO faz você evoluir: os marcos da sua forma só andam pelo Absorver.",
 			() => GameClient.Instance?.SendHabilidade("absorver_majin")) { Chave = "hab:absorver_majin" });
 
@@ -834,7 +847,8 @@ public static class Habilidades
 			string idLocal = path;
 
 			if (!Jandirus.Core.Skills.EnsinoDeSkill.CargoTrancaOEnsino(s)
-				&& !Jandirus.Core.Skills.EnsinoDeSkill.SoPeloRitual(s))
+				&& !Jandirus.Core.Skills.EnsinoDeSkill.SoPeloRitual(s)
+				&& !Jandirus.Core.Skills.EnsinoDeSkill.MakyoTrancaOEnsino(s))   // (2026-12-08, o pedido 333) nem as do Makyo
 				Verbos.Registrar(new Verbo(
 					$"Ensinar: {s.Nome}",
 					Verbos.Aprendizado,

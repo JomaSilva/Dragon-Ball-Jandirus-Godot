@@ -110,6 +110,27 @@ public partial class RoboDeAdmin : Node
 	/// <summary>O passo que nao existe: cai no relatorio. (Era 99: os passos do pedido 257 passam dele.)</summary>
 	private const int Relatorio = 999;
 
+	// =====================================================================
+	// (2026-12-11, o pedido 373) O ANUNCIO DO ADMIN NO MEIO DA TELA: os quatro textos, e o que a vigia de cada quadro anotou
+	// =====================================================================
+	private const string AnuncioUm = "regua do pedido 373 um", AnuncioDois = "regua do pedido 373 dois", AnuncioTres = "regua do pedido 373 tres";
+	private const string AnuncioDoTerminal = "regua do pedido 373 terminal";
+	/// <summary>Os acesos da tela antes do anuncio que o passo mandou (`AnuncioNaTela.AcesosDeTeste`), e os que a vigia ja viu.</summary>
+	private int _acesosAntes, _acesosVistos;
+	/// <summary>
+	/// O RELOGIO DO ANUNCIO, na conta da tela: o `delta` somado desde o quadro em que ela abriu (ou recomecou). Negativo: nenhuma abertura
+	/// vista. E o relogio no ultimo quadro com a tela aberta, e no primeiro com ela fechada (negativo: ainda nao fechou).
+	/// </summary>
+	private double _relogioDoAnuncio = -1, _abertoNoUltimoQuadro, _fechouAos = -1;
+	/// <summary>A posicao do video no quadro anterior, as voltas dele (a posicao que volta pra tras) e se ele parou com a tela aberta.</summary>
+	private double _posicaoDoVideo;
+	private int _voltasDoVideo;
+	private bool _videoParouAberto;
+	/// <summary>No quadro em que a tela fechou: o video e o som ainda tocavam?</summary>
+	private bool _videoNoFechar, _somNoFechar;
+	/// <summary>A frase da tela em cada abertura que a vigia viu, na ordem.</summary>
+	private readonly List<string> _anunciosAbertos = [];
+
 	private static GameClient? C => GameClient.Instance;
 
 	private void Conferir(bool ok, string oque)
@@ -118,9 +139,49 @@ public partial class RoboDeAdmin : Node
 		if (!ok) _falhas.Add(oque);
 	}
 
+	/// <summary>
+	/// (2026-12-11, o pedido 373) A VIGIA DO ANUNCIO, em TODO quadro e antes da cadencia dos passos: soma o `delta` desde o quadro em que a
+	/// tela abriu (ou recomecou), o da abertura incluso -- a fala chega no `PollEvents` do `GameClient` (o primeiro autoload), e a tela,
+	/// montada no `Boot` antes deste robo, soma o mesmo `delta` antes da vigia --, e anota a volta do video e o que tocava no quadro em que
+	/// a tela fechou. So o relogio do jogo: nada de parede.
+	/// </summary>
+	private void VigiarOAnuncio(double delta)
+	{
+		if (AnuncioNaTela.Instancia is not { } telaDoAnuncio) return;
+		if (telaDoAnuncio.AcesosDeTeste != _acesosVistos)
+		{
+			_acesosVistos = telaDoAnuncio.AcesosDeTeste;
+			_relogioDoAnuncio = 0;
+			_fechouAos = -1;
+			_voltasDoVideo = 0;
+			_videoParouAberto = false;
+			_posicaoDoVideo = telaDoAnuncio.VideoDeTeste.StreamPosition;
+			_anunciosAbertos.Add(telaDoAnuncio.TextoDesenhado);
+		}
+		if (_relogioDoAnuncio < 0 || _fechouAos >= 0) return;
+		_relogioDoAnuncio += delta;
+		if (telaDoAnuncio.NaTela)
+		{
+			_abertoNoUltimoQuadro = _relogioDoAnuncio;
+			double posicaoAgora = telaDoAnuncio.VideoDeTeste.StreamPosition;
+			if (posicaoAgora < _posicaoDoVideo) _voltasDoVideo++;
+			_posicaoDoVideo = posicaoAgora;
+			if (!telaDoAnuncio.VideoDeTeste.IsPlaying()) _videoParouAberto = true;
+			return;
+		}
+		_fechouAos = _relogioDoAnuncio;
+		_videoNoFechar = telaDoAnuncio.VideoDeTeste.IsPlaying();
+		_somNoFechar = telaDoAnuncio.SomDeTeste.Playing;
+	}
+
+	/// <summary>(2026-12-11, o pedido 373) A linha que o anuncio deste texto vira na tela, na lingua dela: o servidor manda "[aviso] texto", e o
+	/// `GameClient` a traduz (`Idioma.DoServidor`) antes do chat e da tela.</summary>
+	private static string NoTomDoAnuncio(string texto) => Idioma.DoServidor(Protocol.Fala.AnuncioDoAdmin, $"[aviso] {texto}", automatica: false);
+
 	public override void _Process(double delta)
 	{
 		if (_acabou) return;
+		VigiarOAnuncio(delta);   // (2026-12-11, o pedido 373) TODO quadro, antes da cadencia dos passos: o tempo da tela no relogio do jogo
 		if (C is not { Connected: true } cli || MenuJogo.Instancia is not { } menu) return;
 
 		_t += delta;
@@ -1888,6 +1949,167 @@ public partial class RoboDeAdmin : Node
 					"**...E O \"/delnpcs\" OS APAGA**: o servidor responde que apagou os dois "
 					+ $"(respostas a mais: {Iguais("[admin] 2 NPC(s) de admin apagado(s).") - (_respostasAntes.Length == 2 ? _respostasAntes[1] : 0)})");
 				GameClient.EspiaoDeVerbos = null;
+				break;
+
+			// -------------------------------------------------------------- (2026-12-11, o pedido 373) o anuncio do admin no meio da tela
+			// O dono: "faca com q announcement de adm apareca no meio da tela dos jogadores e nao so no chat, e no chat deve aparecer com uma cor
+			// vermelha e bem grande o texto", o video "em loop ate a mensagem sair da tela", e "quando o audio terminar o anuncio termina tb".
+			// Quatro anuncios pelos caminhos de producao: o "/announce" digitado no chat, o verbo do cartao "Aviso ao servidor" (o mesmo
+			// `admin_anunciar`), outro "/announce" com o segundo ainda na tela, e o `anunciar` do terminal da VPS. O tempo e o do jogo: a vigia
+			// (`VigiarOAnuncio`) soma o `delta` de cada quadro como a tela soma.
+			case 112:
+			{
+				AnuncioNaTela? telaDoAnuncio = AnuncioNaTela.Instancia;
+				Conferir(telaDoAnuncio != null && telaDoAnuncio.IsInsideTree() && telaDoAnuncio.Layer == 7 && telaDoAnuncio.Visible && !telaDoAnuncio.NaTela,
+					"(montagem 373) a tela do anuncio do admin esta montada na camada 7, acesa, e fechada (a raiz apagada)");
+				if (telaDoAnuncio == null) { _passo = Relatorio; break; }
+				_acesosAntes = telaDoAnuncio.AcesosDeTeste;
+				_esperas = 0;
+				Chat.Instancia!.DigitarEEnviarDeTeste("/announce " + AnuncioUm);
+				break;
+			}
+
+			case 113:
+			{
+				AnuncioNaTela telaDoAnuncio = AnuncioNaTela.Instancia!;
+				if (telaDoAnuncio.AcesosDeTeste == _acesosAntes && ++_esperas < 10) { _passo = 113; return; }
+				string esperadoUm = NoTomDoAnuncio(AnuncioUm);
+				List<(Protocol.Fala Canal, string Texto)> linhasDoAnuncio = Chat.LinhasDeTeste();
+				int noTomUm = linhasDoAnuncio.Count(linhaDoChat => linhaDoChat.Canal == Protocol.Fala.AnuncioDoAdmin && linhaDoChat.Texto == esperadoUm);
+				int noSistemaUm = linhasDoAnuncio.Count(linhaDoChat => linhaDoChat.Canal == Protocol.Fala.Sistema && linhaDoChat.Texto == esperadoUm);
+				Conferir(noTomUm == 1 && noSistemaUm == 0,
+					"373a. **O ANUNCIO CHEGA NO TOM DELE**: o \"/announce\" digitado vira UMA linha no chat, no tom `Fala.AnuncioDoAdmin`, e nenhuma no "
+					+ $"Sistema de antes (no tom: {noTomUm}; no Sistema: {noSistemaUm})");
+				string formatadaDoAnuncio = Chat.FormatarDeTeste(Protocol.Fala.AnuncioDoAdmin, "x");
+				Color vermelhoDoAnuncio = new(Chat.CorDoAnuncio);
+				bool ehVermelho = vermelhoDoAnuncio.R >= 0.9f && vermelhoDoAnuncio.G <= 0.25f && vermelhoDoAnuncio.B <= 0.25f;
+				Conferir(formatadaDoAnuncio.Contains($"[font_size={Chat.TamanhoDoAnuncio}][color=#{Chat.CorDoAnuncio}]") && ehVermelho
+						 && Chat.TamanhoDoAnuncio >= 23,
+					"373b. **NO CHAT, VERMELHO E BEM GRANDE**: a linha do anuncio sai no vermelho do pedido e numa letra de pelo menos uma vez e meia "
+					+ $"a do chat (15) -- \"{formatadaDoAnuncio}\"");
+				bool abasDoAnuncio = Chat.AbaMostraDeTeste("Sistema", Protocol.Fala.AnuncioDoAdmin) && Chat.AbaMostraDeTeste("Tudo", Protocol.Fala.AnuncioDoAdmin)
+					&& !Chat.AbaMostraDeTeste("Fala", Protocol.Fala.AnuncioDoAdmin) && !Chat.AbaMostraDeTeste("RP", Protocol.Fala.AnuncioDoAdmin)
+					&& !Chat.AbaMostraDeTeste("OOC", Protocol.Fala.AnuncioDoAdmin) && Chat.AbaMostraDeTeste("Sistema", Protocol.Fala.AvisoUrgente);
+				Conferir(abasDoAnuncio,
+					"373c. **NA ABA SISTEMA**: o anuncio mora na aba Sistema (e na Tudo), fora da Fala, da RP e da OOC -- e o aviso urgente, que divide "
+					+ "com ele a lista dos avisos que acendem uma tela, continua nela");
+				Label fraseDoAnuncio = telaDoAnuncio.FraseDeTeste;
+				bool fraseVermelha = fraseDoAnuncio.GetThemeColor("font_color") == new Color(Chat.CorDoAnuncio)
+									 && fraseDoAnuncio.GetThemeFontSize("font_size") == AnuncioNaTela.TamanhoDaLetra;
+				Conferir(telaDoAnuncio.NaTela && telaDoAnuncio.Visible && telaDoAnuncio.TextoDesenhado == esperadoUm && fraseVermelha,
+					"373d. **A TELA DO MEIO ABRE COM A FRASE**: a mesma linha do chat, no vermelho do anuncio e na letra grande; quem abre e a raiz, e a "
+					+ $"camada continua acesa (aberta: {telaDoAnuncio.NaTela}; camada acesa: {telaDoAnuncio.Visible}; \"{telaDoAnuncio.TextoDesenhado}\"; "
+					+ $"vermelha e grande: {fraseVermelha})");
+				VideoStreamPlayer videoDoAnuncio = telaDoAnuncio.VideoDeTeste;
+				AudioStreamPlayer somDoAnuncio = telaDoAnuncio.SomDeTeste;
+				Conferir(videoDoAnuncio.IsPlaying() && videoDoAnuncio.Stream?.ResourcePath == AnuncioNaTela.CaminhoDoVideo && somDoAnuncio.Playing
+						 && somDoAnuncio.Stream?.ResourcePath == AnuncioNaTela.CaminhoDoSom && somDoAnuncio.Bus.ToString() == "Master",
+					"373e. **O VIDEO E O SOM TOCAM**: com a tela aberta tocam o video do dono (CkTlB85U.ogv) e o som do anuncio (ALERTA DE RESENHA.mp3, "
+					+ $"no barramento Master) -- video: {videoDoAnuncio.IsPlaying()}, '{videoDoAnuncio.Stream?.ResourcePath}'; som: {somDoAnuncio.Playing}, "
+					+ $"'{(somDoAnuncio.Stream?.ResourcePath ?? "(nao carregou: falta o import do Godot?)")}'");
+				break;
+			}
+
+			case 114:
+			{
+				// UM PASSO DEPOIS DA ABERTURA: os conteineres arrumam as pecas no fim do quadro em que a tela abriu
+				AnuncioNaTela telaDoAnuncio = AnuncioNaTela.Instancia!;
+				Rect2 areaDaTela = telaDoAnuncio.GetViewport().GetVisibleRect();
+				Rect2 areaDaFrase = telaDoAnuncio.FraseDeTeste.GetGlobalRect(), areaDoVideo = telaDoAnuncio.VideoDeTeste.GetGlobalRect();
+				float meioX = areaDaTela.Position.X + areaDaTela.Size.X / 2, meioY = areaDaTela.Position.Y + areaDaTela.Size.Y / 2;
+				bool arrumada = Math.Abs(areaDaFrase.GetCenter().X - meioX) <= 1 && Math.Abs(areaDoVideo.GetCenter().X - meioX) <= 1
+					&& areaDaFrase.End.Y <= areaDoVideo.Position.Y && Math.Abs((areaDaFrase.Position.Y + areaDoVideo.End.Y) / 2 - meioY) <= 1
+					&& Math.Abs(areaDoVideo.Size.Y - AnuncioNaTela.AlturaDoVideo) <= 0.5f
+					&& Math.Abs(areaDoVideo.Size.X - AnuncioNaTela.AlturaDoVideo * 282f / 498f) <= 1;
+				Conferir(telaDoAnuncio.NaTela && arrumada,
+					"373f. **NO MEIO DA TELA, O VIDEO EMBAIXO DA FRASE**: a frase e o video centrados na largura, o video logo abaixo da frase, os dois "
+					+ $"juntos no meio da altura, e o video em pe na proporcao do arquivo (tela {areaDaTela}; frase {areaDaFrase}; video {areaDoVideo})");
+				var pecasDoAnuncio = new List<Control> { telaDoAnuncio.RaizDeTeste };
+				pecasDoAnuncio.AddRange(telaDoAnuncio.RaizDeTeste.FindChildren("*", nameof(Control), true, false).OfType<Control>());
+				int prendem = pecasDoAnuncio.Count(pecaDoAnuncio => pecaDoAnuncio.MouseFilter != Control.MouseFilterEnum.Ignore);
+				Conferir(pecasDoAnuncio.Count >= 5 && prendem == 0,
+					"373g. (guarda) **A TELA DO ANUNCIO NAO PRENDE O MOUSE**: a raiz (a tela inteira), os conteineres, a frase e o video deixam o clique "
+					+ $"e a roda passarem pro jogo ({pecasDoAnuncio.Count} pecas; {prendem} prendem)");
+				Fotografar("admin-anuncio-na-tela");
+				_esperas = 0;
+				break;
+			}
+
+			case 115:
+			{
+				AnuncioNaTela telaDoAnuncio = AnuncioNaTela.Instancia!;
+				if (_fechouAos < 0 && ++_esperas < 20) { _passo = 115; return; }
+				double comprimentoDoSom = telaDoAnuncio.SomDeTeste.Stream?.GetLength() ?? 0;
+				Conferir(_fechouAos >= 0 && comprimentoDoSom > 5 && _abertoNoUltimoQuadro < comprimentoDoSom && comprimentoDoSom <= _fechouAos,
+					"373h. **O ANUNCIO DURA O SOM**: a tela fecha no primeiro quadro em que o relogio do jogo, contado desde o quadro da abertura, "
+					+ $"alcanca o comprimento do som (o som tem {comprimentoDoSom:0.000} s; aberta ate {_abertoNoUltimoQuadro:0.000} s; fechada aos "
+					+ $"{_fechouAos:0.000} s)");
+				Conferir(_voltasDoVideo >= 1 && !_videoParouAberto,
+					"373i. **O VIDEO DA A VOLTA**: o video (uns 3,9 s) acaba antes do som e recomeca do inicio, sem parar, enquanto a tela esta aberta "
+					+ $"({_voltasDoVideo} volta(s); parou com a tela aberta: {_videoParouAberto})");
+				Conferir(_fechouAos >= 0 && !_videoNoFechar && !_somNoFechar,
+					"373j. **A TELA FECHA E LEVA O VIDEO E O SOM**: no quadro em que ela fecha, o video e o som ja pararam "
+					+ $"(fechou: {_fechouAos >= 0}; o video tocando: {_videoNoFechar}; o som tocando: {_somNoFechar})");
+				// O SEGUNDO, pelo caminho do cartao "Aviso ao servidor" da aba Admin (o mesmo verbo)
+				_acesosAntes = telaDoAnuncio.AcesosDeTeste;
+				_esperas = 0;
+				cli.SendVerbo("admin_anunciar", AnuncioDois);
+				break;
+			}
+
+			case 116:
+				// ...espera o segundo abrir (o terceiro sai no passo seguinte: com o segundo na tela ha pelo menos 0,6 s)
+				if (AnuncioNaTela.Instancia!.AcesosDeTeste == _acesosAntes && ++_esperas < 10) { _passo = 116; return; }
+				break;
+
+			case 117:
+				// O TERCEIRO, de novo pelo chat, com o segundo ainda na tela: ele RECOMECA a tela
+				_acesosAntes = AnuncioNaTela.Instancia!.AcesosDeTeste;
+				_esperas = 0;
+				Chat.Instancia!.DigitarEEnviarDeTeste("/announce " + AnuncioTres);
+				break;
+
+			case 118:
+				if (AnuncioNaTela.Instancia!.AcesosDeTeste == _acesosAntes && ++_esperas < 10) { _passo = 118; return; }
+				_esperas = 0;
+				break;
+
+			case 119:
+			{
+				AnuncioNaTela telaDoAnuncio = AnuncioNaTela.Instancia!;
+				if (_fechouAos < 0 && ++_esperas < 20) { _passo = 119; return; }
+				double comprimentoDoSom = telaDoAnuncio.SomDeTeste.Stream?.GetLength() ?? 0;
+				string esperadoDois = NoTomDoAnuncio(AnuncioDois), esperadoTres = NoTomDoAnuncio(AnuncioTres);
+				bool emOrdem = _anunciosAbertos.Count >= 2 && _anunciosAbertos[^2] == esperadoDois && _anunciosAbertos[^1] == esperadoTres;
+				Conferir(emOrdem && _fechouAos >= 0 && _abertoNoUltimoQuadro < comprimentoDoSom && comprimentoDoSom <= _fechouAos,
+					"373k. **O ANUNCIO NOVO RECOMECA A TELA**: o segundo (pelo verbo do cartao \"Aviso ao servidor\") abre a tela, o terceiro chega com "
+					+ "ele aberto e troca a frase, e a tela fica o som inteiro contado do terceiro (abertos por ultimo: "
+					+ $"{string.Join(" | ", _anunciosAbertos.TakeLast(2))}; aberta ate {_abertoNoUltimoQuadro:0.000} s; fechada aos {_fechouAos:0.000} s)");
+				// O QUARTO, pelo terminal da VPS (o `anunciar` do servidor dedicado), pela porta que o terminal chama
+				_acesosAntes = telaDoAnuncio.AcesosDeTeste;
+				_esperas = 0;
+				Jandirus.Server.GameServer.Instance?.ExecutarDoTerminal("anunciar " + AnuncioDoTerminal, GetTree());
+				break;
+			}
+
+			case 120:
+			{
+				AnuncioNaTela telaDoAnuncio = AnuncioNaTela.Instancia!;
+				if (telaDoAnuncio.AcesosDeTeste == _acesosAntes && ++_esperas < 10) { _passo = 120; return; }
+				string esperadoDoTerminal = NoTomDoAnuncio(AnuncioDoTerminal);
+				int noTomDoTerminal = Chat.LinhasDeTeste().Count(linhaDoChat => linhaDoChat.Canal == Protocol.Fala.AnuncioDoAdmin
+																			   && linhaDoChat.Texto == esperadoDoTerminal);
+				bool abriuDoTerminal = telaDoAnuncio.AcesosDeTeste > _acesosAntes && _anunciosAbertos.Count > 0 && _anunciosAbertos[^1] == esperadoDoTerminal;
+				Conferir(noTomDoTerminal == 1 && abriuDoTerminal,
+					"373l. **O ANUNCIO DO TERMINAL TAMBEM**: o `anunciar` do terminal da VPS chega no tom do anuncio e abre a mesma tela "
+					+ $"(no tom: {noTomDoTerminal}; abriu com a frase: {abriuDoTerminal})");
+				_esperas = 0;
+				break;
+			}
+
+			case 121:
+				// ...e a bancada so acaba com a tela fechada: o relatorio (e a ultima foto da `dadminfoto`) sem o anuncio por cima
+				if (_fechouAos < 0 && ++_esperas < 20) { _passo = 121; return; }
 				break;
 
 			// -------------------------------------------------------------- relatorio

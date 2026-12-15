@@ -389,6 +389,153 @@ public sealed partial class GameServer
 					  + "corte valendo), a mudanca, a recusa, a explicacao e o argumento do /sagagain e os textos do cartao -- e o que o verb disse e uma delas",
 					  ditasDoGanho.Count == 3 && ditasSemFrase.Count == 0 && tortasDoGanho.Count == 0,
 					  $"ditas {ditasDoGanho.Count}; sem frase: {string.Join(" | ", ditasSemFrase)}; tortas: {string.Join(" | ", tortasDoGanho)}");
+
+			// ---- C18 a C24) (2026-12-08, o pedido 323) o BP inicial de raca e classe, pelo verb da aba Admin e do /bpinicial
+			// O dono: *"adicione uma opcao na aba de adm q desativa ou ativa bp inicial de racas e classes, assim ao desativar TODO MUNDO comeca
+			// com 10 de bp n importa a classe ou raca"*. O bit mora no mesmo `servidor.json` (ver `GameServer.BpInicial.cs`); o cartao da aba
+			// recebe "1"/"0" pelas escolhas (a escuta e a da C11).
+			const string LigouPt = "[admin] bancada: o admin ligou o BP inicial de raça e classe: cada personagem novo nasce com o BP da raça e "
+								   + "da classe dele.";
+			const string DesligouPt = "[admin] bancada: o admin desligou o BP inicial de raça e classe: todo personagem novo nasce com 10 de BP, "
+									  + "qualquer que seja a raça ou a classe.";
+			const string RespostaLigadoPt = "[admin] BP inicial de raça e classe: ligado -- cada personagem novo nasce com o BP da raça e da classe dele.";
+			const string RespostaDesligadoPt = "[admin] BP inicial de raça e classe: desligado -- todo personagem novo nasce com 10 de BP, qualquer "
+											   + "que seja a raça ou a classe.";
+			string ItemDoBp() =>
+				escolhasDoGanho.LastOrDefault(e => e.Quem == adm.Id && e.Verbo == VerboDoBpInicial).Itens?.FirstOrDefault() ?? "(nada)";
+			string ArquivoDoBp() => File.Exists(caminho) ? File.ReadAllText(caminho) : "";
+			bool ArquivoDiz(bool ligado) => ArquivoDoBp().Contains($"\"BpInicialDeRacaEClasse\": {(ligado ? "true" : "false")}", StringComparison.Ordinal);
+
+			// ---- C18) desligar (de ligado): o verb, o arquivo, o boot, o aviso e o cartao. Cada regua daqui poe o estado de partida dela.
+			BpInicialDeRacaEClasse = true;
+			escolhasDoGanho.Clear();
+			List<string> desligouOBp = Ouvir(() => AdminBpInicial(adm, "0"));
+			bool desligadoPeloVerbo = !BpInicialDeRacaEClasse, arquivoDesligado = ArquivoDiz(false);
+			string itemDoDesligar = ItemDoBp();
+			BpInicialDeRacaEClasse = true;
+			CarregarConfiguracaoDoServidor();
+			bool bootLeuDesligado = !BpInicialDeRacaEClasse;
+			AfirmarCusto("C18. (o pedido 323) **O VERB DESLIGA O BP INICIAL DE RACA E CLASSE, GRAVA, E O BOOT LE DE VOLTA**: `admin_bp_inicial 0` "
+					  + "desliga, o servidor.json guarda false, o carregar traz o desligado de volta, o admin le a mudanca e o cartao recebe \"0\"",
+					  desligadoPeloVerbo && arquivoDesligado && bootLeuDesligado && desligouOBp.Contains(DesligouPt) && itemDoDesligar == "0",
+					  $"pelo verb {desligadoPeloVerbo}; arquivo {arquivoDesligado}; boot {bootLeuDesligado}; cartao '{itemDoDesligar}'; "
+					  + $"{string.Join(" | ", desligouOBp)}; o arquivo: {ArquivoDoBp().Replace('\n', ' ')}");
+
+			// ---- C18b) ...e ligar (de desligado)
+			BpInicialDeRacaEClasse = false;
+			escolhasDoGanho.Clear();
+			List<string> ligouOBp = Ouvir(() => AdminBpInicial(adm, "1"));
+			bool ligadoPeloVerbo = BpInicialDeRacaEClasse, arquivoLigado = ArquivoDiz(true);
+			string itemDoLigar = ItemDoBp();
+			AfirmarCusto("C18b. (o pedido 323) ...E O \"1\" LIGA DE NOVO: o servidor.json guarda true, o admin le a mudanca e o cartao recebe \"1\"",
+					  ligadoPeloVerbo && arquivoLigado && itemDoLigar == "1" && ligouOBp.Contains(LigouPt),
+					  $"pelo verb {ligadoPeloVerbo}; arquivo {arquivoLigado}; cartao '{itemDoLigar}'; {string.Join(" | ", ligouOBp)}");
+
+			// ---- C19) perguntar (ligado)
+			BpInicialDeRacaEClasse = true;
+			string arquivoAntesDaPergunta = ArquivoDoBp();
+			escolhasDoGanho.Clear();
+			List<string> respostaDoBp = Ouvir(() => AdminBpInicial(adm, ""));
+			string itemDaPerguntaDoBp = ItemDoBp();
+			AfirmarCusto("C19. (o pedido 323) PERGUNTAR (o verb sem nada) RESPONDE SE ESTA LIGADO: a linha no chat, \"1\" pro cartao, e nada muda "
+					  + "(nem o bit, nem o arquivo)",
+					  respostaDoBp.Count == 1 && respostaDoBp[0] == RespostaLigadoPt && itemDaPerguntaDoBp == "1" && BpInicialDeRacaEClasse
+					  && ArquivoDoBp() == arquivoAntesDaPergunta,
+					  $"cartao '{itemDaPerguntaDoBp}'; {string.Join(" | ", respostaDoBp)}");
+
+			// ---- C20) o arquivo escrito a mao: sem o campo (o de antes do pedido) le ligado; com false, desligado
+			File.WriteAllText(caminho, "{\"ModoDeRacas\":\"" + modoDeAgora + "\"}");
+			BpInicialDeRacaEClasse = false;
+			CarregarConfiguracaoDoServidor();
+			bool semCampoLeLigado = BpInicialDeRacaEClasse;
+			File.WriteAllText(caminho, "{\"ModoDeRacas\":\"" + modoDeAgora + "\",\"BpInicialDeRacaEClasse\":false}");
+			CarregarConfiguracaoDoServidor();
+			bool comFalseLeDesligado = !BpInicialDeRacaEClasse;
+			AfirmarCusto("C20. (o pedido 323) O ARQUIVO SEM O CAMPO (o de antes do pedido) LE LIGADO -- e nao o desligado que estava na memoria; com o "
+					  + "campo false, le desligado",
+					  semCampoLeLigado && comFalseLeDesligado, $"sem o campo: ligado {semCampoLeLigado}; com false: desligado {comFalseLeDesligado}");
+
+			// ---- C21) o valor que nao e 1 nem 0
+			bool bitAntesDasRecusas = BpInicialDeRacaEClasse;
+			string arquivoAntesDasRecusas = ArquivoDoBp();
+			List<string> recusasDoBp = [];
+			foreach (string ruim in new[] { "talvez", "2", "sim", "-1" }) recusasDoBp.AddRange(Ouvir(() => AdminBpInicial(adm, ruim)));
+			bool nadaMudouNoBp = BpInicialDeRacaEClasse == bitAntesDasRecusas && ArquivoDoBp() == arquivoAntesDasRecusas;
+			AfirmarCusto("C21. (o pedido 323) O VALOR QUE NAO E 1 NEM 0 E RECUSADO pelo verb, dizendo os dois, e nada muda (nem o bit, nem o arquivo)",
+					  recusasDoBp.Count == 4 && nadaMudouNoBp
+					  && recusasDoBp.All(r => r.StartsWith("[admin] valor inválido: '", StringComparison.Ordinal)
+											  && r.EndsWith("' (1 liga, 0 desliga)", StringComparison.Ordinal)),
+					  $"nada mudou {nadaMudouNoBp}; {string.Join(" | ", recusasDoBp)}");
+
+			// ---- C22) as outras portas do arquivo (de desligado, no arquivo e na memoria), e a tela de hospedar (quem grava antes de o boot
+			// ler o bit)
+			File.WriteAllText(caminho, "{\"ModoDeRacas\":\"" + modoDeAgora + "\",\"BpInicialDeRacaEClasse\":false}");
+			BpInicialDeRacaEClasse = false;
+			EscolherModoDeRacas(ModoDeRacas, "a bancada do BP inicial");
+			AdminCustosDoAlem(adm, "dias 2");
+			AdminGanhoDaSaga(adm, "2,5");
+			bool sobreviveuAsPortas = ArquivoDiz(false) && !BpInicialDeRacaEClasse;
+			File.WriteAllText(caminho, "{\"ModoDeRacas\":\"" + modoDeAgora + "\",\"BpInicialDeRacaEClasse\":false}");
+			BpInicialDeRacaEClasse = true;
+			_bpInicialLido = false;
+			EscolherModoDeRacas(ModoDeRacas, "a bancada do BP inicial, antes do boot");
+			bool telaDeHospedar = ArquivoDiz(false) && !BpInicialDeRacaEClasse;
+			AfirmarCusto("C22. (o pedido 323) O BIT SOBREVIVE AS OUTRAS PORTAS DO ARQUIVO (o modo das racas, um custo, os ganhos ate o Vegeta), e quem "
+					  + "grava antes de o boot ler o bit (a tela de hospedar) le o do arquivo primeiro: o desligado fica no arquivo e na memoria",
+					  sobreviveuAsPortas && telaDeHospedar,
+					  $"as portas {sobreviveuAsPortas}; a tela de hospedar {telaDeHospedar}; o arquivo: {ArquivoDoBp().Replace('\n', ' ')}");
+
+			// ---- C23) quem nasce, desligado e ligado: pela porta unica do personagem novo, como o CreateChar
+			double BpDeQuemNasce(string raca, string classe, double pai = 0, double mae = 0) =>
+				Nascer(new Jandirus.Core.Races.CharacterDraft { Name = "Bancada do BP", Race = raca, Age = 18 }, "Bancada do BP", classe, pai, mae).BP;
+			BpInicialDeRacaEClasse = false;
+			double[] nascidosDesligado = [BpDeQuemNasce("Saiyan", "Legendary"), BpDeQuemNasce("Frost Demon", "Mutant Frost Demon"),
+										  BpDeQuemNasce("Human", "", 1_000_000, 1_000_000), BpDeQuemNasce("Human", "")];
+			BpInicialDeRacaEClasse = true;
+			double[] nascidosLigado = [BpDeQuemNasce("Saiyan", "Legendary"), BpDeQuemNasce("Frost Demon", "Mutant Frost Demon"),
+									   BpDeQuemNasce("Human", "", 1_000_000, 1_000_000)];
+			AfirmarCusto("C23. (o pedido 323) **DESLIGADO, TODO MUNDO NASCE COM 10**: o Saiyajin Lendario, o Frost Demon mutante, o filho de pais de "
+					  + "1 milhao (a heranca fica de fora) e o humano comum -- todos com 10 de BP",
+					  nascidosDesligado.All(bp => bp == BpDeQuemNasceSemSemente), string.Join(" | ", nascidosDesligado));
+			AfirmarCusto("C23b. (o pedido 323) ...E LIGADO, A SEMENTE E A HERANCA VALEM -- o par da C23: o Lendario com 1.000 ou mais, o mutante com "
+					  + "1 milhao ou mais, o filho dos pais de 1 milhao com mais de 10 mil",
+					  nascidosLigado[0] >= 1_000 && nascidosLigado[1] >= 1_000_000 && nascidosLigado[2] > 10_000, string.Join(" | ", nascidosLigado));
+
+			// ---- C24) as frases novas tem ingles (o tradutor do jogo, com o dicionario do disco, o mesmo da C10 e da C17)
+			List<string> ditasDoBp = [.. Ouvir(() => AdminBpInicial(adm, "0")), .. Ouvir(() => AdminBpInicial(adm, "")),
+									  .. Ouvir(() => AdminBpInicial(adm, "1")), .. Ouvir(() => AdminBpInicial(adm, "")),
+									  .. Ouvir(() => AdminBpInicial(adm, "talvez"))];
+			string explicacaoDoBpinicial = Jandirus.Core.Verbos.ComandosDeAdmin.Achar("bpinicial")?.Descricao ?? "(nao ha /bpinicial na tabela)";
+			(string Pt, string En)[] frasesDoBp =
+			[
+				(RespostaLigadoPt, "[admin] starting BP by race and class: on -- each new character is born with the BP of their race and class."),
+				(RespostaDesligadoPt, "[admin] starting BP by race and class: off -- every new character is born with 10 BP, whatever the race or "
+									  + "class."),
+				(LigouPt, "[admin] bancada: o admin turned on starting BP by race and class: each new character is born with the BP of their "
+						  + "race and class."),
+				(DesligouPt, "[admin] bancada: o admin turned off starting BP by race and class: every new character is born with 10 BP, "
+							 + "whatever the race or class."),
+				("[admin] valor inválido: 'talvez' (1 liga, 0 desliga)", "[admin] invalid value: 'talvez' (1 turns it on, 0 turns it off)"),
+				(explicacaoDoBpinicial, "Starting BP by race and class: 1 turns it on, 0 turns it off (when off, every new character is born with "
+										+ "10 BP). With nothing, shows it."),
+				("[valor]", "[value]"),
+				("BP inicial de raça e classe", "Starting BP by race and class"),
+				("Desligado, todo personagem que nascer daqui pra frente começa com 10 de BP, qualquer que seja a raça ou a classe. Quem já "
+				 + "existe não muda.", "When off, every character born from now on starts with 10 BP, whatever the race or class. Existing "
+				 + "characters don't change."),
+				("Hoje: ligado -- cada personagem novo nasce com o BP da raça e da classe dele.",
+				 "Currently: on -- each new character is born with the BP of their race and class."),
+				("Hoje: desligado -- todo personagem novo nasce com 10 de BP.", "Currently: off -- every new character is born with 10 BP."),
+				("Ligar", "Turn on"),
+				("Desligar", "Turn off"),
+				("pergunta ao servidor se está ligado agora", "asks the server whether it is on right now"),
+			];
+			List<string> tortasDoBp = [.. frasesDoBp.Where(f => ingles.Traduzir(f.Pt) != f.En).Select(f => $"\"{f.Pt}\" -> \"{ingles.Traduzir(f.Pt)}\"")];
+			List<string> ditasSemFraseDoBp = [.. ditasDoBp.Where(s => !frasesDoBp.Any(f => f.Pt == s))];
+			AfirmarCusto("C24. (o pedido 323) AS FRASES DO BP INICIAL TEM INGLES (o tradutor do jogo, com o dicionario do disco): as duas respostas, as "
+					  + "duas mudancas, a recusa, a explicacao e o argumento do /bpinicial e os textos do cartao -- e o que o verb disse e uma delas",
+					  ditasDoBp.Count == 5 && ditasSemFraseDoBp.Count == 0 && tortasDoBp.Count == 0,
+					  $"ditas {ditasDoBp.Count}; sem frase: {string.Join(" | ", ditasSemFraseDoBp)}; tortas: {string.Join(" | ", tortasDoBp)}");
 		}
 		finally
 		{

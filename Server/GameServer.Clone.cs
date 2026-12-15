@@ -636,6 +636,13 @@ public partial class GameServer
 			// ramo do habitante, que lhe tiraria o `LutaDeTreino` ao ver uma presa. Ver `GuiarOTreinoDeAmizade` (`GameServer.Amizade.cs`).
 			if (!GuiarOTreinoDeAmizade(npc, treinoDeAmizade, out presa, out destino)) return;
 		}
+		else if (_corposDosRivais.TryGetValue(npc.Id, out CorpoDeRival? rivalEmServico) && RivalEmServico(rivalEmServico))
+		{
+			// (2026-12-12, o pedido 366) O RIVAL EM SERVICO -- seguindo o dono, ou numa ajuda: a presa e o alvo da ajuda, e o rumo e o dono.
+			// DEPOIS do treino de amizade (a luta de rival manda) e ANTES do ramo do habitante, que o devolveria a rotina. Ver `GuiarORival`
+			// (`GameServer.Rival.cs`).
+			if (!GuiarORival(npc, rivalEmServico, out presa, out destino)) return;
+		}
 		else if (_droides.TryGetValue(npc.Id, out Droide? droideDoComputador))
 		{
 			// (v0.2.1) O DROIDE DO SUPER COMPUTADOR: segue o dono e ataca quem ele manda -- nem molde, nem fera. Ver
@@ -741,6 +748,8 @@ public partial class GameServer
 				if (npc.Ficha.train) npc.Ficha.train = false;
 				destino = presa.Pos;
 			}
+			// (2026-12-15, o pedido 391) A casa e a base sao destinos sem corpo para o cerebro da IA.
+			else if (_cercosDosViloes.TryGetValue(npc, out var cerco)) destino = CaminharNoCerco(npc, cerco);
 			else if (!TicarARotina(npc, dtDaMente, dt, out presa, out destino)) return;
 		}
 		else
@@ -760,7 +769,11 @@ public partial class GameServer
 			// -- o que o KO tira e o ganho de maestria; e o `while` do berserk tem `!KO && !dead`);
 			// ele so nao age. Sem esta guarda o `Atacar` seria chamado a 30 Hz contra o
 			// `PodeAtacar()` de um corpo no chao.
-			if (npc.Ficha.dead || npc.Ficha.KO) { npc.Moving = false; return; }
+			// (2026-12-08, pedido 318) MORTO, SO O CADAVER PARA: o fantasma de pe do Outro Mundo possuido (a furia lendaria, o Oozaru
+			// selvagem, o Majin insano) e dirigido como o vivo. O dono: "quem ta morto nenhuma forma berserk funciona, a pessoa fica
+			// parada" -- o `dead` cru daqui largava o fantasma sem a IA e sem o dono (que nao manda num corpo possuido). A posse so
+			// desarma pelo cadaver (`EhCadaver`, nos tres tiques que a armam), e o ramo do habitante, acima, ja perguntava assim.
+			if (EhCadaver(npc) || npc.Ficha.KO) { npc.Moving = false; return; }
 
 			// "ele sai batendo em qualquer coisa e atacando tudo" (a fera) / "ataca TUDO que ve
 			// (player OU NPC)" (a furia): qualquer corpo QUE ELE VE -- sem dono, sem faccao, sem alvo
@@ -1043,6 +1056,10 @@ public partial class GameServer
 			return doPovo;
 		}
 
+		// (2026-12-15, o pedido 391) Nem o jogador mais proximo nem a presa antiga furam a ordem do cerco.
+		if (_cercosDosViloes.TryGetValue(npc, out var cerco) && !(SoltoNaoCacaOPovoDeTeste && EhOCorpoDeUmSolto(npc)))
+			return PresaDoCerco(npc, cerco);
+
 		// --- 1. A PRESA JA ENGAJADA, enquanto ela nao escapar do leash ------
 		// As recusas sao as MESMAS da adocao (gente de verdade, viva, de pe, na mesma zona) -- e a
 		// unica coisa que muda entre as duas pontas e o raio. Ver o `lostTarget` (`NPCAI.dm:161`).
@@ -1162,11 +1179,11 @@ public partial class GameServer
 
 		// --- 1. A PRESA DE ANTES, enquanto ela nao sair da conta ---------------
 		// Macaco: `if(container.target in oview(container))` -- raio E parede. Furia: `get_dist > LEGB_RANGE`
-		// -- so o raio. Os crivos de pessoa (vivo, de pe, mesma zona, `soJogadores`) sao os da adocao.
+		// -- so o raio. Os crivos de pessoa (o de morto do `ForaDaVistaDaFera`, de pe, mesma zona, `soJogadores`) sao os da adocao.
 		if (fera.PresaEngajada != 0
 			&& _players.TryGetValue(fera.PresaEngajada, out ServerPlayer? antes)
 			&& antes.Id != fera.Id && antes.Zone.Hash == fera.Zone.Hash
-			&& !antes.Ficha.dead && !antes.Ficha.KO && (!soJogadores || EhJogador(antes))
+			&& !ForaDaVistaDaFera(fera, antes) && !antes.Ficha.KO && (!soJogadores || EhJogador(antes))
 			&& !EhCopiaDeG12(antes.Id, fera.Id) && !ReferenceEquals(antes, _babidi)
 			&& Jandirus.Core.Social.Fusao.DistanciaEmTilesDoDm(fera.Pos, antes.Pos, ZoneCollision.TileSize) <= raio
 			&& (!macaco || LinhaDeVisaoLivre(fera, antes)))
@@ -1178,7 +1195,7 @@ public partial class GameServer
 
 		foreach (ServerPlayer o in ZoneList(fera.Zone.Hash))
 		{
-			if (o.Id == fera.Id || o.Ficha.dead || o.Ficha.KO) continue;
+			if (o.Id == fera.Id || ForaDaVistaDaFera(fera, o) || o.Ficha.KO) continue;
 			if (soJogadores && !EhJogador(o)) continue;
 			// A COPIA DELA NAO E PRESA (v0.2.1). *"Ataca tudo o que ve"* e a copia da Divisao do Corpo nasce a um passo
 			// de quem se dividiu: desde que o corpo possuido usa as tecnicas do dono, a fera fazia a copia e passava a
@@ -1204,6 +1221,15 @@ public partial class GameServer
 		fera.PresaEngajada = melhor?.Id ?? 0;
 		return melhor;
 	}
+
+	/// <summary>
+	/// (2026-12-08, pedido 318) O MORTO QUE A FERA NAO VE -- o crivo de morto do <see cref="PresaDaFera"/>, na presa de antes e na
+	/// adocao. A fera MORTA (o fantasma de pe do Outro Mundo possuido) ve todo corpo de pe, vivo ou morto de pe, e pula so o CADAVER
+	/// (<see cref="EhCadaver"/>): no Outro Mundo todo mundo esta morto, e com o `dead` cru ela nao achava presa nenhuma -- so passeava.
+	/// A fera VIVA continua como era (pula todo morto, o de pe inclusive): o pedido do dono e o morto, e o vivo nao muda.
+	/// </summary>
+	private static bool ForaDaVistaDaFera(ServerPlayer fera, ServerPlayer o) =>
+		fera.Ficha.dead ? EhCadaver(o) : o.Ficha.dead;
 
 	/// <summary>
 	/// O RAIO DA VISTA DO MACACO, em tiles de `get_dist`. **LITERAL**: `oview(container)` sem numero
@@ -1251,6 +1277,16 @@ public partial class GameServer
 	/// ============================================================================================
 	/// </summary>
 	private static bool SemAsRedeas(ServerPlayer pl) => pl.Cerebro != null;
+
+	/// <summary>
+	/// (2026-12-10, o pedido 370) ESTE CORPO ESTA EM BERSERK? Sim enquanto uma POSSE o dirige (<see cref="ServerPlayer.CerebroDaPosse"/>):
+	/// o Oozaru sem controle, a furia lendaria nao dominada e o Majin insano, as tres pelo funil `AssumirOCorpo`. Nao e o
+	/// <see cref="SemAsRedeas"/>: a mente propria de um NPC tambem e cerebro, e ela nao e perder o controle. Quem pergunta e o funil
+	/// que anota o agressor, o `MarcarAgressao` -- (2026-12-10, o pedido 379) o impacto do tiro de ki passa por ele, e a pergunta que o
+	/// `Acertar` fazia saiu; (2026-12-11, o pedido 380) ela ficou la so pro tiro de ARMA, que continua por fora do funil, como antes --
+	/// ver <see cref="ServerPlayer.AgressorEmBerserk"/>.
+	/// </summary>
+	private static bool EmBerserk(ServerPlayer pl) => pl.CerebroDaPosse != null;
 
 	/// <summary>
 	/// ============================ O CORPO LARGA O QUE O DONO MANDOU ============================

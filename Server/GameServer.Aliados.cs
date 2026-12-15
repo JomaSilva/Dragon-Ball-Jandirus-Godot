@@ -263,8 +263,9 @@ public sealed partial class GameServer
 				if (lacos.TryGetValue(pl.Assinatura, out LacoDeAmizade? l) && _players.TryGetValue(id, out ServerPlayer? npc) && HabitanteDeAmizade(npc))
 					amizades.Add((l.Pontos, new AmizadeNaAba(npc.Name, npc.Race, (int)Math.Floor(l.Pontos), NomeDoPlaneta(npc.Zone.Name))));
 
+		// (2026-12-12, o pedido 366) e o cartao do rival: com ele, a aba existe mesmo sem aliado nem amizade
 		return new AliadosState(Aliados.Maximo, Companheiros.MaxSoltos, aliados,
-								[.. amizades.OrderByDescending(x => x.Pontos).Select(x => x.Linha)]);
+								[.. amizades.OrderByDescending(x => x.Pontos).Select(x => x.Linha)]) { Rival = RivalNaAbaDe(pl) };
 	}
 
 	/// <summary>Manda a aba a este jogador se ela mudou (ou se e a primeira desta sessao).</summary>
@@ -282,7 +283,7 @@ public sealed partial class GameServer
 	}
 
 	// =====================================================================
-	// 6. O RELOGIO -- 30 Hz pros treinos, 1 Hz pra poda e pra aba
+	// 6. O RELOGIO -- 30 Hz pros treinos, 1 Hz pra poda, pros rivais (2026-12-08, pedido 320) e pra aba
 	// =====================================================================
 	private double _proximaVoltaDosAliados;
 
@@ -296,6 +297,7 @@ public sealed partial class GameServer
 		if (_relogioDosAliados < _proximaVoltaDosAliados) return;
 		_proximaVoltaDosAliados = _relogioDosAliados + 1;
 		PodarAsAmizades();
+		TicarOsRivais(Rivalidade.SegundosDoPasso);   // (2026-12-08, pedido 320) o poder do rival anda, e o corpo dele nasce ou sai -- ver GameServer.Rival.cs
 		if (_sigAliados.Count > 0)
 			foreach (int id in _sigAliados.Keys.ToList())
 				if (!_players.ContainsKey(id)) _sigAliados.Remove(id);

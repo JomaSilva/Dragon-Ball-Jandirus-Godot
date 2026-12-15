@@ -264,7 +264,8 @@ public static class CatalogoDeItens
 			// "arte" e o `verb/Icon()` dos pesos (`Tier 1.dm:167-175`): o jogador escolhe a folha que aparece no corpo
 			// (dono, 2026-10-13) -- ver `PesoDeTreino.AcaoArte`.
 			// "limite" leva o maximo ate o limite do corpo de uma vez (dono, 2026-10-15) -- ver `PesoDeTreino.AcaoAteOLimite`.
-			Empilhavel: false, Acoes: ["equipar", "ajustar", "melhorar", PesoDeTreino.AcaoAteOLimite, PesoDeTreino.AcaoArte, "tirar"]),
+			// "auto" escolhe o ganho que o peso mantem sozinho, na gravidade que for (2026-12-11, o pedido 361) -- ver `PesoDeTreino.AcaoAuto`.
+			Empilhavel: false, Acoes: ["equipar", "ajustar", PesoDeTreino.AcaoAuto, "melhorar", PesoDeTreino.AcaoAteOLimite, PesoDeTreino.AcaoArte, "tirar"]),
 
 		// ============================ ARTE VAZIA = A DO CATALOGO DE CONSTRUCOES (2026-10-13) ============================
 		// A bandagem, o kit e a furadeira apontavam pra folhas que NAO EXISTEM: `tech.tres` nao tem os estados

@@ -31,6 +31,12 @@ public sealed class DisfarceG12
 	public string Raca = "";
 	public string Genero = "";
 	public Appearance Visual = new();
+
+	/// <summary>
+	/// (2026-12-09, o pedido 355) A IDADE DO CORPO, como diferenca: a do hospede menos a do Neo Tuffle quando ele entrou (o corpo cresce junto
+	/// com quem o usa). Zero no disfarce do Imitation e nas posses gravadas antes do pedido. Ver `GameServer.IdadeQueConta`.
+	/// </summary>
+	public int DiferencaDeIdade;
 }
 
 /// <summary>

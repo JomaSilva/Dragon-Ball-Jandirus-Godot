@@ -1,0 +1,52 @@
+# Dragon Ball Jandirus — Update v0.6.2
+
+## Gravity
+- **Mastery up to 10x is much faster:** while you haven't mastered 10x gravity yet, your mastery rises **10x faster** — standing in 10x, a human goes from 1x to mastering 10x in about 8 minutes (it used to take more than 80). From 10x up, the speed is the same as before.
+- **Less damage up to 10x:** in gravity of up to 10x, someone who hasn't mastered it is no longer knocked out on the spot and no longer takes the huge damage of before: it hurts slowly, and less and less as the mastery rises. Walking in badly wounded still kills. Above 10x (planet plus machine) nothing changes, and training weights crush as before.
+
+## Races
+- **Kai and Demon breathe in space:** the Kai and Demon races now breathe in space like Frost Demon, Alien and Majin, and don't lose health in the vacuum. A child whose father is Kai or Demon breathes too, and so does a Bio-Android with Kai or Demon DNA, even one born before this change.
+- **Bio tank past its deadline:** the tank no longer shows a negative time left (like -7.9 minutes) when the deadline passes with its creator dead: it says the creature only awakens once the creator is alive, and the dead creator gets that notice once.
+- **Bio absorption at 10%:** the Bio-Android's execution now gives 10% of the victim's base BP, added to yours (it used to take the victim's whole BP, through an average). The body's stages stay the same.
+- **Past absorptions are recounted:** on the first login, what a Bio had already absorbed under the old rule becomes 10%, with a notice.
+
+## Combat and NPCs
+- **Villains only where there is a civilization:** the villain that shows up out of nowhere no longer appears on a planet without a civilization, nor in space.
+- **Training with someone stronger:** when you ask an inhabitant stronger than you to train, they ask before starting: **Equal to me** (they lower their power to match yours) or **Hard fight (2x my power)** (they take double your current power). Your power at the moment of the choice is what counts, fixed during the training, and at the end they go back to their power from before; if they can't reach double yours, they fight with everything they have. Before, a much stronger inhabitant refused to train. Primal Saiyan inhabitants don't hold back their power and refuse as before.
+- **No lethal double for the dead:** a dead character no longer gets double gains for fighting someone in lethal mode (hitting, getting hit and in the fight reserves, against players and NPCs). The much-weaker-enemy cut still applies. A living character fighting a dead one in lethal mode still gets the double.
+
+## Sagas
+- **Sagas start by the BP gained:** the milestone that starts each saga now counts only the BP a character gained after being born, not the BP they were born with: someone born Legendary no longer starts the Freeza saga on Planet Vegeta by themselves. It comes when a Saiyan gains 10 thousand BP; Raditz's, when someone on Earth gains 500. BP from reincarnation counts as birth. Milestones recorded before this version are checked again when the server starts.
+
+## Training rival
+- **Training rival:** an inhabitant at max friendship (100) can become your rival: press **E** near them, **Make rival**. Their BP is your base BP times a ratio that starts at 1.00x: if you win the rival fight, they train to surpass you and the ratio goes up 0.10; if they win, they relax and it goes down 0.05 (always between 0.60x and 1.50x); a draw changes nothing. Their power doesn't jump all at once: it moves gradually toward the new target.
+- **Rival menu:** **Train (rival fight)** is the usual training against their power, and **End the rivalry** turns them back into a regular inhabitant. One rival per player; they stay at their home and only show up while you're in the game. If they die, or their home planet is destroyed, the rivalry is over for good.
+
+## Skills
+- **Devil Bringer works like Kai Kai:** Devil Bringer now opens the same destination screen as Kai Kai — the usual eleven destinations (Heaven is left out) and the generated worlds some player has already set foot on — and costs the same Ki as Kai Kai (it used to spend all your Ki), with the same focus and the same arrival.
+- **Dimensional Rift, Holy Shortcut and Heaven or Hell:** they also pick the destination on that same screen, instead of asking you to type it in the chat.
+- **Choice windows on skills:** Telepathy, Observe, Study Other, Instant Transmission, Body Expansion, DirectSSJ, Magic Words, Restore Youth, Focus_Skill and Write_Teachings no longer ask you to type "Skill:<argument>" in the chat: the button opens a window with the options (the mind, the level, the age...) and, when text is needed, a box to write in.
+- **Telepathy:** pick the mind from the list and write the message in the box; long messages now arrive whole (before, through the button, more than 48 letters arrived empty).
+- **Makyo skills can't be taught:** no Makyo racial skill (like Sun, Moon and Supreme Magic) can be taught anymore: not from one Makyo to another, not through a master's lesson, and a Bio only inherits them from a donor if it has Makyo blood. They're only learned in the Makyo racial tree.
+- **Non-Makyos lose them:** on the next login, whoever isn't a Makyo (nor a Bio with Makyo blood) loses the Makyo skills they had and gets a notice, once.
+
+## Destroyed home planet
+- **Refuge on Earth:** if your home planet was destroyed and you're alive on the world the game drew for you, choosing **On Earth** now takes you to Earth right away. Before, the choice only counted at your next death, and the game kept leaving you on the drawn planet, even after logging out and back in. Whoever logs in on that world with Earth already chosen wakes up on Earth. If you can't leave right now (for example, waiting for your fight in the tournament), the warning says why and you go on your next return. Whoever is already on Earth, or alive on another world, doesn't move; and whoever dies keeps coming back through the chosen place, as before.
+- **Refuge screen:** the screen's text, the tip on the **On Earth** button and the Refuge card in the World tab explain when the choice takes you right away.
+
+## Ranks and Other World
+- **The dead don't get hungry:** the nutrition of the dead no longer drops, and whoever died on an empty stomach gets their vigor back even without eating.
+- **Patrol fugitive:** once in a while (1 time in 10, if there's another living player on a planet where the fugitive can show up), the mission to hunt a fugitive lands on that player's planet — by coincidence, the fugitive shows up where there are already people. Never on the planet you're on, and never in the Other World, in space or on a destroyed planet.
+- **Berserk form while dead:** if you're dead and enter a form that takes away control (the Legendary rage, the wild Oozaru, the insane Pure Form), your body now moves and attacks on its own, like the living — before, it just stood still. It attacks whoever is standing near it (the souls and the other dead in the Other World, and the living if it's among them), but not corpses.
+- **God Realm for Angels only:** only the Angel rank opens the way to the God Realm: the Angel now gets **Holy Shortcut** in the rank kit, with both destinations (God Realm and Arconia). Whoever has the shortcut another way (the Arconian Guardian, or someone who learned it) keeps it, but only for Arconia; typing God Realm is refused and costs no Ki.
+- **Supreme Kai's Kai Kai:** whoever holds the Supreme Kai rank can use Kai Kai, whatever their race. It comes from the rank: it doesn't go into the book, can't be taught and goes away when the rank does.
+
+## Super Dragon Balls
+- **Give your Super Dragon Balls:** the Super Shenlong window has a new option, **Give away your Super Dragon Balls**: whoever has claimed Super Dragon Balls (from 1 to 7) can give them for good to someone standing by their side, and they become that person's — who has to accept in the window that opens. The dead can't give or receive them, a ball that is being taken can't be given, and whoever carries the seven on loan can't give them away. It's different from lending the seven: when you lend them, the wish is still yours; when you give them, the balls belong to the other person.
+- **Saiyan Kai:** whoever wishes for a Saiyan's body from Super Shenlong now becomes the **Saiyan Kai** class (it used to be 'Kaio'), and the game no longer treats them as a regular Saiyan: the divine ki stays theirs all the time, like the Golden Apple they were (scouters can't read them in base form), their divine mastery keeps rising, if they awaken God Ki after the wish they awaken at the 33% of divine blood, and Kai Kai is no longer taken from their book on login.
+- **Those who already wished get it back:** on the first login the 'Kaio' class becomes 'Saiyan Kai', the Kai Kai the login had taken goes back into the book (only once, with a notice), and whoever awakened God Ki after the wish goes up to 33% mastery.
+
+## Admin
+- **Starting BP on or off:** the Admin tab has a new option, **Starting BP by race and class** (also the /bpinicial command). When it's off, every character born from then on starts with 10 BP, whatever the race or class — the Legendary Saiyan, the Mutant Frost Demon and the child of strong parents too. A reincarnation's bonus still comes on top. It's on by default, and existing characters don't change.
+- **Release from the Patrol prison:** the admin command /release NAME (or /soltar) takes a player out of the Galactic Patrol prison right away, online or not (someone who's offline walks out free at their next login).
+- **Sentence in minutes:** /prisontime NAME MINUTES (or /pena) sets a prisoner's sentence to the given minutes, counted from now; 0 releases, and with no minutes it shows how much is left. The prisoner sees the new sentence without knowing an admin did it.

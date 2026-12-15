@@ -31,6 +31,11 @@ public sealed partial class Fighter
 	// BP e vida
 	// =====================================================================
 	public double BP = 1;             // o poder REAL, o que o treino aumenta
+	// (2026-12-08, o pedido 325) O BP COM QUE O PERSONAGEM ENTROU NO MUNDO -- a semente da raca e da classe, a heranca dos pais e o eco
+	// da reencarnacao --, gravado no `GameServer.CreateChar`. O marco das sagas conta o que ele GANHOU depois (o BP menos este). -1 = o
+	// personagem de antes do pedido (o save nao tinha o campo): o marco usa o teto do nascimento da raca e da classe dele. Ver
+	// `GameServer.Sagas.cs`, `BpGanhoProMarco`.
+	public double bpDeNascimento = -1;
 	public double BPMod = 1;          // multiplicador racial/de classe (vem do proto)
 	public double BPadd = 0;          // soma que nao vira BP real
 	public double HP = 100;
@@ -639,6 +644,12 @@ public sealed partial class Fighter
 	public bool MaestriaPodada;
 
 	/// <summary>
+	/// (2026-12-08, o pedido 327) O Kai Kai do Saiyan Kai ja foi devolvido (ou ele nunca o perdeu): o login de quem tem a classe do corpo
+	/// roubado devolve UMA vez o Kai Kai que a regra do pedido 125 tirava. Ver `GameServer.PrepararSkills`.
+	/// </summary>
+	public bool KaiKaiDoCorpoDevolvido;
+
+	/// <summary>
 	/// (2026-10-28, o pedido 143) *"faça com quem tem mais de 50x gravidade masterizada, volte pra 50x"* -- e, perguntado, uma vez so: quem
 	/// subiu acima de <see cref="GainKnobs.MaestriaDaPoda"/> no ritmo de antes (o de agora e 3x mais lento) volta pra ela. Marca a ficha
 	/// como podada (a de quem nao passava tambem: o proximo login nao poda mais). Devolve se desceu.
@@ -714,6 +725,13 @@ public sealed partial class Fighter
 	/// (`GameServer.EnmaPasse`); quem apaga e o relogio do passe, a volta a vida e o "morrer de novo". Nao existe no DM.
 	/// </summary>
 	public long passe_do_enma_ate;
+
+	/// <summary>
+	/// (2026-12-09, o pedido 343) ATE QUANDO O MAJIN DIGERE O ULTIMO NPC QUE DEVOROU, em ms do relogio do servidor (`NowMs`). Zero = nada.
+	/// Arma no `AbsorverMajin` ao devorar um NPC (`AbsorcaoMajin.DigestaoDoNpcMs`) e so barra OUTRO NPC: absorver jogador nao espera. Vai
+	/// pro save com a ficha (o relog e a queda do servidor nao a apagam). Nao existe no DM.
+	/// </summary>
+	public long majin_digestao_ate;
 
 	/// <summary>
 	/// (2026-10-27, o pedido 124d) ESTE PERSONAGEM JA CORREU A SNAKE WAY -- a pe, da mesa do Enma ate o Sr. Kaioh. Uma vez na vida: deu o BP
@@ -999,8 +1017,23 @@ public sealed partial class Fighter
 	// --- estado do laco de treino (o que o BYOND guardava em tmp) ---------
 	public bool train, med;   // (a janela do tiro, `minuteshot`, e a contagem dela moram em `Fighter.JanelaDoTiro.cs`, fora do save)
 	public int missedtrain;
-	public double tmp_activ_gains;
+	// (2026-12-10, o pedido 364) O ACUMULADOR ESCONDIDO DO DM NAO RENDE MAIS NADA e saiu do save: era a "piscina" que o T e o tiro enchiam e
+	// o golpe seguinte pagava ate 25x. Fica o campo, que as bancadas ainda zeram. O aquecimento de verdade e o de baixo.
+	[System.Text.Json.Serialization.JsonIgnore] public double tmp_activ_gains;
 	public Facing lastdir = Facing.South, dir = Facing.South;
+
+	// --- o aquecimento do self train (2026-12-10, o pedido 364): VAI PRO SAVE ---------
+	/// <summary>
+	/// (2026-12-10, o pedido 364) A BARRA DO AQUECIMENTO, de 0 a 1, que o jogador nao ve: o passe de T pago a enche em
+	/// `GainKnobs.SegundosPraAquecer` s, e a primeira troca de golpes depois de cheia a gasta. Ver `AquecimentoDoTreino`.
+	/// </summary>
+	public double aquecimento;
+
+	/// <summary>
+	/// (2026-12-10, o pedido 364) ATE QUANDO O AQUECIDO RENDE, no relogio de parede (o `NowMs` do servidor, ms Unix); zero = nunca armou.
+	/// Escrito pelo `AquecimentoDoTreino.Armar` na primeira troca com a barra cheia, e corre tambem com o jogador fora do jogo.
+	/// </summary>
+	public long aquecidoAte;
 
 	// --- peso ------------------------------------------------------------
 	public double Weighted = 0;        // quanto de peso o personagem esta vestindo
@@ -1028,6 +1061,15 @@ public sealed partial class Fighter
 	/// "ajustar" (`GameServer.AjustarPeso`); tirar os pesos nao a apaga. Vai pro save com a ficha, como o peso maximo.
 	/// </summary>
 	public double pesoPct;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS: o multiplicador de ganho que o jogador quer manter (uma casa, de 1,1 a 8; zero =
+	/// desligado). Quem escreve e o "auto" da mochila (`GameServer.EscolherOAlvoDoPeso`); o ajuste a mao o desliga, e o desmaio tambem (o
+	/// dono: "Sim, desliga" -- o `GameServer.ManterOPesoNoAlvo`). Quem veste e o `GameServer.AjustarPeso`, e quem acompanha a gravidade e o
+	/// `GameServer.ManterOPesoNoAlvo`. Tirar os pesos nao o apaga: o "equipar" veste de novo nele. Vai pro save com a ficha, como a
+	/// porcentagem guardada.
+	/// </summary>
+	public double pesoAlvo;
 
 	/// <summary>
 	/// (v0.3.0) O KI DE UM CHEFE DE SAGA NAO ACABA -- dono, 2026-10-15: *"faça boss de saga de ki infinito pra deixar mais

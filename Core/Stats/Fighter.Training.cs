@@ -100,15 +100,8 @@ public sealed partial class Fighter
 
             double amount = BpGainBase() * GainKnobs.BPTick * TrainMod * Egains * weight * (1.0 / 9) * mult * lugar;
 
-            if (missedtrain != 0) tmp_activ_gains++;
-            else if (tmp_activ_gains > 0)
-            {
-                // DEFEITO VIVO PORTADO 1:1: aqui falta o `max(1, ...)` que o Attack_Gain e o
-                // Blast_Gain tem. Com o acumulador pequeno (abaixo de 10) o "premio" vira
-                // PENALIDADE -- tmp_activ_gains 5 multiplica o ganho por 0,5.
-                amount *= Math.Min(25, tmp_activ_gains / 10);
-                tmp_activ_gains = Math.Max(0, tmp_activ_gains - 25);
-            }
+            // (2026-12-10, o pedido 364) O ACUMULADOR ESCONDIDO DO DM SAIU DAQUI (o `tmp_activ_gains`, que o passe de T enchia e o golpe
+            // seguinte pagava ate 25x): era ele o "aquecimento" que os jogadores sentiam. O de verdade e o `AquecimentoDoTreino`, no fim do arquivo.
 
             // (2026-10-26) O POTENCIAL NAO PINGA MAIS: o ganho GUARDA uma parte no banco -- ver `GanhoDeAtividade`
             BP += GanhoDeAtividade(CapCheck(amount));
@@ -156,18 +149,14 @@ public sealed partial class Fighter
         if (DemaisPraTreinar()) return;   // (2026-10-23) ...nem a luta
         if (mult == 0) mult = 1;
         mult *= GainKnobs.GlobalSparGain * zoneGainMult;
+        // (2026-12-10, o pedido 364) ...e sem o acumulador escondido do DM: o aquecido de verdade entra pelo `GameServer.FatorDaLuta`
 
-        if (tmp_activ_gains > 0)
-        {
-            mult *= Math.Max(1, Math.Min(25, tmp_activ_gains / 10));
-            tmp_activ_gains = Math.Max(0, tmp_activ_gains - 25);
-        }
-
-        // lutar em gravidade alta tambem acostuma o corpo, so que devagar -- (2026-10-28, o pedido 143) e 3x mais devagar, ver `GravGain`
+        // lutar em gravidade alta tambem acostuma o corpo, so que devagar -- (2026-10-28, o pedido 143) e 3x mais devagar, ver `GravGain`;
+        // (2026-12-07, o pedido 311) e abaixo de 10x de maestria 10x mais depressa, pelo mesmo `MaestriaDepoisDoPasso` do passe
         double gravidade = Planetgrav + gravmult;
         // (2026-10-28, o pedido 146) e para no teto de 300x (`GainKnobs.MaestriaMaximaDaGravidade`), como o passe do `GravGain`
         if (!soOBp && gravidade > GravMastered && GravMastered < GainKnobs.MaestriaMaximaDaGravidade)
-            GravMastered = Math.Min(GravMastered + 0.00001 * gravidade * GravMod * GainKnobs.GlobalGravGain / GainKnobs.LentidaoDaMaestria,
+            GravMastered = Math.Min(MaestriaDepoisDoPasso(0.00001 * gravidade * GravMod * GainKnobs.GlobalGravGain / GainKnobs.LentidaoDaMaestria),
                                     GainKnobs.MaestriaMaximaDaGravidade);
 
         if (BP < relBPmax)
@@ -209,13 +198,7 @@ public sealed partial class Fighter
         else missedtrain++;
 
         amount /= gainscale * (1 + DmMath.Ln(Math.Max(1, missedtrain)));
-
-        if (missedtrain != 0) tmp_activ_gains++;
-        else if (tmp_activ_gains > 0)
-        {
-            amount *= Math.Max(1, Math.Min(25, tmp_activ_gains / 10));
-            tmp_activ_gains = Math.Max(0, tmp_activ_gains - 25);
-        }
+        // (2026-12-10, o pedido 364) ...e sem o acumulador escondido do DM, que o tiro enchia e o de direcao trocada pagava -- ver `AquecimentoDoTreino`
 
         if (!minuteshot || ignoreMinuteshot)
         {
@@ -230,7 +213,6 @@ public sealed partial class Fighter
         else
         {
             minuteshot_ig_ki += 2;
-            tmp_activ_gains++;
             double detractor = DmMath.Log(1.3, Math.Max(2, minuteshot_ig_ki));
             amount *= 0.18 / detractor;
             kamount *= 0.2 / detractor;
@@ -297,7 +279,9 @@ public sealed partial class Fighter
     ///
     /// (2026-10-28, o pedido 143) LINEAR DE NOVO: de 2026-10-27 22:59 a 2026-10-28 o fator foi `1 + log2(gravidade)` (o pedido 141), e o
     /// dono o desfez -- *"volta a gravidade como era antes"* -- trocando o freio pelo da MAESTRIA (3x mais lenta, ver `GravGain`) e pelo
-    /// castigo da gravidade alta (`Esmagamento`, os degraus de 3x e de 5x).
+    /// castigo da gravidade alta (`Esmagamento`, os degraus de 3x e de 5x). (2026-12-07, o pedido 311) A maestria so e 3x mais lenta de 10x
+    /// pra cima (abaixo, 10x mais depressa: `MaestriaDepoisDoPasso`), e os degraus nao valem pro novato de jogador num chao de ate 10x
+    /// (`Esmagamento.AliviaONovato`).
     /// </summary>
     public double FatorDaGravidade()
     {
@@ -355,6 +339,8 @@ public sealed partial class Fighter
     ///
     /// A maestria segue a gravidade ABSOLUTA, nao a razao. O sistema antigo de tiers zerava o ganho no instante em que a
     /// maestria alcancava a gravidade, o que empurrava todo mundo pra salas muito acima do que o corpo aguentava.
+    ///
+    /// (2026-12-07, o pedido 311) Abaixo de 10x de maestria o passe vale 10x o de hoje -- ver <see cref="MaestriaDepoisDoPasso"/>.
     /// </summary>
     public void GravGain()
     {
@@ -366,10 +352,32 @@ public sealed partial class Fighter
         if (gravidade > GravMastered && GravMastered < GainKnobs.MaestriaMaximaDaGravidade)
         {
             // a maestria de gravidade nao e BP: o ganho de BP ficou 20x menor (2026-10-16) e depois 2x (2026-10-23), ela segue no ritmo do DM
-            // -- (2026-10-28, o pedido 143) dividido por `GainKnobs.LentidaoDaMaestria` (3): *"triplique o tempo da maestria"*
-            GravMastered += (0.001 + GainKnobs.BPTickDoDm * 10 * gravidade * GravMod * GainKnobs.GlobalGravGain * 0.02) / GainKnobs.LentidaoDaMaestria;
+            // -- (2026-10-28, o pedido 143) dividido por `GainKnobs.LentidaoDaMaestria` (3): *"triplique o tempo da maestria"* -- e
+            // (2026-12-07, o pedido 311) somado pelo `MaestriaDepoisDoPasso`: abaixo de 10x de maestria esse passo lento vale 10x
+            double lento = (0.001 + GainKnobs.BPTickDoDm * 10 * gravidade * GravMod * GainKnobs.GlobalGravGain * 0.02) / GainKnobs.LentidaoDaMaestria;
+            GravMastered = MaestriaDepoisDoPasso(lento);
             GravMastered = Math.Min(Math.Min(gravidade, GravMastered), GainKnobs.MaestriaMaximaDaGravidade);
         }
+    }
+
+    /// <summary>
+    /// (2026-12-07, o pedido 311) O PASSO DA MAESTRIA DE GRAVIDADE, por onde passam os dois ganhos dela: o passe do <see cref="GravGain"/> e
+    /// o golpe do <see cref="AttackGain"/>. O dono: *"Faca com q ganho de maestria de gravidade seja bem mais rapido quando for masterizar ate
+    /// gravidade 10x, acima de 10x fica a velocidade lenta atual"*. <paramref name="lento"/> e o passo de hoje (a conta do DM dividida pela
+    /// `GainKnobs.LentidaoDaMaestria`); com a maestria ABAIXO de `GainKnobs.MaestriaRapidaAte` (10x, estrito) ele vale
+    /// `GainKnobs.PressaDaMaestria` (10) vezes, e o pedaco do passo rapido que passaria de 10,0 volta ao lento (dividido pela pressa). De 10x
+    /// pra cima e a soma de hoje, bit a bit. Vale pelo NIVEL da maestria, em qualquer gravidade e em qualquer corpo: o passe e so de jogador
+    /// (`GameServer.Treinar`), o soco tambem e do NPC. Humano parado em 10x: de 1x a 10x em ~8,1 min (eram ~81). Devolve a maestria somada;
+    /// os tetos (a gravidade do chao, os 300x) sao de quem chama.
+    /// </summary>
+    private double MaestriaDepoisDoPasso(double lento)
+    {
+        if (GravMastered < GainKnobs.MaestriaRapidaAte)
+        {
+            double rapida = GravMastered + lento * GainKnobs.PressaDaMaestria;
+            return rapida <= GainKnobs.MaestriaRapidaAte ? rapida : GainKnobs.MaestriaRapidaAte + (rapida - GainKnobs.MaestriaRapidaAte) / GainKnobs.PressaDaMaestria;
+        }
+        return GravMastered + lento;
     }
 
     /// <summary>
@@ -659,4 +667,64 @@ public sealed partial class Fighter
 
     /// <summary>O BP que o ultimo <see cref="SoltarOZenkai"/> deu (0 = nada) -- o servidor o le pro log.</summary>
     public double UltimoZenkai;
+}
+
+/// <summary>
+/// (2026-12-10, o pedido 364) O AQUECIMENTO DO SELF TRAIN -- o dono: *"uns jogadores comentaram q self train antes de um combate sparing faz
+/// eles ganharam um pouco mais no spar por um tempo ... eles gostaram disso entao vamos transformar em um sistema real"*.
+///
+/// O QUE ELES SENTIAM era o acumulador escondido do DM (`tmp_activ_gains`, um `tmp` do BYOND que aqui ia pro save): o passe de T e o tiro
+/// com o `missedtrain` acima de zero o enchiam (o `dir` nunca e escrito neste port, entao o `missedtrain` nao voltava a zero), e o golpe
+/// seguinte pagava ate 25x, gastando 25 por golpe. Ele saiu das tres contas (`TrainGain`, `AttackGain`, `BlastGain`).
+///
+/// O SISTEMA DE VERDADE: o passe de T pago de um JOGADOR enche a <see cref="Fighter.aquecimento"/> (de 0 a 1, em
+/// <see cref="GainKnobs.SegundosPraAquecer"/> s); cheia, o jogador le o aviso amarelo (`Fala.AvisoDeAquecimento`, a <see cref="Frase"/>);
+/// a primeira troca de golpes depois disso (`GameServer.FatorDaLuta`, contra NPC ou entre jogadores) a gasta e arma o aquecido por
+/// <see cref="GainKnobs.SegundosAquecido"/> s (<see cref="Fighter.aquecidoAte"/>), e enquanto ele vale a luta rende
+/// <see cref="GainKnobs.GanhoAquecido"/> vezes -- o golpe dado, o levado e as reservas da luta. Meditar e ficar parado nao enchem.
+/// </summary>
+public static class AquecimentoDoTreino
+{
+    // (2026-12-15, o pedido 390) O prazo ativo tem prioridade mesmo se a proxima barra ja encheu.
+    // Arredondar para cima deixa o ultimo segundo visivel ate acabar o bonus.
+    public static int SegundosNaTela(Fighter f, long agoraMs)
+    {
+        if (f.aquecidoAte > agoraMs) return (int)Math.Ceiling((f.aquecidoAte - agoraMs) / 1000.0);
+        return f.aquecimento >= 1 ? (int)GainKnobs.SegundosAquecido : 0;
+    }
+
+    /// <summary>
+    /// UM PASSE DE T PAGO (o `GameServer.Treinar`, a 5 Hz): soma `segundos` a barra. Devolve sim so no passe que a ENCHE -- o passe do
+    /// aviso; cheia, ela nao soma mais nada ate uma troca a gastar.
+    /// </summary>
+    public static bool Encher(Fighter f, double segundos)
+    {
+        if (f.aquecimento >= 1) return false;
+        f.aquecimento = Math.Min(1, f.aquecimento + segundos / GainKnobs.SegundosPraAquecer);
+        if (f.aquecimento < 1 - 1e-9) return false;
+        f.aquecimento = 1;
+        return true;
+    }
+
+    /// <summary>
+    /// A TROCA DE GOLPES QUE COMECA A LUTA: com a barra cheia e o aquecido de antes ja acabado, gasta a barra e arma o aquecido ate
+    /// `agoraMs` mais <see cref="GainKnobs.SegundosAquecido"/> s. Devolve se armou.
+    /// </summary>
+    public static bool Armar(Fighter f, long agoraMs)
+    {
+        if (f.aquecimento < 1 || agoraMs < f.aquecidoAte) return false;
+        f.aquecidoAte = agoraMs + (long)(GainKnobs.SegundosAquecido * 1000);
+        f.aquecimento = 0;
+        return true;
+    }
+
+    /// <summary>O fator do aquecido na luta: <see cref="GainKnobs.GanhoAquecido"/> ate o prazo, 1 depois dele (e pra quem nunca armou).</summary>
+    public static double Fator(Fighter f, long agoraMs) => agoraMs < f.aquecidoAte ? GainKnobs.GanhoAquecido : 1;
+
+    /// <summary>O AVISO DA BARRA CHEIA, com os numeros de agora (o ingles mora no `lingua-en.json`).</summary>
+    public static string Frase()
+    {
+        double porcento = (GainKnobs.GanhoAquecido - 1) * 100, minutos = GainKnobs.SegundosAquecido / 60;
+        return $"você está aquecido! No próximo combate, os seus ganhos rendem {porcento:0}% a mais por {minutos:0.#} minutos.";
+    }
 }

@@ -243,4 +243,76 @@ public static class PesoDeTreino
 	/// (`GameServer.AjustarPeso`). Falso em jogo, sempre.
 	/// </summary>
 	public static bool PorcentagemEsquecidaDeTeste;
+
+	// =====================================================================
+	// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS
+	// =====================================================================
+	// O dono: *"uma opcao pro peso automaticamente acompanhar o multiplicador q vc quer, sem vc toda hora ter q colocar uma % do peso pra ter
+	// os ganhos"*. O jogador escolhe o multiplicador de ganho (os botoes de 2x a 8x, ou digitado com uma casa: *"como 7.5x"*), e o servidor
+	// veste a porcentagem que o da NESTA gravidade -- e a refaz quando a gravidade muda (*"entrar e sair da gravidade o jogo tem q
+	// recalcular"*). Quando nem o 100% chega, veste o 100% (*"ele fica no 100%"*). O ganho escolhido mora na ficha (`Fighter.pesoAlvo`); quem
+	// veste e o `GameServer.AjustarPeso` (com o argumento "auto") e quem acompanha a gravidade e o `GameServer.ManterOPesoNoAlvo`.
+
+	/// <summary>(2026-12-11, o pedido 361) A acao da mochila (e o `case` do servidor): escolher o ganho que este peso mantem sozinho.</summary>
+	public const string AcaoAuto = "auto";
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O ARGUMENTO DO GANHO AUTOMATICO no ajuste do servidor (`GameServer.AjustarPeso`), no lugar da porcentagem: a
+	/// que da o ganho guardado na ficha, nesta gravidade. Quem o manda e o proprio servidor (ligar, o "equipar"); sem ganho guardado ele e um
+	/// numero invalido, como antes.
+	/// </summary>
+	public const string ArgumentoDoAuto = "auto";
+
+	/// <summary>(2026-12-11, o pedido 361) O menor ganho que se escolhe: 1,1x (o 1x e o peso que nao rende, e esse nao precisa de ajuste).</summary>
+	public const double AlvoMinimo = 1.1;
+
+	/// <summary>(2026-12-11, o pedido 361) Os botoes da escolha: *"2x ganhos, 3x, 4x... ate 8x"* (o 8x e o teto do peso, `GainKnobs.WeightGainMax`).</summary>
+	public static readonly int[] AlvosDosBotoes = [2, 3, 4, 5, 6, 7, 8];
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O MULTIPLICADOR DIGITADO, com virgula ou ponto (*"como 7.5x"*), arredondado a uma casa -- nulo se nao e
+	/// numero. O ZERO E SO O ZERO DIGITADO (o que desliga): o que arredondaria pra zero sem ser zero ("0,04") volta como veio, e cai fora
+	/// da faixa. Quem confere a faixa e o servidor.
+	/// </summary>
+	public static double? NormalizarAlvo(string texto)
+	{
+		string ponto = texto.Trim().Replace(',', '.');
+		if (!double.TryParse(ponto, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v)
+			|| double.IsNaN(v) || double.IsInfinity(v)) return null;
+		double umaCasa = Math.Round(v, 1, MidpointRounding.AwayFromZero);
+		return umaCasa == 0 && v != 0 ? v : umaCasa;
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O GANHO QUE ESTE PESO DA NO 100%, nesta gravidade e com este limite do corpo -- a conta do
+	/// `Fighter.WeightTick` (a razao e os kg vezes a gravidade sobre o limite; o ganho, duas vezes a razao, entre 1 e o teto).
+	/// </summary>
+	public static double MultiplicadorNoMaximo(double maxKg, double gravidade, double limiteDoCorpo) =>
+		Math.Max(Math.Min(2 * Math.Max(maxKg, 0) * Math.Max(gravidade, 1) / Math.Max(limiteDoCorpo, 1), Jandirus.Core.Stats.GainKnobs.WeightGainMax), 1);
+
+	/// <summary>(2026-12-11, o pedido 361) O multiplicador em decimos, pra baixo (3,56x = 35): o que o fio leva, e o teto dos botoes.</summary>
+	public static int DecimosDe(double multiplicador) => (int)Math.Floor(10 * multiplicador + 1e-6);
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) A PORCENTAGEM DO PESO MAXIMO QUE DA ESTE GANHO -- a conta inversa do `Fighter.WeightTick`, travada em 100
+	/// (*"se eu me adaptar ao peso e mesmo em 100% ele n conseguir dar 8x, o peso fica em 100%"*).
+	/// </summary>
+	public static double PorcentagemDoAlvo(double alvo, double maxKg, double gravidade, double limiteDoCorpo) =>
+		Math.Min(100, 100 * (alvo / 2) * Math.Max(limiteDoCorpo, 1) / (Math.Max(gravidade, 1) * Math.Max(maxKg, 1e-9)));
+
+	/// <summary>(2026-12-11, o pedido 361) O que o servidor diz ao ligar (ou trocar) o ganho automatico.</summary>
+	public static string FraseDoAutoLigado(double alvo) => $"o peso agora se ajusta sozinho pra manter {alvo:0.#}x de ganho no treino.";
+
+	/// <summary>(2026-12-11, o pedido 361) O que o servidor diz ao desligar o ganho automatico (o peso fica vestido como esta).</summary>
+	public const string FraseDoAutoDesligado = "o peso não se ajusta mais sozinho.";
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O que o servidor diz quando o DESMAIO desliga o ganho automatico -- o dono, perguntado se depois de um
+	/// desmaio ele devia desligar sozinho: *"Sim, desliga"*. O peso fica vestido como esta, e religar e na mochila. Ver
+	/// `GameServer.ManterOPesoNoAlvo`.
+	/// </summary>
+	public const string FraseDoAutoDesligadoPeloDesmaio = "o desmaio desligou o ganho automático do peso: ele fica como está até você religar na mochila.";
+
+	/// <summary>(2026-12-11, o pedido 361) A recusa do ganho que este peso nao alcanca nesta gravidade nem no 100%, com o maximo dele.</summary>
+	public static string FraseDoAlvoAlemDoPeso(int decimos) => $"este peso chega no máximo a {decimos / 10.0:0.#}x de ganho nesta gravidade.";
 }

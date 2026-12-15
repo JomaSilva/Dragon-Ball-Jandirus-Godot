@@ -1,4 +1,5 @@
 using Godot;
+using Jandirus.Core.Skills;
 using Jandirus.Core.World;
 using Tarefa = System.Threading.Tasks.Task;
 
@@ -17,6 +18,12 @@ namespace Jandirus.Client;
 /// `Tecnicas.Portadas`) nao era aba nenhuma e so a busca o achava; agora o robo o aperta na pagina da Other (K0 fotografa a aba e a
 /// tela de teclas, e o contra-exemplo e a categoria de antes). E a chegada dos doze de sempre e no BERCO do planeta (dono: "Usar o
 /// berco do planeta"): K3c e K4c conferem o chao de Namek, e K4d e o ponto fixo de antes, na agua.
+///
+/// (2026-12-07, o pedido 312) A MESMA TELA PROS OUTROS VERBOS. O dono: "esse poder do demonic deveria ser igual ao kai kai q ja funciona
+/// perfeitamente no game". K7/K8: o botao Devil Bringer abre a tela do Kai Kai com o titulo dele, os onze de sempre (sem o Ceu) e os
+/// mundos do livro; o clique manda `Devil_Bringer:Namek`, o corpo pisca, chega e paga so o preco do Kai Kai (o contra-exemplo e o botao
+/// sem destino). K9 a K11: o Rasgo Dimensional, o Atalho Sagrado e o juiz abrem a mesma tela, cada um com o titulo e os destinos dele.
+/// (2026-12-08, pedido 319) O lado do God Realm do Atalho e so do cargo Anjo: quem joga (sem trono) ve, no K10, a tela so com Arconia.
 /// </summary>
 public partial class RoboDoKaiKai : Node
 {
@@ -66,6 +73,8 @@ public partial class RoboDoKaiKai : Node
 			await OCliqueEAChegada(cli, srv, tela);
 			await QuemEstaPertoVe(cli, srv);
 			await OMundoDoLivro(cli, srv, tela);
+			await ODevilBringer(cli, srv, menu, tela);
+			await AsTelasDosOutrosVerbos(cli, srv, menu, tela);
 		}
 		catch (Exception e)
 		{
@@ -91,7 +100,7 @@ public partial class RoboDoKaiKai : Node
 	{
 		Conferir(Verbos.Da(Verbos.Outros).Any(v => v.Chave == ChaveDoVerbo),
 				 "K0. o verbo Kai Kai esta na categoria da aba Other (a 'Outros' do catalogo agora e a Other)");
-		Button? b = await BotaoDoVerboNaAbaOther(menu);
+		Button? b = await BotaoDoVerboNaAbaOther(menu, "Kai Kai");
 		string frase = Verbos.PorChave(ChaveDoVerbo)?.Descricao ?? "";
 		bool comFrase = frase.Length > 0 && menu.PaginaDeTeste(Verbos.Outros) is { } pg
 						&& Todos(pg).OfType<Label>().Any(l => l.IsVisibleInTree() && !l.IsQueuedForDeletion() && l.Text == frase);
@@ -110,7 +119,7 @@ public partial class RoboDoKaiKai : Node
 		{
 			RegistrarDeNovo();
 			await Quadros(2);
-			Button? semAba = await BotaoDoVerboNaAbaOther(menu);
+			Button? semAba = await BotaoDoVerboNaAbaOther(menu, "Kai Kai");
 			menu.Fechar();
 			await Quadros(2);
 			bool naTelaComDefeito = await NaTelaDeTeclas("Kai Kai", null);
@@ -132,7 +141,7 @@ public partial class RoboDoKaiKai : Node
 	// =====================================================================
 	private async Tarefa ATelaPeloBotao(Jandirus.Server.GameServer srv, MenuJogo menu, TelaDoKaiKai tela)
 	{
-		Button? verbo = await BotaoDoVerboNaAbaOther(menu);
+		Button? verbo = await BotaoDoVerboNaAbaOther(menu, "Kai Kai");
 		Conferir(verbo != null, "(montagem) a aba Other do menu P tem o botao do verbo Kai Kai");
 		if (verbo == null) return;
 		verbo.EmitSignal(BaseButton.SignalName.Pressed);
@@ -359,16 +368,138 @@ public partial class RoboDoKaiKai : Node
 	}
 
 	// =====================================================================
-	// AS PORTAS
+	// K7/K8. O DEVIL BRINGER PELA MESMA TELA (2026-12-07, o pedido 312)
 	// =====================================================================
-	/// <summary>O verbo, pelo mesmo caminho da tecla ligada (`Atalhos.Disparar`): o `Acionar` do botao.</summary>
-	private static void ApertarOVerbo() => Verbos.PorChave(ChaveDoVerbo)?.Acionar?.Invoke();
+	/// <summary>
+	/// O botao Devil Bringer da aba Other abre a tela do Kai Kai com o titulo, o subtitulo e o rotulo dele, os onze de sempre (sem o Ceu)
+	/// e os mundos do livro. O clique em Namek manda o verbo dele com a chave; o corpo pisca, chega e paga so o preco do Kai Kai -- e nao o
+	/// Ki inteiro de antes. O contra-exemplo e o botao sem destino (so o verbo da tela vai, e ninguem viaja).
+	/// </summary>
+	private async Tarefa ODevilBringer(GameClient cli, Jandirus.Server.GameServer srv, MenuJogo menu, TelaDoKaiKai tela)
+	{
+		bool abriu = await AbrirPeloBotao(cli, srv, menu, tela, "Devil Bringer");
+		TelaDeDestinos devil = KaiKai.TelaDevilBringer;
+		Conferir(abriu && tela.TelaAberta.Verbo == devil.Verbo && tela.TituloNaTela == devil.Titulo && tela.SubtituloNaTela == devil.Subtitulo,
+				 $"K7. o botao Devil Bringer ABRE a tela de destinos do Kai Kai, com o titulo e o subtitulo dele [na tela {tela.NaTela}; '{tela.TituloNaTela}']");
+		int fixos = tela.Destinos.Count(d => !d.Gerado);
+		Conferir(abriu && fixos == 11 && !tela.Destinos.Any(d => d.Chave == "Heaven")
+				 && tela.RotuloDosFixosNaTela == devil.RotuloDosFixos.ToUpperInvariant(),
+				 $"K7b. ...com os onze de sempre, sem o Ceu (a regra do demonio) [{fixos} fixos; '{tela.RotuloDosFixosNaTela}']");
+		string chave = srv.PalcoKK_ChaveDoGerado();
+		Conferir(abriu && tela.SecaoDosGeradosNaTela && tela.NomeDe(chave) == Jandirus.Server.GameServer.BatismoDoPalcoKK,
+				 $"K7c. ...e com os mundos que algum jogador ja pisou, o do livro pelo batismo, como no Kai Kai [{chave} = '{tela.NomeDe(chave)}']");
+		Fotografar("user://kaikai-8-devil-bringer.png");
+
+		// O CONTRA-EXEMPLO: o botao sem o destino manda so o verbo da tela (o servidor so manda a lista de novo), e ninguem viaja
+		TelaDoKaiKai.BotaoSemDestinoDeTeste = true;
+		try
+		{
+			ZoneKey onde = cli.Zone;
+			int antes = tela.Recebidas;
+			tela.BotaoDe("Namek")?.EmitSignal(BaseButton.SignalName.Pressed);
+			await Ate(() => tela.Recebidas > antes, 3);
+			await Quadros(10);
+			Conferir(cli.Zone.Equals(onde) && tela.UltimoPedido == devil.Verbo,
+					 $"K7d. (defeito injetado: o botao manda o verbo sem o destino) a regua de K8 REPROVA -- ninguem viaja ['{tela.UltimoPedido}']");
+		}
+		finally { TelaDoKaiKai.BotaoSemDestinoDeTeste = false; }
+		tela.Fechar();
+		await Quadros(4);
+
+		// O CLIQUE DE VERDADE: o Ki gasto e lido a cada quadro, do clique a chegada (o maior e o preco, antes da regeneracao)
+		srv.PalcoKK_Encher(cli.LocalId);
+		ApertarOVerbo("hab:" + devil.Verbo);
+		await Ate(() => tela.NaTela, 3);
+		Button? namek = tela.BotaoDe("Namek");
+		Conferir(namek != null, "(montagem) a linha de Namek do Devil Bringer tem o botao Teletransportar");
+		namek?.EmitSignal(BaseButton.SignalName.Pressed);
+		Conferir(tela.UltimoPedido == devil.Verbo + ":Namek" && !tela.NaTela,
+				 $"K8. o clique manda o verbo do Devil Bringer com a chave de Namek, e a tela fecha ['{tela.UltimoPedido}']");
+		double gasto = 0;
+		bool chegou = await Ate(() => { gasto = Math.Max(gasto, srv.PalcoKK_KiGasto(cli.LocalId)); return cli.Zone.Name == "Namek"; }, 8);
+		int piscou = chegou ? await PiscarEFotografar(cli.LocalId, () => cli.Zone.Name == "Namek", "user://kaikai-8b-devil-chegada.png", 2) : 0;
+		gasto = Math.Max(gasto, srv.PalcoKK_KiGasto(cli.LocalId));
+		Conferir(chegou && piscou >= 1, $"K8b. ...e o corpo CHEGA em Namek piscando, como o do Kai Kai [zona {cli.Zone.Name}; {piscou} quadro(s)]");
+		double preco = srv.PalcoKK_Preco();
+		Conferir(chegou && gasto >= preco * 0.5 && gasto <= preco + 1,
+				 $"K8c. ...pagando so o preco do Kai Kai, e nao o Ki inteiro [gastou {gasto:0.#}; preco {preco:0.#}; Ki maximo {cli.Sheet.MaxKi:0}]");
+		await Ate(() => !Piscando(cli.LocalId), 2);
+		await Ate(() => TelaDeCarregamento.Instancia is not { NoAr: true }, 10);
+		await Quadros(20);
+	}
+
+	// =====================================================================
+	// K9 A K11. O RASGO, O ATALHO E O JUIZ NA MESMA TELA (2026-12-07, o pedido 312)
+	// =====================================================================
+	/// <summary>
+	/// Os outros tres verbos que escolhiam planeta mandando digitar abrem a mesma tela, cada um com o titulo e a lista DELE, sem a parte
+	/// dos mundos gerados. Nenhum viaja aqui: o salto pela tela e o do K8, e as regras de cada um sao as de antes.
+	/// </summary>
+	private async Tarefa AsTelasDosOutrosVerbos(GameClient cli, Jandirus.Server.GameServer srv, MenuJogo menu, TelaDoKaiKai tela)
+	{
+		bool abriu = await AbrirPeloBotao(cli, srv, menu, tela, "Rasgo Dimensional");
+		Conferir(abriu && tela.TelaAberta.Verbo == KaiKai.TelaRasgo.Verbo && tela.TituloNaTela == KaiKai.TelaRasgo.Titulo
+				 && !tela.SecaoDosGeradosNaTela && tela.Destinos.All(d => !d.Gerado) && tela.BotaoDe("Earth") != null,
+				 $"K9. o botao Rasgo Dimensional abre a mesma tela com o titulo dele, so os destinos dele, sem a parte dos gerados [{tela.Destinos.Count}]");
+		Fotografar("user://kaikai-9-rasgo.png");
+		Tecla(Key.Escape);
+		await Quadros(3);
+		Conferir(abriu && !tela.NaTela, "K9b. ...e o ESC fecha a tela");
+
+		// (2026-12-08, pedido 319) quem joga tem o atalho como copia ENSINADA e nenhum trono (o palco): o lado do God Realm e so do Anjo, e
+		// a tela dele so tem Arconia. A foto e a da tela que todo nao-Anjo ve; o palco NAO senta quem joga no trono de Anjo (o trono vai pro
+		// disco, e com ele o Whis some e o tique de 1 Hz da o Ultra Instinto -- efeitos de mundo que esta foto nao precisa).
+		abriu = await AbrirPeloBotao(cli, srv, menu, tela, "Atalho Sagrado");
+		Conferir(abriu && tela.TelaAberta.Verbo == KaiKai.TelaAtalho.Verbo && tela.TituloNaTela == KaiKai.TelaAtalho.Titulo
+				 && tela.Destinos.Count == 1 && tela.BotaoDe("Arconia") != null && tela.BotaoDe("God_Realm") == null,
+				 $"K10. o botao Atalho Sagrado abre a mesma tela com o titulo dele e, pra quem nao e Anjo, so Arconia (o pedido 319) "
+				 + $"[{string.Join(", ", tela.Destinos.Select(d => d.Chave))}]");
+		// (2026-12-08, pedido 319) a linha do Cume nao esta nesta tela: a arte dela e a da linha que o Anjo ve, pela mesma funcao da tela
+		Conferir(TelaDoKaiKai.EstadoDaArte(new DestinoDoKaiKai("God_Realm", "God_Realm", Gerado: false, Aqui: false)) == "heaven",
+				 "K10b. ...e o Cume Sagrado (a linha do Anjo), que nao tem arte propria, com a arte do Paraiso (ESCOLHA A CONFIRMAR)");
+		Fotografar("user://kaikai-10-atalho.png");
+		tela.Fechar();
+		await Quadros(2);
+
+		abriu = await AbrirPeloBotao(cli, srv, menu, tela, "Ir ao Ceu ou ao Inferno");
+		Conferir(abriu && tela.TelaAberta.Verbo == KaiKai.TelaJuiz.Verbo && tela.TituloNaTela == KaiKai.TelaJuiz.Titulo
+				 && tela.Destinos.Count == 2 && tela.BotaoDe("Heaven") != null && tela.BotaoDe("Hell") != null,
+				 "K11. o botao Ir ao Ceu ou ao Inferno abre a mesma tela com o titulo do juiz, o Ceu e o Inferno");
+		Fotografar("user://kaikai-11-juiz.png");
+		tela.Fechar();
+		await Quadros(2);
+	}
 
 	/// <summary>
-	/// Abre o menu P na aba Other e devolve o botao "Kai Kai" da pagina dela, rolado ate ficar a vista (nulo = a pagina nao o tem). O
-	/// texto e o EXATO: o resultado da busca seria "Kai Kai [Other]", e este e o botao da aba.
+	/// (2026-12-07, o pedido 312) Ki cheio e recarga zerada (o Rasgo pede o Ki cheio, o Atalho metade), e o botao do verbo apertado na
+	/// pagina da aba Other. Verdade se a lista chegou e a tela abriu.
 	/// </summary>
-	private async System.Threading.Tasks.Task<Button?> BotaoDoVerboNaAbaOther(MenuJogo menu)
+	private async System.Threading.Tasks.Task<bool> AbrirPeloBotao(GameClient cli, Jandirus.Server.GameServer srv, MenuJogo menu, TelaDoKaiKai tela,
+																	string texto)
+	{
+		srv.PalcoKK_Encher(cli.LocalId);
+		Button? b = await BotaoDoVerboNaAbaOther(menu, texto);
+		if (b == null) return false;
+		int antes = tela.Recebidas;
+		b.EmitSignal(BaseButton.SignalName.Pressed);
+		bool abriu = await Ate(() => tela.Recebidas > antes && tela.NaTela, 4);
+		await Quadros(4);
+		return abriu;
+	}
+
+	// =====================================================================
+	// AS PORTAS
+	// =====================================================================
+	/// <summary>O verbo, pelo mesmo caminho da tecla ligada (`Atalhos.Disparar`): o `Acionar` do botao. (2026-12-07, o pedido 312) A chave
+	/// e a do Kai Kai, ou a de outro verbo da mesma tela.</summary>
+	private static void ApertarOVerbo(string chave = ChaveDoVerbo) => Verbos.PorChave(chave)?.Acionar?.Invoke();
+
+	/// <summary>
+	/// Abre o menu P na aba Other e devolve o botao do verbo com este texto da pagina dela, rolado ate ficar a vista (nulo = a pagina nao o
+	/// tem). O texto e o EXATO: o resultado da busca seria "Kai Kai [Other]", e este e o botao da aba. (2026-12-07, o pedido 312) O texto
+	/// por parametro: o Devil Bringer, o Rasgo, o Atalho e o juiz moram na mesma pagina.
+	/// </summary>
+	private async System.Threading.Tasks.Task<Button?> BotaoDoVerboNaAbaOther(MenuJogo menu, string texto)
 	{
 		if (!menu.Visible) menu.Abrir();
 		menu.IrPara(Verbos.Outros);
@@ -376,7 +507,7 @@ public partial class RoboDoKaiKai : Node
 		Button? achado = null;
 		await Ate(() => menu.PaginaDeTeste(Verbos.Outros) is { } pg
 						&& (achado = Todos(pg).OfType<Button>()
-								  .FirstOrDefault(b => b.IsVisibleInTree() && !b.IsQueuedForDeletion() && b.Text == "Kai Kai")) != null, 2);
+								  .FirstOrDefault(b => b.IsVisibleInTree() && !b.IsQueuedForDeletion() && b.Text == texto)) != null, 2);
 		if (achado == null) return null;
 		for (Node? p = achado.GetParent(); p != null; p = p.GetParent())
 			if (p is ScrollContainer rolagem) { rolagem.EnsureControlVisible(achado); break; }
@@ -452,6 +583,13 @@ public partial class RoboDoKaiKai : Node
 	}
 
 	private static bool Existe(int id) => World.Instancia?.CorpoDeTeste(id) != null;
+
+	/// <summary>(2026-12-07, o pedido 312) Uma tecla apertada e solta, pela fila de entrada do Godot (o ESC da tela, como o do teclado).</summary>
+	private static void Tecla(Key k)
+	{
+		Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = true });
+		Input.ParseInputEvent(new InputEventKey { Keycode = k, PhysicalKeycode = k, Pressed = false });
+	}
 
 	private static bool Piscando(int id) =>
 		World.Instancia?.CorpoDeTeste(id)?.GetNodeOrNull<EsquivaZanzoken>(EsquivaZanzoken.NomeDoNode) != null;

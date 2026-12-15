@@ -88,6 +88,7 @@ public partial class GameServer
 		var esferasGuardadas = new List<Esfera>(_esferas);
 		var supersGuardadas = _supers.Select(s => (s.Numero, s.Dono, s.DonoNome)).ToList();
 		int cicloGuardado = _cicloDasSupers;
+		double dormemGuardado = _supersDormemAte;   // (2026-12-10, o pedido 360) o descanso do Super Shenlong volta no fim
 		(string bs, string bn, string bp2, string ba) benefGuardado =
 			(_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido);
 		double ceuGuardado = _adiantoDoCeu;
@@ -116,8 +117,8 @@ public partial class GameServer
 				  Math.Abs(ancora - 5) < 0.0001, $"deu {ancora:0.####}, esperado 5");
 
 			// A METADE QUE PEGA O `Log10`: com 100 e 1 pedido, o natural da ~22,2 e o decimal daria 5.
-			// Com 5, a tabela pararia no patamar 5 e "Super Saiyajin", "Revive-All", "Kill Somebody" e
-			// "Imortalidade" sumiriam do jogo sem uma linha de erro.
+			// Com 5, a tabela pararia no patamar 5 e "Revive-All", "Kill Somebody" e "Imortalidade"
+			// sumiriam do jogo sem uma linha de erro (o "Super Saiyajin" saiu da tabela: o pedido 357).
 			double cem = Desejos.PoderVerdadeiro(100, 1);
 			Checa("...e e logaritmo NATURAL, e nao base 10 (com Log10 a tabela pararia no patamar 5)",
 				  cem > 20 && cem < 24, $"deu {cem:0.##} (Log10 daria 5)");
@@ -147,9 +148,17 @@ public partial class GameServer
 				  !shenron.Contains("supremo")
 				  && Desejos.Menu(poderAlto, 1, true, 100).Any(d => d.Id == "supremo"));
 
-			Checa("o Super Saiyajin so aparece com 25%+ de genoma Saiyajin (WishTable.dm:141)",
-				  !Desejos.Menu(poderAlto, 1, false, 10).Any(d => d.Id == "super_saiyajin")
-				  && shenron.Contains("super_saiyajin"));
+			// (2026-12-09, o pedido 357) O SUPER SAIYAJIN SAIU DA TABELA -- o dono: *"tira os pedidos da esferas de poder liberar super
+			// saiyajins"*. Nem o sangue 100% nem o patamar alto o trazem; o Super Shenron, que copia a tabela, mais abaixo. E o reset das
+			// skills entrou, no patamar dos Marcos, em todo dragao.
+			Checa("o 'Super Saiyajin' NAO esta em menu nenhum -- nem com 100% de sangue Saiyajin, nem com o supremo (o pedido 357)",
+				  !Desejos.Todos.Any(d => d.Id == "super_saiyajin") && !shenron.Contains("super_saiyajin") && !porunga.Contains("super_saiyajin")
+				  && !Desejos.Menu(poderAlto, 1, true, 100).Any(d => d.Id == "super_saiyajin"),
+				  string.Join(",", shenron));
+			Checa("...e o 'Resetar as skills' esta no Shenron e no Porunga, no patamar dos Marcos (o pedido 357)",
+				  shenron.Contains(Desejos.IdDeResetarAsSkills) && porunga.Contains(Desejos.IdDeResetarAsSkills)
+				  && Desejos.Todos.FirstOrDefault(d => d.Id == Desejos.IdDeResetarAsSkills)?.Patamar == 2,
+				  string.Join(",", porunga));
 
 			Checa("o 'Corpo de um Saiyajin' some do menu do Super quando ha PROCURACAO (:1598)",
 				  Desejos.MenuDoSuper(true, false).Any(d => d.Id == "sdb_corpo_saiyajin")
@@ -216,10 +225,11 @@ public partial class GameServer
 			Checa("...e um desejo PORTADO consome (senao 'nao consome' nao quer dizer nada)",
 				  set.Pedidos == pedidosAntes + 1, $"{pedidosAntes} -> {set.Pedidos}");
 			// (2026-10-22) A FORCA DIVIDIDA: este set tem 3 pedidos, e cada um vale um terco da forca dele
-			double riquezaDoSet = Desejos.ZeniDoDesejo * ConfigDaEstatua.ForcaDeCadaPedido(set.Desejos);
-			Checa($"...e a riqueza entrou: +{riquezaDoSet:N0} zeni -- um terco dos {Desejos.ZeniDoDesejo:N0}, a forca dividida pelos 3 pedidos do set",
-				  Math.Abs(pl.Ficha.Zeni - (zeniAntes + riquezaDoSet)) < 1,
-				  $"{zeniAntes:N0} -> {pl.Ficha.Zeni:N0}");
+			// (2026-12-09, o pedido 359) ...e a riqueza das esferas comuns sao 3.000.000 divididos pelos pedidos que o set TEM: 1.000.000 aqui
+			const double riquezaDoSet = 1_000_000;
+			Checa($"...e a riqueza entrou: +{riquezaDoSet:N0} zeni -- um terco dos 3.000.000, os 3 milhoes divididos pelos 3 pedidos do set (o pedido 359)",
+				  set.Desejos == 3 && Math.Abs(pl.Ficha.Zeni - (zeniAntes + riquezaDoSet)) < 1,
+				  $"PRECONDICAO o set tem {set.Desejos} pedidos (3); {zeniAntes:N0} -> {pl.Ficha.Zeni:N0}");
 
 			// ============================ E O MUNDO OUVIU ============================
 			// Todo desejo do original e anunciado (`to_chat(view(originator), ...)` em cada ramo, e
@@ -564,6 +574,53 @@ public partial class GameServer
 				  $"zeni {zeniFalanteAntes:N0} -> {falante.Ficha.Zeni:N0}, "
 				  + $"ciclo {cicloAntesDoDesejo} -> {_cicloDasSupers}");
 
+			// (2026-12-10, o pedido 360) O DESCANSO DAS SUPER ESFERAS (o dono: "da super esferas 48h"): o desejo de cima pos o Super
+			// Shenlong pra dormir 48 h REAIS. As sete voltam pra mao do falante SEM acordar o dragao (o Dono direto: o DarSupers acorda).
+			double descanso360 = _supersDormemAte - TempoDoMundo;
+			Checa("**(360) O DESEJO DAS SUPER POE O DRAGAO PRA DORMIR 48 H REAIS**",
+				  descanso360 > 48 * 3600 - 5 && descanso360 < 48 * 3600 + 1,   // absoluta: 48 h, e nao "a constante, seja ela qual for"
+				  $"descanso {descanso360:0} s");
+			foreach (SuperEsfera s in _supers) { s.Dono = falante.Assinatura; s.DonoNome = falante.Name; }
+			int ciclo360 = _cicloDasSupers;
+			double zeni360 = falante.Ficha.Zeni;
+			List<string> recusa360 = Ouvir(() => ChamarOSuperShenron(falante, "sdb_riqueza"));
+			Checa("**(360) DESCANSANDO, O SUPER SHENLONG NAO ATENDE**: com as sete de novo na mao, o pedido e recusado com as horas que "
+				  + "faltam; o ciclo nao anda, o zeni fica e as sete continuam dele",
+				  _cicloDasSupers == ciclo360 && Math.Abs(falante.Ficha.Zeni - zeni360) < 1 && Disse(recusa360, "descansam do último desejo")
+				  && QuantasSupersTem(falante.Assinatura) == SuperEsferas.Total,
+				  $"ciclo {ciclo360} -> {_cicloDasSupers}; zeni {zeni360:N0} -> {falante.Ficha.Zeni:N0} | {Ultimos(recusa360)}");
+			MenuDoDragao janela360 = MenuDoSuperShenron(falante);
+			Checa("(360) ...e a janela dele apaga os desejos (nao oferece o que o dragao recusaria)",
+				  !janela360.DePe && janela360.Entrada("sdb_riqueza") is { Pode: false },
+				  $"de pe {janela360.DePe}; riqueza {janela360.Entrada("sdb_riqueza")?.Pode}");
+			Checa("(360) ...e o estado da janela diz o descanso", janela360.Estado.Contains("descansa do último desejo"), janela360.Estado);
+			List<string> placar360 = Ouvir(() => StatusDasSupers(falante));
+			Checa("(360) ...e o placar (sdb_status) tem a linha do descanso", Disse(placar360, "descanso: o Super Shenlong"), Ultimos(placar360));
+			double gravado360 = _supersDormemAte;
+			SalvarSupers();
+			_supersDormemAte = 0;
+			CarregarSupers();
+			Checa("(360) O DESCANSO VAI PRO DISCO: salvo e lido de volta, o prazo e o mesmo",
+				  gravado360 > TempoDoMundo && Math.Abs(_supersDormemAte - gravado360) < 1e-6,
+				  $"gravado {gravado360:0}, lido {_supersDormemAte:0}");
+			foreach (SuperEsfera s in _supers) { s.Dono = falante.Assinatura; s.DonoNome = falante.Name; }
+			_supersDormemAte = TempoDoMundo - 1;
+			int ciclo360b = _cicloDasSupers;
+			double zeni360b = falante.Ficha.Zeni;
+			ChamarOSuperShenron(falante, "sdb_riqueza");
+			Checa("(360) PASSADO O DESCANSO ELE ATENDE DE NOVO: o mesmo pedido e atendido e o ciclo anda",
+				  _cicloDasSupers == ciclo360b + 1 && falante.Ficha.Zeni > zeni360b,
+				  $"ciclo {ciclo360b} -> {_cicloDasSupers}; zeni {zeni360b:N0} -> {falante.Ficha.Zeni:N0}");
+			var ingles360 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string[] en360 = [ingles360.Traduzir(string.Format(SuperEsferas.FraseDoDescanso, "47,5")),
+							  ingles360.Traduzir(string.Format(SuperEsferas.FraseDoDescansoNaJanela, "47,5")),
+							  ingles360.Traduzir(string.Format(SuperEsferas.FraseDoDescansoNoPlacar, "47,5"))];
+			string[] enEsperado360 = ["the Super Dragon Balls are still resting from the last wish: the Super Shenlong will only answer again "
+									 + "in 47,5 h (real time).",
+									 "The Super Shenlong is resting from the last wish: it will only answer again in 47,5 h (real time).",
+									 "  resting: the Super Shenlong will only answer again in 47,5 h (real time)."];
+			Checa("(360) ...e o descanso tem ingles (a recusa, a janela e o placar)", en360.SequenceEqual(enEsperado360), string.Join(" | ", en360));
+
 			// (2026-12-07, o pedido 306) O HUMANO QUE APRENDEU OUVINDO, COM AS SETE: a 0,99 o dragao recusa, e a recusa e o placar ensinam que a
 			// lingua tambem se aprende (em portugues e em ingles); a 1,0 ele ACORDA o Super Shenron. Depois o RECEBEDOR da guarda que aprendeu
 			// vale como quem fala. Os corpos saem do mundo no fim: as secoes de baixo leem o mundo de antes.
@@ -762,6 +819,15 @@ public partial class GameServer
 			double dividaPedinteAntes = pedinte.Ficha.sw_doom_year;
 			int cicloAntesDaProcuracao = _cicloDasSupers;
 
+			// (2026-12-10, o pedido 360) com o Super Shenlong descansando, a janela de quem pronuncia pelo pedinte diz o descanso e apaga o
+			// PRONUNCIAR (o prazo e posto e tirado na hora: o pedido de baixo e o de sempre)
+			_supersDormemAte = TempoDoMundo + 3600;
+			EntradaDoDragao? pronunciar360 = MenuDoSuperShenron(portaVoz).Entrada(AcoesDoDragao.Pronunciar);
+			_supersDormemAte = 0;
+			Checa("(360) DESCANSANDO, a janela de quem pronuncia pela procuracao apaga o PRONUNCIAR e diz o descanso",
+				  pronunciar360 is { Pode: false } && pronunciar360.Motivo.Contains("descansa"),
+				  $"{pronunciar360?.Pode} | {pronunciar360?.Motivo}");
+
 			ChamarOSuperShenron(portaVoz, "sdb_supremo");   // <- ele TENTA trocar o desejo
 
 			Checa("O DESEJO CAI NO PEDINTE: a riqueza entrou no bolso de quem emprestou",
@@ -802,6 +868,8 @@ public partial class GameServer
 			Checa("...e com ela acontece, e as sete se consomem",
 				  falante.Ficha.sw_doom_year > 0 && _cicloDasSupers == cicloAntesDoPreco + 1,
 				  $"divida {falante.Ficha.sw_doom_year:0}, ciclo {cicloAntesDoPreco} -> {_cicloDasSupers}");
+			Checa("(360) ...e o desejo do PRECO aceito tambem poe o Super Shenlong pra descansar", SupersDescansam(),
+				  $"{_supersDormemAte - TempoDoMundo:0} s");
 			falante.Ficha.sw_doom_year = 0;   // a bancada nao deixa uma sentenca de morte de pe
 
 			// ---------------------------------------------------------------- revogar
@@ -899,6 +967,74 @@ public partial class GameServer
 				  string.Equals(zamasu.Race, "Saiyan", StringComparison.Ordinal)
 				  && string.Equals(zamasu.Class, Catalogo.ClasseRose, StringComparison.Ordinal),
 				  $"{zamasu.Race}/{zamasu.Class}");
+
+			// ============================ (2026-12-08, o pedido 327) O SAIYAN KAI ============================
+			// O dono: *"quem faz o pedido do corpo saiyajin perde o god ki e o kai kai pq o jogo acha q e um saiyajin normal, seria bom
+			// colocar eles como classe saiyan kai pra facilitar a separacao"*. A regua de cima compara com a constante (seguiria qualquer
+			// nome); esta escreve o nome por extenso. O Kai Kai do Saiyan Kai e medido na `--ensinoteste` (a familia 11k8).
+			// ================================================================================================
+			Checa("(o pedido 327) **A CLASSE DO CORPO ROUBADO SE CHAMA 'Saiyan Kai'** -- no jogador, na ficha e no genoma",
+				  zamasu.Class == "Saiyan Kai" && zamasu.Ficha.Class == "Saiyan Kai" && zamasu.Ficha.Genoma?.Class == "Saiyan Kai",
+				  $"{zamasu.Class} / {zamasu.Ficha.Class} / {zamasu.Ficha.Genoma?.Class}");
+			bool mesmoBloco = _racas?.Get("Saiyan") is { } saiyajin
+							  && saiyajin.ClassStats.TryGetValue(Catalogo.ClasseRose, out Dictionary<string, double>? doNome)
+							  && saiyajin.ClassStats.TryGetValue(Catalogo.ClasseRoseLegada, out Dictionary<string, double>? doDm)
+							  && ReferenceEquals(doNome, doDm);
+			Checa("(o pedido 327) ...e o nome novo le o MESMO bloco de stats que o DM chama de 'Kaio' (o `races.json` gerado nao muda)",
+				  mesmoBloco, $"mesmo bloco {mesmoBloco}");
+			Checa("(o pedido 327) **O KI DIVINO CONTINUA DELE**: o uso constante do Golden Apple que ele era (o scouter nao o le na base)",
+				  KiDivinoEmUso(zamasu), $"forma {zamasu.Forma.Atual}");
+
+			// O SANGUE DIVINO: o Saiyan Kai que so desperta DEPOIS do desejo desperta nos 33% do Kaioshin. Pelo `Despertar` de producao,
+			// com o ki divino dele guardado e devolvido.
+			var kiDoZamasu = zamasu.Ficha.godki;
+			double exposicaoDoZamasu = zamasu.Ficha.ExposicaoDivina;
+			zamasu.Ficha.godki = null;
+			Jandirus.Core.Forms.DespertarDivino.Despertar(zamasu.Ficha);
+			double despertouCom = zamasu.Ficha.godki?.mastery ?? -1;
+			zamasu.Ficha.godki = kiDoZamasu;
+			zamasu.Ficha.ExposicaoDivina = exposicaoDoZamasu;
+			Checa("(o pedido 327) ...e o SANGUE DIVINO: o Saiyan Kai que despertar depois do desejo desperta nos 33% (e nao em 0%)",
+				  despertouCom >= Jandirus.Core.Forms.DespertarDivino.MaestriaDoSangueDivino, $"despertou com {despertouCom:0.#}%");
+
+			// A MAESTRIA DIVINA SOBE NA BASE, como subia no Golden Apple (e nao so nas formas Rose): o tique de producao, 600 s.
+			double maestriaDoZamasu = zamasu.Ficha.godki?.mastery ?? 0;
+			if (zamasu.Ficha.godki != null) zamasu.Ficha.godki.mastery = 40;
+			TickDaMaestriaDivina(zamasu, 600);
+			double maestriaDepois = zamasu.Ficha.godki?.mastery ?? 0;
+			if (zamasu.Ficha.godki != null) zamasu.Ficha.godki.mastery = maestriaDoZamasu;
+			Checa("(o pedido 327) ...e a MAESTRIA DIVINA SOBE no corpo de base, como subia no Golden Apple que ele era",
+				  maestriaDepois > 40, $"40% -> {maestriaDepois:0.###}% em 600 s, na forma {zamasu.Forma.Atual}");
+
+			// O SAVE DE ANTES DO PEDIDO, montado a mao (o molde da `--bercoteste`): a classe gravada com o nome do DM e o ki divino
+			// desperto DEPOIS do desejo, sem o sangue (10%). A carga de producao (`AccountStore.ParaJogador`) traduz e repoe.
+			var gravadoAntes = new CharacterSave
+			{
+				Nome = "bancada: Saiyan Kai de antes", Raca = "Saiyan", Linhagem = "Saiyan", CriadoEm = 1_700_000_000_000, Zona = "Earth",
+				Ficha = new Jandirus.Core.Stats.Fighter
+				{
+					Name = "bancada: Saiyan Kai de antes", Race = "Saiyan", Class = Catalogo.ClasseRoseLegada,
+					Genoma = new Jandirus.Core.Races.Genome { Class = Catalogo.ClasseRoseLegada },
+					godki = new Jandirus.Core.Stats.GodKiState { awakened = true, mastery = 10 },
+				},
+			};
+			var carregado = new ServerPlayer { Id = 990_841, Peer = null, Conta = "bancada_desejo_saiyankai", Slot = 0 };
+			AccountStore.ParaJogador(gravadoAntes, carregado);
+			Checa("(o pedido 327) **O SAVE DE ANTES DO PEDIDO CARREGA COM O NOME NOVO**: 'Kaio' vira 'Saiyan Kai' no jogador, na ficha e no genoma",
+				  carregado.Class == "Saiyan Kai" && carregado.Ficha.Class == "Saiyan Kai" && carregado.Ficha.Genoma?.Class == "Saiyan Kai",
+				  $"{carregado.Class} / {carregado.Ficha.Class} / {carregado.Ficha.Genoma?.Class}");
+			Checa("(o pedido 327) ...e QUEM DESPERTOU O KI DIVINO DEPOIS DO DESEJO sobe ao piso do sangue divino (10% -> 33%)",
+				  carregado.Ficha.godki?.mastery >= Jandirus.Core.Forms.DespertarDivino.MaestriaDoSangueDivino,
+				  $"maestria {carregado.Ficha.godki?.mastery:0.#}%");
+
+			// ...e os dois recados novos do pedido, no ingles (`lingua-en.json`)
+			var tradutor327 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string corpoEmIngles = tradutor327.Traduzir("o corpo é seu. Você é um Saiyajin de classe SAIYAN KAI: o ki divino continua "
+													 + "seu, e tinge as suas formas de ROSE em vez de azul.");
+			string kaiKaiEmIngles = tradutor327.Traduzir("o Kai Kai voltou pro seu livro: o corpo de Saiyajin não apaga o que um Kaioshin sabe.");
+			Checa("(o pedido 327) ...E OS DOIS RECADOS NOVOS SAEM EM INGLES (o corpo do Saiyan Kai e o Kai Kai devolvido)",
+				  corpoEmIngles.Contains("SAIYAN KAI class", StringComparison.Ordinal) && kaiKaiEmIngles.Contains("Kai Kai is back", StringComparison.Ordinal),
+				  $"{corpoEmIngles} | {kaiKaiEmIngles}");
 
 			Checa("...e leva o PODER do molde (`K.BP = T.BP`, :89)",
 				  Math.Abs(zamasu.Ficha.BP - molde.Ficha.BP) < 1,
@@ -1016,8 +1152,10 @@ public partial class GameServer
 			finally { Desejos.SuperSoComOsDeleDeTeste = false; }
 			Checa("   CONTRA-EXEMPLO (defeito injetado: o Super so com os cinco dele, o jogo de antes) -- a regua de cima REPROVA",
 				  !listaInteira(soOsDele), string.Join(",", soOsDele));
-			Checa("...e o 'Super Saiyajin' do Super segue o sangue de quem pede, como no Shenron",
-				  !doSuper.Contains("super_saiyajin") && Desejos.MenuDoSuper(false, false, 100).Any(d => d.Id == "super_saiyajin"));
+			// (2026-12-09, o pedido 357) o Super copia a tabela: o 'Super Saiyajin' saiu dele junto, e o reset das skills entrou
+			Checa("...e o Super NAO oferece o 'Super Saiyajin' nem a quem tem 100% de sangue Saiyajin, e oferece o 'Resetar as skills' (o pedido 357)",
+				  !doSuper.Contains("super_saiyajin") && !Desejos.MenuDoSuper(false, false, 100).Any(d => d.Id == "super_saiyajin")
+				  && doSuper.Contains(Desejos.IdDeResetarAsSkills));
 
 			DesejoDef DefDe(string id) => Desejos.Todos.Concat(Desejos.DoSuper).First(d => d.Id == id);
 			double zeniDoTeste = pl.Ficha.Zeni;
@@ -1055,21 +1193,74 @@ public partial class GameServer
 				  $"super {marcosSuper}, negra {marcosNegra}, shenron {marcosShenron}");
 
 			// a janela: os numeros DESTE dragao (antes as Black Star diziam "50.000.000" e davam 250 milhoes)
-			string Texto(string id, SetDeEsferas s) => Desejos.DescricaoNoDragao(DefDe(id), FatorDoDragao(s), MarcosNoDragao(s), false);
-			bool numerosCertos() => Texto("dinheiro", _setNegro).Contains("250.000.000") && Texto("dinheiro", fraco).Contains("50.000.000")
+			// (2026-12-09, o pedido 359) ...com os pedidos que o set TEM: o Shenron de 1 pedido (o `fraco`) diz os 3.000.000 inteiros
+			string Texto(string id, SetDeEsferas s) => Desejos.DescricaoNoDragao(DefDe(id), FatorDoDragao(s), MarcosNoDragao(s), false, s.Desejos);
+			bool numerosCertos() => Texto("dinheiro", _setNegro).Contains("250.000.000") && Texto("dinheiro", fraco) == "3.000.000 de zeni no bolso."
 									// ...e a LINHA da janela, pelo construtor de producao (e nao so a funcao do texto)
 									&& EntradaDoDesejo(pl, _setNegro, DefDe("dinheiro"), posso: true, juntas: false).Desc.Contains("250.000.000")
 									&& Texto("marcos", SetDoSuper).StartsWith("15 Marcos", StringComparison.Ordinal)
 									&& Texto("marcos", _setNegro).StartsWith("10 Marcos", StringComparison.Ordinal)
 									&& Texto("inteligencia", SetDoSuper).Contains("+40", StringComparison.Ordinal);
-			Checa("**A JANELA DIZ OS NUMEROS DE CADA DRAGAO**: a riqueza das Black Star em 250.000.000, a do Shenron em 50.000.000, os marcos do "
-				  + "Super em 15 e os das Black Star em 10, a inteligencia do Super em +40", numerosCertos(),
-				  $"{Texto("dinheiro", _setNegro)} | {Texto("marcos", SetDoSuper)} | {Texto("inteligencia", SetDoSuper)}");
+			Checa("**A JANELA DIZ OS NUMEROS DE CADA DRAGAO**: a riqueza das Black Star em 250.000.000, a do Shenron de 1 pedido em 3.000.000 (o "
+				  + "pedido 359), os marcos do Super em 15 e os das Black Star em 10, a inteligencia do Super em +40", numerosCertos(),
+				  $"{Texto("dinheiro", _setNegro)} | {Texto("dinheiro", fraco)} | {Texto("marcos", SetDoSuper)} | {Texto("inteligencia", SetDoSuper)}");
 			bool numerosComDefeito;
 			Desejos.DescricaoFixaDeTeste = true;
 			try { numerosComDefeito = numerosCertos(); }
 			finally { Desejos.DescricaoFixaDeTeste = false; }
 			Checa("   CONTRA-EXEMPLO (defeito injetado: o texto fixo, o jogo de antes) -- a regua de cima REPROVA", !numerosComDefeito);
+
+			// (2026-12-09, o pedido 357) O RESET DAS SKILLS, pelo efeito do desejo: num corpo proprio (o reset mexe no livro inteiro), a
+			// skill COMPRADA sai e o marco dela volta; sem nada comprado, o desejo e recusado e NAO gasta o pedido.
+			ServerPlayer resetado = Forjar("bancada: o que reseta", pl.Pos, terra, "bancada_desejo_357a");
+			forjados.Add(resetado);
+			resetado.Livro.Conceder(2);
+			AplicarEfeitos(resetado);
+			Aprender(resetado, "/datum/skill/training");
+			int livresAntesDoReset = resetado.Livro.MarcosLivres;
+			bool comprouParaResetar = resetado.Livro.Sabe("/datum/skill/training") && resetado.Livro.FoiComprada("/datum/skill/training");
+			bool gastouOReset = false;
+			List<string> doReset = Ouvir(() => gastouOReset = DesejoDeResetarAsSkills(resetado, fraco));
+			Checa("**O RESET DAS SKILLS** (o pedido 357): a Basic Training COMPRADA sai do livro, o marco dela volta e o pedido e gasto",
+				  comprouParaResetar && gastouOReset && !resetado.Livro.Sabe("/datum/skill/training")
+				  && resetado.Livro.MarcosLivres == livresAntesDoReset + 1 && Disse(doReset, "Marco(s) de volta"),
+				  $"comprou {comprouParaResetar}, gastou {gastouOReset}, marcos {livresAntesDoReset}->{resetado.Livro.MarcosLivres} | {Ultimos(doReset)}");
+			bool gastouSemNada = true;
+			int livresSemNada = resetado.Livro.MarcosLivres;
+			List<string> semNada = Ouvir(() => gastouSemNada = DesejoDeResetarAsSkills(resetado, fraco));
+			Checa("...e SEM NADA COMPRADO o desejo e recusado e NAO gasta o pedido -- o jogador le que nenhum pedido foi gasto",
+				  !gastouSemNada && resetado.Livro.MarcosLivres == livresSemNada && Disse(semNada, "Nenhum pedido foi gasto"),
+				  $"gastou {gastouSemNada} | {Ultimos(semNada)}");
+
+			// (2026-12-09, o pedido 357) AS FALAS NOVAS TEM INGLES (o `lingua-en.json`), como saem em jogo: o nome e a descricao do desejo,
+			// o motivo da linha apagada (nada comprado), o anuncio, o reset, a recusa -- e as duas do verbo de esquecer, que parou de devolver
+			// marco (a Basic Training recomprada e a Speed Drills dada, ouvidas pelo funil do verbo).
+			DesejoDef reset357 = Desejos.Todos.First(d => d.Id == Desejos.IdDeResetarAsSkills);
+			var linha357 = EntradaDoDesejo(resetado, fraco, reset357, posso: true, juntas: false);
+			Aprender(resetado, "/datum/skill/training");
+			resetado.Livro.Dar("/datum/skill/drills");
+			List<string> esqueceComprada = Ouvir(() => VerboEsquecerSkill(resetado, "/datum/skill/training"));
+			List<string> esqueceDada = Ouvir(() => VerboEsquecerSkill(resetado, "/datum/skill/drills"));
+			var ingles357 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string Fala357(List<string> falas, string pedaco) => falas.Find(f => f.Contains(pedaco, StringComparison.Ordinal)) ?? "";
+			string NomeEn357(string path) => ingles357.Traduzir(_skills?.Get(path)?.Nome ?? path);
+			(string Pt, string En)[] falas357 =
+			[
+				(reset357.Nome, "Reset skills"),
+				(linha357.Desc, "You forget every skill you bought with Milestones and get all of those Milestones back, to buy them again. "
+								+ "Taught, inherited, given and rank skills stay."),
+				(linha357.Motivo, "You have no skill bought with Milestones to reset."),
+				(EscutaDosDesejos!.FindLast(t => t.Contains("recomeço", StringComparison.Ordinal)) ?? "",
+				 $"{resetado.Name} asks {fraco.NomeDoDragao} for a fresh start for their skills!"),
+				(Fala357(doReset, "Marco(s) de volta"), $"you forget 1 skill(s) and get 1 Milestone(s) back -- {livresAntesDoReset + 1} free now."),
+				(Fala357(semNada, "Nenhum pedido foi gasto"), "you have no skill bought with Milestones to reset. No wish was spent."),
+				(Fala357(esqueceComprada, "não devolve marco"), $"you forget {NomeEn357("/datum/skill/training")}. It refunds no milestones: "
+																+ "a skill's Milestones only come back through the wish to reset skills, at the Dragon Balls."),
+				(Fala357(esqueceDada, "não devolve marco"), $"you forget {NomeEn357("/datum/skill/drills")}. It refunds no milestones: you didn't buy it."),
+			];
+			Checa("(357) AS FALAS NOVAS TEM INGLES (o `lingua-en.json`): o desejo, a linha apagada, o anuncio, o reset, a recusa e o verbo de esquecer",
+				  falas357.All(f => f.Pt.Length > 0 && ingles357.Traduzir(f.Pt) == f.En),
+				  string.Join(" | ", falas357.Select(f => $"'{ingles357.Traduzir(f.Pt)}'")));
 
 			// o nome: o set desta bancada foi erguido na Terra
 			Checa("**O DRAGAO DA TERRA SE CHAMA SHENLONG** (*\"shenlong e so o dragao da terra\"*): o set erguido aqui nasce com esse nome",
@@ -1135,11 +1326,77 @@ public partial class GameServer
 			bool gastouSemBanco = Conceder(quemPedePoder, Negras(), DefDe("poder"), "") || Conceder(quemPedePoder, DoSuperShenlong(), DefDe("poder"), "");
 			Checa("**(156) ...E PODER BRUTO, NENHUM**: sem potencial guardado o pedido de poder e recusado sem gastar, e o BP fica onde estava -- nem nas Black Star, nem no Super",
 				  !gastouSemBanco && Math.Abs(quemPedePoder.Ficha.BP - semBanco) < 1e-6, $"gastou {gastouSemBanco}; BP {semBanco:N0} -> {quemPedePoder.Ficha.BP:N0}");
+			// (2026-12-09, o pedido 359) o ultimo argumento sao os pedidos do set (1 nos tres daqui): o texto do Poder nao muda com eles
 			Checa("**(156) ...e a janela diz o numero de cada dragao**: 1,5x no Shenron, 2x nas Black Star, 3x no Super",
-				  Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(DoJogador()), 2, true).Contains("1,5x")
-				  && Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(Negras()), 10, false).Contains(" 2x")
-				  && Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(DoSuperShenlong()), 15, false).Contains(" 3x"),
-				  Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(Negras()), 10, false));
+				  Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(DoJogador()), 2, true, 1).Contains("1,5x")
+				  && Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(Negras()), 10, false, 1).Contains(" 2x")
+				  && Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(DoSuperShenlong()), 15, false, 1).Contains(" 3x"),
+				  Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(Negras()), 10, false, 1));
+
+			// =====================================================================
+			// (2026-12-09) A RIQUEZA DAS ESFERAS COMUNS -- o pedido 359
+			// =====================================================================
+			// *"Acho q seria bom nerfar o desejo de dinheiro das esferas normais pra 3 milhoes no caso de 1 pedido ou 1 milhao por pedido se tiver 3
+			// pedidos como porunga de namek, assim sendo 2 pedidos 1.5m cada (divide os 3 pelo numero de pedidos q o set tem)"*. Medido no desejo
+			// de producao (`DesejoDeDinheiro`, o bolso) e na linha da janela (`EntradaDoDesejo`), com o divisor = os pedidos que o set TEM. O
+			// contraste de dentro e o (359c): as Black Star ficam fora do nerf; os mutantes do ciclo sao os contra-exemplos de fora.
+			double Riqueza359(SetDeEsferas s)
+			{
+				double antes = pl.Ficha.Zeni;
+				DesejoDeDinheiro(pl, s);
+				double ganho = pl.Ficha.Zeni - antes;
+				pl.Ficha.Zeni = antes;
+				return ganho;
+			}
+			string Janela359(SetDeEsferas s) => EntradaDoDesejo(pl, s, DefDe("dinheiro"), posso: true, juntas: false).Desc;
+			SetDeEsferas DeJogador359(int pedidos) => new() { Id = 991, Poder = 1e9, Desejos = pedidos, NomeDoDragao = "SHENRON" };
+			// (2026-12-09, o pedido 359) o Porunga de Namek (o set eterno do mundo da bancada) -- ou um igual a ele, se Namek nao subiu:
+			// o `ErguerOSetEterno` o monta assim
+			SetDeEsferas porunga359 = _sets.Find(s => s.Eterno) ?? new SetDeEsferas
+			{
+				Id = Esferas.IdDoSetEterno, Eterno = true, Poder = Esferas.PoderDoEterno, Desejos = Esferas.DesejosDoEterno, NomeDoDragao = "PORUNGA",
+			};
+			int pedidosFeitos359 = porunga359.Pedidos;
+			var doPorunga359 = new List<double>();
+			var janelasDoPorunga359 = new List<string>();
+			try
+			{
+				// (2026-12-09, o pedido 359) o bolso e a janela A CADA PEDIDO: a janela que dividisse pelos pedidos que SOBRAM diria
+				// 1.000.000 no primeiro e 3.000.000 no terceiro
+				for (int feitos = 0; feitos < 3; feitos++)
+				{
+					porunga359.Pedidos = feitos;
+					doPorunga359.Add(Riqueza359(porunga359));
+					janelasDoPorunga359.Add(Janela359(porunga359));
+				}
+			}
+			finally { porunga359.Pedidos = pedidosFeitos359; }
+			Checa("**(359a) O PORUNGA DA 1.000.000 POR PEDIDO** (*\"1 milhao por pedido se tiver 3 pedidos como porunga de namek\"*): o primeiro, o "
+				  + "segundo e o terceiro -- o divisor sao os 3 pedidos que ele TEM, e nao os que sobram --, e a janela diz \"1.000.000 de zeni no bolso.\"",
+				  porunga359.Desejos == 3 && doPorunga359.Count == 3 && doPorunga359.All(r => Math.Abs(r - 1_000_000) < 1e-6)
+				  && janelasDoPorunga359.Count == 3 && janelasDoPorunga359.All(janela359 => janela359 == "1.000.000 de zeni no bolso."),
+				  $"PRECONDICAO o Porunga tem {porunga359.Desejos} pedidos (3); 1o, 2o e 3o pedido: "
+				  + $"{string.Join(" / ", doPorunga359.Select(r => r.ToString("N0")))}; janelas '{string.Join("' / '", janelasDoPorunga359)}'");
+			double[] deJogador359 = [Riqueza359(DeJogador359(1)), Riqueza359(DeJogador359(2)), Riqueza359(DeJogador359(3))];
+			string[] janelasDeJogador359 = [Janela359(DeJogador359(1)), Janela359(DeJogador359(2)), Janela359(DeJogador359(3))];
+			Checa("**(359b) O SET DE JOGADOR DIVIDE OS 3 MILHOES PELOS PEDIDOS DELE** (*\"divide os 3 pelo numero de pedidos q o set tem\"*): "
+				  + "3.000.000 com 1 pedido, 1.500.000 cada com 2, 1.000.000 cada com 3 -- no bolso e na janela",
+				  Math.Abs(deJogador359[0] - 3_000_000) < 1e-6 && Math.Abs(deJogador359[1] - 1_500_000) < 1e-6
+				  && Math.Abs(deJogador359[2] - 1_000_000) < 1e-6
+				  && janelasDeJogador359.SequenceEqual(["3.000.000 de zeni no bolso.", "1.500.000 de zeni no bolso.", "1.000.000 de zeni no bolso."]),
+				  $"{string.Join(" / ", deJogador359.Select(r => r.ToString("N0")))} | {string.Join(" | ", janelasDeJogador359)}");
+			double daNegra359 = Riqueza359(_setNegro);
+			string janelaDaNegra359 = Janela359(_setNegro);
+			Checa("**(359c) AS BLACK STAR NAO ENTRAM NO NERF** (o dono falou das esferas normais): o desejo unico delas continua 250.000.000 -- 5 x "
+				  + "os 50 milhoes do DM --, no bolso e na janela",
+				  Math.Abs(daNegra359 - 250_000_000) < 1e-6 && janelaDaNegra359 == "250.000.000 de zeni no bolso.",
+				  $"{daNegra359:N0} | '{janelaDaNegra359}'");
+			var ingles359 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string[] inglesDasJanelas359 = [.. janelasDeJogador359.Select(t => ingles359.Traduzir(t))];
+			Checa("**(359d) ...E A JANELA DAS ESFERAS COMUNS TEM INGLES** (o `lingua-en.json`): \"3,000,000 zeni in your pocket.\", "
+				  + "\"1,500,000 zeni in your pocket.\" e \"1,000,000 zeni in your pocket.\"",
+				  inglesDasJanelas359.SequenceEqual(["3,000,000 zeni in your pocket.", "1,500,000 zeni in your pocket.", "1,000,000 zeni in your pocket."]),
+				  string.Join(" | ", inglesDasJanelas359));
 
 			// =====================================================================
 			// (2026-10-22) O MENU DA ESTATUA -- regra do dono
@@ -1199,26 +1456,27 @@ public partial class GameServer
 				double riquezaDividida = pl.Ficha.Zeni - zeniAntesDaRiqueza;
 				SetDeEsferas? eterno = _sets.Find(s => s.Eterno);
 				bool eternoInteiro = eterno == null || Math.Abs(FatorDoDragao(eterno) - 1) < 1e-9;
+				// (2026-12-09, o pedido 359) a riqueza do set de 2 pedidos sao os 3 milhoes das esferas comuns divididos por 2: 1.500.000
 				Checa("**A FORCA DIVIDIDA** (*\"1 pedido = 100%, 2 = 50% cada, 3 = 33% cada\"*, a escolha do dono): no set de 2 pedidos o fator e 1/2 e "
-					  + "a riqueza 25.000.000 -- e o Porunga ancestral, que nao e de jogador, continua com a forca inteira",
-					  Math.Abs(FatorDoDragao(doMenu) - 0.5) < 1e-9 && Math.Abs(riquezaDividida - Desejos.ZeniDoDesejo / 2) < 1 && eternoInteiro,
+					  + "a riqueza 1.500.000 (os 3 milhoes divididos pelos 2 pedidos, o pedido 359) -- e o Porunga ancestral, que nao e de jogador, "
+					  + "continua com a forca inteira",
+					  Math.Abs(FatorDoDragao(doMenu) - 0.5) < 1e-9 && Math.Abs(riquezaDividida - 1_500_000) < 1 && eternoInteiro,
 					  $"fator {FatorDoDragao(doMenu)}; riqueza {riquezaDividida:N0}; eterno {(eterno == null ? "-" : FatorDoDragao(eterno).ToString())}");
-				double riquezaInteira;
+				// (2026-12-09, o pedido 359) a riqueza nao segue mais a forca (sao os 3 milhoes divididos pelos pedidos do set): o defeito injetado
+				// se mede no fator, que a regua de cima pede em 1/2
+				double fatorInteiro;
 				ForcaInteiraDeTeste = true;
-				try
-				{
-					double z = pl.Ficha.Zeni;
-					DesejoDeDinheiro(pl, doMenu);
-					riquezaInteira = pl.Ficha.Zeni - z;
-				}
+				try { fatorInteiro = FatorDoDragao(doMenu); }
 				finally { ForcaInteiraDeTeste = false; }
-				Checa("   CONTRA-EXEMPLO (defeito injetado: a forca inteira em cada pedido, o jogo de antes) -- 50.000.000, e a regua de cima REPROVA",
-					  Math.Abs(riquezaInteira - Desejos.ZeniDoDesejo) < 1, $"{riquezaInteira:N0}");
-				Checa("...e o potencial usa a forca de UM pedido (a do set pela metade), e a janela diz os numeros divididos: 25.000.000, 1 Marco -- e o Poder solta 1,5x do banco (2026-10-29: ele nao se divide)",
+				Checa("   CONTRA-EXEMPLO (defeito injetado: a forca inteira em cada pedido, o jogo de antes) -- o fator volta a 1, e a regua de cima REPROVA",
+					  Math.Abs(fatorInteiro - 1) < 1e-9, $"fator {fatorInteiro}");
+				Checa("...e o potencial usa a forca de UM pedido (a do set pela metade), e a janela diz os numeros divididos: 1.500.000 (o pedido 359), "
+					  + "1 Marco -- e o Poder solta 1,5x do banco (2026-10-29: ele nao se divide)",
 					  Math.Abs(PoderDeCadaPedido(doMenu) - doMenu.Poder / 2) < 1e-6 && MarcosNoDragao(doMenu) == 1
-					  && EntradaDoDesejo(pl, doMenu, DefDe("dinheiro"), posso: true, juntas: false).Desc.Contains("25.000.000")
-					  && Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(doMenu), MarcosNoDragao(doMenu), true).Contains("1,5x"),
-					  $"poder de um pedido {PoderDeCadaPedido(doMenu):N0} de {doMenu.Poder:N0}; marcos {MarcosNoDragao(doMenu)}");
+					  && EntradaDoDesejo(pl, doMenu, DefDe("dinheiro"), posso: true, juntas: false).Desc == "1.500.000 de zeni no bolso."
+					  && Desejos.DescricaoNoDragao(DefDe("poder"), FatorDoDragao(doMenu), MarcosNoDragao(doMenu), true, doMenu.Desejos).Contains("1,5x"),
+					  $"poder de um pedido {PoderDeCadaPedido(doMenu):N0} de {doMenu.Poder:N0}; marcos {MarcosNoDragao(doMenu)}; janela "
+					  + $"'{EntradaDoDesejo(pl, doMenu, DefDe("dinheiro"), posso: true, juntas: false).Desc}'");
 
 				// ---- o desligado: fora do menu, e o pedido por verbo recusado sem gastar
 				doMenu.AtivoEm = TempoDoMundo - 1;
@@ -1295,6 +1553,31 @@ public partial class GameServer
 					  && doMenu.Desejos == pedidosAntesDoInventado && string.Join(",", doMenu.Desligados) == desligadosAntesDoInventado,
 					  $"{pedidosAntesDoInventado} -> {doMenu.Desejos}; {desligadosAntesDoInventado} -> {string.Join(",", doMenu.Desligados)} | "
 					  + Ultimos(refezInventado));
+
+				// ---- (2026-12-09, o pedido 357) O SUPER SAIYAJIN SAIU DA TABELA -- o dono: *"tira os pedidos da esferas de poder liberar super
+				// saiyajins"*. O set gravado antes com ele desligado carrega e se refaz sem ele, como o corpo de Saiyajin do pedido 307; e o
+				// reset das skills e um desejo da tabela como os outros: o menu da estatua o oferece pra ligar ou desligar.
+				doMenu.Desligados = ["super_saiyajin", "tecnologia"];   // o set como o disco o guardou antes do pedido 357
+				SalvarEsferas();
+				bool discoComOSsj = System.IO.File.ReadAllText(CaminhoDasEsferas).Contains("\"super_saiyajin\"", StringComparison.Ordinal);
+				SetDeEsferas? daCarga357 = LerOLivroDasEsferas()?.Sets.Find(s => s.Id == doMenu.Id);
+				Checa("(357) O SET DO DISCO COM O SUPER SAIYAJIN DESLIGADO CARREGA SEM ELE -- o nome, os pedidos e o outro desligado ficam",
+					  discoComOSsj && daCarga357 is { NomeDoDragao: "SHENRON DOURADO" } && daCarga357.Desejos == doMenu.Desejos
+					  && daCarga357.Desligados.SequenceEqual(["tecnologia"]),
+					  $"no disco {discoComOSsj}; {daCarga357?.NomeDoDragao}/{daCarga357?.Desejos}/{string.Join(",", daCarga357?.Desligados ?? [])}");
+				string[] ajustaveis357 = [.. ConfigDaEstatua.Ajustaveis.Select(d => d.Id)];
+				Checa("(357) O MENU DA ESTATUA NAO OFERECE O SUPER SAIYAJIN pra ligar ou desligar -- e oferece o 'Resetar as skills'",
+					  !ajustaveis357.Contains("super_saiyajin") && ajustaveis357.Contains(Desejos.IdDeResetarAsSkills),
+					  string.Join(",", ajustaveis357));
+				doMenu.Desligados = ["super_saiyajin", "tecnologia"];   // a configuracao que a janela de antes do pedido 357 mostrava
+				ConfigDaEstatua velha357 = ConfigDoSet(doMenu);
+				velha357.Pedidos = 3;
+				string daJanela357 = velha357.Codificar();
+				List<string> refez357 = Ouvir(() => RefazerOSet(pl, daJanela357));
+				Checa("(357) O SET GRAVADO COM O SUPER SAIYAJIN DESLIGADO SE REFAZ PELO MENU e regrava sem ele -- o resto da configuracao vale",
+					  daJanela357.Contains("super_saiyajin", StringComparison.Ordinal) && doMenu.Desejos == 3 && doMenu.NomeDoDragao == "SHENRON DOURADO"
+					  && doMenu.Desligados.SequenceEqual(["tecnologia"]) && !Disse(refez357, "para desligar"),
+					  $"{daJanela357} -> {doMenu.Desejos}/{doMenu.NomeDoDragao}/{string.Join(",", doMenu.Desligados)} | {Ultimos(refez357)}");
 
 				Checa("...e o nome so e livre fora da Terra e de Namek: o Shenlong e o Porunga nao mudam pelo menu",
 					  ConfigDaEstatua.NomeNoPlaneta("Earth", "Outro") == Esferas.NomeDoShenlong && ConfigDaEstatua.NomeNoPlaneta("Namek", "Outro") == "PORUNGA");
@@ -1413,6 +1696,7 @@ public partial class GameServer
 			foreach ((int n, string dono, string nome) in supersGuardadas)
 				if (_supers.Find(s => s.Numero == n) is { } s) { s.Dono = dono; s.DonoNome = nome; }
 			_cicloDasSupers = cicloGuardado;
+			_supersDormemAte = dormemGuardado;   // (2026-12-10, o pedido 360)
 			(_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido) = benefGuardado;
 			_disputasDeSuper.Clear();
 			_ofertasDeGuarda.Clear();
@@ -1560,6 +1844,7 @@ public partial class GameServer
 			s.Dono = quem.Assinatura;
 			s.DonoNome = quem.Name;
 		}
+		_supersDormemAte = 0;   // (2026-12-10, o pedido 360) dar as sete na bancada acorda o Super Shenlong (os desejos encadeados)
 		SalvarSupers();
 	}
 

@@ -168,10 +168,15 @@ public partial class TelaDeRefugio : CanvasLayer
 		titulo.AddThemeColorOverride("font_color", Tema.Perigo);
 		_coluna.AddChild(titulo);
 
+		// (2026-12-08, o pedido 317) quem esta VIVO no mundo que o jogo sorteou vai pra Terra na hora em que a escolhe (o servidor:
+		// `GameServer.Refugio.cs`, `VivoNoMundoSorteado`) -- e a tela diz. O dono:
+		// *"Mesmo botando pra spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta aleatorio,
+		// resolva pf"*.
 		var lead = new Label
 		{
 			Text = "O planeta onde o seu povo nasce foi destruído. Escolha para onde o seu corpo "
-				 + "volta da próxima vez que você morrer.",
+				 + "volta da próxima vez que você morrer. Se você escolher a Terra estando no mundo que o jogo sorteou pra você, "
+				 + "vai pra ela na hora.",
 			AutowrapMode = TextServer.AutowrapMode.Word,
 			HorizontalAlignment = HorizontalAlignment.Center,
 		};
@@ -267,12 +272,14 @@ public partial class TelaDeRefugio : CanvasLayer
 		_coluna.AddChild(Tema.Rotulo("ou a Terra, o ponto de encontro"));
 		if (cli.RefugioTerra)
 		{
+			// (2026-12-08, o pedido 317) a dica diz quando a escolha leva o corpo na hora -- ver o texto do topo (`lead`)
 			var terra = new Button
 			{
 				Text = (cli.RefugioTerraEscolhida ? "● " : "○ ") + "Na Terra"
 					 + $"  —  {cli.RefugioMinutosAteATerra:0} min de onde era casa",
 				TooltipText = "Você renasce na Terra, no mesmo lugar onde nasce quem é de lá: o ponto de encontro de "
-								+ "todo mundo.",
+								+ "todo mundo. Se você estiver no mundo que o jogo sorteou pra você, vai pra ela na hora; senão, na "
+								+ "próxima volta.",
 			};
 			if (cli.RefugioTerraEscolhida) terra.AddThemeColorOverride("font_color", Tema.Destaque);
 			terra.Pressed += () => GameClient.Instance?.SendVerbo("refugio", "terra");

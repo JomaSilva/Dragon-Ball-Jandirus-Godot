@@ -340,6 +340,9 @@ public static class Passivas
 	/// Demonic Saiyan: 15 s parado carregando; depois, a cada 15 s, 10 s com Ki e vigor em 300% (o amigo: *"refills to 300% every 15
 	/// seconds"*), ate o fim do combate; so na tag, depois de 2 min de luta, numa forma Lendaria, com o LSSJ ja aberto; recarga 20 min.
 	/// E enquanto dura: consumo de Ki +10% (Mindless Beast) e efeitos de membro +10% (Primitive Rage).
+	/// (2026-12-10, o pedido 378) O KI EM 300% E RESERVA (`Fighter.racialReservaDeKi`): o tanque fica do tamanho que era e o Ki passa
+	/// dele -- a ficha, a barra e o poder leem 300% (o dono: "Aumenta o poder" -- 3x, linear, como o Ki da tecla C). E a UNICA excecao
+	/// declarada ao teto de 200% do jogo (`CargaDeKi.TetoDoJogo`): o corte duro nao desce abaixo dela, e a janela que fecha corta o que sobrou.
 	/// </summary>
 	public const double SegundosDaCargaDemonica = 15, CicloDemonico = 15, JanelaDemonica = 10, ReservaDemonica = 3.0,
 		LutaPraDemonico = 2 * 60, RecargaDemonica = 20 * 60, ConsumoDemonico = 1.10, MembrosDemonicos = 1.10;

@@ -119,6 +119,8 @@ public static class CargaDeKi
 	/// **O TETO DO JOGO**: ninguem passa de 200% de Ki, por caminho nenhum -- *"o teto limite do jogo q vc pode ter
 	/// de ki seria 200%"*. E onde chega a carga de quem tem as duas pericias no maximo (<see cref="TetoPelaPericia"/>),
 	/// e e o mais alto que o corte duro de um corpo pode ser (<see cref="TetoDuro"/>).
+	/// (2026-12-10, o pedido 378) A UNICA EXCECAO DECLARADA e a reserva do Demonic Saiyan (<see cref="Reserva"/>): 300% na janela de 10 s,
+	/// o Ki que o tique racial enche, e nao a carga. O corte duro do tique nunca desce abaixo dela.
 	/// </summary>
 	public const double TetoDoJogo = 2.0;
 
@@ -139,6 +141,14 @@ public static class CargaDeKi
 	/// teto continua duro pros outros caminhos: um presente, uma tecnica, um tiro engolido.
 	/// </summary>
 	public static double TetoDuro(Fighter f) => f.MaxKi * Math.Min(Math.Max(f.powerupcap, 1), TetoDoJogo * Math.Max(f.racialTetoDaCarga, 1));
+
+	/// <summary>
+	/// (2026-12-10, o pedido 378) A RESERVA, em Ki: ate aqui o Ki NAO e excesso. E o `MaxKi` em todo corpo, e 3x ele no Demonic Saiyan
+	/// aceso, na janela de 10 s (`Fighter.racialReservaDeKi`). Ate ela o <see cref="PrecoDoExcesso"/> nao cobra nada, a
+	/// <see cref="AuraAcesa"/> mede a razao contra ela (o Ki da reserva nao acende a aura da carga) e o corte duro do tique
+	/// (`GameServer.TickDaCarga`) nao a corta. O PODER nao passa por aqui: o Ki da reserva entra no `kiratio` como o da tecla C.
+	/// </summary>
+	public static double Reserva(Fighter f) => f.MaxKi * Math.Max(f.racialReservaDeKi, 1);
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--v021teste`): o teto de carga volta a valer so pra tecla C -- o troco da carga (e
@@ -366,7 +376,8 @@ public static class CargaDeKi
 	/// </param>
 	public static double PrecoDoExcesso(Fighter f, double dt, bool reunindo = false)
 	{
-		if (f.Ki <= f.MaxKi)
+		// (2026-12-10, o pedido 378) ATE A RESERVA NAO HA EXCESSO (`Reserva`: o `MaxKi`, e 3x ele no Demonic Saiyan aceso, na janela)
+		if (f.Ki <= Reserva(f))
 		{
 			f.overcharge = false;
 			return 0;
@@ -521,7 +532,8 @@ public static class CargaDeKi
 		// imediato. Zerar a folga faria a aura piscar em quem para no limite, que era o defeito que
 		// a versao antiga evitava -- e nao vale desfazer uma correcao pra fazer outra.
 		// ================================================================================
-		double razao = f.Ki / Math.Max(f.MaxKi, 1e-9);
+		// (2026-12-10, o pedido 378) A RAZAO E CONTRA A RESERVA (`Reserva`: o `MaxKi`, e 3x ele no Demonic aceso): o Ki da reserva nao e carga.
+		double razao = f.Ki / Math.Max(Reserva(f), 1e-9);
 		if (razao > 1.01) return true;
 		if (razao <= 1.0) return false;
 		return acesaAgora;

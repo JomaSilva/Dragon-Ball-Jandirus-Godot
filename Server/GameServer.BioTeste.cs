@@ -422,6 +422,30 @@ public partial class GameServer
 			  lab.Fornada != null && _noChao.Contains(lab));
 		pl.Peer = peerGuardado;
 
+		// ---- (2026-12-08, o pedido 329) criador MORTO: o tanque espera, e a frase do prazo vencido diz por que (era "Faltam -7.9 minutos") ----
+		bool mortoGuardado329 = pl.Ficha.dead;
+		pl.Ficha.dead = true;
+		List<string> avisosDoTique = Ouvir(TickDaGestacao);
+		List<string> avisosDoSegundoTique = Ouvir(TickDaGestacao);
+		bool esperouOMorto = lab.Fornada != null && _noChao.Contains(lab);
+		List<string> frasesDoMorto = Ouvir(() => GestarBio(pl));
+		pl.Ficha.dead = mortoGuardado329;
+		List<string> frasesDoVivo = Ouvir(() => GestarBio(pl));
+		var inglesDaGestacao = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+		Checa("(o pedido 329) **PRAZO VENCIDO COM O CRIADOR MORTO: O TANQUE ESPERA E DIZ POR QUE** (e nao 'Faltam -N minutos')",
+			  esperouOMorto && frasesDoMorto.Count == 1 && frasesDoMorto[0].Contains("quando você estiver vivo")
+			  && !frasesDoMorto[0].Contains("Faltam"),
+			  $"o tanque esperou={esperouOMorto}; {string.Join(" | ", frasesDoMorto)}");
+		Checa("(o pedido 329) **O CRIADOR MORTO OUVE DO TIQUE, UMA VEZ, POR QUE A CRIATURA NAO DESPERTA**",
+			  avisosDoTique.Count == 1 && avisosDoTique[0].Contains("quando você estiver vivo") && avisosDoSegundoTique.Count == 0,
+			  $"primeiro tique: {string.Join(" | ", avisosDoTique)}; segundo tique: {avisosDoSegundoTique.Count} aviso(s)");
+		Checa("(o pedido 329) ...e com o criador VIVO antes do tique do parto, o prazo vencido tambem nao vira tempo negativo",
+			  frasesDoVivo.Count == 1 && frasesDoVivo[0].StartsWith("a gestação terminou") && !frasesDoVivo[0].Contains("Faltam"),
+			  string.Join(" | ", frasesDoVivo));
+		Checa("(o pedido 329) ...E AS DUAS FRASES DO PRAZO VENCIDO SAEM EM INGLES",
+			  frasesDoMorto.Concat(frasesDoVivo).All(t => inglesDaGestacao.Traduzir(t) is { } en && en != t && !en.Contains("gestação")),
+			  string.Join(" | ", frasesDoMorto.Concat(frasesDoVivo).Select(t => inglesDaGestacao.Traduzir(t))));
+
 		// ---- e agora nasce ----
 		// O SANGUE VOLTA PRO DONO ANTES DO PARTO: o que a criatura leva ja esta na fornada
 		// (consolidada no `gestar`), e o host tem que sair desta bancada como entrou.
@@ -930,6 +954,7 @@ public partial class GameServer
 			bio.Combate.SincronizarVida();
 			bio.Ficha.Ki = bio.Ficha.MaxKi * 0.5;
 			bio.Ficha.stamina = bio.Ficha.maxstamina * 0.5;
+			double absorvidoAntes = bio.Ficha.AbsorbBP, bpBaseAntes = bio.Ficha.BP;   // (2026-12-09, o pedido 343) a execucao nao da poder
 			UsarHabilidade(bio, "absorver");
 			Checa("a ABSORCAO DE EXECUCAO abre e NAO consuma na hora (o adendo do dono: ela leva 5 segundos) -- o caido segue vivo",
 				  _execucoesDoBio.ContainsKey(bio.Id) && !npc.Ficha.dead);
@@ -946,9 +971,13 @@ public partial class GameServer
 				  Math.Abs(bio.Ficha.HP - 70) < 1.5 && Math.Abs(bio.Ficha.Ki / bio.Ficha.MaxKi - 0.7) < 0.01
 				  && Math.Abs(bio.Ficha.stamina / bio.Ficha.maxstamina - 0.7) < 0.01,
 				  $"vida {bio.Ficha.HP:0.#}, Ki {bio.Ficha.Ki / bio.Ficha.MaxKi:P0}, folego {bio.Ficha.stamina / bio.Ficha.maxstamina:P0}");
-			Checa("...e o `AbsorbBP` passou a existir -- ele e `AbsorbDeterminesBP` nunca eram "
-				  + "escritos por ninguem, com a formula da MEDIA ja portada e sem consumidor",
-				  bio.Ficha.AbsorbBP > 0 && bio.Ficha.AbsorbDeterminesBP);
+			Checa("(o pedido 343) **A EXECUCAO NAO DA PODER**: nem o `AbsorbBP` nem o BP base mudam -- o dono: *\"absorcao de bio androide nao "
+				  + "ganha bp, somente serve pra evoluir nos estagios de perfeicao e regenerar o ki e stamina\"*",
+				  bio.Ficha.AbsorbBP == absorvidoAntes && bio.Ficha.BP == bpBaseAntes,
+				  $"AbsorbBP {absorvidoAntes:0} -> {bio.Ficha.AbsorbBP:0}, BP base {bpBaseAntes:0} -> {bio.Ficha.BP:0}");
+			Checa("(os pedidos 334 e 343) ...e a execucao NAO LIGA A MEDIA do DM: o que o bio ja absorveu pela regra de antes fica "
+				  + "SOMADO ao poder",
+				  !bio.Ficha.AbsorbDeterminesBP, $"AbsorbDeterminesBP {bio.Ficha.AbsorbDeterminesBP}");
 
 			// ============================ (2026-10-31, o pedido 203) A MEDIA DO ABSORVIDO NUNCA DERRUBA O PODER ============================
 			// O Bio-Androide da VPS preso em 0,55x: o desejo de poder levou o BP dele a 10x o total que ele tinha absorvido, e a media
@@ -982,10 +1011,64 @@ public partial class GameServer
 					  semAbsorver > 0 && comMuito > semAbsorver * 1.5,   // ~2x: as somas da familia 2 (a gravidade) sao do BP, e nao da media
 					  $"com 30 mi absorvidos {comMuito:N0} ({comMuito / Math.Max(semAbsorver, 1):0.00}x)");
 			}
+
+			// ============================ (2026-12-08, o pedido 334) O BIO DA REGRA ANTIGA E RECONTADO NO LOGIN ============================
+			// O passo do login que cuida do que a absorcao deixa (`AcordarSemAbsorcao`): o bio com a media ligada e 5 mi absorvidos (o BP
+			// inteiro das vitimas) entra com 500 mil (10%), somados, e ouve o porque -- uma vez.
+			{
+				var fb = bio.Ficha;
+				double absorvidoDoBio = fb.AbsorbBP;
+				bool mediaDoBio = fb.AbsorbDeterminesBP;
+				fb.AbsorbDeterminesBP = true;
+				fb.AbsorbBP = 5_000_000;
+				List<string> recado = Ouvir(() => AcordarSemAbsorcao(bio));
+				double recontado = fb.AbsorbBP;
+				bool mediaDepois = fb.AbsorbDeterminesBP;
+				List<string> deNovo = Ouvir(() => AcordarSemAbsorcao(bio));
+				double outraVez = fb.AbsorbBP;
+				fb.AbsorbBP = absorvidoDoBio;
+				fb.AbsorbDeterminesBP = mediaDoBio;
+				Checa("(o pedido 334) **O BIO QUE BEBEU PELA REGRA DE ANTES E RECONTADO NO LOGIN**: o absorvido vira 10% (5 mi -> 500 mil), a "
+					  + "media desliga, e ele ouve o porque",
+					  Math.Abs(recontado - 500_000) < 1 && !mediaDepois && Disse(recado, "a absorção do Bio mudou"),
+					  $"{recontado:0}, media {mediaDepois} | {Ultimos(recado)}");
+				Checa("(o pedido 334) ...UMA VEZ SO: o login seguinte nao reconta de novo nem repete o recado",
+					  Math.Abs(outraVez - recontado) < 1 && !Disse(deNovo, "a absorção do Bio mudou"), $"{outraVez:0} | {Ultimos(deNovo)}");
+			}
 			bio.Combate.Corpo.Restaurar();
 			bio.Combate.SincronizarVida();
 			bio.Ficha.Ki = bio.Ficha.MaxKi;
 			bio.Ficha.stamina = bio.Ficha.maxstamina;
+		}
+
+		// ---- (2026-12-09, o pedido 345) O VILAO ALEATORIO VALE O MARCO DO JOGADOR -- o dono: *"e viloes aleatorios dao o mesmo milestone de
+		// evolucao de bio androide q jogadores"*. Um vilao avulso caido, bebido ate o fim: um marco inteiro, e nao o quinto do NPC. O marco
+		// mexe no BP base (a razao do degrau): tudo volta como estava depois da regua.
+		ServerPlayer? vilao = NascerNpc(Jandirus.Core.Npc.VilaoAvulso.Molde, bio.Zone, bio.Pos + new Vec2(8, 0), ++_lugarDaBancadaDeBio);
+		if (vilao == null) Checa("(montagem, o pedido 345) o vilao aleatorio nasceu ao lado do bio", false);
+		else
+		{
+			forjados.Add(vilao);
+			vilao.Cerebro = null;
+			vilao.Ficha.KO = true;
+			bio.AlvoId = vilao.Id;
+			int estagio345 = bio.Ficha.bio_stage, marco345 = bio.Ficha.bio_marco;
+			double passos345 = bio.Ficha.bio_passos, bp345 = bio.Ficha.BP;
+			bio.Ficha.bio_marco = 0;
+			bio.Ficha.bio_passos = 0;
+			_prontoAbsorver.Remove(bio.Id);
+			AbsorverAteOFimBio(bio);
+			Checa("(o pedido 345) **O VILAO ALEATORIO VALE UM MARCO INTEIRO**, como o jogador (o dono: *\"viloes aleatorios dao o mesmo "
+				  + "milestone de evolucao de bio androide q jogadores\"*) -- e nao o quinto de passo do NPC",
+				  vilao.Papel?.Tipo == Jandirus.Core.Npc.TipoDeNpc.Vilao && !_execucoesDoBio.ContainsKey(bio.Id) && vilao.Ficha.dead
+				  && vilao.SumiuAbsorvido && bio.Ficha.bio_stage == estagio345 && bio.Ficha.bio_marco == 1 && bio.Ficha.bio_passos < 1e-9,
+				  $"papel {vilao.Papel?.Tipo}; morto {vilao.Ficha.dead}; estagio {bio.Ficha.bio_stage}; marco {bio.Ficha.bio_marco}; "
+				  + $"passos {bio.Ficha.bio_passos}");
+			bio.Ficha.bio_stage = estagio345;
+			bio.Ficha.bio_marco = marco345;
+			bio.Ficha.bio_passos = passos345;
+			bio.Ficha.BP = bp345;
+			bio.Ficha.Statify();
 		}
 
 		// ---- UM PASSO DESFAZ ----
@@ -1087,14 +1170,15 @@ public partial class GameServer
 		}
 
 		// ============================ A FRASE NAO DIZ O PODER DA VITIMA SEM SCOUTER (dono, 2026-10-12) ============================
-		// "(+N de poder absorvido ...)" entregava o BP INTEIRO de quem foi comido, a qualquer um. A regra principal do
-		// BP: em numero so com medidor (`PoderNaFrase`); sem ele a frase diz a regra -- entrou todo o poder dele.
-		// Num bio A PARTE, pra a media do `AbsorbBP` do corpo principal nao mudar debaixo das secoes seguintes.
+		// "(+N de poder absorvido ...)" entregava o BP INTEIRO de quem foi comido, a qualquer um. A regra principal do BP: em numero so com
+		// medidor (`PoderNaFrase`). (2026-12-09, o pedido 343) E DESDE O 343 A FRASE NAO TEM PODER NENHUM: a absorcao do bio nao da poder --
+		// as tres leituras (sem scouter, com, e com o numero sem medidor) dizem "nenhum poder novo", sem o BP da vitima e sem os 10% dele.
+		// Num bio A PARTE, pra o corpo principal nao mudar debaixo das secoes seguintes.
 		// ==========================================================================================================================
 		ServerPlayer? leitor = ForjarCorpo(host, BioAndroids.Raca, "Leitor", forjados);
 		if (leitor == null) { Checa("PRECONDICAO: o bio das tres leituras nasceu", false); return; }
 		var comidos = new List<double>();
-		var (semScouter, comScouter, comDefeito) = AsTresLeiturasDoPoder(leitor, () =>
+		Action comerUmPrato = () =>
 		{
 			ServerPlayer? prato = ForjarCorpo(host, "Human", $"Prato {comidos.Count + 1}", forjados);
 			if (prato == null) return;
@@ -1104,14 +1188,57 @@ public partial class GameServer
 			_prontoAbsorver.Remove(leitor.Id);
 			comidos.Add(prato.Ficha.BP);
 			AbsorverAteOFimBio(leitor);
-		});
-		Checa("SEM scouter, a absorcao do bio diz que entrou TODO o poder dele -- e nao o BP da vitima em numero",
-			  comidos.Count == 3 && Disse(semScouter, "todo o poder dele") && !TrazOPoder(semScouter, comidos[0]),
-			  Ultimos(semScouter));
-		Checa("COM o scouter ligado, a mesma frase traz o numero",
-			  comidos.Count == 3 && TrazOPoder(comScouter, comidos[1]), Ultimos(comScouter));
-		Checa("(defeito injetado: o numero sem medidor) sem scouter o numero volta -- a regua de cima reprovaria",
-			  comidos.Count == 3 && TrazOPoder(comDefeito, comidos[2]), Ultimos(comDefeito));
+		};
+		var (semScouter, comScouter, comDefeito) = AsTresLeiturasDoPoder(leitor, comerUmPrato);
+		bool SemPoderNaFrase(List<string> frase, int i) => Disse(frase, "nenhum poder novo") && !TrazOPoder(frase, comidos[i])
+			&& !TrazOPoder(frase, Math.Round(comidos[i] * BioAndroids.FracaoDaAbsorcao));
+		Checa("(o pedido 343) SEM scouter, a absorcao do bio diz que nao ha poder novo -- nem o BP da vitima nem os 10% dele",
+			  comidos.Count == 3 && SemPoderNaFrase(semScouter, 0), Ultimos(semScouter));
+		Checa("(o pedido 343) ...COM o scouter ligado, tambem: nao ha numero nenhum pra mostrar",
+			  comidos.Count == 3 && SemPoderNaFrase(comScouter, 1), Ultimos(comScouter));
+		Checa("(o pedido 343) ...e com o numero sem medidor (o defeito do `PoderNaFrase`), tambem: a frase nao tem poder",
+			  comidos.Count == 3 && SemPoderNaFrase(comDefeito, 2), Ultimos(comDefeito));
+		Checa("(o pedido 343) **TRES PRATOS, NENHUM PODER**: o bio que bebeu tres pessoas ate o fim continua com o `AbsorbBP` em zero",
+			  comidos.Count == 3 && leitor.Ficha.AbsorbBP == 0, $"AbsorbBP {leitor.Ficha.AbsorbBP:0}");
+		BioAbsorcaoSomaPoderDeTeste = true;
+		try { comerUmPrato(); }
+		finally { BioAbsorcaoSomaPoderDeTeste = false; }
+		Checa("(defeito injetado: a absorcao do bio soma os 10% de antes) o quarto prato entra no `AbsorbBP` -- a regua de cima reprovaria",
+			  comidos.Count == 4 && Math.Abs(leitor.Ficha.AbsorbBP - Math.Round(comidos[3] * BioAndroids.FracaoDaAbsorcao)) < 1,
+			  $"AbsorbBP {leitor.Ficha.AbsorbBP:0}; pratos {comidos.Count}");
+		// (2026-12-09, o pedido 343) ...e as frases no ingles (`lingua-en.json`), como saem em jogo
+		var tradutor343 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+		string semEmIngles = tradutor343.Traduzir(semScouter.FirstOrDefault(f => f.Contains("nenhum poder novo")) ?? "");
+		string recadoEmIngles = tradutor343.Traduzir(BioAndroids.RecadoDaRecontagem);
+		Checa("(o pedido 343) ...E AS FRASES SAEM EM INGLES (a absorcao sem poder novo e o recado da recontagem)",
+			  semEmIngles.Contains("no new power", StringComparison.Ordinal)
+			  && recadoEmIngles.Contains("Bio absorption changed", StringComparison.Ordinal)
+			  && recadoEmIngles.Contains("no longer gives power", StringComparison.Ordinal),
+			  $"{semEmIngles} | {recadoEmIngles}");
+		// (2026-12-09, os pedidos 343 e 345) A DICA DO BOTAO do bio, como o cliente a monta (`Habilidades.Montar`, com a posse de teste); o
+		// menu volta como estava
+		List<Jandirus.Client.Verbo> verbosAntes = [.. Jandirus.Client.Verbos.Todos];
+		Jandirus.Core.Verbos.IPosse? posseAntes = Jandirus.Client.PosseDoCliente.DeTeste;
+		string dica;
+		try
+		{
+			Jandirus.Client.PosseDoCliente.DeTeste = new Jandirus.Core.Verbos.PosseEscrita { Raca = BioAndroids.Raca };
+			Jandirus.Client.Habilidades.Montar(BioAndroids.Raca);
+			dica = Jandirus.Client.Verbos.Todos.FirstOrDefault(v => v.Chave == "hab:absorver")?.Descricao ?? "";
+		}
+		finally
+		{
+			Jandirus.Client.PosseDoCliente.DeTeste = posseAntes;
+			Jandirus.Client.Verbos.Limpar();
+			foreach (Jandirus.Client.Verbo v in verbosAntes) Jandirus.Client.Verbos.Registrar(v);
+		}
+		string dicaEmIngles = tradutor343.Traduzir(dica);
+		Checa("(os pedidos 343 e 345) **A DICA DO BOTAO DO BIO DIZ A REGRA NOVA**: nao ganha poder nenhum, e o vilao aleatorio vale um marco "
+			  + "-- e a MEDIA de antes saiu dela; em ingles tambem",
+			  dica.Contains("NÃO ganha poder nenhum", StringComparison.Ordinal) && dica.Contains("vilão aleatório", StringComparison.Ordinal)
+			  && !dica.Contains("MÉDIA", StringComparison.Ordinal) && dicaEmIngles.Contains("do NOT gain any power", StringComparison.Ordinal)
+			  && dicaEmIngles.Contains("random villain", StringComparison.Ordinal),
+			  $"{dica.Length} letras; ingles: {dicaEmIngles.Length} letras");
 	}
 
 	// =====================================================================

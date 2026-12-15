@@ -44,6 +44,10 @@ public sealed class NomeDePlaneta
 	public string Descobridor = "";
 	public string AssinaturaDoDescobridor = "";
 
+	// (2026-12-15, o pedido 394) So no registro de Vampa. Sem fase, o primeiro encontro ainda e na base. -1 guarda a derrota ate o wipe.
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+	public int? EstagioDeBroly;
+
 	/// <summary>O descobridor ja gastou o batismo dele? (o `player_named = 1` do original: o direito e UM)</summary>
 	public bool DireitoUsado;
 

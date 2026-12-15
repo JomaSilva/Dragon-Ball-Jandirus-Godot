@@ -131,6 +131,9 @@ public static class RegenDeKi
 			// `Fighter.Power` faz `kiratio = Ki/MaxKi` alimentar o BP expresso -- 200% de Ki
 			// viraria 2x de poder de graca. Passar dos 100% tem que continuar sendo privilegio
 			// EXCLUSIVO da tecla C (ver CargaDeKi), que cobra folego e machuca no excesso.
+			// (2026-12-10, o pedido 378) ...E DA RESERVA do Demonic Saiyan, a unica excecao declarada: o tique racial a enche a 300% no
+			// comeco de cada janela (`GameServer.EscreverOEfeitoRacial`); o Mindless Beast a gasta e a janela que fecha corta o que sobrou
+			// dela. Este corte nao a toca: so roda com o Ki ABAIXO do tanque (o portao la em cima), e a regeneracao continua parando no `MaxKi`.
 			f.Ki = Math.Min(f.MaxKi, f.Ki);
 		}
 

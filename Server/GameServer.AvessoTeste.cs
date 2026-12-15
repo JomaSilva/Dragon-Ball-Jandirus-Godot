@@ -79,6 +79,7 @@ public partial class GameServer
 		var esferasGuardadas = new List<Esfera>(_esferas);
 		var supersGuardadas = _supers.Select(s => (s.Numero, s.Dono, s.DonoNome)).ToList();
 		int cicloGuardado = _cicloDasSupers;
+		double dormemGuardado = _supersDormemAte;   // (2026-12-10, o pedido 360) o descanso do Super Shenlong volta no fim
 		(string bs, string bn, string bp, string ba) benefGuardado =
 			(_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido);
 		double ceuGuardado = _adiantoDoCeu;
@@ -244,9 +245,10 @@ public partial class GameServer
 			PedirDesejo(pl, "dinheiro");
 
 			// RESULTADO NO CORPO, e nao "o campo Desejo foi escrito" (regra 3 da tarefa).
-			Checa($"o desejo entra no CORPO: +{Desejos.ZeniDoDesejo:N0} zeni no bolso de quem pediu",
-				  Math.Abs(pl.Ficha.Zeni - (zeniAntes + Desejos.ZeniDoDesejo)) < 1,
-				  $"{zeniAntes:N0} -> {pl.Ficha.Zeni:N0}");
+			// (2026-12-09, o pedido 359) a estatua de jogador nasce com 1 pedido: a riqueza inteira das esferas comuns, 3.000.000
+			Checa("o desejo entra no CORPO: +3.000.000 zeni no bolso de quem pediu (o set de 1 pedido, o pedido 359)",
+				  set.Desejos == 1 && Math.Abs(pl.Ficha.Zeni - (zeniAntes + 3_000_000)) < 1,
+				  $"PRECONDICAO o set tem {set.Desejos} pedido (1); {zeniAntes:N0} -> {pl.Ficha.Zeni:N0}");
 
 			Checa("...e o dragao vai embora (a invocacao fecha)", !_invocacoes.ContainsKey(set.Id));
 
@@ -638,6 +640,7 @@ public partial class GameServer
 			roubada.Dono = pl.Assinatura;
 			roubada.DonoNome = pl.Name;
 			foreach (SuperEsfera s in _supers) { s.Dono = pl.Assinatura; s.DonoNome = pl.Name; }
+			_supersDormemAte = 0;   // (2026-12-10, o pedido 360) o Super Shenlong acordado pro desejo de baixo
 			SalvarSupers();
 
 			TransferirAGuarda(pl, rival.Name);
@@ -664,7 +667,11 @@ public partial class GameServer
 			int cicloAntesDoTiro = _cicloDasSupers;
 
 			EscutaDasSupers.Clear();
-			ChamarOSuperShenron(rival, "sdb_supremo");   // <- ele TENTA trocar o desejo
+			// (2026-12-09, o pedido 353) o clima que o dragao manda, escutado no fio: no espaco ninguem pode receber ceu nenhum
+			var climaDoDragao = new List<(int Quem, ulong Ceu, TipoDeClima Tipo)>();
+			EscutaDoClimaMandado = climaDoDragao;
+			try { ChamarOSuperShenron(rival, "sdb_supremo"); }   // <- ele TENTA trocar o desejo
+			finally { EscutaDoClimaMandado = null; }
 
 			Checa("O DESEJO CAI EM QUEM PEDIU: o zeni entra no bolso do PEDINTE",
 				  Math.Abs(pl.Ficha.Zeni - (zeniPedinteAntes + Desejos.ZeniDoSuperDesejo)) < 1,
@@ -693,6 +700,25 @@ public partial class GameServer
 
 			Checa("...e a PROCURACAO cai junto (o `pspace_sdb_scatter` zera o beneficiario)",
 				  !HaProcuracao && _pedidoDoBenef.Length == 0);
+
+			// ============================ O CEU DO ESPACO (2026-12-09, o pedido 353) ============================
+			// O dono: *"comecou a chover no espaco quando o kaio fez o pedido do corpo saiyajin"*. O dragao acabou de ser chamado AQUI, no
+			// espaco, ao lado das Super Esferas: o ceu do vacuo nao pode ter mudado. E o admin que aperta "Forcar clima" no espaco ouve que
+			// la nao ha ceu. Cada regua tem o seu conserto: o funil (`ForcarClima`) e a porta do admin (`AdminClima`).
+			// =================================================================================================
+			Checa("353a. **O SUPER SHENRON NAO CHOVE NO ESPACO**: chamado ao lado das Super Esferas, o dragao nao deixa clima forcado no "
+				+ "vacuo, ninguem recebe ceu de tempestade e o ceu do espaco continua sem clima",
+				  Espaco.EhEspaco(rival.Zone) && !_climaForcado.ContainsKey(ZonaDoEspaco.Hash)
+				  && !climaDoDragao.Exists(c => c.Tipo != TipoDeClima.Limpo) && !ClimaAgora(ZonaDoEspaco).Forcado,
+				  $"o falante em {rival.Zone.Name}; forcado no espaco {_climaForcado.ContainsKey(ZonaDoEspaco.Hash)}; "
+				  + $"pacotes de clima: {string.Join(", ", climaDoDragao.Select(c => $"#{c.Quem} {c.Tipo}"))}");
+			List<string> climaDoAdmin = Ouvir(() => AdminClima(pl, "Tempestade"));   // (o `AdminClima` direto: o funil do verbo gravaria no admin.log)
+			bool oAdminForcou = _climaForcado.TryGetValue(ZonaDoEspaco.Hash, out ClimaForcado forcadoNoEspaco)
+							   && forcadoNoEspaco.Motivo.StartsWith("admin", StringComparison.Ordinal);
+			Checa("353b. **O ADMIN NAO FORCA CLIMA NO ESPACO**: o \"Forcar clima\" do painel, apertado no espaco, responde que o vacuo nao "
+				+ "tem ceu -- e nao \"tempestade por 20 min\" de um clima que nao caiu -- e o admin nao deixa nada forcado",
+				  Espaco.EhEspaco(pl.Zone) && Disse(climaDoAdmin, "no espaco nao ha clima") && !Disse(climaDoAdmin, "por 20 min") && !oAdminForcou,
+				  $"o admin em {pl.Zone.Name}; forcou {oAdminForcou}; ouviu: {string.Join(" | ", climaDoAdmin)}");
 		}
 		catch (Exception ex)
 		{
@@ -732,6 +758,7 @@ public partial class GameServer
 			foreach ((int n, string dono, string nome) in supersGuardadas)
 				if (_supers.Find(s => s.Numero == n) is { } s) { s.Dono = dono; s.DonoNome = nome; }
 			_cicloDasSupers = cicloGuardado;
+			_supersDormemAte = dormemGuardado;   // (2026-12-10, o pedido 360)
 			(_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido) = benefGuardado;
 			_disputasDeSuper.Clear();
 			_ofertasDeGuarda.Clear();

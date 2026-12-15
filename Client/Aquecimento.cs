@@ -754,6 +754,15 @@ public partial class Aquecimento : Node
 		("a tela do embate", (pai, onde) => { if (onde == CentroEscuro) ClashQte.Ensaiar(pai, onde); }),
 	];
 
+	/// <summary>(2026-12-14, o pedido 377) Como o embate, o HUD fica fora do alcance da luz do mundo.</summary>
+	private static readonly (string Nome, Action<Node2D, Vector2> Monta)[] AtosDoHolograma =
+	[
+		("o holograma das quests", (pai, onde) => { if (onde == CentroEscuro) PainelDeQuests.Ensaiar(pai, onde); }),
+	];
+
+	/// <summary>(2026-12-14, o pedido 377) DEFEITO INJETADO na bancada de servicos. O lobby nao desenha o holograma.</summary>
+	public static bool SemEnsaioDoHologramaDeTeste;
+
 	/// <summary>
 	/// (2026-11-17, o pedido 236) A ESFERA DE CORES INVERTIDAS DAS ESTREIAS LENDARIAS, pelo motivo da gota e da nevoa: e um quad de tela
 	/// cheia que so nasce na primeira estreia lendaria que o processo ve, e a pipeline dele so era montada no quadro do primeiro desenho
@@ -1142,6 +1151,7 @@ public partial class Aquecimento : Node
 				if (!SemEnsaioDaChamaDivinaDeTeste) atos.AddRange(AtosDaChamaDivina);
 				if (!SemEnsaioDaNevoaDeTeste) atos.AddRange(AtosDaNevoa);
 				if (!SemEnsaioDoEmbateDeTeste) atos.AddRange(AtosDoEmbate);
+				if (!SemEnsaioDoHologramaDeTeste) atos.AddRange(AtosDoHolograma);
 				// (a esfera invertida das estreias lendarias, com os outros quads de tela cheia: ver `AtosDaEsfera`)
 				atos.AddRange(AtosDaEsfera);
 				// (o fundo da estreia do SSJ2, ao lado dela: ver `AtosDoFundo`)

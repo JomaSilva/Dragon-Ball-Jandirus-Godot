@@ -152,6 +152,33 @@ public sealed partial class GameServer
 			Checa("(o pedido 198g) S5. **O SOLDADO DO IMPERIO ATACA O POVO DE QUALQUER RACA** (e nao o chefe dele)",
 				  doPovo, $"presa #{presa} ({alvoDoSoldado?.Race}), povo #{povo?.Id}, chefe #{corpo?.Id}");
 
+			// (2026-12-15, o pedido 391) Um jogador entre o chefe, o soldado e o povo. A agressao a um nao provoca o outro.
+			if (corpo != null && soldados.Count > 0 && povo != null)
+			{
+				Vec2 antes391 = pl.Pos;
+				ServerPlayer tropa391 = soldados[0];
+				try
+				{
+					pl.Pos = tropa391.Pos;
+					Checa("391m. (pedido 391) o invasor solto deixa em paz quem assiste", PresaDoNpc(corpo) is { Papel.Tipo: TipoDeNpc.Cidadao });
+					EscolherOAlvoDoSoldado(tropa391, _tropa[tropa391.Id]);
+					Checa("391n. (pedido 391) o soldado tambem prefere o povo ao jogador ao lado",
+						_players.GetValueOrDefault(_tropa[tropa391.Id].Presa) is { Papel.Tipo: TipoDeNpc.Cidadao }
+						&& _cercosDosViloes.TryGetValue(corpo, out var chefe391) && _cercosDosViloes.TryGetValue(tropa391, out var ponta391)
+						&& chefe391.Povo == ponta391.Povo);
+					RegistrarAtaque(pl, tropa391);
+					EscolherOAlvoDoSoldado(tropa391, _tropa[tropa391.Id]);
+					Checa("391o. (pedido 391) o soldado revida por conta propria", _tropa[tropa391.Id].Presa == pl.Id && PresaDoNpc(corpo) != pl);
+				}
+				finally
+				{
+					pl.Pos = antes391;
+					_ultimoAtaque.Remove((pl.Id, tropa391.Id));
+					EscolherOAlvoDoSoldado(tropa391, _tropa[tropa391.Id]);
+				}
+			}
+			else Checa("391pre. (pedido 391) invasor, soldado e habitante no mesmo planeta", false);
+
 			// ============================ S14. (o pedido 227n) a maestria de gravidade de chefe
 			Checa("(o pedido 227n) S14. **O VILAO SOLTO NASCE COM A MAESTRIA DE GRAVIDADE DE CHEFE** (300x: a invasao de um mundo pesado nao o esmaga)",
 				  corpo != null && corpo.Ficha.GravMastered >= ViloesSoltos.MaestriaDeGravidadeDoChefe, $"{corpo?.Ficha.GravMastered}");

@@ -193,4 +193,75 @@ public partial class GameServer
 		_bebes = new BebesNoDisco();
 		SalvarBebes();
 	}
+
+	// =====================================================================
+	// (2026-12-11, o pedido 371) O LIMITE DE CRIACAO -- o dono: "n permita q a mesma conta (a nao ser adm) possa ficar criando e apagando
+	// varios personagens varias vezes, cada conta pode so criar 3 personagens a cada 1hora, pq se nao a ideia de classe rara cai por terra
+	// pq e so regirar o tempo todo ate cair oq vc quer"
+	// =====================================================================
+	/// <summary>
+	/// QUANTAS CRIACOES CABEM NA JANELA. A janela e uma hora CORRIDA: a quarta criacao libera uma hora depois da mais velha das tres, e nao
+	/// na hora cheia. Conta a criacao comum que deu certo -- a de quem perdeu o personagem de outro jeito (apagou, foi absorvido) tambem --,
+	/// e apagar nao devolve nenhuma. (2026-12-11, o pedido 382) O FILHO e o RENASCIDO DO ENMA ficam de fora (o dono: "Esses ficam de
+	/// fora"): nem sao recusados pelo limite, nem entram na janela -- ver o `CreateChar`.
+	/// </summary>
+	internal const int CriacoesPorJanela = 3;
+
+	/// <summary>A janela do limite, em ms do `NowMs`: uma hora.</summary>
+	internal const long JanelaDaCriacaoMs = 3_600_000;
+
+	/// <summary>
+	/// O QUE O JOGADOR LE quando a conta ja criou o maximo da janela: `{0}` e o maximo, `{1}` os minutos que faltam (pra cima: nunca zero).
+	/// A tela de criacao reabre com ele e com a ficha como estava (`Boot.RecusaDaCriacao.cs`). Cabe no fio da recusa (`GetString(120)` no
+	/// cliente) e tem a linha em ingles no `Assets/Data/lingua-en.json`.
+	/// </summary>
+	internal const string FraseDoLimiteDeCriacao = "você já criou {0} personagens na última hora: espere {1} min para criar outro.";
+
+	/// <summary>
+	/// (`--loginteste`, familia L10) O LIMITE VALE NESTE PROCESSO DE BANCADA -- a familia dele o pede. Fora dela, num processo de bancada ou
+	/// de robo o limite nasce desligado (<see cref="LimiteDeCriacaoValeNesteProcesso"/>): as bancadas e os robos que ja existiam criam e
+	/// apagam personagens pelo fio quantas vezes a cena pede. Falso fora da familia; o jogo de verdade nao le isto.
+	/// </summary>
+	internal static bool LimiteDeCriacaoNaBancadaDeTeste;
+
+	/// <summary>
+	/// O LIMITE VALE AQUI? No jogo de verdade (o servidor da VPS, o DBJ.exe, o "Hospedar partida"), sempre; num processo de bancada ou de
+	/// robo (`ProcessoDeBancada`), so com a chave da familia que o mede. Separado pra a bancada conferir as duas pontas.
+	/// </summary>
+	internal static bool LimiteDeCriacaoValeNesteProcesso(bool processoDeBancada) => !processoDeBancada || LimiteDeCriacaoNaBancadaDeTeste;
+
+	/// <summary>
+	/// A RECUSA DO LIMITE, ou vazio quando a criacao passa. O admin nao tem limite: a conta marcada e quem hospeda -- a mesma dupla do
+	/// `ConcederPoderes`. Os outros, com <see cref="CriacoesPorJanela"/> criacoes na janela, ouvem quantos minutos faltam pra mais velha
+	/// delas sair. Chamada no `CreateChar` ANTES de tudo o que a criacao gasta ou mexe: a recusa nao custa nada.
+	/// (2026-12-11, o pedido 382) O filho e o renascido do Enma nem passam por aqui: o `CreateChar` so pergunta pela criacao comum.
+	/// </summary>
+	private string MotivoDoLimiteDeCriacao(AccountSave acc, NetPeer peer, long agora)
+	{
+		if (acc.Admin || EhHost(peer)) return "";
+		if (!LimiteDeCriacaoValeNesteProcesso(ProcessoDeBancada.Value)) return "";
+		List<long> criacoes = CriacoesNaJanela(acc, agora);
+		if (criacoes.Count < CriacoesPorJanela) return "";
+		// a mais velha das tres mais novas: com ela fora da janela sobram duas, e a criacao passa
+		long libera = criacoes.Order().ElementAt(criacoes.Count - CriacoesPorJanela) + JanelaDaCriacaoMs;
+		return string.Format(FraseDoLimiteDeCriacao, CriacoesPorJanela, (libera - agora + 59_999) / 60_000);
+	}
+
+	/// <summary>
+	/// A CRIACAO COMUM QUE DEU CERTO ENTRA NA JANELA -- a de quem nao tem limite tambem (a conta que deixa de ser admin ja tem as dela
+	/// contadas). Chamada no `CreateChar` logo antes do gravar da vaga: o instante vai pro arquivo junto com o personagem.
+	/// (2026-12-11, o pedido 382) O filho e o renascido do Enma ficam de fora: o `CreateChar` nao a chama pra eles.
+	/// </summary>
+	private static void RegistrarACriacao(AccountSave acc, long agora) => CriacoesNaJanela(acc, agora).Add(agora);
+
+	/// <summary>
+	/// A LISTA DA CONTA SO COM AS CRIACOES DA JANELA: as de uma hora ou mais saem dela aqui (e do arquivo, no proximo gravar). A lista nula
+	/// -- um arquivo de conta mexido a mao -- vira vazia: sem isto a criacao estouraria nessa conta pra sempre.
+	/// </summary>
+	private static List<long> CriacoesNaJanela(AccountSave acc, long agora)
+	{
+		List<long> criacoes = acc.CriacoesRecentes ??= [];
+		criacoes.RemoveAll(t => t <= agora - JanelaDaCriacaoMs);
+		return criacoes;
+	}
 }

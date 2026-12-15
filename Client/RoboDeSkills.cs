@@ -709,11 +709,11 @@ public partial class RoboDeSkills : Node
 	}
 
 	// =====================================================================
-	// F5 -- ESQUECER DEVOLVE, EM DOIS CLIQUES
+	// F5 -- ESQUECER EM DOIS CLIQUES (desde 2026-12-09, o pedido 357, SEM devolver o marco)
 	// =====================================================================
 	private async System.Threading.Tasks.Task F5_Esquecer(MenuJogo menu, GameClient cli, SkillCatalog cat)
 	{
-		Nota("--- F5: esquecer (dois cliques) devolve o marco ---");
+		Nota("--- F5: esquecer (dois cliques) -- e o marco NAO volta (o pedido 357: so o reset das skills pelas Esferas o devolve) ---");
 		Control? pg = menu.PaginaDeTeste("Learning");
 		if (pg == null) return;
 		Skill bt = cat.Todas.First(s => s.Nome == "Basic Training");
@@ -723,7 +723,8 @@ public partial class RoboDeSkills : Node
 		await Clicar(b);
 		PanelContainer? ficha = menu.FichaDeTeste;
 		Button? esquecer = ficha == null ? null : Botao(ficha, "Esquecer");
-		Checa("a ficha de uma skill SUA e esquecivel tem 'Esquecer · reembolsa 1'", esquecer != null && esquecer.Text.Contains("reembolsa 1"), esquecer?.Text ?? "");
+		Checa("a ficha de uma skill SUA, COMPRADA e esquecivel tem 'Esquecer · não devolve marco' (o pedido 357), e NAO promete reembolso",
+			  esquecer != null && esquecer.Text.Contains("não devolve marco") && !esquecer.Text.Contains("reembolsa"), esquecer?.Text ?? "");
 		Checa("CONTRA-EXEMPLO: ela nao tem 'Comprar'", ficha != null && Botao(ficha, "Comprar") == null);
 		if (esquecer == null) return;
 
@@ -734,7 +735,7 @@ public partial class RoboDeSkills : Node
 		bool saiu = await Ate(() => !cli.SkillsAprendidas.Contains(bt.Path), 5);
 		await Quadros(4);
 		Checa("o SEGUNDO clique esquece de verdade (o servidor tirou a skill)", saiu);
-		Checa("o marco VOLTOU (numero absoluto)", cli.MarcosLivres == antes + 1, $"{antes} -> {cli.MarcosLivres}");
+		Checa("o marco NAO voltou (numero absoluto; o pedido 357)", cli.MarcosLivres == antes, $"{antes} -> {cli.MarcosLivres}");
 		Checa("o card voltou a dizer o preco", EstadoDo(pg, "Basic Training") == "1 marco", EstadoDo(pg, "Basic Training"));
 		Checa("e Evasion Training voltou a pedir Basic Training", EstadoDo(pg, "Evasion Training") == "depois de Basic Training", EstadoDo(pg, "Evasion Training"));
 	}
@@ -748,8 +749,10 @@ public partial class RoboDeSkills : Node
 	/// pode prometer "reembolsa 1" por uma skill dada, herdada ou ensinada. Quem sabe quais sao e o servidor, e ele
 	/// conta na cauda do `S2C.Skills` (`GameClient.SkillsSemReembolso`).
 	///
-	/// A F5 E O CONTRA-EXEMPLO, na mesma skill e no mesmo personagem: comprada, a ficha promete e o marco volta.
-	/// Aqui, dada, a ficha nao promete e o marco nao vem -- e a skill sai do livro do mesmo jeito.
+	/// A F5 ERA O CONTRA-EXEMPLO, na mesma skill e no mesmo personagem: comprada, a ficha prometia e o marco voltava.
+	/// Aqui, dada, a ficha nao promete e o marco nao vem -- e a skill sai do livro do mesmo jeito. (2026-12-09, o
+	/// pedido 357) Desde que o esquecer parou de pagar, a comprada tambem nao promete: o contra-exemplo e o defeito
+	/// injetado daqui, o botao que promete sempre.
 	/// </summary>
 	private async System.Threading.Tasks.Task F5b_ADadaNaoPrometeMarco(MenuJogo menu, GameClient cli, SkillCatalog cat)
 	{

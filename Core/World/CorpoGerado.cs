@@ -44,6 +44,13 @@ public static class CorpoGerado
 	{
 		if (zona.Kind != ZoneKey.KindProcedural || Espaco.EhEspaco(zona)) return null;
 
+		// (2026-12-15, o pedido 394) O mundo secreto nao carrega as coordenadas no nome. A semente ainda tem de bater.
+		if (zona.Name == Sistemas.NomeDeVampa && zona.Seed == Sistemas.Vampa.Seed)
+		{
+			SistemaSolar v = Sistemas.SistemaDeVampa;
+			return (Sistemas.Vampa, v.Id.Sx, v.Id.Sy, v.Orbitas);
+		}
+
 		int traco = zona.Name.LastIndexOf('-');
 		if (traco < 0) return null;
 

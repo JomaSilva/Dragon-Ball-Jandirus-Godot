@@ -188,6 +188,8 @@ public static class Teclas
 		// ---------------------------------------------------------- interface
 		// FORA DO `InputMap`: quem le sao as proprias telas, evento a evento (ver `NoInputMap`).
 		new("ui_menu", "menu do jogo", GrupoDeTecla.Interface, [Key.P], NoInputMap: false),
+		// (2026-12-14, o pedido 376) O menu recebe esta tecla mesmo quando o guia ainda esta fechado.
+		new("ui_guia", "guia do jogo", GrupoDeTecla.Interface, [Key.F1], NoInputMap: false),
 		new("ui_interagir", "interagir com o que esta perto", GrupoDeTecla.Interface, [Key.E], NoInputMap: false),
 		new("ui_mochila", "mochila", GrupoDeTecla.Interface, [Key.I], NoInputMap: false),
 		new("ui_ajuda", "mostrar/esconder a lista de teclas", GrupoDeTecla.Interface, [Key.Tab], NoInputMap: false),
@@ -212,6 +214,26 @@ public static class Teclas
 	private static readonly Dictionary<Key, Atalho> _atalhos = [];
 
 	private static Settings? _cfg;
+
+	// (2026-12-14, o pedido 376) Religar e restaurar de verdade na F18 sem gravar a tecla de teste no perfil do jogador.
+	private static Settings? _cfgDoGuiaDeTeste;
+
+	internal static async System.Threading.Tasks.Task ComTeclasDeTesteDoGuia(Func<System.Threading.Tasks.Task> verificar)
+	{
+		Settings? antes = _cfg;
+		try
+		{
+			_cfgDoGuiaDeTeste = new Settings();
+			Aplicar(_cfgDoGuiaDeTeste);
+			await verificar();
+		}
+		finally
+		{
+			_cfgDoGuiaDeTeste = null;
+			Aplicar(antes ?? new Settings());
+			_cfg = antes;
+		}
+	}
 
 	/// <summary>Alguma ligacao mudou -- a tela de teclas e a ajuda do HUD se redesenham.</summary>
 	public static event Action? Mudou;
@@ -361,7 +383,7 @@ public static class Teclas
 				Tecla = NomeGravado(k), Tipo = a.Tipo, Chave = a.Chave, Rotulo = a.Rotulo,
 			});
 
-		cfg.Gravar();
+		if (!ReferenceEquals(cfg, _cfgDoGuiaDeTeste)) cfg.Gravar();
 		Projetar();
 		Mudou?.Invoke();
 	}
@@ -561,7 +583,7 @@ public static class Teclas
 			// NA MESMA LINHA que a voz de perto: o painel cabe uma duzia de linhas, e as duas sao o mesmo gesto.
 			($"{U("falar_voz")} / {U("falar_radio")}", "falar por voz / no rádio do scouter (segurar)"),
 			(P("ui_ajuda"), "esconder esta lista"),
-			(P("ui_menu"), "menu do jogo"),
+			($"{P("ui_menu")} / {P("ui_guia")}", "menu do jogo / guia do jogo"),
 			(P("fixa_sair"), "pausa (e a tela de teclas)"),
 		];
 	}

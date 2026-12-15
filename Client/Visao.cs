@@ -490,6 +490,22 @@ public partial class Visao : Node2D
 	/// </summary>
 	private Vector2 Olho() => OlhoEmprestado ?? Alvo!.GlobalPosition + new Vector2(0, MoveRules.FeetOffsetY);
 
+	// (2026-12-15, o pedido 393) A troca de fachada acompanha a mesma celula que escolhe o comodo.
+	internal Vector2I? CelulaDoOlho
+	{
+		get
+		{
+			if (!OlhoEmprestado.HasValue && (Alvo == null || !IsInstanceValid(Alvo))) return null;
+			Vector2 p = Olho();
+			return new Vector2I((int)MathF.Floor(p.X / ZoneCollision.TileSize), (int)MathF.Floor(p.Y / ZoneCollision.TileSize));
+		}
+	}
+
+	internal Func<int, int, bool>? NaCasaRevelada;
+
+	// (2026-12-15, o pedido 393) O bairro tem uma fachada de verdade para tapar o interior. O teto erguido por jogador e separado.
+	private bool CasaDoCenario(int x, int y) => Colisao is { } mapa && mapa.CasaDoBairro(x, y) && !mapa.Coberta(x, y);
+
 	/// <summary>
 	/// O retangulo em que a sombra e calculada: a camera mais uma margem -- e SEMPRE contendo o
 	/// olho. Um olho fora do retangulo nao tem raio pro lado oposto (o `AteABorda` da limite
@@ -798,7 +814,8 @@ public partial class Visao : Node2D
 	/// REGRA e vale pra qualquer celula do mapa; o que de fato vai pro desenho e <see cref="Breu"/>.
 	/// </summary>
 	public bool Escondida(int cx, int cy)
-		=> !InteriorSemBreuDeTeste && _sobTeto != null && _sobTeto(cx, cy) && NoComodo(cx, cy) == 0;
+		=> !InteriorSemBreuDeTeste && _sobTeto != null && _sobTeto(cx, cy) && NoComodo(cx, cy) == 0
+		   && !(CasaDoCenario(cx, cy) && NaCasaRevelada?.Invoke(cx, cy) == true);
 
 	/// <summary>
 	/// QUEM TEM OS PES AQUI NAO E DESENHADO? -- numa celula <see cref="Escondida"/>, e fora do leque.
@@ -814,8 +831,10 @@ public partial class Visao : Node2D
 	public bool Esconde(Vector2 pes)
 	{
 		const int T = ZoneCollision.TileSize;
-		if (!Escondida((int)MathF.Floor(pes.X / T), (int)MathF.Floor(pes.Y / T))) return false;
-		return _semLeque || !Ve(pes);
+		int cx = (int)MathF.Floor(pes.X / T), cy = (int)MathF.Floor(pes.Y / T);
+		if (!Escondida(cx, cy)) return false;
+		// (2026-12-15, o pedido 393) Ninguem se desenha por cima das telhas, mesmo na linha da porta aberta.
+		return CasaDoCenario(cx, cy) || _semLeque || !Ve(pes);
 	}
 
 	/// <summary>
@@ -1016,7 +1035,8 @@ public partial class Visao : Node2D
 				for (int cx = _furosX0; cx <= cx1; cx++)
 				{
 					int i = (cy - _furosY0) * _furosLarg + (cx - _furosX0);
-					if (_furos[i] != 0 || !Escondida(cx, cy)) continue;
+					// (2026-12-15, o pedido 393) Do lado de fora se ve o telhado com a sombra comum. A cegueira ainda cobre tudo.
+					if (_furos[i] != 0 || !Escondida(cx, cy) || CasaDoCenario(cx, cy)) continue;
 					_furos[i] = ValorDoBreu;
 					Breus++;
 				}

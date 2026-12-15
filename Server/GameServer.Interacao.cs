@@ -69,6 +69,8 @@ public sealed partial class GameServer
 			// como o Bills e o Whis -- o alcance e o estado dele sao conferidos la dentro.
 			case Jandirus.Core.Npc.Patriarca.VerboFalar: FalarComOPatriarca(pl); return true;
 			case Jandirus.Core.World.Yardrat.VerboAprender: AprenderComOMestreYardrat(pl); return true;   // (2026-10-27) o pedido 109
+			// (2026-12-09, o pedido 354) o "Aprender a lingua" do habitante e do Kaioshin (`GameServer.Linguas.cs`): o NPC e conferido la dentro
+			case Jandirus.Core.Races.Linguas.VerboPedirAoNpc: PedirALinguaAoNpc(pl, arg); return true;
 
 			// OS VERBOS DE TECNOLOGIA JA EXISTIAM -- o menu so virou uma segunda porta pra eles. Por
 			// isso o reenvio pro canal de sempre em vez de uma copia da logica aqui: duas copias

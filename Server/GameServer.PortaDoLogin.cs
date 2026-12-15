@@ -234,4 +234,48 @@ public sealed partial class GameServer
 	}
 
 	private static string SemControle(string texto) => string.Concat(texto.Select(c => char.IsControl(c) ? '?' : c));
+
+	/// <summary>
+	/// ============================ A PORTA DIZ QUEM PASSA (2026-12-09, os pedidos 351 e 358 do dono) ============================
+	/// *"faca uma mensagem global de q tal jogador entrou com tal personagem, e tb quando ele desconectar do jogo"* e *"ao entrar no
+	/// server tem um aviso com a conta e ao entrar com personagem tb"*. Quatro passagens, uma linha de sistema cada:
+	///   - "conta entrou no servidor." -- o login aceito (`FecharOLogin`), depois de TODA recusa: a senha errada, a conta ja conectada,
+	///     a ilegivel, a banida e o login que nao chegou ao fim nao passam por aqui, e nao viram linha nenhuma;
+	///   - "conta entrou no jogo com personagem." -- o corpo entra no `_byPeer` (`Entrar`);
+	///   - "conta (personagem) saiu do jogo." -- o corpo sai do `_byPeer` (`Drop`): toda saida do mundo passa por la (a queda, o
+	///     "Sair", o kick, o ban, a absorcao do Namekuseijin, a reencarnacao pelo Enma);
+	///   - "conta saiu do servidor." -- quem estava na tela de selecao caiu (`Drop`).
+	/// QUEM LE: todo jogador no mundo (`Jogadores`) menos quem passa (`quem`) -- a tela de selecao nao tem chat, e NPC nao le. O NOME
+	/// DA CONTA e o que o arquivo guarda (`acc.Conta`, `pl.Conta`), e nao a grafia digitada. A conta SEM NOME (o arquivo mexido a mao,
+	/// com `"Conta": null`) nao e anunciada. A PARADA do servidor e calada: ela derruba todo mundo de uma vez, com a rede aberta, e cada
+	/// um leria a saida dos outros um instante antes de sair tambem (a limpeza total ja esvazia as listas antes de a saida rodar).
+	/// O TEXTO INTEIRO perde o que quebraria a linha do chat ou a desenharia de tras pra frente: o nome do personagem aceita quase tudo
+	/// (`CharacterDraft.Validar` so confere o tamanho). Ver `--loginteste`, a L9.
+	/// </summary>
+	private void AnunciarAPorta(string? conta, string? personagem, PassagemDaPorta passagem, ServerPlayer? quem = null)
+	{
+		if (string.IsNullOrEmpty(conta)) return;   // a conta sem nome: nao ha o que dizer
+		if (_paradaEmCurso) return;   // a parada derruba todo mundo de uma vez: calada
+		string texto = passagem switch
+		{
+			PassagemDaPorta.EntrouNoServidor => $"{conta} entrou no servidor.",
+			PassagemDaPorta.EntrouNoJogo => $"{conta} entrou no jogo com {personagem}.",
+			PassagemDaPorta.SaiuDoJogo => $"{conta} ({personagem}) saiu do jogo.",
+			_ => $"{conta} saiu do servidor.",
+		};
+		texto = string.Concat(texto.Select(c => QuebraALinhaDaPorta(c) ? '?' : c));
+		foreach (ServerPlayer o in Jogadores)
+			if (o != quem) Avisar(o, texto);
+	}
+
+	/// <summary>(2026-12-09, os pedidos 351 e 358) As quatro passagens da porta. Ver <see cref="AnunciarAPorta"/>.</summary>
+	private enum PassagemDaPorta { EntrouNoServidor, EntrouNoJogo, SaiuDoJogo, SaiuDoServidor }
+
+	/// <summary>
+	/// (2026-12-09, os pedidos 351 e 358) O CARACTERE QUE A LINHA DA PORTA NAO LEVA, e vira '?': o de controle (a quebra de linha), os
+	/// separadores de linha e de paragrafo (que o chat tambem quebra) e o de formato invisivel (o que vira o texto de tras pra frente).
+	/// </summary>
+	private static bool QuebraALinhaDaPorta(char c) => char.IsControl(c)
+		|| char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator
+		|| char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format;
 }

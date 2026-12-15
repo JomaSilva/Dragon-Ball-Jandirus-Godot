@@ -1,0 +1,18 @@
+# Dragon Ball Jandirus — Update v0.6.4
+
+## Interface
+- **Inventário:** use a roda do mouse para chegar às últimas ações de um item. Perto das bordas, a lista se reposiciona para caber na tela.
+- **Aquecimento:** quando o treino enche a barra, aparece 5:00 abaixo do poder efetivo. A primeira troca de golpes inicia a contagem. O relógio some quando o bônus acaba.
+
+## Treino e voo
+- **Treino com pesos:** use Treinar perto do rival, de um aliado ou de uma criatura de cápsula. Se forem mais fortes, eles reduzem o BP para acompanhar você. Os cidadãos também levam o peso em conta.
+- **Voo:** chefes de saga como Raditz, Nappa e Vegeta já sabem voar. Isso também vale para os Saibamens da saga e os criados por jogadores.
+
+## Vilões e NPCs
+- **Invasões:** vilões avulsos e invasores que escaparam da saga, incluindo a tropa, atacam moradores e casas. Se você entrar na briga, eles revidam. Depois da queda da cidade, passam a atacar bases e jogadores.
+- **Nomes por raça:** mais variedade nos nomes de vilões e moradores. Personagens com nome fixo mantêm a identidade.
+
+## Exploração
+- **Cidades:** avenidas ligam os novos quarteirões. São 205 casas na Terra, 160 em Vegeta, 90 em Icer, 103 em Arlia e 103 em Makyo. As vilas de Namek continuam como eram.
+- **Casas dos moradores:** cada bairro tem sete formatos de casa e combinações de paredes e telhados. Encoste na porta para entrar e ver os móveis. As casas são públicas, sem saque, e não contam como bases de jogadores.
+- **Vampa:** o planeta fica escondido no Nav System. Só dá para sentir Broly depois da primeira visita. Com 100 bilhões de BP base, ele perde o controle nas transformações e chega ao Super Saiyajin Full Power.

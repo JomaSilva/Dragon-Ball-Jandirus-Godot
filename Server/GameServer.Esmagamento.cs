@@ -138,15 +138,18 @@ public sealed partial class GameServer
 			//
 			// AUTOR = VITIMA porque nao ha algoz. O funil trata esse caso (a Final Explosion o usa) e
 			// manda a derrota pro `ZenkaiPorDerrota` em vez de enfurecer contra ninguem.
-			double dano = Esmagamento.DanoPorSegundo(f);
+			//
+			// (2026-12-07, o pedido 311) O NOVATO DE JOGADOR num chao de ate 10x toma o dano aliviado (`Esmagamento.AliviaONovato`) -- de
+			// JOGADOR pela mesma pergunta que decide quem ganha maestria parado (o `Treinar`); o NPC fica como estava.
+			double dano = Esmagamento.DanoPorSegundo(f, EhJogador(pl));
 			// (2026-10-23) O DESMAIO QUE ESTE DANO FIZER E DA GRAVIDADE: quem cai AQUI se arrasta ate levantar (dono) -- e so quem estava
 			// de pe: o que ja estava no chao continua desmaiado pelo motivo de antes. Ver `GameServer.Rastejo.cs`.
 			bool dePe = !f.KO;
 			// (2026-10-28, o pedido 143) ACIMA DE 5x A MAESTRIA O NOCAUTE E NA HORA -- e o dano de 20/s zera o corpo caido em cinco segundos.
 			// Pelo `Blindado`, a mesma pergunta do funil sem algoz: o corpo que o dano nao alcanca nao cai. E so em quem tem uma morte a
 			// sofrer (`OCorpoSeDesfazNoChao`): o cadaver que ficou com o corpo (`KeepsBody`) o funil de dano ja recusa, e cair nao e com ele.
-			// Ver `Esmagamento.NocauteiaNaHora`.
-			if (dePe && Esmagamento.NocauteiaNaHora(f) && OCorpoSeDesfazNoChao(pl) && pl.Combate is { Blindado: false } preso)
+			// Ver `Esmagamento.NocauteiaNaHora` -- (2026-12-07, o pedido 311) que nao nocauteia o novato aliviado: ele so cai se o dano o derrubar.
+			if (dePe && Esmagamento.NocauteiaNaHora(f, EhJogador(pl)) && OCorpoSeDesfazNoChao(pl) && pl.Combate is { Blindado: false } preso)
 				preso.Nocautear(Jandirus.Core.Combat.MeleeResolver.TetoDoNocaute, porVital: false);
 			// (2026-10-28, o pedido 143) e a gravidade MATA quem regenera (o coma e o "se desfazer" nao valem aqui): o dono, "Todas essas tambem"
 			bool mortoAntes = f.dead, porPeso = Esmagamento.PorPeso(f);
@@ -161,7 +164,6 @@ public sealed partial class GameServer
 				_avisoDeEsmagamento.Remove(pl.Id);
 				continue;
 			}
-			if (dePe && f.KO) MarcarODesmaioDaGravidade(pl);
 
 			f.stamina = Math.Max(0, f.stamina - Esmagamento.DrenoDeVigorPorSegundo(f));
 
@@ -187,6 +189,9 @@ public sealed partial class GameServer
 				continue;
 			}
 
+			// (2026-10-23) O DESMAIO QUE ESTE DANO FEZ E DA GRAVIDADE -- e (2026-12-07, o pedido 311) depois dos farrapos: o novato aliviado
+			// chega a eles ainda de pe, e o segundo que o derruba e o mesmo que o desfaz; a frase de que ele "ainda se arrasta" seria mentira.
+			if (dePe && f.KO) MarcarODesmaioDaGravidade(pl);
 			AvisarDoEsmagamento(pl, r);
 		}
 	}
@@ -212,12 +217,18 @@ public sealed partial class GameServer
 		bool porPeso = Esmagamento.PorPeso(f);
 
 		// (2026-10-23) "MAL CONSEGUE SE ARRASTAR", e nao mais "nao consegue dar um passo": preso, o corpo se arrasta a 1/4 (dono) --
-		// ver `GameServer.Rastejo.cs`. A frase diz a saida, e agora a saida e andando.
+		// ver `GameServer.Rastejo.cs`. A frase diz a saida, e agora a saida e andando. (2026-12-07, o pedido 311) O novato aliviado
+		// (`Esmagamento.AliviaONovato`, o mesmo corpo de JOGADOR do dano) que chega inteiro nao morre de ficar de pe ali: a frase dele diz que
+		// o corpo se acostuma -- e que ferido ele nao aguenta (o corpo em farrapos continua se desfazendo, e quem chega com pouca vida cai e
+		// morre antes de dominar o chao). O "ele nao vai aguentar" fica com quem esta acima de 10x.
 		if (razao >= Esmagamento.RazaoQuePrende)
 		{
 			Avisar(pl, porPeso
 				? "O PESO ESTÁ ESMAGANDO SEU CORPO! Você mal consegue se arrastar. "
 				  + "Tire os pesos AGORA (menu P, aba Tech) ou ele não vai aguentar."
+				: Esmagamento.AliviaONovato(f, EhJogador(pl))
+				? "A GRAVIDADE ESTÁ ESMAGANDO SEU CORPO! Você mal consegue se arrastar. "
+				  + "Aqui ela fere devagar e o corpo vai se acostumando, mas ferido ele não aguenta."
 				: "A GRAVIDADE ESTÁ ESMAGANDO SEU CORPO! Você mal consegue se arrastar. "
 				  + "Saia daqui AGORA ou ele não vai aguentar.");
 			return;

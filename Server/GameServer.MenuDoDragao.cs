@@ -449,7 +449,8 @@ public sealed partial class GameServer
 		{
 			Id = d.Id, Verbo = "db_desejar", Pedido = d.Id, Nome = d.Nome,
 			// (2026-10-21) os numeros DESTE dragao: a janela das Black Star dizia os do Shenron e dava cinco vezes mais
-			Desc = Desejos.DescricaoNoDragao(d, FatorDoDragao(s), MarcosNoDragao(s), temCriador: !string.IsNullOrEmpty(s.CriadorSig)),
+			// (2026-12-09, o pedido 359) ...e com os pedidos que o set TEM: a riqueza das esferas comuns se divide por eles
+			Desc = Desejos.DescricaoNoDragao(d, FatorDoDragao(s), MarcosNoDragao(s), temCriador: !string.IsNullOrEmpty(s.CriadorSig), pedidosDoSet: s.Desejos),
 			// O DESEJO QUE COBRA A VIDA vem em vermelho, como o do Super Shenron: um ano depois ele mata, e dessa
 			// morte nao ha volta (`sw_strongest_wish`, `WishTable.dm:102-113`).
 			Perigo = d.Id == "supremo",
@@ -504,6 +505,15 @@ public sealed partial class GameServer
 			{
 				e.Pode = false;
 				e.Motivo = "Você já pediu Marcos ao dragão uma vez -- e é uma vez por vida.";
+				return e;
+			}
+
+			// (2026-12-09, o pedido 357) QUEM NAO COMPROU SKILL NENHUMA nao gasta o pedido no reset: a mesma recusa do pedido
+			// (`DesejoDeResetarAsSkills`), escrita antes do clique.
+			if (d.Id == Desejos.IdDeResetarAsSkills && OResetLeva(pl).Count == 0)
+			{
+				e.Pode = false;
+				e.Motivo = "Você não tem nenhuma skill comprada com Marcos pra resetar.";
 				return e;
 			}
 
@@ -726,6 +736,7 @@ public sealed partial class GameServer
 			// AS RECUSAS DO `ChamarOSuperShenron`, na ordem em que ele as da.
 			string motivo = !emCondicoes ? "Você não está em condições de chamar coisa nenhuma."
 						  : !diante ? vaAteUma
+						  : SupersDescansam() ? string.Format(SuperEsferas.FraseDoDescansoNaJanela, HorasDoDescanso())   // (o pedido 360)
 						  : !falo ? "Você não fala a Língua dos Deuses."
 						  : !pedinteNoMundo ? $"{_benefNome} precisa estar no mundo para receber o desejo."
 						  : _pedidoDoBenef.Length == 0 ? $"{_benefNome} ainda não disse o que pedir. Só ele(a) escolhe."
@@ -763,9 +774,10 @@ public sealed partial class GameServer
 		}
 		else if (sete)
 		{
-			bool posso = falo && emCondicoes && diante;
+			bool posso = falo && emCondicoes && diante && !SupersDescansam();   // (2026-12-10, o pedido 360) descansando, nao atende
 			m.DePe = posso;
 			m.Estado = !emCondicoes ? "Você não está em condições de chamar coisa nenhuma."
+					 : SupersDescansam() ? string.Format(SuperEsferas.FraseDoDescansoNaJanela, HorasDoDescanso())   // (2026-12-10, o pedido 360)
 					 : !falo ? "As sete são suas, mas só a LÍNGUA DOS DEUSES desperta o Super Shenlong: cargos divinos a "
 					 + "conhecem, e o sangue Kai ou Demigod nasce com ela. Quem a aprende por inteiro, ouvindo, também fala. "
 					 + "Empreste as sete a quem fale -- o desejo "
@@ -776,12 +788,14 @@ public sealed partial class GameServer
 			m.Entradas.AddRange(EntradasDoSuper(pl, "sdb_invocar", posso, registrando: false, EhKaioshinDoCorpo(pl), haProcuracao: false));
 
 			m.Entradas.Add(EntradaDeEmprestar(pl));
+			m.Entradas.Add(EntradaDeDoar(pl));   // (2026-12-08, o pedido 324) dar de vez, alem de emprestar
 		}
 		else
 		{
 			m.Estado = $"Você reivindicou {minhas} de {SuperEsferas.Total} Super Esferas. O dragão exige TODAS -- "
 					 + "esta é a lista do que ele atende.";
 			m.Entradas.AddRange(EntradasDoSuper(pl, "sdb_invocar", posso: false, registrando: false, EhKaioshinDoCorpo(pl), haProcuracao: false));
+			if (minhas > 0) m.Entradas.Add(EntradaDeDoar(pl));   // (2026-12-08, o pedido 324) quem tem de 1 a 6 tambem da as suas
 		}
 
 		// ---------------------------------------------------------- o que espera a MINHA palavra
@@ -823,6 +837,7 @@ public sealed partial class GameServer
 				Desc = $"As sete ficam com {oferta.DeNome}.",
 			});
 		}
+		EntradasDaOfertaDeDoacao(pl, m);   // (2026-12-08, o pedido 324) a oferta de doacao de pe pra ele
 
 		return m;
 	}

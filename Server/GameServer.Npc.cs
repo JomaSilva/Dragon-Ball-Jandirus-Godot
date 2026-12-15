@@ -352,6 +352,9 @@ public partial class GameServer
 			npc.Poderes |= Protocol.Poder.Scouter;
 		}
 
+		// (2026-12-15, o pedido 389) A cadeia inclui os seis do Nappa. A mesma fabrica atende a saga, a volta e o admin.
+		if (molde.EhChefe && EhMoldeDeChefeDeSaga(molde.Id)) EnsinarOVooAoNpc(npc);
+
 		PorNoMundo(npc);
 
 		// (2026-10-16) A ALMA DO OUTRO MUNDO nasce morta, de aureola e de pe -- logo depois do corpo existir (o gancho da segunda morte
@@ -414,6 +417,7 @@ public partial class GameServer
 	private void RemoverNpc(ServerPlayer npc)
 	{
 		if (npc.Peer != null) return;   // corpo de jogador nao se remove, se solta (ver DevolverAsRedeas)
+		if (npc.Ficha.dead || npc.SumiuAbsorvido) GuardarFaseDeVampa(npc, -1);   // (2026-12-15, o pedido 394) derrota, nao mera descarga do mundo
 
 		// (2026-10-18) A ESFERA QUE ELE CARREGAVA CAI ONDE ELE ESTAVA -- antes de ele sair: o soldado de saga morto, ou indo embora com a tropa.
 		// Ver `SoltarAsEsferasDoCorpo` (`GameServer.Esferas.cs`).

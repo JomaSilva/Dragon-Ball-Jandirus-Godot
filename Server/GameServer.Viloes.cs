@@ -14,12 +14,13 @@ namespace Jandirus.Server;
 ///      e a cada evento que acaba ele e sorteado de novo. Planeta vazio nao anda relogio nenhum.
 ///   2. NASCE um NPC do molde `vilao_avulso` numa VAGA DO HABITAT -- a mesma fonte de "terra firme" do
 ///      povoamento e das sagas (`Habitat`, que so conhece celula navegavel) --, escolhida entre as que ficam a
-///      uma distancia jogavel de alguem. Ele nasce HOSTIL sem uma linha a mais: a IA caca jogador pra todo
-///      papel que nao e pacifico (`PresaDoHostil`). (2026-10-23) A FORCA e a media de BP de quem esta VIVO NAQUELE planeta
+///      uma distancia jogavel de alguem. (2026-12-15, o pedido 391) O cerco comeca pelo povo e pela cidade. Ver PresaDoCerco.
+///      (2026-10-23) A FORCA e a media de BP de quem esta VIVO NAQUELE planeta
 ///      (<see cref="MediaDoPlaneta"/>), e nao a do servidor inteiro.
 ///   3. O PLANETA E AVISADO (`AnunciarNoPlaneta`), com o nome dele e pra que lado de cada um ele esta.
 ///   4. ACABA de um de tres jeitos: alguem o DERROTA (nocaute ou morte -- o karma vai pra esse alguem, uma
-///      vez), o PRAZO vence (ele vai embora, sem karma pra ninguem), ou o corpo some por outra porta.
+///      vez), o PRAZO vence (ele vai embora, sem karma pra ninguem), ou o corpo some por outra porta. (2026-12-09, o pedido 344) O
+///      NOCAUTEADO FICA NO CHAO enquanto o nocaute dura -- da pra absorve-lo -- e sai calado quando se levanta.
 /// ==============================================================================
 ///
 /// SEPARADO DAS SAGAS de ponta a ponta: lista propria, relogio proprio, molde de tipo proprio, e o unico ponto
@@ -35,8 +36,14 @@ public sealed partial class GameServer
 		public string Nome = "";
 		public long Ate;
 
-		/// <summary>Alguem ja o derrotou: o karma foi pago, e o tique so falta tirar o corpo. Ver <see cref="VilaoFoiDerrotado"/>.</summary>
+		/// <summary>
+		/// Alguem ja o derrotou: o karma foi pago, e o tique tira o corpo quando ele NAO esta mais caido (o pedido 344). Ver
+		/// <see cref="VilaoFoiDerrotado"/>.
+		/// </summary>
 		public bool Derrotado;
+
+		/// <summary>(2026-12-09, o pedido 344) Quem o derrubou PRIMEIRO (o id do algoz): a missao da Patrulha so conta essa queda.</summary>
+		public int PrimeiroAlgoz;
 	}
 
 	private readonly List<EventoDeVilao> _viloes = [];
@@ -57,12 +64,27 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// ESTE CHAO RECEBE VILAO? Planeta de verdade -- pre-feito COM POVO (a linha de povoamento, a mesma
-	/// pergunta da conquista) ou gerado -- e vivo. Ficam de fora o espaco, os interiores (nave, mente, o
-	/// dentro de um Majin), o Outro Mundo e os lugares sem povo (o Mirante, a Sala do Tempo).
+	/// pergunta da conquista) ou gerado COM CIVILIZACAO -- e vivo. Ficam de fora o espaco, os interiores (nave, mente, o
+	/// dentro de um Majin), o Outro Mundo e os lugares sem povo (o Mirante, a Sala do Tempo, Arconia, o mundo sorteado sem civilizacao).
+	///
+	/// (2026-12-07, o pedido 313) O MUNDO SORTEADO SO COM CIVILIZACAO. O dono: *"faca q n tenha como spawnar villao aleatorio em planeta
+	/// sem civilizacao, oq pode acontecer no maximo e coincidentemente um fugitivo da patrulha galatica ir pro mesmo planeta q vc ta
+	/// isolado, mas n seria algo comum"*. Ate aqui todo mundo sorteado vivo recebia (o espaco inclusive). Agora so o que tem civilizacao
+	/// (`Civilizacao.Tem`, so a seed) -- e o YARDRAT, que fica fora do `Civilizacao.Tem` mas tem povo e mestre proprios
+	/// (`GameServer.Yardrat.cs`). (2026-12-08, o pedido 313e) A "COINCIDENCIA" DO DONO E A DO FORAGIDO DA PATRULHA -- *"quando tem missao de
+	/// ir atras de um fugitivo o jogo sem querer colocar ele em um planeta q ja tem jogador"*: o sorteio de sempre do foragido usa este crivo
+	/// (nos pre-feitos); na coincidencia (10% das vezes, e so com outro jogador vivo num planeta em que o foragido pode nascer) o planeta e
+	/// o desse jogador, com ou sem civilizacao (`ChanceDaCoincidenciaDoForagido`, `GameServer.CargoDaPatrulha.cs`). O vilao avulso do tique
+	/// continua so com este crivo.
 	/// </summary>
 	private bool RecebeVilao(ZoneKey zona)
 	{
-		if (zona.Kind == ZoneKey.KindProcedural) return !ZonaMorta(zona);
+		if (zona.Kind == ZoneKey.KindProcedural)
+		{
+			if (ZonaMorta(zona)) return false;
+			if (string.Equals(zona.Name, Yardrat.Nome, StringComparison.Ordinal)) return true;
+			return Civilizacao.Tem(zona);
+		}
 		if (zona.Kind != ZoneKey.KindPremade) return false;
 		return TemPovo(zona.Name) && !Alem.EhOAlem(zona) && !ZonaMorta(zona);
 	}
@@ -77,6 +99,11 @@ public sealed partial class GameServer
 			EventoDeVilao e = _viloes[i];
 			bool dePe = _players.TryGetValue(e.Npc, out ServerPlayer? npc) && !npc.Ficha.dead;
 			if (dePe && !e.Derrotado && agora < e.Ate) continue;
+			// (2026-12-09, o pedido 344) O DERROTADO DESMAIA E FICA NO CHAO enquanto o nocaute dura -- o dono: *"permita q viloes desmaiem e
+			// nao sumam na hora"*: da pra absorve-lo (o bio ou o Majin) sem perder karma. O premio ja saiu no nocaute (`VilaoFoiDerrotado`, uma
+			// vez so); quando ele SE LEVANTA vai embora calado no tique seguinte (o caminho de baixo), e morto ou absorvido sai pelo dreno. O
+			// evento (e a vaga do planeta) segue aberto enquanto ele esta no chao.
+			if (dePe && e.Derrotado && npc!.Ficha.KO) continue;
 
 			if (dePe)
 			{
@@ -139,12 +166,21 @@ public sealed partial class GameServer
 	///
 	/// (2026-10-16) <paramref name="perto"/>: de QUEM a faixa e medida. Nulo = dos jogadores vivos da zona (o vilao avulso); o vilao de
 	/// saga que volta no Inferno passa os mortos de pe de la -- ou o portao, se ninguem esta la (`GameServer.ViloesDoInferno`).
+	///
+	/// (2026-12-11, o pedido 365) NUNCA DENTRO DE BASE DE JOGADOR -- o dono: *"n deixe q viloes spawnem dentro da base de jogadores, eles
+	/// so podem spawnar fora mas podem tentar invadir"*. A pergunta (<see cref="DentroDeBase"/>: a caixa dos blocos de qualquer conta,
+	/// mais 4 tiles) e feita ao PONTO FINAL -- o do `PontoLivrePerto`, onde o corpo nasce de verdade -- e so aos pontos sorteados. Na
+	/// faixa, o sorteio da o comeco de uma volta pela lista: a vaga que cai dentro fica de fora e a seguinte e tentada, ate a volta
+	/// inteira. Sem nenhuma fora na faixa, a reserva e a mais proxima FORA de base. Tudo dentro (uma base enorme, ou um anel em volta do
+	/// mapa): nulo, e o log diz (no maximo uma linha por minuto) -- o vilao avulso e o foragido da Patrulha nao nascem, e o campeao do
+	/// wipe cai no `PontoDeHabitante` de sempre; o Inferno nunca tem base (o `ZonaAceita` recusa o Alem). Sem base perto do ponto
+	/// sorteado, o sorteio e o ponto sao os de antes (o mesmo `_rng.Next`). Invadir e o que a IA ja faz (o A* pela porta aberta, o ki
+	/// que derruba bloco).
 	/// </summary>
 	private Vec2? LugarDeVilao(ZoneKey zona, List<Vec2>? perto = null)
 	{
-		ZoneCollision? mapa = MapaDaZonaOuCatalogo(zona);
-		Habitat? h = mapa == null ? null : HabitatDaZona(zona);
-		if (mapa == null || h == null || h.Vagas == 0) return null;
+		if (ChaoDeVilao(zona) is not { } chao) return null;
+		(ZoneCollision mapa, Habitat h) = chao;
 
 		List<Vec2> gente = perto ?? [];
 		if (perto == null)
@@ -154,8 +190,7 @@ public sealed partial class GameServer
 
 		float min = VilaoAvulso.DistanciaMinTiles * ZoneCollision.TileSize, max = VilaoAvulso.DistanciaMaxTiles * ZoneCollision.TileSize;
 		_vagasDeVilao.Clear();
-		Vec2? reserva = null;
-		float distDaReserva = float.MaxValue;
+		_alemDeVilao.Clear();   // (2026-12-11, o pedido 365) a reserva e escolhida depois do laco, fora de base
 
 		for (ulong lugar = 1; lugar <= (ulong)h.Vagas; lugar++)
 		{
@@ -166,15 +201,60 @@ public sealed partial class GameServer
 			foreach (Vec2 g in gente) maisPerto = Math.Min(maisPerto, (g - centro).Length);
 			if (maisPerto < min) continue;
 			if (maisPerto <= max) _vagasDeVilao.Add(centro);
-			else if (maisPerto < distDaReserva) { distDaReserva = maisPerto; reserva = centro; }
+			else _alemDeVilao.Add((centro, maisPerto));
 		}
 
-		Vec2? escolhida = _vagasDeVilao.Count > 0 ? _vagasDeVilao[_rng.Next(_vagasDeVilao.Count)] : reserva;
-		return escolhida is { } e ? mapa.PontoLivrePerto(e) : null;
+		// (2026-12-11, o pedido 365) A BASE E PERGUNTADA SO NOS PONTOS SORTEADOS, e no ponto FINAL (o do `PontoLivrePerto`). NA FAIXA: o
+		// sorteio da o comeco da volta; a vaga que cai dentro de base fica de fora e a seguinte e tentada, ate a volta inteira.
+		bool NaBase(Vec2 aqui) => !VilaoNasceNaBaseDeTeste && DentroDeBase(zona, aqui);
+		int n = _vagasDeVilao.Count, inicio = n > 0 ? _rng.Next(n) : 0;
+		for (int k = 0; k < n; k++)
+		{
+			Vec2 sorteado = mapa.PontoLivrePerto(_vagasDeVilao[(inicio + k) % n]);
+			if (!NaBase(sorteado)) return sorteado;
+		}
+		// A RESERVA (nenhuma fora de base na faixa): a mais proxima que respeite o minimo E caia fora de base -- a primeira, no empate,
+		// como antes. O `PontoLivrePerto` e a base so sao perguntados pra quem ganharia da melhor ate aqui.
+		Vec2? fora = null;
+		float distDeFora = float.MaxValue;
+		foreach ((Vec2 longe, float dist) in _alemDeVilao)
+		{
+			if (dist >= distDeFora) continue;
+			Vec2 livre = mapa.PontoLivrePerto(longe);
+			if (!NaBase(livre)) { fora = livre; distDeFora = dist; }
+		}
+		// TUDO DENTRO DE BASE: nulo, e o evento nao acontece. O log diz, no maximo uma vez por minuto (o foragido da Patrulha pergunta a
+		// cada segundo enquanto o membro esta no planeta). SEM REGUA: a linha e o minuto.
+		if (fora == null && n + _alemDeVilao.Count > 0 && NowMs() - _vilaoSemLugarLogadoEm >= 60_000)
+		{
+			_vilaoSemLugarLogadoEm = NowMs();
+			GD.Print($"[viloes] nenhum lugar fora de base em {zona.Name}: {n} vaga(s) na faixa e {_alemDeVilao.Count} alem dela, todas "
+					 + $"dentro de base de jogador ou a {VilaoAvulso.MargemDaBaseTiles} tiles dela -- sem lugar de vilao");
+		}
+		return fora;
 	}
 
 	/// <summary>A lista reusada das vagas dentro da faixa -- ver <see cref="LugarDeVilao"/>.</summary>
 	private readonly List<Vec2> _vagasDeVilao = [];
+
+	/// <summary>(2026-12-11, o pedido 365) A lista reusada das vagas ALEM da faixa (as da reserva), cada uma com a distancia dela.</summary>
+	private readonly List<(Vec2 Centro, float Dist)> _alemDeVilao = [];
+
+	/// <summary>(2026-12-11, o pedido 365) Quando saiu o ultimo log do "nenhum lugar fora de base" (ms): uma linha por minuto.</summary>
+	private long _vilaoSemLugarLogadoEm;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 313e) O CHAO DE UM VILAO naquela zona: o mapa e o habitat dela, com vaga -- a metade do <see cref="LugarDeVilao"/>
+	/// que nao depende de quem esta la (saiu dele igual). A coincidencia do foragido da Patrulha pergunta o mesmo (`PlanetasComJogador`, o
+	/// dono: *"o jogo sem querer colocar ele em um planeta q ja tem jogador"*): so entra na lista o planeta em que ele pode nascer. Nulo = nao.
+	/// </summary>
+	private (ZoneCollision Mapa, Habitat H)? ChaoDeVilao(ZoneKey zona)
+	{
+		ZoneCollision? mapa = MapaDaZonaOuCatalogo(zona);
+		Habitat? h = mapa == null ? null : HabitatDaZona(zona);
+		if (mapa == null || h == null || h.Vagas == 0) return null;
+		return (mapa, h);
+	}
 
 	/// <summary>
 	/// ============================ A FORCA DO VILAO E A DO PLANETA (dono, 2026-10-23) ============================
@@ -216,6 +296,7 @@ public sealed partial class GameServer
 			Ate = agora + (long)(VilaoAvulso.DuracaoS * 1000),
 		};
 		_viloes.Add(e);
+		IniciarCerco(npc);   // (2026-12-15, o pedido 391) so no evento, e nao em outro uso do molde
 
 		// O AVISO, UM POR JOGADOR, porque "pra que lado" depende de onde cada um esta.
 		foreach (ServerPlayer p in ZoneList(zona.Hash))
@@ -250,9 +331,10 @@ public sealed partial class GameServer
 	/// O FUNIL DA DERROTA PASSOU POR UM VILAO: nocauteado OU morto por um JOGADOR, o karma vai pra esse jogador
 	/// -- *"o karma vai para quem derrotou ou matou"* --, uma vez, e o evento acaba ali.
 	///
-	/// O VILAO NOCAUTEADO VAI EMBORA em vez de ficar no chao: derrotado, o evento acabou, e um corpo caido que
-	/// levantasse dali a pouco seria um segundo premio (ou um vilao de pe sem evento nenhum por tras). O morto
-	/// sai pelo caminho de todo NPC que morre.
+	/// (2026-12-09, o pedido 344) O VILAO NOCAUTEADO FICA NO CHAO enquanto o nocaute dura -- o dono: *"permita q viloes desmaiem e nao
+	/// sumam na hora"* --, e da pra absorve-lo (o bio ou o Majin) sem perder karma. Quando se levanta, vai embora calado no tique seguinte:
+	/// um vilao de pe sem evento por tras seria um segundo premio. O morto (e o absorvido) sai pelo caminho de todo NPC que morre. Ate o
+	/// 344 o nocauteado ia embora no tique seguinte ao nocaute.
 	///
 	/// QUEM TIRA O CORPO E O TIQUE, no segundo seguinte, e nao esta funcao: ela roda DENTRO da resolucao de um
 	/// golpe, com alguem percorrendo a lista da zona -- tirar um corpo dali e o "Collection was modified" que
@@ -271,6 +353,8 @@ public sealed partial class GameServer
 			: null;
 
 		if (e.Derrotado && !VilaoPagaDeNovoDeTeste) return;
+		// (2026-12-09, o pedido 344) quem o derrubou primeiro: caido, ele fica no chao, e a missao da Patrulha so conta esta queda
+		if (!e.Derrotado) e.PrimeiroAlgoz = algoz.Id;
 		e.Derrotado = true;
 
 		if (heroi != null)
@@ -288,9 +372,9 @@ public sealed partial class GameServer
 			// (`BolsaDeNpc`), e ela vai direto pra carteira de quem o derrotou -- como o karma da linha de cima, e nao
 			// pro chao: e premio, e premio que cai no mato (ou na agua) onde o vilao caiu e de quem passar primeiro.
 			//
-			// NA DERROTA, E NAO SO NA MORTE, pelo motivo escrito no cabecalho: o vilao NOCAUTEADO vai embora no
-			// segundo seguinte -- nao ha como mata-lo depois --, entao cobrar a morte deixaria sem premio quase toda
-			// luta, que acaba em nocaute. Uma vez so: a guarda do `Derrotado` logo acima e a mesma do karma.
+			// NA DERROTA, E NAO SO NA MORTE: quase toda luta acaba em nocaute, e o vilao NOCAUTEADO vai embora quando se levanta (o
+			// pedido 344; ate ali, no segundo seguinte), entao cobrar a morte deixaria sem premio quase toda luta. Uma vez so: a guarda do
+			// `Derrotado` logo acima e a mesma do karma.
 			// =====================================================================================================
 			if (vitima.Ficha.Zeni >= 1 && !VilaoNaoPagaZeniDeTeste)
 			{
@@ -334,6 +418,12 @@ public sealed partial class GameServer
 	/// em que o veterano de outro planeta fazia o vilao do novato. Lido pela propria linha que escolhe a media, em <see cref="NascerVilao"/>.
 	/// </summary>
 	internal bool VilaoPelaMediaDoServidorDeTeste;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 365) DEFEITO INJETADO (bancada `--vilaoteste`): o vilao volta a poder nascer dentro de base de jogador -- o
+	/// jogo de antes do pedido 365. Lido pela propria linha que pergunta pela base, em <see cref="LugarDeVilao"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal bool VilaoNasceNaBaseDeTeste;
 
 	/// <summary>Quantos eventos estao de pe (no servidor, e naquele planeta). SO PRA BANCADA.</summary>
 	internal (int NoServidor, int NoPlaneta) ViloesDeTeste(ZoneKey zona) =>

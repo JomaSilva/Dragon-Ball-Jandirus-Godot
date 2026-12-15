@@ -842,9 +842,10 @@ public sealed partial class GameServer
 		// numero do DM (`WEIGHT_ITEM_CAP_MULT = 2` -> razao 2 no maximo, na Terra).
 		// ========================================================================================
 		AjustarPeso(b, pesos, "100");
+		// (2026-12-07, o pedido 311) o `DanoPorSegundo` pergunta se o corpo e de jogador; na Terra (1x) o alivio do novato nao entra
 		AfirmarSala("VESTIR O MAXIMO JA ESMAGA (razao 2) -- deixou de ser decisao obvia",
-					Esmagamento.Esmaga(f) && Esmagamento.DanoPorSegundo(f) > 0,
-					$"razao {Esmagamento.Razao(f):0.##}, {Esmagamento.DanoPorSegundo(f):0.###} de dano/s");
+					Esmagamento.Esmaga(f) && Esmagamento.DanoPorSegundo(f, EhJogador(b)) > 0,
+					$"razao {Esmagamento.Razao(f):0.##}, {Esmagamento.DanoPorSegundo(f, EhJogador(b)):0.###} de dano/s");
 		AfirmarSala("...e rende 4x de treino em troca (razao 2 = 4x)",
 					Math.Abs(f.weight - 4) < 0.05, $"{f.weight:0.###}x");
 
@@ -885,13 +886,15 @@ public sealed partial class GameServer
 		f.Statify();
 		f.WeightTick();
 
+		// (2026-12-07, o pedido 311) o `DanoPorSegundo` pergunta se o corpo e de jogador; aqui a maestria e 10x (ou o chao passa de 10x, ou e
+		// o peso que manda), e o alivio do novato nao entra
 		AfirmarSala("na propria maestria nao ha esmagamento (razao 1)",
-					!Esmagamento.Esmaga(f) && Esmagamento.DanoPorSegundo(f) == 0, $"{Esmagamento.Razao(f):0.##}");
+					!Esmagamento.Esmaga(f) && Esmagamento.DanoPorSegundo(f, EhJogador(b)) == 0, $"{Esmagamento.Razao(f):0.##}");
 
 		// --- o dobro da maestria: dano, freio pela metade, e AINDA anda ---
 		f.Planetgrav = 20;
 		AfirmarSala("no DOBRO da maestria o corpo perde vida por segundo",
-					Esmagamento.DanoPorSegundo(f) > 0, $"{Esmagamento.DanoPorSegundo(f):0.###}/s");
+					Esmagamento.DanoPorSegundo(f, EhJogador(b)) > 0, $"{Esmagamento.DanoPorSegundo(f, EhJogador(b)):0.###}/s");
 		AfirmarSala("...e anda pela METADE (o `mobTime /= 1 + (r-1)*GRAVCRUSH_SLOW`)",
 					Math.Abs(Esmagamento.FatorDePasso(f) - 0.5) < 1e-9, $"{Esmagamento.FatorDePasso(f):0.###}");
 		AfirmarSala("...mas ainda ANDA (a prisao e so a partir de 4x)",
@@ -903,8 +906,8 @@ public sealed partial class GameServer
 		f.Planetgrav = 10;
 		f.weight_ratio = 100;
 		AfirmarSala($"o teto de dano dispara de verdade ({Esmagamento.DanoTeto}/s, `GRAVCRUSH_DMG_CAP`) -- pelo peso",
-					Math.Abs(Esmagamento.DanoPorSegundo(f) - Esmagamento.DanoTeto) < 1e-9,
-					$"{Esmagamento.DanoPorSegundo(f):0.###}");
+					Math.Abs(Esmagamento.DanoPorSegundo(f, EhJogador(b)) - Esmagamento.DanoTeto) < 1e-9,
+					$"{Esmagamento.DanoPorSegundo(f, EhJogador(b)):0.###}");
 		f.weight_ratio = 0;
 
 		// --- 4x: PRESO NO CHAO, e o funil de movimento obedece ---

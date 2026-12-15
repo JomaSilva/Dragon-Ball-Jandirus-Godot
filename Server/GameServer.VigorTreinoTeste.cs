@@ -446,6 +446,7 @@ public sealed partial class GameServer
 	{
 		f.BPBuffer = 0;
 		f.tmp_activ_gains = 0;
+		f.aquecimento = f.aquecidoAte = 0;   // (2026-12-10, o pedido 364) a barra e o prazo do aquecido: nenhuma medida herda os de outra
 		f.dir = f.lastdir == Facing.South ? Facing.North : Facing.South;
 		f.stamina = f.maxstamina;
 		f.Statify();

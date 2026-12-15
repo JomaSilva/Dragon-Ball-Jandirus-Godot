@@ -157,8 +157,9 @@ public partial class GameServer
 		// clique), que e o mesmo caminho que o `Assess_Ki_Skill` ja usa pro `oview(20)` dele.
 		//
 		// SEM ISSO O VERB SERIA INALCANCAVEL PELA TELA: `Study_Other:<nome>` continua valendo (e o
-		// que a bancada e o admin usam), mas nada no cliente monta essa string. A lista so aparece
-		// quando nao ha ninguem marcado, que e quando ela e util.
+		// que a bancada e o admin usam). A lista so aparece quando nao ha ninguem marcado, que e
+		// quando ela e util -- e desde 2026-12-07 (o pedido 312) ela vai tambem numa janela de
+		// escolha, que manda `Study_Other:#id`.
 		// ==========================================================================================
 		if (arg.Length == 0 && Marcado(pl) is { } marcado && marcado != pl
 			&& Vec2.Distance(marcado.Pos, pl.Pos) <= AlcanceDaEscolhaG13)
@@ -168,13 +169,20 @@ public partial class GameServer
 		{
 			// `if(M.client)` (`:59`): a LISTA so oferece quem tem dono. O laco do estudo (`:71`) nao
 			// tem esse filtro -- ver `AchaPorPertoG13`, que por isso tambem nao tem.
-			var nomes = new List<string>();
+			// (2026-12-07, o pedido 312) o corpo de palco da bancada conta como quem tem dono (`MentesDoPalcoDeTeste`, nula em jogo)
+			var achados = new List<ServerPlayer>();
 			foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-				if (o != pl && o.Peer != null
-					&& Vec2.Distance(o.Pos, pl.Pos) <= AlcanceDaEscolhaG13) nomes.Add(o.Name);
-			Avisar(pl, nomes.Count == 0
-				? "nao ha ninguem por perto pra estudar (marque alguem com duplo clique)."
-				: $"da pra estudar: {string.Join(", ", nomes)}. Marque com duplo clique, ou Study_Other:<nome>.");
+				if (o != pl && (o.Peer != null || MentesDoPalcoDeTeste?.Contains(o.Id) == true)
+					&& Vec2.Distance(o.Pos, pl.Pos) <= AlcanceDaEscolhaG13) achados.Add(o);
+			if (achados.Count == 0)
+			{
+				Avisar(pl, "nao ha ninguem por perto pra estudar (marque alguem com duplo clique).");
+				return;
+			}
+			Avisar(pl, $"da pra estudar: {string.Join(", ", achados.Select(o => o.Name))}.");
+			var janela = new EscolhaDeTecnica("Study_Other", "Estudar Outro", "", false,
+				[.. achados.Select(o => OpcaoDeTecnica.Simples(o.Name, "", "Study_Other:#" + o.Id, rotuloCru: true))]);
+			MandarEscolhaDeTecnica(pl, janela, "escolha na janela de Estudar Outro, ou marque alguem com duplo clique.");
 			return;
 		}
 
@@ -188,7 +196,7 @@ public partial class GameServer
 		string foco = _focoG13.TryGetValue(pl.Id, out string? f) ? NomeDaSkillG13(f) : "";
 		Avisar(pl, foco.Length > 0
 			? $"seu foco esta em {foco} -- o estudo rende dez vezes mais nela."
-			: "sem foco escolhido, o estudo rende um pouco em tudo (Focus_Skill:<nome> concentra).");
+			: "sem foco escolhido, o estudo rende um pouco em tudo (o Focar Habilidade concentra).");
 	}
 
 	private void PararDeEstudarG13(ServerPlayer pl, string frase)
@@ -258,8 +266,10 @@ public partial class GameServer
 	/// </summary>
 	private ServerPlayer? AchaPorPertoG13(ServerPlayer pl, string nome, float alcance)
 	{
+		// (2026-12-07, o pedido 312) `#id` e o botao da janela do Study_Other, com os mesmos crivos (a zona e o alcance)
+		int? id = IdDoPedido(nome);
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase)
+			if ((id is { } quem ? o.Id == quem : string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase))
 				&& Vec2.Distance(o.Pos, pl.Pos) <= alcance) return o;
 		return null;
 	}
@@ -269,7 +279,8 @@ public partial class GameServer
 	// =====================================================================
 	/// <summary>
 	/// FOCAR UMA SKILL (`KiStatsModule.dm:88-95`). Sem argumento, LISTA as suas skills da Mente e diz
-	/// qual esta em foco; com o nome, escolhe. `Focus_Skill:nenhuma` solta o foco -- o DM nao tem esse
+	/// qual esta em foco, e abre a janela de escolha (2026-12-07, o pedido 312 -- antes mandava
+	/// digitar); com o nome, escolhe. `Focus_Skill:nenhuma` solta o foco -- o DM nao tem esse
 	/// caminho (la o `input()` sempre devolve uma das suas skills), mas sem ele nao haveria como voltar
 	/// ao estudo largo depois de escolher uma vez.
 	/// </summary>
@@ -285,13 +296,18 @@ public partial class GameServer
 		{
 			if (minhas.Count == 0) { Avisar(pl, "voce nao tem nada em que focar!"); return; }   // `:90`
 			string atual = _focoG13.TryGetValue(pl.Id, out string? f) ? NomeDaSkillG13(f) : "nenhuma";
-			Avisar(pl, $"seu foco: {atual}. Use Focus_Skill:<nome> (ou 'nenhuma' pra soltar).");
+			Avisar(pl, $"seu foco: {atual}.");
 			Avisar(pl, "pode focar: " + string.Join(", ",
 				minhas.Select(p => $"{NomeDaSkillG13(p)} (nivel {pl.Niveis.Nivel(p)})")));
+			List<OpcaoDeTecnica> opcoes = [.. minhas.Select(p => OpcaoDeTecnica.Simples(NomeDaSkillG13(p),
+				string.Format("nível {0}", pl.Niveis.Nivel(p)), "Focus_Skill:" + NomeDaSkillG13(p)))];
+			opcoes.Add(OpcaoDeTecnica.Simples("nenhum foco", "", "Focus_Skill:nenhuma"));
+			MandarEscolhaDeTecnica(pl, new EscolhaDeTecnica("Focus_Skill", "Focar Habilidade", "", false, opcoes));
 			return;
 		}
 
-		if (Jandirus.Core.Lingua.PalavrasDeComando.E(arg, "nenhuma"))   // ou o "none" do aviso em ingles
+		// (2026-12-07, o pedido 312) a janela manda o literal "nenhuma"; o sinonimo em ingles ("none") fica so pro comando digitado
+		if (Jandirus.Core.Lingua.PalavrasDeComando.E(arg, "nenhuma"))
 		{
 			_focoG13.Remove(pl.Id);
 			Avisar(pl, "voce solta o foco: o estudo volta a render um pouco em tudo.");
@@ -336,7 +352,8 @@ public partial class GameServer
 
 		if (_escritaG13.TryGetValue(pl.Id, out EscritaG13? emObra))
 		{
-			if (Jandirus.Core.Lingua.PalavrasDeComando.E(arg, "parar"))   // ou o "stop" do aviso em ingles
+			// (2026-12-07, o pedido 312) a janela manda o literal "parar"; o sinonimo em ingles ("stop") fica so pro comando digitado
+			if (Jandirus.Core.Lingua.PalavrasDeComando.E(arg, "parar"))
 			{
 				// `if("Stop")`: zera TUDO -- "You will lose all progress if you stop." (`:171-179`)
 				_escritaG13.Remove(pl.Id);
@@ -344,8 +361,11 @@ public partial class GameServer
 				return;
 			}
 			double faltam = (emObra.Alvo - emObra.Feito) * NiveisDeSkill.SegundosPorTique;
-			Avisar(pl, $"voce ainda precisa de {faltam:0} segundos MEDITANDO pra terminar "
-					 + $"'{NomeDaSkillG13(emObra.Path)}'. (Write_Teachings:parar desiste e perde tudo.)");
+			Avisar(pl, $"voce ainda precisa de {faltam:0} segundos MEDITANDO pra terminar '{NomeDaSkillG13(emObra.Path)}'.");
+			// (2026-12-07, o pedido 312) o "parar" sai pela janela, e nao mais digitado
+			var parar = new EscolhaDeTecnica("Write_Teachings", "Escrever Ensinamentos", "", false,
+				[OpcaoDeTecnica.Simples("Parar de escrever", "desiste e perde tudo", "Write_Teachings:parar")]);
+			MandarEscolhaDeTecnica(pl, parar);
 			return;
 		}
 
@@ -355,11 +375,18 @@ public partial class GameServer
 
 		if (arg.Length == 0)
 		{
-			Avisar(pl, minhas.Count == 0
-				? "voce nao tem nenhuma habilidade da Mente pra ensinar."
-				: "sobre o que quer escrever? " + string.Join(", ",
-					minhas.Select(p => $"{NomeDaSkillG13(p)} (nivel {pl.Niveis.Nivel(p)})"))
-				  + ". Use Write_Teachings:<nome>. So se escreve MEDITANDO.");
+			if (minhas.Count == 0)
+			{
+				Avisar(pl, "voce nao tem nenhuma habilidade da Mente pra ensinar.");
+				return;
+			}
+			Avisar(pl, "sobre o que quer escrever? " + string.Join(", ",
+				minhas.Select(p => $"{NomeDaSkillG13(p)} (nivel {pl.Niveis.Nivel(p)})")) + ". So se escreve MEDITANDO.");
+			// (2026-12-07, o pedido 312) a janela de escolha, no lugar do `Write_Teachings:<nome>` digitado
+			var obras = new EscolhaDeTecnica("Write_Teachings", "Escrever Ensinamentos", "", false,
+				[.. minhas.Select(p => OpcaoDeTecnica.Simples(NomeDaSkillG13(p), string.Format("nível {0}", pl.Niveis.Nivel(p)),
+															 "Write_Teachings:" + NomeDaSkillG13(p)))]);
+			MandarEscolhaDeTecnica(pl, obras);
 			return;
 		}
 

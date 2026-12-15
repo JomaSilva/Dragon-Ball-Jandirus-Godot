@@ -72,6 +72,24 @@ public static class Oozaru
 	/// <summary>A linhagem que abre o Dourado (e o caminho do SSJ4). `statsaiyan.dm:4`.</summary>
 	public const string LinhagemPrimal = "Primal Saiyan";
 
+	/// <summary>
+	/// (2026-12-10, o pedido 375) O LSSJ1 DO LENDARIO PRIMAL CONTA COMO O SUPER SAIYAJIN DO DOURADO. O dono: *"lendario primal n consegue
+	/// virar legendary oozaru pq a forma lssj1 n conta como ssj pro golden/legendary oozaru, conserte pf"*. A escada do Lendario Primal
+	/// toma o lugar da Saiyajin (`Catalogo.AbrirLinhas`) e a maestria so cresce na forma em que o corpo esta: o `ssj1` nunca enche nele, e
+	/// o portao do Dourado (100% de maestria no `ssj1`) o recusava pra sempre. As duas escadas se excluem pela classe, entao a maior das
+	/// duas maestrias e a do Super Saiyajin DESTE corpo. So o LSSJ1, que e o do relato: no DM o C-Type (`primal_c_type`) tambem grava o
+	/// `hasssj` (`supersaiyanbuff.dm:327`), e ele fica de fora ate o dono dizer.
+	/// </summary>
+	public const string IdLssjDoPrimal = "primal_legendary";
+
+	/// <summary>
+	/// A maestria do Super Saiyajin que o Dourado cobra (o `PedeMaestriaDe` dele): pro `ssj1`, a maior entre a do `ssj1` e a do LSSJ1 do
+	/// Lendario Primal (`IdLssjDoPrimal`); outro id passa direto. O portao (`PodeDourado`) e a frase da recusa da lua leem por aqui, entao
+	/// a frase diz o numero que o portao le.
+	/// </summary>
+	public static double MaestriaDoSsj(Maestrias m, string id) =>
+		id == Catalogo.IdSsj1 ? Math.Max(m.De(id), m.De(IdLssjDoPrimal)) : m.De(id);
+
 	/// <summary>Os ids no <see cref="Catalogo"/>. Sao a ponte entre o estado paralelo e o livro de maestrias.</summary>
 	public const string IdRegular = "oozaru";
 	public const string IdDourado = "oozaru_dourado";
@@ -259,7 +277,8 @@ public static class Oozaru
 			&& !string.Equals(linhagem, d.PedeLinhagem, StringComparison.OrdinalIgnoreCase))
 			return RecusaOozaru.SemLinhagemPrimal;
 
-		if (d.PedeMaestria > 0 && maestrias.De(d.PedeMaestriaDe) < d.PedeMaestria)
+		// (2026-12-10, o pedido 375) pela `MaestriaDoSsj`: no Lendario Primal o LSSJ1 vale como o `ssj1` (ver `IdLssjDoPrimal`)
+		if (d.PedeMaestria > 0 && MaestriaDoSsj(maestrias, d.PedeMaestriaDe) < d.PedeMaestria)
 			return RecusaOozaru.SemMaestriaSsj;
 
 		if (d.PortaBp > 0)
@@ -361,4 +380,12 @@ public static class Oozaru
 		=> f == FormaOozaru.Dourado
 		   && string.Equals(raca, "Saiyan", StringComparison.OrdinalIgnoreCase)
 		   && (ssj4Liberado || DominouAFera(maestriaDourado));
+
+	/// <summary>
+	/// (2026-12-10, o pedido 375) O SSJ4 EM QUE A SAIDA DO DOURADO DOMINADO POUSA, pela escada do corpo: o `primal_legendary4` do Lendario
+	/// Primal (no DM os dois sao o mesmo `ssj = 4`, e o catalogo ja diz que o LSSJ4 "tambem sai do Oozaru Dourado"), o `ssj4` de todo o
+	/// resto. Pousar no `ssj4` deixava o Lendario Primal num degrau de outra escada, de onde o C nunca o levaria adiante.
+	/// </summary>
+	public static string Ssj4DaEscada(string classe) =>
+		string.Equals(classe, ClasseLegendaryPrimal, StringComparison.OrdinalIgnoreCase) ? "primal_legendary4" : "ssj4";
 }

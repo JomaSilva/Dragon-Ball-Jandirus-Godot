@@ -76,6 +76,7 @@ public partial class GameServer
 		var esferasGuardadas = new List<Esfera>(_esferas);
 		var supersGuardadas = _supers.Select(s => (s.Numero, s.Dono, s.DonoNome)).ToList();
 		int cicloGuardado = _cicloDasSupers;
+		double dormemGuardado = _supersDormemAte;   // (2026-12-10, o pedido 360) o descanso do Super Shenlong volta no fim
 		(string bs, string bn, string bp2, string ba) benefGuardado = (_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido);
 		double ceuGuardado = _adiantoDoCeu;
 		ZoneKey zonaGuardada = pl.Zone;
@@ -282,11 +283,13 @@ public partial class GameServer
 			double zeniAntes = pl.Ficha.Zeni;
 			int marca = fio.Count;
 			bool pediu = Pedir(pl, "dinheiro");
-			// (2026-10-22) A FORCA DIVIDIDA: os tres pedidos deste set dividem a forca dele -- a riqueza e um terco da de um pedido so
-			double riquezaDoSet = Desejos.ZeniDoDesejo * ConfigDaEstatua.ForcaDeCadaPedido(set.Desejos);
-			Checa("RIQUEZA pelo caminho da janela (linha sem pergunta) e concedida -- um terco dos 50.000.000, a forca dividida pelos 3 pedidos -- e gasta UM pedido",
-				  pediu && Math.Abs(pl.Ficha.Zeni - (zeniAntes + riquezaDoSet)) < 1 && set.Pedidos == 1,
-				  $"pediu={pediu}, zeni {zeniAntes:N0} -> {pl.Ficha.Zeni:N0}, pedidos {set.Pedidos}");
+			// (2026-10-22) A FORCA DIVIDIDA: os tres pedidos deste set dividem a forca dele
+			// (2026-12-09, o pedido 359) ...e a riqueza das esferas comuns sao 3.000.000 divididos pelos pedidos que o set tem: um terco, 1.000.000
+			const double riquezaDoSet = 1_000_000;
+			Checa("RIQUEZA pelo caminho da janela (linha sem pergunta) e concedida -- um terco dos 3.000.000 (os 3 milhoes divididos pelos 3 pedidos, "
+				  + "o pedido 359) -- e gasta UM pedido",
+				  set.Desejos == 3 && pediu && Math.Abs(pl.Ficha.Zeni - (zeniAntes + riquezaDoSet)) < 1 && set.Pedidos == 1,
+				  $"PRECONDICAO o set tem {set.Desejos} pedidos (3); pediu={pediu}, zeni {zeniAntes:N0} -> {pl.Ficha.Zeni:N0}, pedidos {set.Pedidos}");
 			Checa("...e a janela de quem pediu recebe a contagem nova NA HORA: restam 2 de 3, sem mandar abrir de novo",
 				  Desde(marca, pl).LastOrDefault() is { Restam: 2, Total: 3, Abrir: false, DePe: true, Fechar: false },
 				  $"{Desde(marca, pl).Count} pacote(s)");
@@ -549,8 +552,9 @@ public partial class GameServer
 			// =====================================================================
 			GD.Print("[menudragao] -- 5b. toda linha da janela, uma por uma --");
 			// QUEM PEDE AQUI NAO ERGUEU A ESTATUA (senao "Poder" e o supremo viriam apagados) e tem sangue Saiyajin
-			// (senao "Super Saiyajin" nem entra na lista); o set vira o de DOIS pedidos com o supremo comprado. E a
-			// lista mais comprida que o dragao comum mostra a alguem.
+			// (ate 2026-12-09 o "Super Saiyajin" pedia o sangue; o pedido 357 o tirou da tabela, e o Saiyajin puro fica
+			// pra provar que ele nao volta); o set vira o de DOIS pedidos com o supremo comprado. E a lista mais
+			// comprida que o dragao comum mostra a alguem.
 			ServerPlayer raditz = Forjar("Raditz", pl.Pos, terra, "bancada_menu_m");
 			forjados.Add(raditz);
 			raditz.Race = "Saiyan"; raditz.Ficha.Race = "Saiyan";
@@ -561,21 +565,36 @@ public partial class GameServer
 				set.TemSupremo = true;
 				if (!caido.Ficha.dead) caido.Combate.Morrer(ignorarSeguro: true);   // "Ressuscitar TODOS" precisa de um morto que volte
 
+				// (2026-12-09, o pedido 357) O RESET DAS SKILLS: sem skill comprada, a linha vem APAGADA com o motivo (o desejo recusaria sem
+				// gastar o pedido); comprada a Basic Training, ela acende -- e o laco abaixo a pede pela janela como as outras.
+				DragaoPara(raditz);
+				EntradaDoDragao? resetSemCompra = MenuDe(raditz).Entrada(Desejos.IdDeResetarAsSkills);
+				Checa("(357) pra quem nao comprou skill nenhuma, o 'Resetar as skills' vem APAGADO, dizendo por que",
+					  resetSemCompra is { Pode: false } && resetSemCompra.Motivo.Contains("nenhuma skill comprada"),
+					  $"{resetSemCompra?.Pode}/{resetSemCompra?.Motivo}");
+				raditz.Livro.Conceder(1);
+				AplicarEfeitos(raditz);
+				Aprender(raditz, "/datum/skill/training");
+				Checa("(357) (montagem) o Raditz COMPROU a Basic Training com o marco que tinha", raditz.Livro.FoiComprada("/datum/skill/training"));
 				DragaoPara(raditz);
 				string[] semPergunta = [.. MenuDe(raditz).Entradas.Where(e => !e.Acao && e.Pode && !e.TemPergunta).Select(e => e.Id)];
 				// (v0.3.0) "Liberar o meu potencial" era de toda raca, e o Saiyajin o via aceso. (2026-10-29) Ele entrou no "Poder" (o pedido
 				// 156): o laco abaixo pede o poder, que solta o banco do potencial. (O "Aumentar o meu potencial" saiu em 2026-10-26.)
 				// (2026-10-31, o pedido 196) e a Chave da Sala do Tempo: o laco a pede pela janela como as outras (a trava de conjunto da 5b)
-				string[] esperadas = ["nada", "dinheiro", "marcos", "tecnologia", "poder", "inteligencia", "super_saiyajin", "reviver_todos", "supremo",
-									  Desejos.IdDaChaveDaSala];
+				// (2026-12-09, o pedido 357) sem o "Super Saiyajin", que saiu da tabela, e com o "Resetar as skills" (a Basic Training comprada)
+				string[] esperadas = ["nada", "dinheiro", "marcos", Desejos.IdDeResetarAsSkills, "tecnologia", "poder", "inteligencia", "reviver_todos",
+									  "supremo", Desejos.IdDaChaveDaSala];
 				Checa("(montagem) pra um Saiyajin que NAO ergueu a estatua, num set de 2 pedidos com o supremo, a janela acende as 10 linhas sem pergunta",
 					  semPergunta.ToHashSet().SetEquals(esperadas), string.Join(",", semPergunta));
 
 				var naoConcedeu = new List<string>();
+				int voltouPeloReset = -1;   // (357) o que o "Resetar as skills", pedido pela janela, devolveu
 				foreach (string id in semPergunta)
 				{
 					DragaoPara(raditz);
+					int livresAntes = raditz.Livro.MarcosLivres;
 					bool saiu = Pedir(raditz, id);
+					if (id == Desejos.IdDeResetarAsSkills) voltouPeloReset = raditz.Livro.MarcosLivres - livresAntes;
 					if (!saiu || set.Pedidos != 1 || !_invocacoes.ContainsKey(set.Id))
 						naoConcedeu.Add($"{id} (saiu={saiu}, pedidos={set.Pedidos}, dragao de pe={_invocacoes.ContainsKey(set.Id)})");
 					raditz.Ficha.sw_doom_year = 0;   // a sentenca do supremo nao fica de pe entre uma linha e a seguinte
@@ -583,6 +602,8 @@ public partial class GameServer
 				set.Poder = poderDoSet;            // "nada" engorda o set
 				Checa($"CADA UMA das {semPergunta.Length} linhas sem pergunta, pedida pela janela, e CONCEDIDA e gasta exatamente UM pedido",
 					  semPergunta.Length > 0 && naoConcedeu.Count == 0, string.Join("; ", naoConcedeu));
+				Checa("(357) o 'Resetar as skills' pedido pela janela esqueceu a Basic Training comprada e devolveu o marco dela",
+					  voltouPeloReset == 1 && !raditz.Livro.Sabe("/datum/skill/training"), $"+{voltouPeloReset}");
 
 				// AS APAGADAS: a janela nao as manda; e o cliente mexido, que manda a linha apagada assim mesmo,
 				// esbarra no portao de sempre -- nenhum pedido gasto, e o dragao de pe.
@@ -941,9 +962,11 @@ public partial class GameServer
 				() => PosseDaSuperSoPraQuemTomouDeTeste = false);
 
 			DarSupers(mudo, 3);
+			// (2026-12-08, o pedido 324) "a lista apagada" e a dos DESEJOS: o gesto de DAR (uma acao) fica aceso com 3 de 7 -- a regua dele
+			// e a da familia 8b. Antes do pedido a janela de 3 de 7 so tinha desejos, entao a regua mede o mesmo de antes.
 			Checa("com 3 de 7 a janela do Super Shenron mostra a lista apagada e quantas faltam",
 				  MenuDe(mudo, QualDragao.Super) is { Dragao: QualDragao.Super, DePe: false } tres && tres.Estado.Contains("3 de 7", StringComparison.Ordinal)
-				  && tres.Entradas.Count > 0 && tres.Entradas.All(e => !e.Pode));
+				  && tres.Entradas.Count > 0 && tres.Entradas.Where(e => !e.Acao).All(e => !e.Pode));
 
 			DarSupers(mudo, SuperEsferas.Total);
 			MenuDoDragao semLingua = MenuDe(mudo, QualDragao.Super);
@@ -1080,6 +1103,165 @@ public partial class GameServer
 			// =====================================================================
 			// 9. O FIO
 			// =====================================================================
+			// ============ (2026-12-08, o pedido 324) DAR AS SUPER ESFERAS -- a doacao de verdade (o DONO muda de vez) ============
+			// O dono: "uma opcao de dar por vontade propria as super esferas pra uma outra pessoa". O mesmo gesto presencial e de dois lados
+			// do emprestar, e as recusas que o emprestar nao tem (a procuracao, a esfera em disputa). Cada regua parte do seu proprio estado
+			// (as esferas zeradas e as do mudo dadas de novo), pra um defeito nao derrubar as vizinhas em cascata.
+			GD.Print("[menudragao] -- 8b. (o pedido 324) dar as Super Esferas --");
+			var avisosDaDoacao = new List<string>();
+			void OuvindoADoacao(Action gesto)
+			{
+				List<string>? antes = EscutaDeAvisos;
+				EscutaDeAvisos = avisosDaDoacao;
+				try { gesto(); }
+				finally { EscutaDeAvisos = antes; }
+			}
+			void ZerarAsSupersDaDoacao(int comOMudo)
+			{
+				foreach (SuperEsfera s in _supers) { s.Dono = ""; s.DonoNome = ""; }
+				_benefSig = _benefNome = _pedidoDoBenef = _alvoDoPedido = "";
+				_ofertasDeGuarda.Clear();
+				_ofertasDeDoacao.Clear();
+				_disputasDeSuper.Clear();
+				_olhandoODragao.Clear();
+				if (comOMudo > 0) DarSupers(mudo, comOMudo);
+			}
+			var textosDaJanela = new List<string>();
+
+			ZerarAsSupersDaDoacao(3);
+			EntradaDoDragao? gestoDeDar = MenuDe(mudo, QualDragao.Super).Entrada(AcoesDoDragao.Doar);
+			if (gestoDeDar != null) textosDaJanela.AddRange([gestoDeDar.Nome, gestoDeDar.Desc, gestoDeDar.Pergunta]);
+			Checa("(o pedido 324) **COM 3 DE 7, A JANELA DO SUPER SHENRON TRAZ O GESTO DE DAR AS SUAS SUPER ESFERAS ACESO**, com quem esta AO "
+				  + "LADO na lista, e nao quem esta longe",
+				  gestoDeDar is { Pode: true, TemPergunta: true, Verbo: "sdb_doar" } && gestoDeDar.Escolhas.Exists(c => c.Rotulo == falante.Name)
+				  && !gestoDeDar.Escolhas.Exists(c => c.Rotulo == longe.Name),
+				  gestoDeDar == null ? "sem gesto" : string.Join(" | ", gestoDeDar.Escolhas.Select(c => c.Rotulo)));
+			Checa("(o pedido 324) ...e quem nao tem nenhuma nao ve o gesto", MenuDe(falante, QualDragao.Super).Entrada(AcoesDoDragao.Doar) == null);
+
+			ZerarAsSupersDaDoacao(SuperEsferas.Total);
+			MenuDoDragao comAsSete = MenuDe(mudo, QualDragao.Super);
+			Checa("(o pedido 324) **COM AS SETE, O GESTO DE DAR FICA AO LADO DO DE EMPRESTAR**",
+				  comAsSete.Entrada(AcoesDoDragao.Doar) is { Pode: true } && comAsSete.Entrada(AcoesDoDragao.Emprestar) != null);
+
+			ZerarAsSupersDaDoacao(3);
+			marca = fio.Count;
+			OuvindoADoacao(() => pediu = Pedir(mudo, AcoesDoDragao.Doar, falante.Name, QualDragao.Super));
+			MenuDoDragao? janelaDaOferta = Desde(marca, falante).LastOrDefault();
+			if (janelaDaOferta?.Entrada(AcoesDoDragao.AceitarDoacao) is { } linhaAceitar) textosDaJanela.AddRange([linhaAceitar.Nome, linhaAceitar.Desc]);
+			if (janelaDaOferta?.Entrada(AcoesDoDragao.RecusarDoacao) is { } linhaRecusar) textosDaJanela.AddRange([linhaRecusar.Nome, linhaRecusar.Desc]);
+			Checa("(o pedido 324) **DAR PELA JANELA: A OFERTA NASCE E A JANELA DE QUEM RECEBE ABRE NA LINHA DE ACEITAR**, e nada muda de dono "
+				  + "antes do sim",
+				  pediu && _ofertasDeDoacao.ContainsKey(falante.Conta) && QuantasSupersTem(mudo.Assinatura) == 3 && QuantasSupersTem(falante.Assinatura) == 0
+				  && janelaDaOferta is { Abrir: true, Foco: AcoesDoDragao.AceitarDoacao, Dragao: QualDragao.Super }
+				  && janelaDaOferta.Entrada(AcoesDoDragao.AceitarDoacao) is { Pode: true }
+				  && janelaDaOferta.Entrada(AcoesDoDragao.RecusarDoacao) is { Direto: true },
+				  $"pediu={pediu}, ofertas {_ofertasDeDoacao.Count}, pacotes {Desde(marca, falante).Count}");
+
+			OuvindoADoacao(() => pediu = Pedir(falante, AcoesDoDragao.RecusarDoacao, null, QualDragao.Super));
+			Checa("(o pedido 324) **RECUSAR PELA JANELA: AS ESFERAS FICAM COM QUEM DEU**, e a oferta acaba",
+				  pediu && QuantasSupersTem(mudo.Assinatura) == 3 && QuantasSupersTem(falante.Assinatura) == 0 && _ofertasDeDoacao.Count == 0,
+				  $"pediu={pediu}, ofertas {_ofertasDeDoacao.Count}");
+
+			ZerarAsSupersDaDoacao(3);
+			OuvindoADoacao(() =>
+			{
+				Verbo(mudo, "sdb_doar", "#" + falante.Id);
+				pediu = Pedir(falante, AcoesDoDragao.AceitarDoacao, null, QualDragao.Super);
+			});
+			Checa("(o pedido 324) **ACEITAR PELA JANELA: AS 3 PASSAM A SER DE QUEM RECEBEU** (o dono e o nome), quem deu fica sem nenhuma, e "
+				  + "a oferta acaba",
+				  pediu && QuantasSupersTem(falante.Assinatura) == 3 && QuantasSupersTem(mudo.Assinatura) == 0 && _ofertasDeDoacao.Count == 0
+				  && _supers.Where(s => s.Dono == falante.Assinatura).All(s => s.DonoNome == falante.Name),
+				  $"pediu={pediu}, {QuantasSupersTem(falante.Assinatura)} com quem recebeu, {QuantasSupersTem(mudo.Assinatura)} com quem deu");
+
+			ZerarAsSupersDaDoacao(3);
+			mudo.Ficha.dead = true;
+			EntradaDoDragao? gestoDoMorto = MenuDe(mudo, QualDragao.Super).Entrada(AcoesDoDragao.Doar);
+			if (gestoDoMorto != null) textosDaJanela.Add(gestoDoMorto.Motivo);
+			OuvindoADoacao(() => Verbo(mudo, "sdb_doar", "#" + falante.Id));
+			bool mortoSemOferta = _ofertasDeDoacao.Count == 0;
+			mudo.Ficha.dead = false;
+			Checa("(o pedido 324) **UM MORTO NAO DA ESFERA NENHUMA**: o verbo nao faz oferta", mortoSemOferta);
+			Checa("(o pedido 324) **...E O GESTO DO MORTO APARECE APAGADO**, com o motivo",
+				  gestoDoMorto is { Pode: false } && gestoDoMorto.Motivo.Length > 0, gestoDoMorto?.Motivo ?? "sem gesto");
+
+			ZerarAsSupersDaDoacao(3);
+			OuvindoADoacao(() => Verbo(mudo, "sdb_doar", "#" + longe.Id));
+			Checa("(o pedido 324) dar a quem NAO esta ao lado (pelo id) e recusado: nenhuma oferta nasce", _ofertasDeDoacao.Count == 0);
+
+			ZerarAsSupersDaDoacao(3);
+			int numeroEmDisputa = _supers.First(s => s.Dono == mudo.Assinatura).Numero;
+			_disputasDeSuper[outro.Id] = new DisputaDeSuper { Numero = numeroEmDisputa, Quem = outro.Id, Faltam = 30, DonoNoInicio = mudo.Assinatura };
+			EntradaDoDragao? gestoEmDisputa = MenuDe(mudo, QualDragao.Super).Entrada(AcoesDoDragao.Doar);
+			if (gestoEmDisputa != null) textosDaJanela.Add(gestoEmDisputa.Motivo);
+			OuvindoADoacao(() => Verbo(mudo, "sdb_doar", "#" + falante.Id));
+			bool disputaSemOferta = _ofertasDeDoacao.Count == 0;
+			_disputasDeSuper.Clear();
+			Checa("(o pedido 324) **ESFERA SENDO TOMADA NAO SE DA**: com uma das suas em disputa, o verbo nao faz oferta (nao se foge da "
+				  + "disputa dando a esfera a um amigo)", disputaSemOferta);
+			string numeroDaDisputa = numeroEmDisputa.ToString(System.Globalization.CultureInfo.InvariantCulture);
+			Checa("(o pedido 324) **...E O GESTO DE QUEM ESTA SENDO TOMADO APARECE APAGADO**, com o numero da esfera no motivo",
+				  gestoEmDisputa is { Pode: false } && gestoEmDisputa.Motivo.Contains(numeroDaDisputa, StringComparison.Ordinal),
+				  gestoEmDisputa?.Motivo ?? "sem gesto");
+
+			ZerarAsSupersDaDoacao(3);
+			OuvindoADoacao(() => Verbo(mudo, "sdb_doar", "#" + falante.Id));
+			SuperEsfera tomadaNoMeio = _supers.First(s => s.Dono == mudo.Assinatura);
+			tomadaNoMeio.Dono = outro.Assinatura;
+			tomadaNoMeio.DonoNome = outro.Name;
+			OuvindoADoacao(() => Verbo(falante, "sdb_doacao_aceitar", ""));
+			Checa("(o pedido 324) **A DOACAO CAI INTEIRA SE UMA DAS ESFERAS MUDOU DE MAOS ENQUANTO O OUTRO PENSAVA**: nada passa, nem as 2 "
+				  + "que sobraram",
+				  QuantasSupersTem(falante.Assinatura) == 0 && QuantasSupersTem(mudo.Assinatura) == 2 && _ofertasDeDoacao.Count == 0,
+				  $"{QuantasSupersTem(falante.Assinatura)} com quem recebeu, {QuantasSupersTem(mudo.Assinatura)} com quem deu");
+
+			ZerarAsSupersDaDoacao(3);
+			OuvindoADoacao(() => Verbo(mudo, "sdb_doar", "#" + falante.Id));
+			falante.Ficha.dead = true;
+			OuvindoADoacao(() => Verbo(falante, "sdb_doacao_aceitar", ""));
+			bool mortoNaoRecebe = QuantasSupersTem(falante.Assinatura) == 0 && QuantasSupersTem(mudo.Assinatura) == 3;
+			falante.Ficha.dead = false;
+			Checa("(o pedido 324) **UM MORTO NAO RECEBE**: quem morreu com a oferta de pe aceita, e nada passa", mortoNaoRecebe);
+
+			ZerarAsSupersDaDoacao(0);
+			OuvindoADoacao(() => Verbo(falante, "sdb_doacao_aceitar", ""));
+			OuvindoADoacao(() => Verbo(falante, "sdb_doar", "#" + mudo.Id));
+			Checa("(o pedido 324) sem esfera nenhuma o verbo de dar nao faz oferta, e aceitar sem oferta nao muda nada",
+				  _ofertasDeDoacao.Count == 0 && QuantasSupersTem(falante.Assinatura) == 0);
+
+			ZerarAsSupersDaDoacao(SuperEsferas.Total);
+			Verbo(mudo, "sdb_transferir", "#" + falante.Id);
+			Verbo(falante, "sdb_guarda_aceitar", "");
+			bool procuracaoDePe = HaProcuracao && QuantasSupersTem(falante.Assinatura) == SuperEsferas.Total;
+			bool semGestoNaProcuracao = MenuDe(falante, QualDragao.Super).Entrada(AcoesDoDragao.Doar) == null;
+			OuvindoADoacao(() => Verbo(falante, "sdb_doar", "#" + mudo.Id));
+			Checa("(o pedido 324) **PROCURACAO NAO SE DA**: quem carrega as sete emprestadas nao ve o gesto de dar, e o verbo nao faz oferta",
+				  procuracaoDePe && semGestoNaProcuracao && _ofertasDeDoacao.Count == 0 && QuantasSupersTem(falante.Assinatura) == SuperEsferas.Total,
+				  $"procuracao {procuracaoDePe}, sem gesto {semGestoNaProcuracao}, ofertas {_ofertasDeDoacao.Count}");
+
+			ZerarAsSupersDaDoacao(3);
+			int prendeSemOferta = QuantoAsSupersPrendem();
+			OuvindoADoacao(() => Verbo(mudo, "sdb_doar", "#" + falante.Id));
+			int prendeComOferta = QuantoAsSupersPrendem();
+			SoltarAsSupers();
+			Checa("(o pedido 324) **A OFERTA DE DOACAO E UM VINCULO DAS SUPER ESFERAS**: conta no que elas prendem (a limpeza do mundo a ve), e "
+				  + "cai quando elas se soltam (o desejo dito, a limpeza)",
+				  prendeComOferta == prendeSemOferta + 1 && _ofertasDeDoacao.Count == 0,
+				  $"sem {prendeSemOferta}, com {prendeComOferta}, sobrou {_ofertasDeDoacao.Count}");
+
+			var inglesDaDoacao = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string[] frasesDaDoacao = [.. textosDaJanela, .. avisosDaDoacao];
+			string[] semInglesNaDoacao = [.. frasesDaDoacao.Where(t => t.Length > 0 && inglesDaDoacao.Traduzir(t) is { } en
+				&& (en == t || en.Contains("Esfera", StringComparison.OrdinalIgnoreCase) || en.Contains("você", StringComparison.Ordinal)))];
+			string ofertaPt = $"{mudo.Name} quer te DAR 3 Super Esfera(s): elas passam a ser suas, de vez. Responda na janela que abriu, em 60s.";
+			string ofertaEn = $"{mudo.Name} wants to GIVE you 3 Super Dragon Ball(s): they become yours, for good. Answer in the window that opened, within 60s.";
+			Checa("(o pedido 324) **EM INGLES AS FRASES NOVAS DA DOACAO SAEM INTEIRAS** (a janela, os motivos e os avisos dos dois lados)",
+				  semInglesNaDoacao.Length == 0 && avisosDaDoacao.Exists(t => t.Contains("quer te DAR", StringComparison.Ordinal))
+				  && inglesDaDoacao.Traduzir("Dar as suas Super Esferas") == "Give away your Super Dragon Balls"
+				  && inglesDaDoacao.Traduzir(ofertaPt) == ofertaEn,
+				  $"{frasesDaDoacao.Length} frase(s); sem ingles: {string.Join(" | ", semInglesNaDoacao)}; oferta: {inglesDaDoacao.Traduzir(ofertaPt)}");
+			ZerarAsSupersDaDoacao(0);
+
 			GD.Print("[menudragao] -- 9. o fio --");
 			static bool Fiel((int Para, MenuDoDragao Menu, byte[] Fio) x)
 			{
@@ -1135,6 +1317,7 @@ public partial class GameServer
 			foreach ((int n, string dono, string nome) in supersGuardadas)
 				if (_supers.Find(s => s.Numero == n) is { } s) { s.Dono = dono; s.DonoNome = nome; }
 			_cicloDasSupers = cicloGuardado;
+			_supersDormemAte = dormemGuardado;   // (2026-12-10, o pedido 360)
 			(_benefSig, _benefNome, _pedidoDoBenef, _alvoDoPedido) = benefGuardado;
 			_disputasDeSuper.Clear();
 			_ofertasDeGuarda.Clear();

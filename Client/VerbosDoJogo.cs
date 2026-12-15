@@ -107,6 +107,10 @@ public static class VerbosDoJogo
 		// =====================================================================
 		// OTHER
 		// =====================================================================
+		// (2026-12-14, o pedido 376) O guia abre aqui mesmo, sem pacote pro servidor.
+		Verbos.Registrar(new Verbo(MenuJogo.VerboDoGuia, Verbos.Outros, MenuJogo.FraseDoVerboDoGuia,
+			() => MenuJogo.Instancia?.AbrirNoGuia(), Disponivel: () => PauseMenu.Instancia?.Aberto != true));
+
 		Verbos.Registrar(new Verbo("Training Session", Verbos.Outros,
 			"Comeca uma sessao de treino: marca o seu poder de agora pra medir o ganho depois.",
 			() => C?.SendVerbo("sessao_nova")));

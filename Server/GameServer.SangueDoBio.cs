@@ -68,6 +68,10 @@ public sealed partial class GameServer
 	private static IEnumerable<string> SangueDaAmostra(Amostra a) =>
 		a.Sangue.Count > 0 ? a.Sangue : new[] { a.Raca, a.RacaDoPai }.Where(r => r.Length > 0);
 
+	/// <summary>(2026-12-08, o pedido 333) Alguma amostra desta fornada carrega sangue Makyo? Pelo `SangueDaAmostra`, como o Saiyajin.</summary>
+	private static bool FornadaTemSangueMakyo(Gestacao g) =>
+		g.Amostras.Any(a => SangueDaAmostra(a).Any(r => Jandirus.Core.Skills.EnsinoDeSkill.AlcancaOMakyo(r)));
+
 	/// <summary>
 	/// O LIVRO DOS DOADORES ENTRA NO BIO: cada skill de cada amostra, ENSINADA (ele sabe e nao repassa -- o laboratorio nao
 	/// vira lavanderia de skill), no MAIOR nivel em que um doador a tinha. Devolve quantas entraram.
@@ -97,6 +101,9 @@ public sealed partial class GameServer
 			// nao e Kai nem despertou o ki divino.
 			if (Jandirus.Core.Skills.EnsinoDeSkill.PedeKiDivino(_skills.Get(path)!)
 				&& !Jandirus.Core.Skills.EnsinoDeSkill.AlcancaOKaiKai(pl.Race, pl.Ficha)) continue;
+			// (2026-12-08, o pedido 333) ...nem as skills do Makyo pra quem nao carrega o sangue dele: elas nao se ensinam, e quem nao e
+			// Makyo as perde no login. O sangue sai das AMOSTRAS: o do bio so e gravado depois desta heranca.
+			if (Jandirus.Core.Skills.EnsinoDeSkill.MakyoTrancaOEnsino(_skills.Get(path)!) && !FornadaTemSangueMakyo(g)) continue;
 			pl.Livro.DarComoEnsinada(path);
 			herdadas++;
 		}

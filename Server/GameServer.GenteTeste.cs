@@ -84,6 +84,10 @@ public partial class GameServer
 		// ==============================================================================
 		EstadoDasSagas guardado = _sagas;
 		double bpGuardado = pl.Ficha.BP, expressoGuardado = pl.Ficha.expressedBP;
+		// (2026-12-08, o pedido 325) O HEROI CONTA O BP INTEIRO COMO GANHO (o nascimento 0), como antes do pedido: esta bancada poe o BP
+		// no marco exato. O marco pelo BP ganho (o nascimento descontado) e medido na M3 da `--chefesteste`. Devolvido no fim.
+		double nascimentoGuardado = pl.Ficha.bpDeNascimento;
+		pl.Ficha.bpDeNascimento = 0;
 		bool medGuardado = pl.Ficha.med;
 		string racaGuardada = pl.Race;
 		ZoneKey zonaGuardada = pl.Zone;
@@ -151,6 +155,7 @@ public partial class GameServer
 			if (labForjado != null) { _noChao.Remove(labForjado); GravarMundo(); }
 
 			pl.Ficha.BP = bpGuardado;
+			pl.Ficha.bpDeNascimento = nascimentoGuardado;
 			pl.Ficha.expressedBP = expressoGuardado;
 			pl.Ficha.med = medGuardado;
 			pl.Race = racaGuardada;

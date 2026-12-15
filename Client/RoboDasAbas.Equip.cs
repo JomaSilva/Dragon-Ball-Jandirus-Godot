@@ -266,6 +266,38 @@ public partial class RoboDasAbas
 			Checa("...e a vaga do scouter abre o MESMO painel de acoes da grade, com o nome dele",
 				  painel == CatalogoDeItens.Get(CatalogoDeItens.Scouter)?.Nome, painel ?? "(nenhum painel)");
 
+			// (2026-12-15, o pedido 388) O peso tem a lista longa de verdade. Rolar sobre os botoes, sem atribuir ScrollVertical.
+			tela.ApertarOEquipadoDeTeste(CatalogoDeItens.Pesos);
+			await Quadros(5);
+			var acoes = tela.PainelDasAcoesDeTeste;
+			var rol = acoes?.GetNodeOrNull<ScrollContainer>("RolagemDasAcoes");
+			var fim = rol?.FindChildren("*", "Button", true, false).OfType<Button>().LastOrDefault();
+			var visor = GetViewport().GetVisibleRect();
+			bool montado = rol != null && fim != null && rol.GetVScrollBar().Visible && rol.ScrollVertical == 0
+				&& fim.GetGlobalRect().End.Y > rol.GetGlobalRect().End.Y;
+			if (montado)
+			{
+				Vector2 local = rol!.GetGlobalRect().GetCenter();
+				GetViewport().PushInput(new InputEventMouseMotion { Position = local, GlobalPosition = local }, true);
+				for (int i = 0; i < 14; i++)
+					foreach (bool pressionou in new[] { true, false })
+						GetViewport().PushInput(new InputEventMouseButton
+						{
+							ButtonIndex = MouseButton.WheelDown, Pressed = pressionou, Position = local, GlobalPosition = local, Factor = 1,
+						}, true);
+				await Quadros(4);
+			}
+			Checa("INV1. a roda alcanca a ultima acao nos pesos", montado && rol!.ScrollVertical > 0
+				&& rol.GetGlobalRect().Encloses(fim!.GetGlobalRect()) && visor.Encloses(acoes!.GetGlobalRect()),
+				$"montado {montado}, fim {fim?.GetGlobalRect()}, lista {rol?.GetGlobalRect()}, rolou {rol?.ScrollVertical}");
+			var mini = new Vector2(640, 360);
+			var lista = new Vector2(252, 280);
+			var canto = new Vector2(550, 292);
+			var lugar = TelaDeInventario.LugarDasAcoes(mini, lista, canto);
+			Checa("INV2. na borda a lista cabe a esquerda e sobe inteira", lugar.X + lista.X < canto.X && lugar.Y + lista.Y < mini.Y
+				&& lugar.X > 0 && lugar.Y > 0, lugar.ToString());
+			await Guardar("pedido388-rolagem", await Foto());
+
 			TelaDeInventario.EquipadoNaGradeDeTeste = true;
 			tela.Abrir();
 			await Quadros(2);

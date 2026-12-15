@@ -59,6 +59,8 @@ public partial class GameServer
 		["VerboDasEsferasPorJogador"] = VerboDasEsferasPorJogador,
 		["VerboDosCustosDoAlem"] = VerboDosCustosDoAlem,
 		["VerboDoGanhoDaSaga"] = VerboDoGanhoDaSaga,
+		["VerboDoBpInicial"] = VerboDoBpInicial,   // (2026-12-08, o pedido 323)
+		["VerboDoProximoMundo"] = VerboDoProximoMundo,   // (2026-12-11, o pedido 369)
 	};
 
 	/// <summary>
@@ -113,6 +115,17 @@ public partial class GameServer
 		("/costs revive 350.000", "admin_custos_alem [revive 350.000]"),
 		("/sagagain", "admin_ganho_da_saga []"),
 		("/sagagain 2,5", "admin_ganho_da_saga [2.5]"),
+		("/bpinicial", "admin_bp_inicial []"),
+		("/bpinicial 0", "admin_bp_inicial [0]"),
+		// (2026-12-11, o pedido 369) o proximo mundo: o que a proxima limpeza total faz
+		("/nextworld", "admin_proximo_mundo []"),
+		("/nextworld vegeta 0", "admin_proximo_mundo [vegeta 0]"),
+		// (2026-12-09, os pedidos 337 e 338) a prisao da Patrulha: soltar, e a pena em minutos
+		("/release Maria", "admin_soltar_preso [Maria]"),
+		("/soltar Maria", "admin_soltar_preso [Maria]"),
+		("/prisontime Maria", "admin_pena_do_preso [Maria]"),
+		("/prisontime Maria 30", "admin_pena_do_preso [Maria|30]"),
+		("/pena Maria 2,5", "admin_pena_do_preso [Maria|2.5]"),
 		("/weather Nevasca", "admin_clima [Nevasca]"),
 		("/weather Nevasca 0.5", "admin_clima [Nevasca|0.5]"),
 		("/clearweather", "admin_clima [Limpo]"),
@@ -769,6 +782,13 @@ public partial class GameServer
 				   CmdVira("/sagagain") == "admin_ganho_da_saga []" && CmdVira("/sagagain 2,5") == "admin_ganho_da_saga [2.5]"
 				   && CmdVira("/sagagain 0.5") == "admin_ganho_da_saga [0.5]" && CmdVira("/sagagain muito") == "(NaoENumero: muito)",
 				   $"{CmdVira("/sagagain")}; {CmdVira("/sagagain 2,5")}; {CmdVira("/sagagain 0.5")}; {CmdVira("/sagagain muito")}");
+		// (2026-12-08, o pedido 323) o comando do BP inicial de raca e classe
+		AfirmarCmd("(o pedido 323) **O /bpinicial**: sem nada pergunta o BP inicial de raca e classe; \"1\" liga e \"0\" desliga; e o que nao "
+				   + "e 1 nem 0 chega ao verb como veio (a tabela nao filtra a opcao: quem recusa e o `admin_bp_inicial`, a C21 da "
+				   + "`--custosalemteste`)",
+				   CmdVira("/bpinicial") == "admin_bp_inicial []" && CmdVira("/bpinicial 1") == "admin_bp_inicial [1]"
+				   && CmdVira("/bpinicial 0") == "admin_bp_inicial [0]" && CmdVira("/bpinicial talvez") == "admin_bp_inicial [talvez]",
+				   $"{CmdVira("/bpinicial")}; {CmdVira("/bpinicial 1")}; {CmdVira("/bpinicial 0")}; {CmdVira("/bpinicial talvez")}");
 
 		// ---------------------------------------------------------------- a gramatica
 		AfirmarCmd("O NOME nao distingue maiusculas, o apelido e o apelido do verb da lista caem no mesmo comando, e o que nao e comando devolve nulo",

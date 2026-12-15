@@ -12,13 +12,9 @@ namespace Jandirus.Client;
 /// troca de cabelo, entao o rosto CONFERE (<see cref="SegundosEntreConferidas"/>) um numero que muda quando a pilha muda
 /// (`AssinaturaDeFrente`) e so se refaz quando ele muda: parado, nao custa um sprite novo nem um redesenho.
 ///
-/// O ENQUADRAMENTO E PELO CORPO QUE ESTA NA TELA: o topo do rosto e o primeiro pixel aceso do corpo (mais a folga do cabelo, que mora
-/// acima dele), o meio e o meio do corpo, e o tamanho e em escala INTEIRA -- 4x no corpo de gente (o quadro de 32 px), menos no que e
-/// maior (o macaco de 96 px sai a 2x). Assim o bebe e a larva do bio, que ocupam so o pe do quadro, aparecem inteiros, e o macaco mostra
-/// a cabeca e o peito. A janela RECORTA o resto do corpo (`ClipContents`); o risco azul do painel passa por cima do corte.
-/// A escala e inteira com o painel a 100%: puxado pelo canto (70% a 160%, `Hud.Escala.cs`) o painel inteiro e escalado, e o rosto com ele.
-/// O MEIO PELA CAIXA ACESA DO CORPO INTEIRO BASTA (medido em 2026-12-01 nas 908 folhas com quadro de frente): so em 31 o meio dela fica
-/// a 2 px ou mais do meio do topo (a cabeca), e sao espadas e itens -- de corpo, quatro folhas (2 a 4 px) e um bicho (9 px).
+/// (2026-12-14, o pedido 383) A FOTO SEGUE OS OLHOS, no lugar que ja tinham nos corpos de gente. Uma cauda de lado
+/// ou uma antena no alto nao tira o rosto do centro. Sem a folha de olhos, o corpo miudo cabe inteiro e o macaco
+/// continua mostrando a cabeca e o peito. A escala da HUD continua valendo para o painel todo.
 ///
 /// SEM LUZ E SEM NOITE: o painel mora na camada do HUD, que nao leva a cor da hora nem as luzes do mundo -- o rosto tem a cor da arte.
 /// </summary>
@@ -129,11 +125,52 @@ public partial class RostoNoPainel : Control
 		Enquadrar(conduz);
 	}
 
-	/// <summary>Poe a pilha na escala e no lugar em que o corpo que conduz fica com o topo na folga do cabelo e o meio no meio da janela.</summary>
+	// (2026-12-14, o pedido 383) So na dbarra, posar com o mesmo recorte que o personagem do mundo.
+	internal void PosarDeTeste(CharacterVisual modelo)
+	{
+		SetProcess(false);
+		modelo.PilhaDeFrente(_camadas);
+		if (_camadas.Count > 0) Refazer();
+	}
+
+	/// <summary>Centraliza a foto sem alterar o alinhamento das camadas entre si.</summary>
 	private void Enquadrar(in CharacterVisual.CamadaDeFrente corpo)
 	{
 		// A CAIXA ACESA DO CORPO, EM PX DO BONECO: o quadro e centrado no `Offset` e o no escala em volta do proprio lugar.
-		Rect2I acesa = CharacterVisual.CaixaAcesaDoQuadro(corpo.Quadro);
+		Rect2I acesa = CharacterVisual.CaixaAcesaDoQuadro(corpo.Quadro, out float raio);
+		foreach (var olhos in _camadas)
+		{
+			if (!olhos.Olhos) continue;
+			// A foto de gente tem o centro dos olhos em (52, 60) a 4x. O porte pode ter ampliado o boneco antes da foto.
+			Rect2I luz = CharacterVisual.CaixaAcesaDoQuadro(olhos.Quadro);
+			Vector2 pupilas = olhos.Deslocamento - olhos.Quadro.GetSize() / 2 + luz.Position + (Vector2)luz.Size / 2;
+			Vector2 centro = olhos.Lugar + olhos.Escala * pupilas;
+			float zoom = raio > 0 ? MathF.Floor(Janela.X / (2 * raio)) : EscalaDeGente;
+			float fator = zoom / olhos.Escala.Y;
+			_pilha.Scale = Vector2.One * fator;
+			float x = Janela.X / 2 - centro.X * fator;
+			float y = 60f - centro.Y * fator;
+			_pilha.Position = new Vector2(x, y);
+			return;
+		}
+
+		// GoldIcer sobre uma base de 32 traz o rosto na propria folha de 40. Os olhos ficam a 18 px dos pes.
+		if (corpo.Quadro.GetSize() == new Vector2(32, 40))
+		{
+			Vector2 ponto = corpo.Deslocamento + new Vector2(0, 2);
+			_pilha.Scale = Vector2.One * (EscalaDeGente / corpo.Escala.Y);
+			_pilha.Position = new Vector2(Janela.X / 2, 60) - (corpo.Lugar + corpo.Escala * ponto) * _pilha.Scale;
+			return;
+		}
+
+		// O bebe e a larva ficam no pe da folha e nao usam a camada de olhos. Mostrar o corpo acima do risco.
+		if (acesa.Size.Y <= 18 && acesa.Size.X <= 24)
+		{
+			Vector2 miolo = corpo.Deslocamento - corpo.Quadro.GetSize() / 2 + acesa.Position + (Vector2)acesa.Size / 2;
+			_pilha.Scale = Vector2.One * (EscalaDeGente / corpo.Escala.Y);
+			_pilha.Position = new Vector2(Janela.X / 2, 40) - (corpo.Lugar + corpo.Escala * miolo) * _pilha.Scale;
+			return;
+		}
 		Vector2 canto = corpo.Deslocamento - corpo.Quadro.GetSize() / 2 + acesa.Position;
 		float topo = corpo.Lugar.Y + corpo.Escala.Y * canto.Y;
 		float meio = corpo.Lugar.X + corpo.Escala.X * (canto.X + acesa.Size.X / 2f);

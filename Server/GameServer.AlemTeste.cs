@@ -46,9 +46,9 @@ namespace Jandirus.Server;
 ///   5. **A AUREOLA NO FIO** -- ela e detectada por DIFERENCA e nao por chamada: uma morte escrita
 ///      DIRETO na ficha (como fazem o restauro da mente, o G4 e a gestacao) tem que acender do mesmo
 ///      jeito. E o pacote nao sai quando nada muda.
-///   6. **O QUE SE PODE FAZER MORTO** -- o `move = 1` do `Death()` e as tres negativas do original:
-///      sem Zenkai, sem digerir, Ki drenando em dobro -- e o VIGOR no cheio (v0.3.0, dono: *"mortos tem vigor infinito"*;
-///      o DM o cravava em 50%).
+///   6. **O QUE SE PODE FAZER MORTO** -- o `move = 1` do `Death()` e as negativas do original que ficaram: sem Zenkai e
+///      Ki drenando em dobro. O "sem digerir" do DM nao veio: desde o pedido 220 o morto queima o vigor e a digestao o devolve,
+///      e (6b, 2026-12-07, o pedido 314) o tanque dele nao cai e ele nao precisa de comida -- *"la n tem comida"*.
 ///   7. **NAO SAIR DO ALEM** -- as passagens do alem so levam ao alem, decolar de la e recusado, e a
 ///      recusa nova (`OAlemNaoDeixaSair`) responde ao caso que os mapas de hoje nao produzem.
 ///   8. **A VOLTA** -- o `ReviveMe()` do DM tem que desfazer **tudo** o que a morte fez. Item a item,
@@ -118,11 +118,13 @@ public partial class GameServer
 			AViagemAoOutroMundo(pl);
 			AAureolaSaiPorDiferenca(pl);
 			OQueSePodeFazerMorto(pl);
+			OMortoNaoPerdeFome(pl);   // (2026-12-07, o pedido 314)
 			DoAlemNaoSeSaiAndando(pl);
 			OEnmaEAVoltaPaga(pl);
 			OFantasmaRegeneraLutaEMorreDeNovo(pl);
 			OFantasmaGravadoCaidoLevantaNoLogin(forjados, zonaGuardada, posGuardada);
 			AAlmaForaDoOutroMundoVolta(pl, forjados, zonaGuardada, posGuardada);
+			AFormaQueTiraAsRedeasNoFantasma(pl, forjados, zonaGuardada);   // (2026-12-08, pedido 318)
 			AsParedesDoOutroMundoNaoCaem();
 			AsPortasDoOutroMundoEAAlma(pl);
 			OMuroDoOutroMundoBarraQuemVoa();
@@ -644,6 +646,162 @@ public partial class GameServer
 					corridaViva > 0 && Math.Abs(corridaMorta / corridaViva - Fighter.KiDoMorto) < 1e-9,
 					$"vivo {corridaViva:0.####} / morto {corridaMorta:0.####}");
 		pl.Ficha.Ki = pl.Ficha.MaxKi;
+	}
+
+	// =====================================================================
+	// 6b) (2026-12-07, o pedido 314) O MORTO NAO PERDE FOME
+	// =====================================================================
+	/// <summary>
+	/// ============================ O TANQUE DO MORTO NAO CAI (dono, 2026-12-07, o pedido 314) ============================
+	/// *"faca q morto n perca fome pq la n tem comida"*. O morto digere de um tanque cheio de faz-de-conta (`Nutricao.Digerir`): o vigor e o
+	/// Ki da digestao continuam vindo (o pedido 220 fica), o tanque de verdade fica onde estava, e com ele vazio a digestao nao para. Os
+	/// avisos de fome nao mentem pro morto: o "seu estomago ronca" do servidor, o aviso do T, a frase do treino que parou, o quanto falta
+	/// e a frase da recusa do T e a linha "SEM COMIDA" da HUD. O VIVO e o contraste de cada regua: o dele e o de antes.
+	/// ====================================================================================================
+	/// </summary>
+	private void OMortoNaoPerdeFome(ServerPlayer pl)
+	{
+		GD.Print("[alem] -- 6b) o morto nao perde fome (o pedido 314) --");
+		static Fighter Estomago(bool estaMorto, double tanqueInicial, double vigorInicial)
+		{
+			var ficha = new Fighter { Race = "Human", BP = 1000, dead = estaMorto };
+			ficha.Statify();
+			ficha.CurrentNutrition = tanqueInicial;
+			ficha.stamina = ficha.maxstamina * vigorInicial;
+			ficha.Ki = ficha.MaxKi * 0.5;
+			return ficha;
+		}
+
+		// --- o tanque, em 20 passadas do estomago (o vigor em 30%: ele nao enche no caminho) ---
+		Fighter morto = Estomago(true, 30, 0.3), vivo = Estomago(false, 30, 0.3);
+		double vigorDoMortoAntes = morto.stamina;
+		for (int i = 0; i < 20; i++)
+		{
+			Jandirus.Core.Stats.Nutricao.Digerir(morto);
+			Jandirus.Core.Stats.Nutricao.Digerir(vivo);
+		}
+		AfirmarAlem("314a. (o pedido 314) O TANQUE DO MORTO NAO CAI -- 20 passadas de digestao, e o tanque e o mesmo de antes (exato), com o vigor subindo",
+					morto.CurrentNutrition == 30 && morto.stamina > vigorDoMortoAntes,
+					$"tanque {morto.CurrentNutrition:R}; vigor {vigorDoMortoAntes:0.###} -> {morto.stamina:0.###}");
+		AfirmarAlem("314b. (o pedido 314) ...E O DO VIVO CAI nas mesmas 20 passadas (o vivo e o de antes)",
+					vivo.CurrentNutrition < 30, $"tanque {vivo.CurrentNutrition:0.###}");
+
+		// --- o tanque VAZIO: o morto nao depende de comida, o vivo sim ---
+		Fighter mortoVazio = Estomago(true, 0, 0.1), vivoVazio = Estomago(false, 0, 0.1);
+		double kiDoMortoAntes = mortoVazio.Ki, vigorDoMortoVazioAntes = mortoVazio.stamina, vigorDoVivoVazioAntes = vivoVazio.stamina;
+		(double vigorDoMorto, double kiDoMorto) = Jandirus.Core.Stats.Nutricao.Digerir(mortoVazio);
+		(double vigorDoVivo, double kiDoVivo) = Jandirus.Core.Stats.Nutricao.Digerir(vivoVazio);
+		AfirmarAlem("314c. (o pedido 314) O MORTO DE TANQUE VAZIO DIGERE COMO QUEM TEM COMIDA -- o vigor e o Ki voltam, e o tanque continua em 0",
+					vigorDoMorto > 0 && kiDoMorto > 0 && mortoVazio.stamina > vigorDoMortoVazioAntes && mortoVazio.Ki > kiDoMortoAntes
+					&& mortoVazio.CurrentNutrition == 0,
+					$"vigor +{vigorDoMorto:0.####}, ki +{kiDoMorto:0.####}, tanque {mortoVazio.CurrentNutrition:R}");
+		AfirmarAlem("314d. (o pedido 314) ...E O VIVO DE TANQUE VAZIO NAO -- sem comida o vigor dele nao volta, como antes",
+					vigorDoVivo == 0 && kiDoVivo == 0 && vivoVazio.stamina == vigorDoVivoVazioAntes,
+					$"vigor +{vigorDoVivo:0.####}, ki +{kiDoVivo:0.####}");
+
+		// --- as frases do T (o quanto falta da recusa, e o treino que parou), pela conta de producao. A frase que FALA DE COMIDA: a palavra,
+		// o "coma alguma coisa" ou o estomago "vazio" -- a do morto nao tem nenhum dos tres ---
+		static bool FalaDeComida(string frase) =>
+			frase.Contains("comida", StringComparison.Ordinal) || frase.Contains("coma ", StringComparison.Ordinal)
+			|| frase.Contains("vazio", StringComparison.Ordinal);
+		Fighter mortoExausto = Estomago(true, 0, 0.01), vivoExausto = Estomago(false, 0, 0.01);
+		Fighter mortoComComida = Estomago(true, 30, 0.01), vivoComComida = Estomago(false, 30, 0.01);
+		double faltaDoMorto = Jandirus.Core.Stats.Cansaco.SegundosAteAguentarTreinar(mortoExausto, SegundosPorFicha);
+		double faltaDoVivo = Jandirus.Core.Stats.Cansaco.SegundosAteAguentarTreinar(vivoExausto, SegundosPorFicha);
+		string recusaDoMorto = Jandirus.Core.Stats.Cansaco.FraseDoTreinoRecusado(faltaDoMorto, true);
+		string recusaDoVivo = Jandirus.Core.Stats.Cansaco.FraseDoTreinoRecusado(faltaDoMorto, false);
+		AfirmarAlem("314e. (o pedido 314) A RECUSA DO T DO MORTO EXAUSTO NAO FALA DE COMIDA -- o quanto falta e finito pro morto vazio (infinito pro vivo), "
+					+ "e a frase do morto e so o quanto falta (a do vivo com o mesmo tempo, a de antes)",
+					double.IsFinite(faltaDoMorto) && faltaDoMorto > 0 && !double.IsFinite(faltaDoVivo)
+					&& recusaDoMorto.Contains("faltam uns", StringComparison.Ordinal) && !FalaDeComida(recusaDoMorto)
+					&& recusaDoVivo.Contains("comida que recupera o vigor", StringComparison.Ordinal),
+					$"morto {faltaDoMorto:0.#} s; vivo {faltaDoVivo} | {recusaDoMorto}");
+		string parouDoMorto = Jandirus.Core.Stats.Cansaco.FraseDoTreinoQueParou(mortoExausto);
+		AfirmarAlem("314f. (o pedido 314) O TREINO QUE PAROU NAO FALA DE COMIDA PRO MORTO -- o morto, vazio ou com comida, ouve a frase sem comida "
+					+ "(o vivo vazio e o vivo com comida, as de antes)",
+					parouDoMorto == Jandirus.Core.Stats.Cansaco.FraseDoTreinoQueParou(mortoComComida) && !FalaDeComida(parouDoMorto)
+					&& Jandirus.Core.Stats.Cansaco.FraseDoTreinoQueParou(vivoExausto) != Jandirus.Core.Stats.Cansaco.FraseDoTreinoQueParou(vivoComComida)
+					&& FalaDeComida(Jandirus.Core.Stats.Cansaco.FraseDoTreinoQueParou(vivoExausto))
+					&& FalaDeComida(Jandirus.Core.Stats.Cansaco.FraseDoTreinoQueParou(vivoComComida)),
+					parouDoMorto);
+
+		// --- os avisos do servidor, no host (de tanque vazio, morto e vivo): o estomago de producao e o pedido do T. Tudo volta no fim ---
+		Fighter fh = pl.Ficha;
+		(bool Morto, double Tanque, double Vigor, double Ki, bool Fome, bool Luta, double Folego) guardado =
+			(fh.dead, fh.CurrentNutrition, fh.stamina, fh.Ki, fh.Hungry, fh.IsInFight, fh.staminadeBuff);
+		double relogioGuardado = _relogioDoEstomago.GetValueOrDefault(pl.Id), fomeGuardada = _fomeAcumulada.GetValueOrDefault(pl.Id);
+		List<string>? escutaGuardada = EscutaDeAvisos;
+		string Ronco(bool estaMorto)
+		{
+			fh.dead = estaMorto;
+			fh.CurrentNutrition = 0;
+			fh.stamina = fh.maxstamina * 0.2;   // abaixo do limiar da fome (25%): o vivo de estomago vazio ouve
+			fh.Hungry = false;
+			fh.IsInFight = false;
+			EscutaDeAvisos = [];
+			_relogioDoEstomago[pl.Id] = 0;
+			TickDoEstomago(pl, Jandirus.Core.Stats.Nutricao.SegundosPorPassada / Math.Max(fh.Metabolism, 0.1));   // uma passada inteira
+			return string.Join(" | ", EscutaDeAvisos);
+		}
+		(bool Aceitou, string Ouvido) PedidoDoT(bool estaMorto)
+		{
+			fh.dead = estaMorto;
+			fh.CurrentNutrition = 0;
+			fh.stamina = fh.maxstamina;   // o vigor cheio: o pedido passa, e so o aviso do estomago fica em jogo
+			fh.IsInFight = false;
+			EscutaDeAvisos = [];
+			bool aceitou = PedidoDeTreinoAguenta(pl);
+			return (aceitou, string.Join(" | ", EscutaDeAvisos));
+		}
+		(bool Aceitou, string Ouvido) PedidoDoTExausto(bool estaMorto)
+		{
+			fh.dead = estaMorto;
+			fh.CurrentNutrition = estaMorto ? 0 : 30;   // o morto de tanque vazio; o vivo com comida (o quanto falta e finito pros dois)
+			fh.stamina = fh.maxstamina * 0.01;   // abaixo dos 5% do corte: o pedido e recusado
+			fh.IsInFight = false;
+			EscutaDeAvisos = [];
+			bool aceitou = PedidoDeTreinoAguenta(pl);
+			return (aceitou, string.Join(" | ", EscutaDeAvisos));
+		}
+		string roncoDoMorto, roncoDoVivo;
+		(bool Aceitou, string Ouvido) tDoMorto, tDoVivo, recusadoDoMorto, recusadoDoVivo;
+		try
+		{
+			roncoDoMorto = Ronco(true);
+			roncoDoVivo = Ronco(false);
+			tDoMorto = PedidoDoT(true);
+			tDoVivo = PedidoDoT(false);
+			recusadoDoMorto = PedidoDoTExausto(true);
+			recusadoDoVivo = PedidoDoTExausto(false);
+		}
+		finally
+		{
+			(fh.dead, fh.CurrentNutrition, fh.stamina, fh.Ki, fh.Hungry, fh.IsInFight, fh.staminadeBuff) = guardado;
+			_relogioDoEstomago[pl.Id] = relogioGuardado;
+			_fomeAcumulada[pl.Id] = fomeGuardada;
+			EscutaDeAvisos = escutaGuardada;
+		}
+		AfirmarAlem("314g. (o pedido 314) O ESTOMAGO DO MORTO NAO RONCA -- a passada do estomago de producao nao avisa o morto de tanque vazio, e avisa o vivo",
+					roncoDoMorto.Length == 0 && roncoDoVivo.Contains("ronca", StringComparison.Ordinal),
+					$"morto [{roncoDoMorto}]; vivo [{roncoDoVivo}]");
+		AfirmarAlem("314h. (o pedido 314) O T DO MORTO DE TANQUE VAZIO NAO TRAZ O AVISO DO ESTOMAGO VAZIO -- e o do vivo traz",
+					tDoMorto.Aceitou && tDoVivo.Aceitou && !tDoMorto.Ouvido.Contains(Jandirus.Core.Stats.Cansaco.AvisoDoEstomagoVazio, StringComparison.Ordinal)
+					&& tDoVivo.Ouvido.Contains(Jandirus.Core.Stats.Cansaco.AvisoDoEstomagoVazio, StringComparison.Ordinal),
+					$"morto {tDoMorto}; vivo {tDoVivo}");
+		AfirmarAlem("314i. (o pedido 314) A RECUSA DO T DE PRODUCAO NAO MANDA O MORTO COMER -- o morto exausto de tanque vazio ouve so o quanto falta, "
+					+ "e o vivo exausto com comida ouve a frase de antes",
+					!recusadoDoMorto.Aceitou && !recusadoDoVivo.Aceitou && recusadoDoMorto.Ouvido.Contains("faltam uns", StringComparison.Ordinal)
+					&& !FalaDeComida(recusadoDoMorto.Ouvido) && recusadoDoVivo.Ouvido.Contains("comida que recupera o vigor", StringComparison.Ordinal),
+					$"morto {recusadoDoMorto}; vivo {recusadoDoVivo}");
+
+		// --- a linha da HUD: a funcao pura do painel (`Hud.AvisosDoCorpo`), com a ficha de um morto DE PE (de visita, o bit do passe do Enma:
+		// o cadaver nao tem aviso nenhum) e o tanque vazio; o vivo e a mesma ficha sem os dois bits ---
+		var mortoNaTela = new SheetState { Vigor = 50, VigorMax = 100, Nutricao = 0, NutricaoMax = 50, Estado = 2, Estado3 = 1 };
+		SheetState vivoNaTela = mortoNaTela with { Estado = 0, Estado3 = 0 };
+		bool linhaDoMorto = Jandirus.Client.Hud.AvisosDoCorpo(mortoNaTela).Exists(a => a.Texto == Jandirus.Client.Hud.AvisoDeSemComida);
+		bool linhaDoVivo = Jandirus.Client.Hud.AvisosDoCorpo(vivoNaTela).Exists(a => a.Texto == Jandirus.Client.Hud.AvisoDeSemComida);
+		AfirmarAlem("314j. (o pedido 314) A HUD NAO MANDA O MORTO COMER -- a linha SEM COMIDA nao aparece pro morto de pe de tanque vazio, e aparece pro vivo igual",
+					!linhaDoMorto && linhaDoVivo, $"morto {linhaDoMorto}; vivo {linhaDoVivo}");
 	}
 
 	/// <summary>Duas fichas iguais menos pelo `dead` -- o par de controle do dreno de Ki.</summary>
@@ -1677,6 +1835,254 @@ public partial class GameServer
 			// O HOST SAI COMO ENTROU: o fantasma de pe da mesa do Enma (a familia 11 o pega daqui).
 			if (pl.Ficha.dead && !Alem.EhOAlem(pl.Zone)) MoveToZone(pl.Id, alem, mesa);
 			else pl.Pos = mesa;
+		}
+	}
+
+	// =====================================================================
+	// 9f. A FORMA QUE TIRA AS REDEAS FUNCIONA NO FANTASMA
+	// =====================================================================
+	/// <summary>
+	/// ============================ O DONO, 2026-12-08 (pedido 318) ============================
+	/// *"quem ta morto nenhuma forma berserk funciona, a pessoa fica parada"*. O fantasma de pe transforma (a 9b''), e a furia lendaria,
+	/// o Oozaru selvagem e o Majin insano o possuem como ao vivo -- so o cadaver desarma a posse. Mas o ramo do corpo possuido no
+	/// `TicarUmCorpo` saia pelo `dead` cru (nem a IA nem o dono dirigiam: uma estatua), e o `PresaDaFera` pulava todo morto -- no
+	/// Outro Mundo, todo mundo. Agora o fantasma possuido anda e caca os corpos de pe; o cadaver continua parando e fora da presa; e a
+	/// fera VIVA ve o que via (o pedido e o morto).
+	///
+	/// PELO CAMINHO DE PRODUCAO: a furia arma e toma o corpo pelo `TickDaFuriaLendaria` (o relogio envelhecido na mao, como na
+	/// `--formasteste`), a fera pelo `VirarFera` + `TomarAsRedeas`, e quem dirige e o `TickDosCorposSemDono`. As almas sao corpos
+	/// forjados que morrem DENTRO do Outro Mundo (de pe, sem prazo). O palco sem presa e o `PalcoAbertoPraAndar` (o da
+	/// `--formasteste`); o com presa, a faixa de chao do `AcharChaoDaVista` (o da `--luaferateste`), longe de todo corpo.
+	/// O CADAVER NAO EXISTE NO OUTRO MUNDO (la todo morto fica de pe, `Alem.MortoDePe`): a prova dele e com o fantasma EM VISITA (o
+	/// passe do Enma), entre os vivos, ao lado de um corpo que acabou de morrer ali.
+	/// O host entra e sai como o fantasma de pe da mesa do Enma (as familias de baixo o pegam daqui); os corpos desta familia (ids
+	/// 91_360 em diante) saem do mundo no fim dela.
+	/// ==========================================================================
+	/// </summary>
+	private void AFormaQueTiraAsRedeasNoFantasma(ServerPlayer pl, List<ServerPlayer> forjados, ZoneKey zonaDosVivos)
+	{
+		GD.Print("[alem] -- 9f) a forma que tira as redeas funciona no fantasma (pedido 318) --");
+		const string Furia = "legendary";
+		const double Dt = 0.1;
+		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
+		Vec2 mesa = MesaDoEnma(alem);
+		float t = ZoneCollision.TileSize;
+		var daFamilia = new List<ServerPlayer>();
+		static long Ms(double s) => (long)(s * 1000);
+
+		// O QUE VOLTA NO FIM (o `finally`): a forma, a maestria da furia, o relogio dela, o tanque e o chao.
+		string formaAntes = pl.Forma.Atual;
+		double maestriaAntes = pl.Forma.Maestria.De(Furia), kiAntes = pl.Ficha.Ki;
+		long furiaAntes = pl.FuriaAte;
+		bool koAntes = pl.Ficha.KO;
+		double cenaAntes = pl.CenaSegundos;
+		var liberadasAntes = new HashSet<int>(pl.Forma.Liberadas);
+		var estreiasAntes = new HashSet<int>(pl.Forma.EstreiaVista);
+
+		// UMA ALMA: um corpo forjado que morre DENTRO do Outro Mundo -- de pe e sem prazo (a primeira linha do `PassoDaMorte`).
+		ServerPlayer Alma(int i, string nome, Vec2 onde)
+		{
+			ServerPlayer a = ForjarCorpoDoAlem(forjados, i, nome, alem, onde);
+			daFamilia.Add(a);
+			a.Combate.Morrer(ignorarSeguro: true);
+			PassoDaMorte(a);
+			return a;
+		}
+		bool DePe(ServerPlayer a) => a.Ficha.dead && a.MortoDePe && !a.Ficha.KO && Alem.EhOAlem(a.Zone);
+		string Nome(ServerPlayer? o) => o?.Name ?? "ninguem";
+
+		// N TIQUES DO MOTORISTA DE PRODUCAO; diz se o fio contou "andando" em algum deles (a pergunta da `--formasteste`).
+		bool Dirigir(int tiques)
+		{
+			bool andando = false;
+			for (int i = 0; i < tiques; i++)
+			{
+				TickDosCorposSemDono(Dt);
+				andando |= EstadoDe(pl, NowMs()).Moving;
+			}
+			return andando;
+		}
+
+		try
+		{
+			Jandirus.Core.Forms.FormaDef? d = Jandirus.Core.Forms.Catalogo.Def(Furia);
+			bool chegou = pl.Ficha.dead && pl.MortoDePe && Alem.EhOAlem(pl.Zone) && !pl.Ficha.KO && pl.Cerebro == null && d != null;
+			AfirmarAlem("9f. (montagem) o host chega como o fantasma de pe do Outro Mundo, dono do proprio corpo, e o catalogo tem a forma lendaria",
+						chegou, $"morto={pl.Ficha.dead} dePe={pl.MortoDePe} zona={pl.Zone.Name} KO={pl.Ficha.KO} "
+								+ $"cerebro={(pl.Cerebro == null ? "nulo" : "outro")} legendary={(d == null ? "nao" : "sim")}");
+			if (!chegou || d == null) return;
+
+			// ---- a furia toma o corpo do fantasma, pelo tique dela ----
+			// SEM CENA, como na `--formasteste`: a cena desarma a furia e prende o corpo, e o toque no C da 9b'' pode ter deixado uma.
+			pl.CenaSegundos = 0;
+			pl.Ficha.Ki = pl.Ficha.MaxKi;
+			pl.FuriaAte = 0;
+			pl.PresaEngajada = 0;
+			pl.Forma.Maestria.Por(Furia, 0);
+			pl.Forma.Entrar(Furia);
+			AplicarForma(pl);
+			TickDaFuriaLendaria(pl, Dt);   // arma o relogio do controle
+			pl.FuriaAte -= Ms(Jandirus.Core.Forms.FuriaLendaria.SegundosDeControle(d, 0)) + 500;
+			TickDaFuriaLendaria(pl, Dt);   // o relogio virou: a furia assume
+			bool tomou = pl.CerebroDaPosse != null && SemAsRedeas(pl) && pl.Ficha.dead && pl.MortoDePe;
+			AfirmarAlem("9f. (montagem) a furia lendaria TOMA o corpo do fantasma pelo tique dela -- so o cadaver desarma a posse",
+						tomou, $"forma={pl.Forma.Atual} posse={(pl.CerebroDaPosse == null ? "nao" : "sim")} morto={pl.Ficha.dead} dePe={pl.MortoDePe}");
+			if (!tomou) return;
+
+			// ---- 9f1) SEM PRESA: o palco aberto, e o rumo da fera ----
+			Vec2? palco = PalcoAbertoPraAndar(pl, mesa, Dt, tiques: 20);
+			AfirmarAlem("9f. (montagem) o Outro Mundo tem um palco aberto pra furia andar, longe de todo corpo",
+						palco != null, "nao achei palco: a cena mediria a parede, e nao o passo da IA");
+			if (palco is not { } chao) return;
+			pl.Pos = chao;
+			Vec2 partiu = pl.Pos;
+			bool andou = Dirigir(20);
+			AfirmarAlem("9f1. **O FANTASMA POSSUIDO PELA FURIA ANDA SOZINHO** (o pedido 318) -- o corpo sai do lugar e o fio diz que ele anda",
+						(pl.Pos - partiu).LengthSquared > 1 && andou,
+						$"{partiu} -> {pl.Pos}, andando no fio={andou}, plano {pl.Cerebro?.Atual}, presa {pl.PresaEngajada}");
+
+			// ---- 9f2) COM PRESA: uma alma a 4 tiles, na faixa de chao longe de todo corpo ----
+			ZoneCollision? mapaDoAlem = MapaDaZonaOuCatalogo(alem);
+			(int X, int Y)? faixa = mapaDoAlem == null ? null
+				: AcharChaoDaVista(mapaDoAlem, alem, comprimento: 13, colunaDoMuro: -1, longeDe: null);
+			AfirmarAlem("9f. (montagem) o Outro Mundo tem uma faixa de 13 celulas de chao longe de todo corpo",
+						faixa != null, $"faixa {faixa?.ToString() ?? "nenhuma"}, mapa {(mapaDoAlem == null ? "nenhum" : "ok")}");
+			if (mapaDoAlem is not { } mapa || faixa is not { } f0) return;
+			Vec2 NaFaixa(int dx) => mapa.CentroDaCelula(f0.X + dx, f0.Y);
+
+			ServerPlayer almaA = Alma(60, "bancada: alma que a furia caca", NaFaixa(4));
+			pl.Pos = NaFaixa(0);
+			pl.PresaEngajada = 0;
+			float longe0 = Vec2.Distance(pl.Pos, almaA.Pos);
+			AfirmarAlem("9f. (montagem) a alma esta morta e de pe no Outro Mundo, a 4 tiles do fantasma",
+						DePe(almaA) && Math.Abs(longe0 - 4 * t) < 1f,
+						$"morta={almaA.Ficha.dead} dePe={almaA.MortoDePe} KO={almaA.Ficha.KO} a {longe0:0} px");
+			bool adotou = false;
+			float maisPerto = longe0;
+			for (int i = 0; i < 10; i++)
+			{
+				TickDosCorposSemDono(Dt);
+				adotou |= pl.PresaEngajada == almaA.Id;
+				// a menor distancia, e nao a do fim: o soco pode jogar a alma longe, e a "morte de novo" a leva pra mesa do Enma
+				if (almaA.Zone.Equals(pl.Zone)) maisPerto = Math.Min(maisPerto, Vec2.Distance(pl.Pos, almaA.Pos));
+			}
+			AfirmarAlem("9f2. ...e com uma alma a 4 tiles ele a ADOTA como presa e chega perto dela -- no Outro Mundo todo mundo e morto",
+						adotou && maisPerto < longe0 - t, $"presa {pl.PresaEngajada} (a alma e {almaA.Id}), de {longe0:0} px a {maisPerto:0} px");
+
+			// ---- 9f3) A PRESA ENGAJADA FICA: a alma B engajada a 4 tiles, e a C chega a 2 ----
+			almaA.Pos = mesa;   // longe da faixa: a conta e so entre a B e a C
+			ServerPlayer almaB = Alma(61, "bancada: alma engajada", NaFaixa(4));
+			ServerPlayer almaC = Alma(62, "bancada: alma que chega mais perto", NaFaixa(2));
+			pl.Pos = NaFaixa(0);
+			pl.PresaEngajada = almaB.Id;
+			AfirmarAlem("9f. (montagem) as duas almas estao mortas e de pe, a engajada a 4 tiles e a outra mais perto, a 2",
+						DePe(almaB) && DePe(almaC) && Vec2.Distance(pl.Pos, almaC.Pos) < Vec2.Distance(pl.Pos, almaB.Pos),
+						$"B dePe={DePe(almaB)} C dePe={DePe(almaC)}");
+			ServerPlayer? ficou = PresaDaFera(pl, soJogadores: false);
+			AfirmarAlem("9f3. ...e com a alma engajada, uma segunda alma que chega mais perto NAO rouba a presa (a furia larga so pela distancia)",
+						ficou == almaB, $"{Nome(ficou)} (a engajada e {almaB.Name}, a de perto e {almaC.Name})");
+
+			// ---- 9f4) CAIDO, PARA: o fantasma possuido em KO, de volta ao palco aberto ----
+			pl.Pos = chao;
+			pl.PresaEngajada = 0;
+			pl.Ficha.KO = true;
+			Vec2 caiu = pl.Pos;
+			bool andouCaido = Dirigir(10);
+			pl.Ficha.KO = false;
+			AfirmarAlem("9f4. ...e o fantasma possuido que cai em KO PARA -- a guarda do caido continua (o avesso, no mesmo corpo)",
+						(pl.Pos - caiu).LengthSquared <= 1 && !andouCaido, $"{caiu} -> {pl.Pos}, andando no fio={andouCaido}");
+
+			// (desfaz) a furia solta o corpo, e a forma volta a de antes
+			DevolverAsRedeas(pl);
+			pl.FuriaAte = 0;
+			pl.Forma.Entrar(formaAntes);
+			AplicarForma(pl);
+
+			// ---- 9f5) O OOZARU SELVAGEM DO FANTASMA, no palco aberto (achado de novo: a fera e outro corpo) ----
+			VirarFera(pl, Jandirus.Core.Forms.FormaOozaru.Regular);
+			TomarAsRedeas(pl);
+			// (2026-12-08, o integrador) SEM CENA, como na 9f1: o `VirarFera` arma os 4 s da cena do macaco, que so o `TickDaForma` abate, e
+			// em cena o corpo nao anda; no jogo a fera so assume depois dos 6 s de graca, com a cena acabada (a `ce1` reprovou a 9f5 assim)
+			pl.CenaSegundos = 0;
+			pl.PresaEngajada = 0;
+			Vec2? palcoDaFera = PalcoAbertoPraAndar(pl, mesa, Dt, tiques: 20);
+			bool fera = pl.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao && pl.CerebroDaPosse != null && pl.Ficha.dead && pl.MortoDePe;
+			AfirmarAlem("9f. (montagem) o fantasma virou Oozaru, a fera tomou o corpo dele, e ha um palco aberto pra ela andar",
+						fera && palcoDaFera != null, $"oozaru={pl.Oozaru} posse={(pl.CerebroDaPosse == null ? "nao" : "sim")} palco={palcoDaFera != null}");
+			if (!fera || palcoDaFera is not { } chaoDaFera) return;
+			pl.Pos = chaoDaFera;
+			Vec2 partiuAFera = pl.Pos;
+			_ = Dirigir(20);
+			AfirmarAlem("9f5. **O OOZARU SELVAGEM DO FANTASMA TAMBEM ANDA** -- a fera de pe do Outro Mundo e dirigida como a do vivo",
+						(pl.Pos - partiuAFera).LengthSquared > 1, $"{partiuAFera} -> {pl.Pos}, plano {pl.Cerebro?.Atual}");
+			DesfazerOozaru(pl, "a bancada desfez a fera.");
+
+			// ---- 9f6) O CADAVER NAO E PRESA: o fantasma em visita (o passe do Enma), entre os vivos ----
+			ZoneCollision? mapaDosVivos = MapaDaZonaOuCatalogo(zonaDosVivos);
+			(int X, int Y)? faixaViva = mapaDosVivos == null ? null
+				: AcharChaoDaVista(mapaDosVivos, zonaDosVivos, comprimento: 13, colunaDoMuro: -1, longeDe: null);
+			if (mapaDosVivos is { } mv && faixaViva is { } fv)
+			{
+				pl.Ficha.passe_do_enma_ate = NowMs() + 60_000;
+				MoveToZone(pl.Id, zonaDosVivos, mv.CentroDaCelula(fv.X, fv.Y));
+				ServerPlayer cadaver = ForjarCorpoDoAlem(forjados, 63, "bancada: cadaver ao lado da fera morta", zonaDosVivos,
+														 mv.CentroDaCelula(fv.X + 2, fv.Y));
+				daFamilia.Add(cadaver);
+				cadaver.Combate.Morrer(ignorarSeguro: true);
+				pl.PresaEngajada = 0;
+				AfirmarAlem("9f. (montagem) o fantasma em visita esta de pe entre os vivos, e o corpo a 2 tiles dele e CADAVER",
+							pl.EmVisita && pl.MortoDePe && !Alem.EhOAlem(pl.Zone) && EhCadaver(cadaver) && cadaver.Zone.Equals(pl.Zone),
+							$"visita={pl.EmVisita} dePe={pl.MortoDePe} zona={pl.Zone.Name} cadaver={EhCadaver(cadaver)}");
+				ServerPlayer? viuOCadaver = PresaDaFera(pl, soJogadores: false);
+				AfirmarAlem("9f6. (contra-exemplo) a fera MORTA nao adota o CADAVER a 2 tiles -- o morto dos 2 s no chao continua fora da caca",
+							viuOCadaver != cadaver, Nome(viuOCadaver));
+				pl.Ficha.passe_do_enma_ate = 0;
+				MoveToZone(pl.Id, alem, mesa);
+			}
+			else AfirmarAlem("9f. (montagem) o mundo dos vivos tem uma faixa de 13 celulas de chao longe de todo corpo", false,
+							 $"faixa {faixaViva?.ToString() ?? "nenhuma"}, mapa {(mapaDosVivos == null ? "nenhum" : "ok")}");
+
+			// ---- 9f7) O VIVO NAO MUDA: a fera viva no Outro Mundo, e uma alma a 2 tiles dela ----
+			ServerPlayer vivo = ForjarCorpoDoAlem(forjados, 64, "bancada: fera viva no Outro Mundo", alem, NaFaixa(8));
+			daFamilia.Add(vivo);
+			ServerPlayer almaD = Alma(65, "bancada: alma ao lado da fera viva", NaFaixa(10));
+			TomarAsRedeasDaFuria(vivo, d, 0);
+			vivo.PresaEngajada = 0;
+			AfirmarAlem("9f. (montagem) a fera VIVA no Outro Mundo, possuida pela furia, e a alma morta de pe a 2 tiles dela",
+						!vivo.Ficha.dead && vivo.CerebroDaPosse != null && DePe(almaD) && Math.Abs(Vec2.Distance(vivo.Pos, almaD.Pos) - 2 * t) < 1f,
+						$"viva={!vivo.Ficha.dead} posse={(vivo.CerebroDaPosse == null ? "nao" : "sim")} alma dePe={DePe(almaD)}");
+			ServerPlayer? viuAAlma = PresaDaFera(vivo, soJogadores: false);
+			AfirmarAlem("9f7. (contra-exemplo) a fera VIVA continua como era -- ela NAO adota a alma morta de pe a 2 tiles (o pedido 318 so muda o morto)",
+						viuAAlma == null, Nome(viuAAlma));
+		}
+		finally
+		{
+			// O HOST SAI COMO ENTROU: o fantasma de pe da mesa do Enma, dono do proprio corpo, na forma de antes.
+			if (pl.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao) DesfazerOozaru(pl, "a bancada desfez a fera.");
+			DevolverAsRedeas(pl);
+			pl.FuriaAte = furiaAntes;
+			pl.PresaEngajada = 0;
+			pl.Forma.Maestria.Por(Furia, maestriaAntes);
+			pl.Forma.Liberadas.Clear(); pl.Forma.Liberadas.UnionWith(liberadasAntes);
+			pl.Forma.EstreiaVista.Clear(); pl.Forma.EstreiaVista.UnionWith(estreiasAntes);
+			if (pl.Forma.Atual != formaAntes) pl.Forma.Entrar(formaAntes);
+			AplicarForma(pl);
+			pl.Ficha.KO = koAntes;
+			pl.CenaSegundos = cenaAntes;
+			pl.Ficha.Ki = kiAntes;
+			pl.Ficha.passe_do_enma_ate = 0;
+			pl.Moving = false;
+			if (pl.Ficha.dead && !Alem.EhOAlem(pl.Zone)) MoveToZone(pl.Id, alem, mesa);
+			else pl.Pos = mesa;
+			// OS CORPOS DESTA FAMILIA SAEM DO MUNDO AGORA (as familias de baixo procuram corpos no Outro Mundo e entre os vivos: o
+			// `Revive` da segunda metade da 9 pega o morto mais perto); o `finally` da bancada passa por eles de novo, sem efeito.
+			foreach (ServerPlayer f in daFamilia)
+			{
+				DevolverAsRedeas(f);
+				_npcsPraTirar.Remove(f);
+				_players.Remove(f.Id);
+				ZoneList(f.Zone.Hash).Remove(f);
+			}
 		}
 	}
 

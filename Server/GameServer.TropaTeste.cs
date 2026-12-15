@@ -26,6 +26,8 @@ namespace Jandirus.Server;
 ///       `SoldadoDerrotadoVoltaDeTeste`.
 ///   T6. A TROPA VAI EMBORA COM O CHEFE -- o Freeza cai, os soldados saem, e a esfera de um deles fica no chao onde ele estava. Contra:
 ///       `TropaFicaSemOChefeDeTeste`, `EsferaSomeComOSoldadoDeTeste`.
+///   T7. (2026-12-10, o pedido 379) O TIRO PERDIDO DO CHEFE -- o tiro do Freeza que pega um soldado acende o rancor dele (o impacto passa
+///       pelo funil de agressao), e a busca do soldado nao poe o chefe como presa. Contra: o mutante 379.5 (a guarda do passo 1 fora).
 /// O MUNDO VOLTA COMO ESTAVA: as esferas voltam pro lugar (e pro disco), os corpos da bancada saem e a testemunha volta pra onde estava.
 /// </summary>
 public sealed partial class GameServer
@@ -362,6 +364,36 @@ public sealed partial class GameServer
 				AfirmarCh("CONTRA-EXEMPLO (defeito injetado: o derrotado levanta e continua): ele segue no mundo -- a regua de T5 REPROVA",
 						  _players.ContainsKey(s5b.Id));
 			}
+
+			// ---------------------------------------------------------- T7. o tiro perdido do chefe (2026-12-10, o pedido 379)
+			// O impacto do tiro de ki passa pelo funil de agressao (`MarcarAgressao`) e acende o rancor de quem ele pega: o tiro do Freeza que
+			// pega um soldado no caminho acende o rancor do soldado contra o PROPRIO chefe, e o passo 1 da busca (`EscolherOAlvoDoSoldado`)
+			// o mandaria cacar o chefe -- por isso o passo 1 deixa de fora o chefe de saga (`DaSaga`). Pelas portas de producao: o Freeza nasce
+			// pela saga, o soldado pelo `NascerSoldado`, o tiro e o `Disparar` + `Acertar` (invisivel, sem empurrao, sem dano que conte) e a
+			// busca e a da mente do soldado. Nenhum tique; o Freeza fica no mundo ate o `SagasLimpas` do `finally`.
+			SagasLimpas();
+			if (_players.TryGetValue(SagaComOChefeNoMundo(elo.Id, "freeza_namek").Ec.Corpo, out ServerPlayer? f7)
+				&& CantoVazioDeNamek(mapa, namek, 10) is { } a7 && SoldadoNoPonto(elo, tropa, namek, a7) is { } s7)
+			{
+				daBancada.Add(s7);
+				SoldadoDaTropa reg7 = _tropa[s7.Id];
+				f7.Pos = a7 + new Vec2(4 * t, 0);
+				Jandirus.Core.Combat.Projetil p7 = Disparar(f7, new Jandirus.Core.Combat.ReceitaDeProjetil
+				{
+					Tipo = Jandirus.Core.Combat.TipoDeProjetil.Blast, BaseDano = 0.000001, Velocidade = 1, AlcanceTiles = 30,
+					Deflectivel = false, Empurra = false, Invisivel = true,
+				});
+				Acertar(p7, s7);
+				if (p7.Vivo) Matar(p7, Jandirus.Core.Combat.FimDeProjetil.Apagou);
+				bool acendeu = s7.UltimoAgressor == f7.Id && NowMs() < s7.RancorAte && f7.Papel is { DaSaga: true }
+							   && PresaDoSoldado(s7, f7, RaioDePerseguicao);
+				EscolherOAlvoDoSoldado(s7, reg7);
+				AfirmarCh("T7. (379) **O TIRO PERDIDO DO CHEFE NAO VIRA O SOLDADO CONTRA ELE**: o tiro do Freeza que pega um soldado da tropa "
+						  + "acende o rancor dele (o impacto passa pelo funil) -- e a busca do soldado nao poe o proprio chefe como presa",
+						  acendeu && reg7.Presa != f7.Id,
+						  $"rancor aceso pelo chefe {acendeu} (agressor #{s7.UltimoAgressor}); presa #{reg7.Presa}; o Freeza e #{f7.Id}");
+			}
+			else AfirmarCh("(montagem) o Freeza da saga em Namek e um soldado num canto vazio pra T7", false);
 			pl.Pos = ondeFica;
 		}
 		finally

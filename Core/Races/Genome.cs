@@ -143,14 +143,9 @@ public sealed class Genome
 	public double StartingBp(StatBlock stats, Random rng, double bpPai = 0, double bpMae = 0)
 	{
 		// caso cravado no DM: o Frost Demon mutante ignora a semente e nasce enorme
-		if (Class == "Mutant Frost Demon") return rng.Next(1_000_000, 3_000_001);
+		if (Class == "Mutant Frost Demon") return rng.Next(MutanteMin, MutanteMax + 1);
 
-		double sbp = stats.Misc.GetValueOrDefault("Starting BP");
-		if (sbp <= 0) sbp = 1;
-
-		int lo = (int)(1 / sbp * 100);
-		int hi = (int)(200 * sbp);
-		if (hi <= lo) hi = lo + 1;
+		(double sbp, int lo, int hi) = FaixaDaSemente(stats);
 		double bp = sbp / 10.0 + rng.Next(lo, hi) / 100.0;
 
 		// heranca: uma fracao do poder de cada progenitor, aplicada DEPOIS da semente
@@ -158,6 +153,31 @@ public sealed class Genome
 		if (bpMae > 0) bp += rng.Next((int)(bpMae / 24), Math.Max((int)(bpMae / 6), (int)(bpMae / 24) + 1));
 
 		return Math.Max(1, bp);
+	}
+
+	private const int MutanteMin = 1_000_000, MutanteMax = 3_000_000;
+
+	/// <summary>A semente (o "Starting BP" do bloco) e a faixa do sorteio do <see cref="StartingBp"/>.</summary>
+	private static (double Sbp, int Lo, int Hi) FaixaDaSemente(StatBlock stats)
+	{
+		double sbp = stats.Misc.GetValueOrDefault("Starting BP");
+		if (sbp <= 0) sbp = 1;
+
+		int lo = (int)(1 / sbp * 100);
+		int hi = (int)(200 * sbp);
+		if (hi <= lo) hi = lo + 1;
+		return (sbp, lo, hi);
+	}
+
+	/// <summary>
+	/// (2026-12-08, o pedido 325) O MAIOR BP com que este genoma nasce pela semente -- o teto do sorteio do <see cref="StartingBp"/>, sem
+	/// a heranca dos pais. O marco das sagas usa este teto pro personagem de antes do pedido, que nao guardou o BP de nascimento.
+	/// </summary>
+	public double TetoDoStartingBp(StatBlock stats)
+	{
+		if (Class == "Mutant Frost Demon") return MutanteMax;
+		(double sbp, _, int hi) = FaixaDaSemente(stats);
+		return sbp / 10.0 + (hi - 1) / 100.0;
 	}
 }
 

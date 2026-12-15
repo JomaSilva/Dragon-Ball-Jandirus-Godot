@@ -431,7 +431,8 @@ public partial class JanelaDaEstatua : CanvasLayer
 			bool cabe = ConfigDaEstatua.CabeNosPedidos(d, pedidos);
 			bool ligado = cabe && !_cfg.Desligados.Contains(d.Id);
 			l.Caixa.Disabled = !cabe;
-			l.Desc.Text = cabe ? Desejos.DescricaoNoDragao(d, fator, marcos, temCriador: true)
+			// (2026-12-09, o pedido 359) com os pedidos escolhidos: a riqueza das esferas comuns se divide por eles (a mesma conta do desejo)
+			l.Desc.Text = cabe ? Desejos.DescricaoNoDragao(d, fator, marcos, temCriador: true, pedidosDoSet: pedidos)
 				: "Só em dragões de até 2 pedidos: com 3, ele sai da lista.";
 			l.Caixa.AddThemeColorOverride("font_color", ligado ? Tema.Texto : Tema.TextoFraco);
 			l.Cartao.AddThemeStyleboxOverride("panel", ligado

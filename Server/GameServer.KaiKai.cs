@@ -29,6 +29,12 @@ namespace Jandirus.Server;
 ///      VER o efeito -- ele e desenhado no corpo, e o corpo tem de estar na tela de quem olha.
 ///   4. Mundo gerado que o servidor ainda nao tem (ninguem esta nele agora): o salto ESPERA a geracao, como o pouso
 ///      (`PousarEmProcedural`), sem cobrar nada antes de ir, e so avisa se ela demorar.
+///
+/// (2026-12-07, o pedido 312) O DEVIL BRINGER E ESTE MESMO FUNIL. O dono: "esse poder do demonic deveria ser igual ao kai kai q ja
+/// funciona perfeitamente no game". Os dois passam pelo <see cref="SaltarPelaTela"/> com um <see cref="SaltoPelaTela"/> cada: a tela
+/// (`KaiKai.TelaKaiKai` / `KaiKai.TelaDevilBringer`), os destinos fixos (os doze do Kai Kai; os onze do Devil Bringer, sem o Ceu) e o
+/// emote. O preco, o clarao, a espera e o livro de batismo sao os mesmos. O Rasgo Dimensional, o Atalho Sagrado e o juiz abrem a mesma
+/// tela (<see cref="MandarATelaDeDestinos"/>) com as regras deles.
 /// ======================================================================
 /// </summary>
 public partial class GameServer
@@ -68,8 +74,8 @@ public partial class GameServer
 	/// <summary>DEFEITO INJETADO: a espera de um mundo que nao nasce nao avisa nem desiste.</summary>
 	internal static bool KaiKaiEsperaMudaDeTeste;
 
-	/// <summary>A BANCADA ESCUTA A LISTA QUE VAI PRA TELA (corpo forjado nao tem Peer). Nula em jogo.</summary>
-	internal static List<(int Quem, List<DestinoDoKaiKai> Lista)>? EscutaDoKaiKai;
+	/// <summary>A BANCADA ESCUTA A LISTA QUE VAI PRA TELA, com o verbo da tela (corpo forjado nao tem Peer). Nula em jogo.</summary>
+	internal static List<(int Quem, string Verbo, List<DestinoDoKaiKai> Lista)>? EscutaDoKaiKai;
 
 	/// <summary>
 	/// (2026-10-27, o pedido 135) O PRECO DO KAI KAI, em Ki: o <see cref="KaiKai.Custo"/> do Ki maximo de um Kai RECEM-NASCIDO, pelo funil
@@ -105,6 +111,8 @@ public partial class GameServer
 		public required ZoneKey Zona;
 		public required string Chave;
 		public required string Nome;
+		/// <summary>(2026-12-07, o pedido 312) Por qual tela o salto veio: as frases, a porta e a lista da espera sao as dela.</summary>
+		public required SaltoPelaTela Salto;
 		public FaseDoKaiKai Fase;
 		/// <summary>O corpo celeste do mundo gerado que se espera (o `MundoDaZona` encomenda a geracao com ele).</summary>
 		public PlanetaNoEspaco Corpo;
@@ -122,27 +130,50 @@ public partial class GameServer
 
 	private const string EmoteDoKaiKai = "parece estar se concentrando... grita 'Kai Kai!' e some!";
 
+	/// <summary>(2026-12-07, o pedido 312) O emote do Devil Bringer (`demon.dm:180` e o rasgo), o mesmo de antes do pedido.</summary>
+	private const string EmoteDoDevilBringer = "parece estar se concentrando... rasga um buraco na realidade e some!";
+
+	/// <summary>
+	/// (2026-12-07, o pedido 312) O QUE MUDA ENTRE O KAI KAI E O DEVIL BRINGER: a tela, os destinos fixos e o emote -- e mais nada. As
+	/// duas instancias sao propriedades de corpo (e nao campos estaticos): a lista fixa mora noutro arquivo do `GameServer`, e a ordem
+	/// dos inicializadores estaticos entre arquivos parciais nao e definida.
+	/// </summary>
+	private sealed record SaltoPelaTela(TelaDeDestinos Tela, string[] Fixos, string Emote);
+
+	private static SaltoPelaTela SaltoDoKaiKai => new(KaiKai.TelaKaiKai, DestinosDoKaiKaiG11, EmoteDoKaiKai);
+
+	private static SaltoPelaTela SaltoDoDevilBringer => new(KaiKai.TelaDevilBringer, DestinosDoDevilBringerG11, EmoteDoDevilBringer);
+
 	// =====================================================================
 	// O VERBO
 	// =====================================================================
 	private void KaiKaiG11(ServerPlayer pl, string arg)
 	{
 		if (RecusarPelaMenteFragmentada(pl)) return;
+		SaltarPelaTela(pl, arg, SaltoDoKaiKai);
+	}
+
+	/// <summary>
+	/// O SALTO PELA TELA -- o corpo do Kai Kai, e desde 2026-12-07 (o pedido 312) tambem o do Devil Bringer: sem destino manda a lista
+	/// pra tela; com destino, confere e salta. O que muda entre os dois vem em <paramref name="s"/>.
+	/// </summary>
+	private void SaltarPelaTela(ServerPlayer pl, string arg, SaltoPelaTela s)
+	{
 		// A PORTA ANTES DA LISTA (`kai.dm:114-115`). No clique ela e perguntada de novo: entre a tela aberta e o botao da pra ter
 		// gastado Ki, levado um agarrao ou caido. (2026-10-27, o pedido 135) O pedagio e o preco do salto, e nao mais o Ki cheio.
-		if (!PortaDoSaltoDePlaneta(pl, kiCheio: true, custoFixo: CustoDoKaiKai)) return;
+		if (!PortaDoSaltoDePlaneta(pl, kiCheio: true, fixo: (CustoDoKaiKai, s.Tela.ONome))) return;
 
-		List<DestinoDoKaiKaiNoServidor> todos = TodosOsDestinosDoKaiKai(pl);
+		List<DestinoDoKaiKaiNoServidor> todos = TodosOsDestinosDoKaiKai(pl, s.Fixos);
 		if (arg.Length == 0)
 		{
-			MandarATelaDoKaiKai(pl, [.. todos.Where(DaTela)]);
+			MandarATelaDoKaiKai(pl, s.Tela, [.. todos.Where(DaTela).Select(d => d.Fio)]);
 			return;
 		}
 
-		if (DestinoPedidoAoKaiKai(pl, arg, todos) is not { } d) return;
+		if (DestinoPedidoAoKaiKai(pl, arg, todos, s.Tela) is not { } d) return;
 		if (d.Morto && !KaiKaiListaODestruidoDeTeste)
 		{
-			Avisar(pl, $"{d.Fio.Nome} não existe mais: o Kai Kai não chega lá.");
+			Avisar(pl, string.Format("{0} não existe mais: {1} não chega lá.", d.Fio.Nome, s.Tela.ONome));
 			return;
 		}
 		if (d.Fio.Aqui)
@@ -158,7 +189,7 @@ public partial class GameServer
 		// antes caia na agua de Namek). O mesmo ponto do Devil Bringer e do Rasgo: ver `ChegadaDoSaltoDePlaneta`.
 		if (!d.Fio.Gerado)
 		{
-			ComecarOSaltoDoKaiKai(pl, d.Zona, d.Fio.Chave, d.Fio.Nome, ChegadaDoSaltoDePlaneta(d.Zona));
+			ComecarOSaltoDoKaiKai(pl, d.Zona, d.Fio.Chave, d.Fio.Nome, ChegadaDoSaltoDePlaneta(d.Zona), s);
 			return;
 		}
 
@@ -171,12 +202,12 @@ public partial class GameServer
 		}
 		if (KaiKaiNaoEsperaOMundoDeTeste)
 		{
-			ComecarOSaltoDoKaiKai(pl, d.Zona, d.Fio.Chave, d.Fio.Nome, SpawnPos);
+			ComecarOSaltoDoKaiKai(pl, d.Zona, d.Fio.Chave, d.Fio.Nome, SpawnPos, s);
 			return;
 		}
 		if (MundoDaZona(d.Zona, achado.Corpo) is { } viva)
 		{
-			ComecarOSaltoDoKaiKai(pl, d.Zona, d.Fio.Chave, d.Fio.Nome, viva.Chegada);
+			ComecarOSaltoDoKaiKai(pl, d.Zona, d.Fio.Chave, d.Fio.Nome, viva.Chegada, s);
 			return;
 		}
 
@@ -185,7 +216,7 @@ public partial class GameServer
 		if (KaiKaiCobraNaEsperaDeTeste) pl.Ficha.Ki = 0;
 		_kaiKaiEmCurso[pl.Id] = new KaiKaiEmCurso
 		{
-			Quem = pl, Zona = d.Zona, Chave = d.Fio.Chave, Nome = d.Fio.Nome,
+			Quem = pl, Zona = d.Zona, Chave = d.Fio.Chave, Nome = d.Fio.Nome, Salto = s,
 			Fase = FaseDoKaiKai.EsperandoOMundo, Corpo = achado.Corpo, Desde = NowMs(),
 		};
 		GD.Print($"[kaikai] {pl.Name} espera {d.Zona} nascer pra saltar");
@@ -195,14 +226,14 @@ public partial class GameServer
 	// A LISTA
 	// =====================================================================
 	/// <summary>
-	/// TODOS OS DESTINOS, os mortos inclusive (marcados): os doze de sempre que tem mapa neste servidor, na ordem do DM, e os mundos
-	/// gerados do livro de batismo -- o que algum jogador pisou --, por nome. O nome e o que o jogador le: o batismo, se houver; senao
-	/// o de sempre (<see cref="KaiKai.NomePadrao"/>) ou o do mundo gerado.
+	/// TODOS OS DESTINOS, os mortos inclusive (marcados): os fixos que tem mapa neste servidor, na ordem do DM (os doze do Kai Kai; os
+	/// onze do Devil Bringer -- 2026-12-07, o pedido 312), e os mundos gerados do livro de batismo -- o que algum jogador pisou --, por
+	/// nome. O nome e o que o jogador le: o batismo, se houver; senao o de sempre (<see cref="KaiKai.NomePadrao"/>) ou o do mundo gerado.
 	/// </summary>
-	private List<DestinoDoKaiKaiNoServidor> TodosOsDestinosDoKaiKai(ServerPlayer pl)
+	private List<DestinoDoKaiKaiNoServidor> TodosOsDestinosDoKaiKai(ServerPlayer pl, string[] fixos)
 	{
 		var lista = new List<DestinoDoKaiKaiNoServidor>();
-		foreach (string d in DestinosDoKaiKaiG11)
+		foreach (string d in fixos)
 		{
 			if (_catalogo?.Get(d) == null) continue;   // sem mapa neste servidor nao ha onde chegar
 			ZoneKey z = ZoneKey.Premade(d);
@@ -233,26 +264,42 @@ public partial class GameServer
 	/// <summary>O que aparece na tela: o planeta destruido nao (decisao do dono).</summary>
 	private static bool DaTela(DestinoDoKaiKaiNoServidor d) => !d.Morto || KaiKaiListaODestruidoDeTeste;
 
-	/// <summary>A lista vai pra TELA de quem pediu, e uma linha no chat diz onde ela esta.</summary>
-	private void MandarATelaDoKaiKai(ServerPlayer pl, List<DestinoDoKaiKaiNoServidor> daTela)
+	/// <summary>
+	/// A lista vai pra TELA de quem pediu, e uma linha no chat diz onde ela esta. (2026-12-07, o pedido 312) A tela e a do verbo que
+	/// pediu (<paramref name="tela"/>): o fio leva o verbo, e o clique volta como `verbo:chave`.
+	/// </summary>
+	private void MandarATelaDoKaiKai(ServerPlayer pl, TelaDeDestinos tela, List<DestinoDoKaiKai> fio)
 	{
 		if (KaiKaiListaNoChatDeTeste)
 		{
-			Avisar(pl, $"o Kai Kai alcanca: {string.Join(", ", daTela.Select(d => d.Fio.Chave))}");
-			Avisar(pl, "para ir: Kai_Kai:<destino>");
+			Avisar(pl, $"{tela.ONome} alcanca: {string.Join(", ", fio.Select(d => d.Chave))}");
+			Avisar(pl, $"para ir: {tela.Verbo}:<destino>");
 			return;
 		}
-		List<DestinoDoKaiKai> fio = [.. daTela.Select(d => d.Fio)];
-		EscutaDoKaiKai?.Add((pl.Id, fio));
+		EscutaDoKaiKai?.Add((pl.Id, tela.Verbo, fio));
 		if (pl.Peer != null)
 		{
 			NetDataWriter w = Protocol.Begin(Protocol.S2C.DestinosDoKaiKai);
-			FioDoKaiKai.Escrever(w, fio);
+			FioDoKaiKai.Escrever(w, tela.Verbo, fio);
 			pl.Peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 		}
 		// A LINHA DO CHAT e tambem o que o verbo "responde" a quem nao tem tela (a bancada do catalogo aperta o verbo nu num corpo
 		// sem cliente e exige uma resposta).
-		Avisar(pl, "para onde? Escolha o destino na tela do Kai Kai.");
+		Avisar(pl, string.Format("para onde? Escolha o destino na tela {0}.", tela.NaTela));
+	}
+
+	/// <summary>
+	/// (2026-12-07, o pedido 312) A TELA DOS SALTOS DE LISTA FIXA (o Rasgo Dimensional, o Atalho Sagrado, o juiz): os destinos que tem
+	/// mapa neste servidor, com o nome que o jogador le e o "voce esta aqui"; sem mundo gerado. A porta e o preco de cada um continuam
+	/// no verbo dele, antes de chegar aqui; o clique volta pelo mesmo verbo, que confere tudo de novo.
+	/// </summary>
+	private void MandarATelaDeDestinos(ServerPlayer pl, TelaDeDestinos tela, IEnumerable<string> zonas)
+	{
+		List<DestinoDoKaiKai> fio = [];
+		foreach (string z in zonas)
+			if (_catalogo?.Get(z) != null)
+				fio.Add(new DestinoDoKaiKai(z, _batismos.NomeVisto(z, KaiKai.NomePadrao(z)), Gerado: false, Aqui: pl.Zone.Equals(ZoneKey.Premade(z))));
+		MandarATelaDoKaiKai(pl, tela, fio);
 	}
 
 	/// <summary>
@@ -260,7 +307,7 @@ public partial class GameServer
 	/// sem caixa e sem sublinhado. Nome que aponta mais de um mundo recusa: mundo gerado repete nome, e o batismo de um pode ser o
 	/// nome de outro. Nulo = ja falou por que.
 	/// </summary>
-	private DestinoDoKaiKaiNoServidor? DestinoPedidoAoKaiKai(ServerPlayer pl, string arg, List<DestinoDoKaiKaiNoServidor> todos)
+	private DestinoDoKaiKaiNoServidor? DestinoPedidoAoKaiKai(ServerPlayer pl, string arg, List<DestinoDoKaiKaiNoServidor> todos, TelaDeDestinos tela)
 	{
 		foreach (DestinoDoKaiKaiNoServidor d in todos)
 			if (string.Equals(d.Fio.Chave, arg, StringComparison.OrdinalIgnoreCase)) return d;
@@ -269,12 +316,12 @@ public partial class GameServer
 			[.. todos.Where(d => KaiKai.MesmoNome(d.Fio.Nome, arg) || KaiKai.MesmoNome(d.Zona.Name, arg))];
 		if (iguais.Count == 0)
 		{
-			Avisar(pl, $"o Kai Kai não alcança '{arg}'.");
+			Avisar(pl, string.Format("{0} não alcança '{1}'.", tela.ONome, arg));
 			return null;
 		}
 		if (iguais.Count > 1 && !KaiKaiNomeRepetidoEscolheDeTeste)
 		{
-			Avisar(pl, $"há mais de um mundo chamado '{arg}': escolha na tela do Kai Kai.");
+			Avisar(pl, string.Format("há mais de um mundo chamado '{0}': escolha na tela {1}.", arg, tela.NaTela));
 			return null;
 		}
 		return iguais[0];
@@ -285,16 +332,17 @@ public partial class GameServer
 	// =====================================================================
 	/// <summary>
 	/// O SALTO DECIDIDO: paga (o preco do salto -- <see cref="CustoDoKaiKai"/>, o pedido 135 --, a recarga, o emote e a carona --
-	/// `PagarOSaltoDePlaneta`, o mesmo do RiftTeleport e do Devil Bringer), pisca na saida e espera <see cref="KaiKai.AtrasoDaSaidaMs"/> pra
-	/// sumir: o clarao e desenhado no corpo, e quem fica so o ve se o corpo ainda estiver na zona dele.
+	/// `PagarOSaltoDePlaneta`, o mesmo do RiftTeleport e do Atalho Sagrado), pisca na saida e espera <see cref="KaiKai.AtrasoDaSaidaMs"/>
+	/// pra sumir: o clarao e desenhado no corpo, e quem fica so o ve se o corpo ainda estiver na zona dele. (2026-12-07, o pedido 312) O
+	/// emote e o de <paramref name="s"/>; o preco e o mesmo pros dois.
 	/// </summary>
-	private void ComecarOSaltoDoKaiKai(ServerPlayer pl, ZoneKey zona, string chave, string nome, Vec2 ponto)
+	private void ComecarOSaltoDoKaiKai(ServerPlayer pl, ZoneKey zona, string chave, string nome, Vec2 ponto, SaltoPelaTela s)
 	{
-		List<ServerPlayer> caronas = PagarOSaltoDePlaneta(pl, kiCheio: true, comCarona: true, EmoteDoKaiKai, custoFixo: CustoDoKaiKai);
+		List<ServerPlayer> caronas = PagarOSaltoDePlaneta(pl, kiCheio: true, comCarona: true, s.Emote, custoFixo: CustoDoKaiKai);
 		ClaraoDoKaiKai(pl, caronas);
 		var e = new KaiKaiEmCurso
 		{
-			Quem = pl, Zona = zona, Chave = chave, Nome = nome,
+			Quem = pl, Zona = zona, Chave = chave, Nome = nome, Salto = s,
 			Fase = FaseDoKaiKai.Saindo, Ponto = ponto, Caronas = caronas, Desde = NowMs(),
 		};
 		_kaiKaiEmCurso[pl.Id] = e;
@@ -317,9 +365,10 @@ public partial class GameServer
 		}
 		List<ServerPlayer> caronas = [.. e.Caronas.Where(c => _players.ContainsKey(c.Id) && !c.Ficha.dead && PorQueNaoSaiDaqui(c).Length == 0)];
 		Saltar(pl, e.Zona, e.Ponto, caronas, "te leva junto no teleporte.");
+		// (2026-12-07, o pedido 312) sem o "sem uma gota de energia": desde o pedido 135 o salto cobra so o preco, e a frase mentia
 		Avisar(pl, caronas.Count == 0
-			? $"voce reaparece em {e.Nome}, sem uma gota de energia."
-			: $"voce reaparece em {e.Nome} com {caronas.Count} pessoa{(caronas.Count == 1 ? "" : "s")} a tiracolo, sem uma gota de energia.");
+			? $"voce reaparece em {e.Nome}."
+			: $"voce reaparece em {e.Nome}, com {caronas.Count} pessoa{(caronas.Count == 1 ? "" : "s")} a tiracolo.");
 		GD.Print($"[kaikai] {pl.Name} saltou ate {e.Nome} ({e.Zona}) com {caronas.Count} de carona");
 
 		e.Caronas = caronas;
@@ -393,13 +442,13 @@ public partial class GameServer
 		if (MundoDaZona(e.Zona, e.Corpo) is { } viva)
 		{
 			_kaiKaiEmCurso.Remove(pl.Id);
-			if (!PortaDoSaltoDePlaneta(pl, kiCheio: true, custoFixo: CustoDoKaiKai)) return;
-			if (!TodosOsDestinosDoKaiKai(pl).Exists(d => d.Fio.Chave == e.Chave && DaTela(d)))
+			if (!PortaDoSaltoDePlaneta(pl, kiCheio: true, fixo: (CustoDoKaiKai, e.Salto.Tela.ONome))) return;
+			if (!TodosOsDestinosDoKaiKai(pl, e.Salto.Fixos).Exists(d => d.Fio.Chave == e.Chave && DaTela(d)))
 			{
-				Avisar(pl, $"{e.Nome} não existe mais: o Kai Kai não chega lá.");
+				Avisar(pl, string.Format("{0} não existe mais: {1} não chega lá.", e.Nome, e.Salto.Tela.ONome));
 				return;
 			}
-			ComecarOSaltoDoKaiKai(pl, e.Zona, e.Chave, e.Nome, viva.Chegada);
+			ComecarOSaltoDoKaiKai(pl, e.Zona, e.Chave, e.Nome, viva.Chegada, e.Salto);
 			return;
 		}
 		if (KaiKaiEsperaMudaDeTeste) return;
@@ -408,13 +457,13 @@ public partial class GameServer
 		if (esperou >= KaiKai.TetoDaEsperaMs)
 		{
 			_kaiKaiEmCurso.Remove(pl.Id);
-			Avisar(pl, $"{e.Nome} não terminou de se formar: o Kai Kai foi desfeito, e o seu Ki ficou com você.");
+			Avisar(pl, string.Format("{0} não terminou de se formar: {1} foi desfeito, e o seu Ki ficou com você.", e.Nome, e.Salto.Tela.ONome));
 			return;
 		}
 		if (!e.Avisado && esperou >= KaiKai.EsperaSemAvisoMs)
 		{
 			e.Avisado = true;
-			Avisar(pl, $"{e.Nome} ainda está se formando: o Kai Kai sai assim que ele existir.");
+			Avisar(pl, string.Format("{0} ainda está se formando: {1} sai assim que ele existir.", e.Nome, e.Salto.Tela.ONome));
 		}
 	}
 

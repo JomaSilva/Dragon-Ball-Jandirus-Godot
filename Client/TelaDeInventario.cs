@@ -112,6 +112,43 @@ public partial class TelaDeInventario : CanvasLayer
 
 	/// <summary>O painel de acoes do item clicado. Nulo = nenhum item aberto.</summary>
 	private PanelContainer? _acoes;
+	internal PanelContainer? PainelDasAcoesDeTeste => _acoes;
+
+	// (2026-12-15, o pedido 388) A lista inteira acompanha o slot. Cabendo, mantem o tamanho natural e a roda nao muda o zoom.
+	private void ExibirAcoes(Control perto, VBoxContainer caixa)
+	{
+		PanelContainer painel = _acoes!;
+		var rolagem = new ScrollContainer { Name = "RolagemDasAcoes", FollowFocus = true };
+		caixa.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		rolagem.AddChild(caixa);
+		painel.AddChild(rolagem);
+		_raiz.AddChild(painel);
+		void Ajustar()
+		{
+			if (_acoes != painel || !IsInstanceValid(perto) || !perto.IsInsideTree()) return;
+			Vector2 conteudo = caixa.GetCombinedMinimumSize();
+			Vector2 tela = _raiz.Size;
+			float altura = Mathf.Min(conteudo.Y, Mathf.Min(264, Mathf.Max(1, tela.Y - 32)));
+			float barra = altura < conteudo.Y ? rolagem.GetVScrollBar().GetCombinedMinimumSize().X + 4 : 0;
+			float largura = Mathf.Min(conteudo.X + barra, Mathf.Max(1, tela.X - 32));
+			painel.CustomMinimumSize = new Vector2(largura + 16, altura + 16);
+			painel.ResetSize();
+			Vector2 slot = perto.GlobalPosition - _raiz.GlobalPosition;
+			painel.Position = LugarDasAcoes(tela, painel.Size, slot);
+		}
+		caixa.MinimumSizeChanged += Ajustar;
+		_raiz.Resized += Ajustar;
+		painel.TreeExiting += () => _raiz.Resized -= Ajustar;
+		Ajustar();
+	}
+
+	internal static Vector2 LugarDasAcoes(Vector2 tela, Vector2 painel, Vector2 slot)
+	{
+		float direita = slot.X + LadoDoSlot + 6, esquerda = slot.X - painel.X - 6;
+		float x = direita + painel.X <= tela.X - 8 ? direita : esquerda;
+		return new Vector2(Mathf.Clamp(x, 8, Mathf.Max(8, tela.X - painel.X - 8)),
+			Mathf.Clamp(slot.Y, 8, Mathf.Max(8, tela.Y - painel.Y - 8)));
+	}
 
 	public override void _Ready()
 	{
@@ -122,7 +159,8 @@ public partial class TelaDeInventario : CanvasLayer
 		if (GameClient.Instance is { } cli)
 		{
 			cli.MochilaMudou += AoMudarMochila;
-			cli.CarteiraMudou += AoMudarMochila;   // a fileira da carteira mostra os dois saldos
+			// (2026-12-11, o pedido 362) a carteira reescreve so os dois botoes de largar, no lugar -- ver `AoMudarCarteira`
+			cli.CarteiraMudou += AoMudarCarteira;   // a fileira da carteira mostra os dois saldos
 			cli.SaqueAberto += AbrirSaque;
 			cli.AtributosRecebidos += AoMudarAtributos;   // (2026-10-18) qual peso esta vestido, a % guardada e os degraus do corpo chegam pela ficha lenta
 			cli.PeerLeft += AoSairDoMundo;   // (2026-12-05, o pedido 293) o corpo revistado saiu: a tela dele fecha
@@ -135,7 +173,7 @@ public partial class TelaDeInventario : CanvasLayer
 		if (Instancia == this) Instancia = null;
 		if (GameClient.Instance is not { } cli) return;
 		cli.MochilaMudou -= AoMudarMochila;
-		cli.CarteiraMudou -= AoMudarMochila;
+		cli.CarteiraMudou -= AoMudarCarteira;
 		cli.SaqueAberto -= AbrirSaque;
 		cli.AtributosRecebidos -= AoMudarAtributos;
 		cli.PeerLeft -= AoSairDoMundo;
@@ -158,6 +196,38 @@ public partial class TelaDeInventario : CanvasLayer
 
 	private void AoMudarMochila() { if (_raiz.Visible) Redesenhar(); }
 
+	/// <summary>DEFEITO INJETADO (bancada --diagminerar, a fase 3b): a carteira que chega redesenha a tela inteira, como ate 2026-12-11
+	/// (o pedido 362) -- o painel de acoes aberto fecha, e o clique que atravessa a carteira se perde. Desligado no jogo.</summary>
+	public static bool CarteiraRedesenhaTudoDeTeste;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 362) A CARTEIRA CHEGOU: so os dois botoes de largar se reescrevem, no lugar -- o saldo no texto, e apagados
+	/// sem saldo. O dono: *"estudar , mineirar etc, forca o menu inteiro do inventario atualizar entao vc n consegue clicar direito nas
+	/// opcoes sem elas fecharem [...] pode atualizar os zeni no inventario mas n ao ponto de fechar as opcoes ao clicar em um item"*.
+	/// Minerando ou estudando a carteira chega uma vez por segundo (e a cada arvore derrubada, a cada rocha quebrada), e ela ia pelo
+	/// `AoMudarMochila`: o `Redesenhar` fecha o painel de acoes e solta todos os slots, e o clique que atravessava uma carteira (o
+	/// `Pressed` sai no soltar do mouse) soltava num botao que ja nao existia. Na mochila de um caido a fileira e a carteira DELE, e na
+	/// tela do deposito e o botao de guardar: nenhum e de largar, e nada muda -- nem o botao de voltar ao deposito, na minha mochila. A
+	/// mochila que muda de verdade (`MochilaMudou`) continua redesenhando tudo.
+	/// </summary>
+	private void AoMudarCarteira()
+	{
+		if (CarteiraRedesenhaTudoDeTeste) { AoMudarMochila(); return; }
+		foreach (Button daFileira in BotoesDe(_carteira))
+			if (daFileira.HasMeta("largar")) EscreverOSaldo(daFileira);
+	}
+
+	/// <summary>(2026-12-11, o pedido 362) Um botao de largar -- o meta `largar`: falso o do zeni, verdadeiro o dos recursos -- com o
+	/// saldo de agora: a frase de sempre, e apagado sem saldo. Uma fonte so, pro botao que nasce no `Redesenhar` e pra carteira que chega.
+	/// </summary>
+	private static void EscreverOSaldo(Button largar)
+	{
+		bool recursos = largar.GetMeta("largar").AsBool();
+		double saldo = Math.Floor((recursos ? GameClient.Instance?.Recursos : GameClient.Instance?.Zeni) ?? 0);
+		largar.Text = recursos ? $"Largar recursos ({saldo:N0})" : $"Largar zeni ({saldo:N0})";
+		largar.Disabled = saldo < 1;
+	}
+
 	/// <summary>O que a ficha lenta dizia dos pesos quando a grade foi desenhada: qual esta vestido, a % guardada e os degraus do corpo.</summary>
 	private string _pesosDesenhados = "";
 
@@ -167,6 +237,9 @@ public partial class TelaDeInventario : CanvasLayer
 	private void AoMudarAtributos(Jandirus.Net.Protocol.AtributosState a)
 	{
 		if (_raiz.Visible && PesosDaFicha(a) != _pesosDesenhados) Redesenhar();
+		// (2026-12-11, o pedido 361) O GANHO AUTOMATICO SE ESCREVE NO LUGAR, como o saldo da carteira (o pedido 362): o botao e os ganhos
+		// da escolha leem a ficha lenta de novo, sem redesenhar -- o painel e a escolha ficam abertos. Ver `EscreverOAuto`.
+		if (_raiz.Visible) EscreverOAuto();
 	}
 
 	private void Montar()
@@ -378,9 +451,15 @@ public partial class TelaDeInventario : CanvasLayer
 		// A CARTEIRA: largar zeni e recursos no chao (dono, 2026-10-13: *"ter a opçao de dropar zeni e recursos"*). O
 		// botao abre o teclado numerico e o verbo leva a quantia -- o `Drop()` do `obj/Zenni` (`Inventory.dm:124-142`),
 		// que tambem pergunta quanto. Sem saldo o botao fica apagado, com o saldo escrito.
-		double zeni = Math.Floor(GameClient.Instance?.Zeni ?? 0), recursos = Math.Floor(GameClient.Instance?.Recursos ?? 0);
-		_carteira.AddChild(BotaoDaCarteira($"Largar zeni ({zeni:N0})", zeni >= 1, () => AbrirTecladoDeLargar(recursos: false)));
-		_carteira.AddChild(BotaoDaCarteira($"Largar recursos ({recursos:N0})", recursos >= 1, () => AbrirTecladoDeLargar(recursos: true)));
+		// (2026-12-11, o pedido 362) O SALDO SE ESCREVE NO PROPRIO BOTAO (`EscreverOSaldo`, a frase de sempre), e o meta `largar` diz
+		// qual dos dois ele e: a carteira que chega reescreve so estes dois, no lugar (`AoMudarCarteira`).
+		foreach (bool recursos in new[] { false, true })
+		{
+			Button largar = BotaoDaCarteira("", false, () => AbrirTecladoDeLargar(recursos));
+			largar.SetMeta("largar", recursos);
+			EscreverOSaldo(largar);
+			_carteira.AddChild(largar);
+		}
 		// (v0.2.1) COM UM DEPOSITO ABERTO, o caminho de volta pra tela dele.
 		if (_deposito != null)
 			_carteira.AddChild(BotaoDaCarteira($"Ver {_deposito}", true,
@@ -633,7 +712,7 @@ public partial class TelaDeInventario : CanvasLayer
 		_acoes = Tema.Painel1(8);
 		var caixa = new VBoxContainer { CustomMinimumSize = new Vector2(150, 0) };
 		caixa.AddThemeConstantOverride("separation", 4);
-		_acoes.AddChild(caixa);
+		// (2026-12-15, o pedido 388) A caixa vai para a rolagem em ExibirAcoes.
 
 		caixa.AddChild(new Label { Text = roupa.Nome, HorizontalAlignment = HorizontalAlignment.Center });
 		caixa.AddChild(new HSeparator());
@@ -646,8 +725,7 @@ public partial class TelaDeInventario : CanvasLayer
 		};
 		caixa.AddChild(b);
 
-		_raiz.AddChild(_acoes);
-		_acoes.GlobalPosition = perto.GlobalPosition + new Vector2(LadoDoSlot + 6, 0);
+		ExibirAcoes(perto, caixa);
 	}
 
 	/// <summary>
@@ -666,7 +744,7 @@ public partial class TelaDeInventario : CanvasLayer
 		_acoes = Tema.Painel1(8);
 		var caixa = new VBoxContainer { CustomMinimumSize = new Vector2(150, 0) };
 		caixa.AddThemeConstantOverride("separation", 4);
-		_acoes.AddChild(caixa);
+		// (2026-12-15, o pedido 388) A caixa vai para a rolagem em ExibirAcoes.
 
 		var nome = new Label { Text = def.Nome, HorizontalAlignment = HorizontalAlignment.Center };
 		caixa.AddChild(nome);
@@ -681,7 +759,13 @@ public partial class TelaDeInventario : CanvasLayer
 		foreach (string acao in acoesDoMenu)
 		{
 			string a = acao;
+			// (2026-12-11, o pedido 361) O GANHO AUTOMATICO so no peso que esta no corpo: e dele o maximo que a ficha lenta diz (`PesoAlvoMax`).
+			if (a == PesoDeTreino.AcaoAuto && (GameClient.Instance?.Atributos.PesoVestido ?? "") != def.Id) continue;
 			var b = new Button { Text = Rotulo(a, def.Id) };
+			// (2026-12-11, o pedido 361) os dois botoes que a ficha lenta reescreve no lugar: o do automatico e o "Equipar" dos pesos
+			if (a == PesoDeTreino.AcaoAuto) b.SetMeta("auto", "acao");
+			else if (a == "equipar" && PesoDeTreino.EhPeso(def.Id)) b.SetMeta("auto", "equipar");
+			EscreverOAutoNoBotao(b);
 			b.Pressed += () =>
 			{
 				// (v0.2.1) A TECH DE BOLSO: o botao que PERGUNTA abre o teclado ou a caixa de texto, e a resposta viaja
@@ -700,11 +784,15 @@ public partial class TelaDeInventario : CanvasLayer
 				// AS ACOES QUE PEDEM UM NUMERO abrem o mesmo teclado do menu de interacao. O valor
 				// viaja colado no id ("Weights/40") porque o canal de verbos tem um argumento so --
 				// ver `GameServer.ComandoDeItem`.
+				// (2026-12-11, o pedido 361) O GANHO AUTOMATICO abre a escolha do ganho -- ver `AbrirOAuto`.
+				if (a == PesoDeTreino.AcaoAuto) { AbrirOAuto(def); return; }
 				if (a == "ajustar") { AbrirTeclado(def); return; }
 
 				// (v0.3.0) O "EQUIPAR" DOS PESOS veste a porcentagem guardada -- e, sem nenhuma escolhida ainda, pede o numero pelo
 				// mesmo teclado do ajuste (que e quem a guarda). Ver `GameServer.VestirOsPesos`.
-				if (a == "equipar" && PesoDeTreino.EhPeso(def.Id) && (GameClient.Instance?.Atributos.PesoPct ?? 0) == 0)
+				// (2026-12-11, o pedido 361) ...e com o ganho automatico ligado ele veste no ganho escolhido (o servidor sabe qual): nada a perguntar.
+				if (a == "equipar" && PesoDeTreino.EhPeso(def.Id) && (GameClient.Instance?.Atributos.PesoPct ?? 0) == 0
+					&& (GameClient.Instance?.Atributos.PesoAlvo ?? 0) == 0)
 				{ AbrirTeclado(def); return; }
 
 				// A ARTE DOS PESOS ABRE A MESMA GRADE DA ARMADURA, e o verbo sai de la -- ver `TelaDeArmadura.AbrirPraPesos`.
@@ -814,8 +902,7 @@ public partial class TelaDeInventario : CanvasLayer
 			}
 		}
 
-		_raiz.AddChild(_acoes);
-		_acoes.GlobalPosition = perto.GlobalPosition + new Vector2(LadoDoSlot + 6, 0);
+		ExibirAcoes(perto, caixa);
 	}
 
 	/// <summary>
@@ -867,6 +954,177 @@ public partial class TelaDeInventario : CanvasLayer
 		_teclado?.QueueFree();
 		_teclado = null;
 	}
+
+	// =====================================================================
+	// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O BOTAO DO GANHO AUTOMATICO: "Ganho automatico" desligado; ligado, o ganho escolhido -- e "(no 100%)" quando
+	/// o peso vestido nao o alcanca nesta gravidade e esta inteiro no corpo (*"o peso fica em 100%"*). Lido da ficha lenta.
+	/// </summary>
+	internal static string RotuloDoAuto()
+	{
+		Jandirus.Net.Protocol.AtributosState a = GameClient.Instance?.Atributos ?? default;
+		if (a.PesoAlvo == 0) return "Ganho automático";
+		double x = a.PesoAlvo / 10.0;
+		bool noMaximo = a.PesoAlvoMax < a.PesoAlvo;   // o peso vestido nao alcanca o escolhido nesta gravidade: esta inteiro no corpo
+		return noMaximo ? $"Ganho automático: {x:0.#}x (no 100%)" : $"Ganho automático: {x:0.#}x";
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) A FICHA LENTA MUDOU: o botao do automatico (no painel de acoes) e os ganhos da escolha se escrevem de novo NO
+	/// LUGAR -- o padrao do saldo da carteira (o pedido 362). Redesenhar fecharia o painel e a escolha a cada passo da gravidade.
+	/// </summary>
+	private void EscreverOAuto()
+	{
+		if (_acoes != null && IsInstanceValid(_acoes))
+			foreach (Button b in BotoesDe(_acoes)) EscreverOAutoNoBotao(b);
+		if (_teclado != null && IsInstanceValid(_teclado))
+			foreach (Button b in BotoesDe(_teclado)) EscreverOAutoNoBotao(b);
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) UM BOTAO MARCADO (o meta `auto`), PELA FICHA LENTA DE AGORA: o do painel ("acao") diz o ganho escolhido e
+	/// some sem nada a oferecer; o "Equipar" dos pesos ("equipar") diz em que ganho veste; na escolha, o "Desligar" so com o automatico
+	/// ligado, e cada ganho ("alvo", com o meta `alvo` em decimos) so se o peso vestido o alcanca nesta gravidade (*"se eu por um peso q n
+	/// tem como chegar nesses ganhos, ele n vai ter essa opcao"*).
+	/// </summary>
+	private static void EscreverOAutoNoBotao(Button b)
+	{
+		if (!b.HasMeta("auto")) return;
+		Jandirus.Net.Protocol.AtributosState a = GameClient.Instance?.Atributos ?? default;
+		switch (b.GetMeta("auto").AsString())
+		{
+			case "acao":
+				b.Text = RotuloDoAuto();
+				b.Visible = a.PesoAlvoMax >= PesoDeTreino.DecimosDe(PesoDeTreino.AlvoMinimo) || a.PesoAlvo > 0;
+				break;
+			case "equipar":
+				b.Text = RotuloDoEquiparDosPesos();
+				break;
+			case "desligar":
+				b.Visible = a.PesoAlvo > 0;
+				break;
+			case "alvo":
+				b.Visible = a.PesoAlvoMax >= b.GetMeta("alvo").AsInt32();
+				break;
+		}
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) A ESCOLHA DO GANHO AUTOMATICO: os botoes de 2x a 8x (*"2x ganhos, 3x, 4x... ate 8x"*), so os que o peso
+	/// vestido alcanca nesta gravidade; "Outro valor" abre o teclado com virgula (*"o jogador pode digitar o valor ate 1 casa decimal"*); e
+	/// "Desligar". Mora no lugar do teclado (`_teclado`), e a ficha lenta a reescreve no lugar (`EscreverOAuto`).
+	/// </summary>
+	private void AbrirOAuto(ItemDef def)
+	{
+		FecharAcoes();
+		FecharTeclado();
+		PanelContainer painel = Tema.Painel1(8);
+		var caixa = new VBoxContainer { CustomMinimumSize = new Vector2(190, 0) };
+		caixa.AddThemeConstantOverride("separation", 4);
+		painel.AddChild(caixa);
+		caixa.AddChild(new Label { Text = def.Nome, HorizontalAlignment = HorizontalAlignment.Center });
+		caixa.AddChild(new Label { Text = "Ganho automático", HorizontalAlignment = HorizontalAlignment.Center });
+		caixa.AddChild(new HSeparator());
+		foreach (int x in PesoDeTreino.AlvosDosBotoes)
+		{
+			int vezes = x;
+			var alvo = new Button { Text = $"{vezes}x" };
+			alvo.SetMeta("auto", "alvo");
+			alvo.SetMeta("alvo", vezes * 10);
+			alvo.Pressed += () =>
+			{
+				GameClient.Instance?.SendVerbo($"item_{PesoDeTreino.AcaoAuto}", $"{def.Id}/{vezes}");
+				FecharTeclado();
+			};
+			caixa.AddChild(alvo);
+		}
+		var outro = new Button { Text = "Outro valor" };
+		outro.SetMeta("auto", "alvo");
+		outro.SetMeta("alvo", PesoDeTreino.DecimosDe(PesoDeTreino.AlvoMinimo));
+		outro.Pressed += () => AbrirOTecladoDoAuto(def);
+		caixa.AddChild(outro);
+		var desligar = new Button { Text = "Desligar" };
+		desligar.SetMeta("auto", "desligar");
+		desligar.Pressed += () =>
+		{
+			GameClient.Instance?.SendVerbo($"item_{PesoDeTreino.AcaoAuto}", $"{def.Id}/0");
+			FecharTeclado();
+		};
+		caixa.AddChild(desligar);
+		var cancelar = new Button { Text = "Cancelar" };
+		cancelar.Pressed += FecharTeclado;
+		caixa.AddChild(cancelar);
+
+		_teclado = new CenterContainer { AnchorRight = 1, AnchorBottom = 1 };
+		_teclado.AddChild(painel);
+		_raiz.AddChild(_teclado);
+		EscreverOAuto();
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 361) O GANHO DIGITADO: o teclado com a virgula e uma casa (`TecladoNumerico`, `casas`), de 1,1 ate o que o peso
+	/// vestido alcanca nesta gravidade. Vai com ponto ("7.5"), e o servidor le os dois jeitos.
+	/// </summary>
+	private void AbrirOTecladoDoAuto(ItemDef def)
+	{
+		FecharTeclado();
+		double teto = (GameClient.Instance?.Atributos.PesoAlvoMax ?? 0) / 10.0;
+		var t = new TecladoNumerico("Ganho automático", PesoDeTreino.AlvoMinimo, teto,
+			v =>
+			{
+				string valor = v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+				GameClient.Instance?.SendVerbo($"item_{PesoDeTreino.AcaoAuto}", $"{def.Id}/{valor}");
+				FecharTeclado();
+			},
+			FecharTeclado, casas: 1);
+		_teclado = new CenterContainer { AnchorRight = 1, AnchorBottom = 1 };
+		_teclado.AddChild(t);
+		_raiz.AddChild(_teclado);
+	}
+
+	/// <summary>(2026-12-11, o pedido 361) O no do painel de acoes aberto (0 sem painel): o mesmo numero e o mesmo painel, sem redesenho. SO PRA BANCADA.</summary>
+	public ulong AcoesDeTeste => _acoes != null && IsInstanceValid(_acoes) ? _acoes.GetInstanceId() : 0;
+
+	/// <summary>(2026-12-11, o pedido 361) O no da escolha (ou do teclado) aberta (0 sem nenhuma). SO PRA BANCADA.</summary>
+	public ulong TecladoDeTeste => _teclado != null && IsInstanceValid(_teclado) ? _teclado.GetInstanceId() : 0;
+
+	/// <summary>(2026-12-11, o pedido 361) O botao do ganho automatico no painel aberto: o texto e se aparece (nulo sem ele). SO PRA BANCADA.</summary>
+	public (string Texto, bool Visivel)? BotaoDoAutoDeTeste()
+	{
+		if (_acoes == null || !IsInstanceValid(_acoes)) return null;
+		foreach (Button b in BotoesDe(_acoes))
+			if (b.HasMeta("auto") && b.GetMeta("auto").AsString() == "acao") return (b.Text, b.Visible);
+		return null;
+	}
+
+	/// <summary>(2026-12-11, o pedido 361) Os ganhos que a escolha aberta mostra, na ordem (os escondidos ficam fora). SO PRA BANCADA.</summary>
+	public List<string> AlvosDoAutoDeTeste()
+	{
+		var saida = new List<string>();
+		if (_teclado == null || !IsInstanceValid(_teclado)) return saida;
+		foreach (Button b in BotoesDe(_teclado))
+			if (b.Visible && b.HasMeta("auto") && b.GetMeta("auto").AsString() == "alvo") saida.Add(b.Text);
+		return saida;
+	}
+
+	/// <summary>(2026-12-11, o pedido 361) Aperta o botao da escolha aberta com este texto, se ele aparece -- o mesmo sinal do dedo. SO PRA BANCADA.</summary>
+	public bool ApertarNoAutoDeTeste(string texto)
+	{
+		if (_teclado == null || !IsInstanceValid(_teclado)) return false;
+		foreach (Button b in BotoesDe(_teclado))
+		{
+			if (!b.Visible || b.Disabled || b.Text != texto) continue;
+			b.EmitSignal(BaseButton.SignalName.Pressed);
+			return true;
+		}
+		return false;
+	}
+
+	/// <summary>(2026-12-11, o pedido 361) O teclado do "Outro valor" aberto (nulo sem ele). SO PRA BANCADA.</summary>
+	public TecladoNumerico? TecladoDoAutoDeTeste =>
+		_teclado != null && IsInstanceValid(_teclado) && _teclado.GetChildCount() > 0 ? _teclado.GetChild(0) as TecladoNumerico : null;
 
 	/// <summary>
 	/// (v0.2.1) A PERGUNTA DE UM BOTAO DA TECH DE BOLSO: o teclado numerico ou a caixa de texto, pelo que a tabela
@@ -1036,6 +1294,9 @@ public partial class TelaDeInventario : CanvasLayer
 	/// </summary>
 	internal static string RotuloDoEquiparDosPesos()
 	{
+		// (2026-12-11, o pedido 361) com o ganho automatico ligado, o "Equipar" veste nele: o botao diz qual
+		int alvo = GameClient.Instance?.Atributos.PesoAlvo ?? 0;
+		if (alvo > 0) return $"Equipar (auto {alvo / 10.0:0.#}x)";
 		int pct = GameClient.Instance?.Atributos.PesoPct ?? 0;
 		return pct > 0 ? $"Equipar ({pct}% do máximo)" : "Equipar (escolha a %)";
 	}
@@ -1086,7 +1347,7 @@ public partial class TelaDeInventario : CanvasLayer
 	{
 		var saida = new List<(string, string)>();
 		if (_acoes == null || !IsInstanceValid(_acoes)) return saida;
-		foreach (Node n in _acoes.GetChild(0).GetChildren())
+		foreach (Node n in BotoesDe(_acoes))
 			if (n is Button b) saida.Add((b.Text, b.HasMeta("moeda") ? b.GetMeta("moeda").AsString() : ""));
 		return saida;
 	}
@@ -1108,7 +1369,7 @@ public partial class TelaDeInventario : CanvasLayer
 	public bool ApertarAcaoDeTeste(string comecaCom)
 	{
 		if (_acoes == null || !IsInstanceValid(_acoes)) return false;
-		foreach (Node n in _acoes.GetChild(0).GetChildren())
+		foreach (Node n in BotoesDe(_acoes))
 		{
 			if (n is not Button b || b.Disabled || !b.Text.StartsWith(comecaCom, StringComparison.Ordinal)) continue;
 			b.EmitSignal(BaseButton.SignalName.Pressed);
@@ -1124,6 +1385,8 @@ public partial class TelaDeInventario : CanvasLayer
 		"equipar" when PesoDeTreino.EhPeso(id) => RotuloDoEquiparDosPesos(),
 		"equipar" => "Equipar / tirar",
 		"ajustar" => "Ajustar o peso",
+		// (2026-12-11, o pedido 361) o ganho automatico dos pesos, com o escolhido -- ver `RotuloDoAuto`
+		PesoDeTreino.AcaoAuto => RotuloDoAuto(),
 		// O PESO MAXIMO SE COMPRA (dono, 2026-10-12): o botao diz o degrau e o preco, lidos da ficha lenta.
 		"melhorar" => RotuloDaMelhoriaDosPesos(id),
 		// (2026-10-15) as melhorias que faltam pro limite do corpo, de uma vez. Ver `PesoDeTreino.AcaoAteOLimite`.

@@ -73,7 +73,7 @@ public sealed record EsferaNaMochila(int Set, int Numero, bool Apagada, bool DeN
 		Id,
 		Negra ? EsferasNegras.NomeDaEsfera(Numero) : Esferas.NomeDaEsfera(Numero),
 		Negra
-			? (Apagada ? "Uma Esfera de Estrela Negra -- APAGADA: pedra até o ano do dragão passar. "
+			? (Apagada ? "Uma Esfera de Estrela Negra -- APAGADA: pedra até 24 h reais depois do desejo. "   // (2026-12-10, o pedido 360)
 					   : "Uma Esfera de Estrela Negra. ")
 			  + "Ela sai do planeta com você. Com as sete, \"Invocar o dragão\" (aqui, em qualquer planeta) chama o Shenlong. Um desejo só, bem mais forte."
 			: (Apagada ? "Uma das sete Esferas do Dragão -- APAGADA: virou pedra até o set se refazer. "

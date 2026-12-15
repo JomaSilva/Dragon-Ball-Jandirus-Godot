@@ -30,9 +30,17 @@ namespace Jandirus.Server;
 ///      `MortoSemPesoDeTeste` (o `!dead || KeepsBody` do DM).
 ///   X. (2026-10-28, o pedido 143) OS DEGRAUS DA GRAVIDADE: a 3x a maestria o corpo cai no quinto segundo e, caido la, morre; acima de 5x o
 ///      nocaute e na hora e o corpo morre no quinto segundo; a gravidade MATA quem regenera (o Majin, o Yardrat); a maestria sobe 3x mais
-///      devagar; e o login poda quem tinha mais de 50x pra 50x, uma vez. Contra: `GravidadePoupaQuemRegeneraDeTeste` e os binarios do ciclo.
+///      devagar (de 10x pra cima, desde o pedido 311); e o login poda quem tinha mais de 50x pra 50x, uma vez. Contra:
+///      `GravidadePoupaQuemRegeneraDeTeste` e os binarios do ciclo.
 ///   Y. (2026-10-28, o pedido 146) O TETO DA MAESTRIA: o passe de ficha e o soco param a maestria em 300x num chao de 500x, a maquina
 ///      continua indo a 500x, e a 500x quem domina o teto e esmagado (perde vida, de pe). Contra: os binarios do ciclo (`ag/maestria300`).
+///   Z. (2026-12-07, o pedido 311) O NOVATO DA GRAVIDADE (*"Faca com q ganho de maestria de gravidade seja bem mais rapido quando for
+///      masterizar ate gravidade 10x, acima de 10x fica a velocidade lenta atual, e tb caso o jogador n tenha 10x masterizada ele n sofra
+///      tanto dano ao entrar nela"*): abaixo de 10x de maestria ela sobe 10x mais depressa (o passe e o soco), o passo que cruza 10x volta
+///      ao lento, e de 10x pra cima nada muda; o jogador num chao de ate 10x toma no maximo 0,25 * (1 - maestria/gravidade) por segundo,
+///      sem o nocaute na hora, e o parado em 10x desde 1x domina 10x em 486 s sem cair; o peso, o NPC e o chao acima de 10x ficam como
+///      estavam; o chao de ate 10x e o total (planeta mais maquina); caido, a gravidade ainda mata quem domina pouco; o aviso diz que o
+///      corpo se acostuma e que ferido ele nao aguenta, tambem em ingles. Contra: os binarios do ciclo.
 /// O ganho x10 (`GainKnobs.BPTick`) e da `--ganhoteste` (familia 5), que mede o soco de producao contra a taxa do DM.
 ///
 ///     Godot --headless --path . --server --port 10910 --gravmetateste
@@ -78,6 +86,7 @@ public sealed partial class GameServer
 			OMortoSenteOChaoGm(pl);
 			OsDegrausDaGravidadeGm(pl);   // (2026-10-28) o pedido 143
 			OTetoDaMaestriaGm(pl);        // (2026-10-28) o pedido 146
+			ONovatoDaGravidadeGm(pl);     // (2026-12-07) o pedido 311
 		}
 		catch (Exception e)
 		{
@@ -136,6 +145,7 @@ public sealed partial class GameServer
 		f.BPBuffer = 0;
 		f.Gaintimer = 0;
 		f.tmp_activ_gains = 0;
+		f.aquecimento = f.aquecidoAte = 0;   // (2026-12-10, o pedido 364) a barra e o prazo do aquecido: nenhuma medida herda os de outra
 		f.bp_milestone_mult = 1;
 		f.Planetgrav = 1;
 		f.gravmult = 0;
@@ -253,6 +263,7 @@ public sealed partial class GameServer
 			f.BPBuffer = 0;
 			f.Gaintimer = 0;
 			f.tmp_activ_gains = 0;
+			f.aquecimento = f.aquecidoAte = 0;   // (2026-12-10, o pedido 364) a barra e o prazo do aquecido: nenhuma medida herda os de outra
 			f.minuteshot = false;
 			double bp0 = f.BP, ki0 = f.baseKi, st0 = f.maxstamina;
 			for (int i = 0; i < 20; i++) atividade();
@@ -415,6 +426,7 @@ public sealed partial class GameServer
 			f.BPBuffer = 0;
 			f.Gaintimer = 0;
 			f.tmp_activ_gains = 0;
+			f.aquecimento = f.aquecidoAte = 0;   // (2026-12-10, o pedido 364) a barra e o prazo do aquecido: nenhuma medida herda os de outra
 			f.minuteshot = false;
 			double bp0 = f.BP, ki0 = f.baseKi, st0 = f.maxstamina;
 			for (int i = 0; i < 20; i++) atividade();
@@ -545,14 +557,17 @@ public sealed partial class GameServer
 			foreach (Jandirus.Core.Combat.BodyPart p in pl.Combate.Corpo.Partes) p.Vida = p.VidaMax * 0.04;
 			pl.Combate.SincronizarVida();
 		}
-		// UM SEGUNDO DE PRODUCAO (o `TickDoEsmagamento` do bloco de 1 Hz), com o que se pergunta antes e o que se ouviu
-		(bool Preso, bool Anda, double HpAntes, double Hp, List<string> Disse, string Zona, bool Ko) UmSegundo()
+		// UM SEGUNDO DE PRODUCAO (o `TickDoEsmagamento` do bloco de 1 Hz), com o que se pergunta antes e o que se ouviu -- e (2026-12-07, o
+		// pedido 311) o que o NUCLEO perdeu (a barra VIDA do HUD, o pedido 127): o fantasma que domina 1x num chao de 10x e o novato
+		// aliviado, que perde 0,225 por segundo -- o `HP` da ficha e a media do corpo inteiro e cai menos que meio ponto
+		double NucleoM() => Jandirus.Core.Combat.Body.VidaQueDerruba(pl.Combate.Corpo.Partes.Select(p => (p.Nome, p.Vida, p.Decepado))) ?? -1;
+		(bool Preso, bool Anda, double HpAntes, double Hp, List<string> Disse, string Zona, bool Ko, double Perdeu) UmSegundo()
 		{
 			bool preso = PrensadoPelaGravidade(pl), anda = PodeMexerOCorpo(pl);
-			double hpAntes = f.HP;
+			double hpAntes = f.HP, nucleoAntes = NucleoM();
 			_avisoDeEsmagamento.Remove(pl.Id);
 			List<string> disse = Ouvir(TickDoEsmagamento);
-			return (preso, anda, hpAntes, f.HP, disse, pl.Zone.Name, f.KO);
+			return (preso, anda, hpAntes, f.HP, disse, pl.Zone.Name, f.KO, nucleoAntes - NucleoM());
 		}
 		static bool Disse(List<string> falas, string trecho) => falas.Any(s => s.Contains(trecho, StringComparison.OrdinalIgnoreCase));
 		static string Falas(List<string> falas) => string.Join(" | ", falas);
@@ -564,20 +579,21 @@ public sealed partial class GameServer
 				  $"morto {f.dead}; de pe {pl.MortoDePe}; zona {pl.Zone.Name}; gravidade {Esmagamento.Gravidade(f)}; razao {Esmagamento.Razao(f):0.##}");
 		var noInferno = UmSegundo();
 		AfirmarGm("M1. **O MORTO SOFRE A GRAVIDADE** (*\"faça com q morto sofra dano de peso e gravidade\"*): no Inferno o fantasma fica PRESO no chao, "
-				  + "perde vida no segundo de esmagamento e le o aviso -- como o vivo",
-				  noInferno.Preso && !noInferno.Anda && noInferno.Hp < noInferno.HpAntes - 0.5 && Disse(noInferno.Disse, "ESMAGANDO SEU CORPO"),
-				  $"preso {noInferno.Preso}; anda {noInferno.Anda}; vida {noInferno.HpAntes:0.#} -> {noInferno.Hp:0.#}; disse \"{Falas(noInferno.Disse)}\"");
+				  + "perde vida no segundo de esmagamento e le o aviso -- como o vivo (o pedido 311: o nucleo perde 0,225, o alivio do novato que domina 1x)",
+				  noInferno.Preso && !noInferno.Anda && Math.Abs(noInferno.Perdeu - 0.225) < 1e-9 && Disse(noInferno.Disse, "ESMAGANDO SEU CORPO"),
+				  $"preso {noInferno.Preso}; anda {noInferno.Anda}; nucleo -{noInferno.Perdeu:0.######}; disse \"{Falas(noInferno.Disse)}\"");
 
 		// M2. O CORPO EM FARRAPOS SE DESFAZ -- e a morte do morto e a de sempre: a mesa do Enma
 		Por(inferno, portao, viajou: true);
 		EmFarrapos();
 		var desfeito = UmSegundo();
 		AfirmarGm("M2. **O CORPO EM FARRAPOS SE DESFAZ, E O MORTO ACORDA NA MESA DO ENMA**: a 4% de vida e na razao 10, um segundo de esmagamento o desfaz "
-				  + "(desde o pedido 143 e o dano de acima de 5x que o zera, com a frase do `Body_Parts` do DM) -- e ele \"morre de novo\" como o morto morre: "
-				  + "curado, na mesa do Enma, em coma curto",
+				  + "(o corpo em farrapos do DM: a razao 4 ou mais e a vida em 5 ou menos -- desde o pedido 311 o dano do novato e pequeno; com a frase "
+				  + "do `Body_Parts` do DM) -- e ele \"morre de novo\" como o morto morre: curado, na mesa do Enma, em coma curto",
 				  desfeito.Zona == Alem.ZonaDoOutroMundo && Vec2.Distance(pl.Pos, mesa) < 4 * T && f.dead && desfeito.Ko && f.HP > 99
 				  && Disse(desfeito.Disse, "vence o que restava do seu corpo") && Disse(desfeito.Disse, "acorda de novo na mesa do Enma")
-				  // (2026-10-28, o pedido 143) e o segundo que o desfez para ali: na mesa (1x) ninguem le que a gravidade o esmaga
+				  // (2026-10-28, o pedido 143) e o segundo que o desfez para ali: na mesa (1x) ninguem le que a gravidade o esmaga -- (2026-12-07,
+				  // o pedido 311) nem que desmaiou esmagado: o novato aliviado cai e se desfaz no mesmo segundo
 				  && !Disse(desfeito.Disse, "ESMAGANDO") && !Disse(desfeito.Disse, "desmaiou esmagado"),
 				  $"zona {desfeito.Zona}; a {Vec2.Distance(pl.Pos, mesa) / T:0.#} tiles da mesa; morto {f.dead}; coma {desfeito.Ko}; vida {f.HP:0.#}; "
 				  + $"disse \"{Falas(desfeito.Disse)}\"");
@@ -585,16 +601,18 @@ public sealed partial class GameServer
 		// M3. NUMA ILHA DO OUTRO MUNDO (o planeta do Sr. Kaioh, 10x)
 		Por(alem, doKaioh, viajou: true);
 		var naIlha = UmSegundo();
-		AfirmarGm("M3. **...E NAS ILHAS DO OUTRO MUNDO** (\"Tudo, inclusive o 10x do Alem\"): no planeta do Sr. Kaioh o fantasma que domina 1x fica preso e se machuca",
-				  pl.IlhaDoOutroMundo != null && Esmagamento.Gravidade(f) == 10 && naIlha.Preso && naIlha.Hp < naIlha.HpAntes - 0.5,
-				  $"ilha '{pl.IlhaDoOutroMundo}'; gravidade {Esmagamento.Gravidade(f)}; preso {naIlha.Preso}; vida {naIlha.HpAntes:0.#} -> {naIlha.Hp:0.#}");
+		AfirmarGm("M3. **...E NAS ILHAS DO OUTRO MUNDO** (\"Tudo, inclusive o 10x do Alem\"): no planeta do Sr. Kaioh o fantasma que domina 1x fica preso e se machuca "
+				  + "(o pedido 311: o nucleo perde 0,225, o alivio do novato)",
+				  pl.IlhaDoOutroMundo != null && Esmagamento.Gravidade(f) == 10 && naIlha.Preso && Math.Abs(naIlha.Perdeu - 0.225) < 1e-9,
+				  $"ilha '{pl.IlhaDoOutroMundo}'; gravidade {Esmagamento.Gravidade(f)}; preso {naIlha.Preso}; nucleo -{naIlha.Perdeu:0.######}");
 
 		// M4. O MORTO DO PASSE DO ENMA, ENTRE OS VIVOS (Vegeta, 10x)
 		Por(vegeta, emVegeta, viajou: true, comPasse: true);
 		var comPasse = UmSegundo();
-		AfirmarGm("M4. **...E EM TODO LUGAR**: o morto com o passe do Enma em Vegeta (de pe entre os vivos) fica preso e se machuca como o vivo de la",
-				  pl.MortoDePe && pl.EmVisita && Esmagamento.Gravidade(f) == 10 && comPasse.Preso && comPasse.Hp < comPasse.HpAntes - 0.5,
-				  $"de pe {pl.MortoDePe}; passe {pl.EmVisita}; gravidade {Esmagamento.Gravidade(f)}; preso {comPasse.Preso}; vida {comPasse.HpAntes:0.#} -> {comPasse.Hp:0.#}");
+		AfirmarGm("M4. **...E EM TODO LUGAR**: o morto com o passe do Enma em Vegeta (de pe entre os vivos) fica preso e se machuca como o vivo de la "
+				  + "(o pedido 311: o nucleo perde 0,225, o alivio do novato)",
+				  pl.MortoDePe && pl.EmVisita && Esmagamento.Gravidade(f) == 10 && comPasse.Preso && Math.Abs(comPasse.Perdeu - 0.225) < 1e-9,
+				  $"de pe {pl.MortoDePe}; passe {pl.EmVisita}; gravidade {Esmagamento.Gravidade(f)}; preso {comPasse.Preso}; nucleo -{comPasse.Perdeu:0.######}");
 
 		// M5. O PESO: o fantasma na mesa do Enma (1x), com o peso a 5x o limite do corpo. SO o verbo de producao (ele roda o tique inteiro): um
 		// `WeightTick` solto depois dele, sem o `PowerLevel` no meio, inflava o recorde do corpo com o poder ainda sem o peso (a armadilha que o
@@ -616,16 +634,20 @@ public sealed partial class GameServer
 				  && !Disse(cadaver.Disse, "ESMAGANDO") && !Disse(cadaver.Disse, "vence o que restava"),
 				  $"cadaver {EhCadaver(pl)}; preso {cadaver.Preso}; vida {cadaver.HpAntes:0.#} -> {cadaver.Hp:0.#}; zona {cadaver.Zona}; disse \"{Falas(cadaver.Disse)}\"");
 
-		// M7. QUEM FICOU COM O CORPO (`KeepsBody`) em Vegeta: como no DM -- esmagado (o aviso), mas cadaver: sem dano e sem se desfazer
+		// M7. QUEM FICOU COM O CORPO (`KeepsBody`) em Vegeta: como no DM -- esmagado (o aviso), mas cadaver: sem dano e sem se desfazer -- e
+		// (2026-12-07, o pedido 311) com a maquina em 1 (11x): a 10x o corpo de jogador que domina 1x e o novato aliviado, que ninguem derruba
+		// na hora, e a regua do nocaute do cadaver deixaria de pegar a guarda do tique (`OCorpoSeDesfazNoChao`)
 		Por(vegeta, emVegeta, viajou: true, manteveOCorpo: true);
+		f.gravmult = 1;
 		EmFarrapos();
 		var comCorpo = UmSegundo();
 		AfirmarGm("M7. quem ficou com o corpo (`KeepsBody`) continua como no DM: e esmagado (le o aviso), mas e cadaver -- nao se fere e nao se desfaz",
 				  EsmagadoAgora(pl) && Math.Abs(comCorpo.Hp - comCorpo.HpAntes) < 1e-9 && comCorpo.Zona == "Vegeta" && f.dead
-				  && !comCorpo.Ko   // (2026-10-28, o pedido 143) nem o nocaute na hora dos 10x: cair nao e com o cadaver
+				  && !comCorpo.Ko   // (2026-10-28, o pedido 143) nem o nocaute na hora (a 11x desde 2026-12-07, o pedido 311): cair nao e com o cadaver
 				  && Disse(comCorpo.Disse, "ESMAGANDO") && !Disse(comCorpo.Disse, "vence o que restava"),
 				  $"esmagado {EsmagadoAgora(pl)}; vida {comCorpo.HpAntes:0.#} -> {comCorpo.Hp:0.#}; zona {comCorpo.Zona}; disse \"{Falas(comCorpo.Disse)}\"");
 		f.KeepsBody = false;
+		f.gravmult = 0;
 
 		// M8. A SAIDA: a maestria sobe estando no Inferno (o `GravGain` de cada passe de ficha, treinando ou nao) -- o laco preso -> morte ->
 		// mesa -> volta (a pena puxa de volta ao portao) acaba quando ela alcanca a gravidade, ou quando a pena acaba (1 h no maximo)
@@ -637,6 +659,8 @@ public sealed partial class GameServer
 		double minAte1 = porMinuto > 0 ? (10.0 - maestria0) / porMinuto : double.PositiveInfinity;
 		AfirmarGm("M8. **A SAIDA**: no Inferno a maestria do fantasma sobe a cada passe de ficha (um minuto de `Treinar` de producao, parado) -- o corpo "
 				  + "preso se acostuma e deixa de ser preso (e ferido), entao o laco preso -> mesa do Enma -> portao nao trava ninguem pra sempre",
+				  // (2026-12-07, o pedido 311) o "3x mais devagar" de baixo e de 10x pra cima: o fantasma que domina 1x sobe 10x mais depressa, e
+				  // o limiar fica o piso do lento
 				  porMinuto > 0.2 / 3,   // (2026-10-28, o pedido 143) a maestria sobe 3x mais devagar: o limiar de antes (0,2) dividido por 3
 				  $"+{porMinuto:0.###}x por minuto: solta (razao abaixo de 4) em ~{minAte4:0.#} min e sem dano (razao 1) em ~{minAte1:0.#} min");
 
@@ -676,13 +700,14 @@ public sealed partial class GameServer
 	///   X5  a 5x exata (50) o primeiro segundo nao nocauteia -- e o "passou de 5x";
 	///   X6  a gravidade MATA o Majin (que se desfazia) e o Yardrat (que entrava em coma);
 	///   X7  contra-exemplo: `GravidadePoupaQuemRegeneraDeTeste` -- o Majin se desfaz, o Yardrat fica em coma e ninguem morre;
-	///   X8  a maestria sobe 3x mais devagar: o passe do `GravGain` e o soco do `AttackGain` rendem a conta do DM dividida por 3;
+	///   X8  a maestria sobe 3x mais devagar: o passe do `GravGain` e o soco do `AttackGain` de quem domina 10x rendem a conta do DM dividida
+	///       por 3 (2026-12-07, o pedido 311: de 10x pra cima; abaixo ela sobe 10x mais depressa, a familia Z);
 	///   X9  o login poda a maestria acima de 50x pra 50x UMA vez (o save de antes), e quem nasce agora ja vem podado.
 	/// </summary>
 	private void OsDegrausDaGravidadeGm(ServerPlayer pl)
 	{
 		GD.Print("[gravmeta] -- X) os degraus da gravidade (o pedido 143): a 3x o desmaio no quinto segundo, acima de 5x o nocaute na hora e a morte no "
-				 + "quinto, a gravidade mata quem regenera, a maestria 3x mais lenta e a poda de 50x no login --");
+				 + "quinto, a gravidade mata quem regenera, a maestria 3x mais lenta (de 10x pra cima, desde o pedido 311) e a poda de 50x no login --");
 		Fighter f = pl.Ficha;
 		string racaGuardada = pl.Race, racaDaFichaGuardada = f.Race;
 		var regenGuardado = pl.Combate.Corpo.Regen;
@@ -795,23 +820,24 @@ public sealed partial class GameServer
 			}
 			finally { GravidadePoupaQuemRegeneraDeTeste = false; }
 
-			// ---- X8) a maestria 3x mais lenta: o passe de ficha (10x de chao) e o soco (4x de chao, o limite do treino), contra a conta do DM / 3
+			// ---- X8) a maestria 3x mais lenta: o passe de ficha e o soco, contra a conta do DM / 3 -- (2026-12-07, o pedido 311) dominando 10x
+			// (abaixo disso ela sobe 10x mais depressa, a familia Z): o passe num chao de 30x e o soco num de 40x (4x a maestria, o limite do treino)
 			PalcoGm(pl);
 			pl.Race = racaGuardada;
 			f.Race = racaDaFichaGuardada;
 			pl.Combate.Corpo.Regen = regenGuardado;
-			f.Planetgrav = 10;
-			f.GravMastered = 1;
+			f.Planetgrav = 30;
+			f.GravMastered = 10;
 			f.GravGain();
-			double passe = f.GravMastered - 1;
-			double passeDoDm = 0.001 + GainKnobs.BPTickDoDm * 10 * 10 * f.GravMod * GainKnobs.GlobalGravGain * 0.02;
-			f.Planetgrav = 4;
-			f.GravMastered = 1;
+			double passe = f.GravMastered - 10;
+			double passeDoDm = 0.001 + GainKnobs.BPTickDoDm * 10 * 30 * f.GravMod * GainKnobs.GlobalGravGain * 0.02;
+			f.Planetgrav = 40;
+			f.GravMastered = 10;
 			f.AttackGain(new Random(5));
-			double soco = f.GravMastered - 1;
-			double socoDoDm = 0.00001 * 4 * f.GravMod * GainKnobs.GlobalGravGain;
-			AfirmarGm("X8. **A MAESTRIA SOBE 3x MAIS DEVAGAR** (*\"triplique o tempo da maestria\"*): o passe de ficha num chao de 10x e o soco num de 4x "
-					  + "rendem a conta do DM dividida por 3",
+			double soco = f.GravMastered - 10;
+			double socoDoDm = 0.00001 * 40 * f.GravMod * GainKnobs.GlobalGravGain;
+			AfirmarGm("X8. **A MAESTRIA SOBE 3x MAIS DEVAGAR** (*\"triplique o tempo da maestria\"*): de 10x pra cima (o pedido 311), dominando 10x, o passe "
+					  + "de ficha num chao de 30x e o soco num de 40x rendem a conta do DM dividida por 3",
 					  passe > 0 && soco > 0 && Math.Abs(passe * 3 / passeDoDm - 1) < 1e-9 && Math.Abs(soco * 3 / socoDoDm - 1) < 1e-9,
 					  $"passe +{passe:0.########} (DM {passeDoDm:0.########}, razao {passeDoDm / Math.Max(passe, 1e-300):0.###}); soco +{soco:0.##########} "
 					  + $"(DM {socoDoDm:0.##########}, razao {socoDoDm / Math.Max(soco, 1e-300):0.###})");
@@ -904,6 +930,293 @@ public sealed partial class GameServer
 		{
 			PalcoGm(pl);
 			_avisoDeEsmagamento.Remove(pl.Id);
+		}
+	}
+
+	// =====================================================================
+	// Z) O NOVATO DA GRAVIDADE (o pedido 311)
+	// =====================================================================
+	/// <summary>
+	/// *"Faca com q ganho de maestria de gravidade seja bem mais rapido quando for masterizar ate gravidade 10x, acima de 10x fica a velocidade
+	/// lenta atual, e tb caso o jogador n tenha 10x masterizada ele n sofra tanto dano ao entrar nela, pq a galera ta levando HORAS pra
+	/// masterizar 10x pq ficam morrendo, favorecendo saiyajins q nascem com 10x"*. O corpo da bancada (JOGADOR, de pe na Terra, sem peso) com o
+	/// chao e a maestria escolhidos. Os numeros das reguas estao escritos aqui (a regua que lesse a constante aprovaria o mutante):
+	///   Z1  dominando 1x num chao de 10x, o passe de ficha (`GravGain`) rende 10x o lento de hoje (a conta do DM / 3);
+	///   Z2  ...e o soco (`AttackGain`) num chao de 4x tambem;
+	///   Z3  o passo que cruza 10x (de 9,9999x num chao de 30x) volta ao lento no pedaco acima de 10x;
+	///   Z4  o corte e estrito: dominando 10,0x o passe (num chao de 26x) e o soco (num de 21x) sao os de hoje, bit a bit;
+	///   Z5  o dano por segundo do jogador num chao de 10x: 0,225 dominando 1x, 0,2 (2x), 0,175 (3x), 0,1665 (3,34x), 0,15 (4x), 0,125 (5x),
+	///       0,075 (7x) e a conta do DM a 9x (0,0111);
+	///   Z6  ...e o segundo de producao (`TickDoEsmagamento`) tira isso do nucleo (1x, 3x e 5x);
+	///   Z7  dominando 1x num chao de 10x nao ha o nocaute na hora: o corpo continua de pe depois do segundo;
+	///   Z8  acima de 10x nada muda: 11x dominando 1x e o nocaute na hora e 20 por segundo, com o aviso de que "nao vai aguentar"; 3x, 17;
+	///   Z9  o peso continua a conta de sempre: 10x de chao dominando 5x e o peso a 3x do corpo, 2 por segundo -- jogador ou NPC;
+	///   Z10 ...e fora da gravidade (1x), o peso a 2,5x, 1,125 -- jogador ou NPC;
+	///   Z11 o NPC fica como estava: 20 / 17 / 0,5 dominando 1x / 3x / 5x num chao de 10x, o nocaute na hora a 1x -- e pelo segundo de producao;
+	///   Z12 o Humano parado num chao de 10x desde 1x (cinco passes de ficha e um segundo de esmagamento por segundo) domina 10x em 486 s, sem
+	///       cair nem morrer, com 47,28 de nucleo (eram ~81 min, e a morte em 5 s);
+	///   Z13 o aviso de quem esta preso no chao de ate 10x diz que o corpo vai se acostumando e que ferido ele nao aguenta, e nao que ele
+	///       "nao vai aguentar";
+	///   Z14 ...e em ingles, pelo dicionario do disco;
+	///   Z15 (guarda) dominando 10x num chao de 10x, nada: sem esmagamento, sem dano, sem nocaute e sem maestria a ganhar;
+	///   Z16 o chao de ate 10x e o TOTAL: na Terra (1x) com a maquina em 9 (10x) o alivio vale (0,225, de pe); com ela em 10 (11x), nao (cai na
+	///       hora e perde 20);
+	///   Z17 caido (nocauteado, o nucleo a 19,9) num chao de 10x, parado como na Z12: dominando 3x morre aos 140 s; dominando 5x domina 10x
+	///       aos 270 s, ainda no chao, com 4,90 de nucleo -- a gravidade continua letal pra quem cai dominando pouco.
+	/// </summary>
+	private void ONovatoDaGravidadeGm(ServerPlayer pl)
+	{
+		GD.Print("[gravmeta] -- Z) o novato da gravidade (o pedido 311): ate 10x a maestria sobe 10x mais depressa e a gravidade fere devagar o "
+				 + "jogador que nao domina 10x; acima de 10x, no peso e no NPC, nada muda --");
+		Fighter f = pl.Ficha;
+		// O CORPO DA BANCADA de pe na Terra, inteiro, sem peso e sem briga, com o planeta `g`, a maquina em `maquina` (desligada, se nada for
+		// dito) e a maestria `m`
+		void PorZ(double g, double m, double maquina = 0)
+		{
+			PalcoGm(pl, 50_000);
+			f.Planetgrav = g;
+			f.gravmult = maquina;
+			f.GravMastered = m;
+			f.stamina = f.maxstamina;
+			f.Statify();
+			f.PowerLevel(agoraMs: NowMs());
+			f.WeightTick();
+			_avisoDeEsmagamento.Remove(pl.Id);
+		}
+		// a vida que conta: a do NUCLEO (a pior entre a cabeca, o torso e o abdomen -- a barra VIDA do HUD, o pedido 127)
+		static double Nucleo(ServerPlayer quem) =>
+			Jandirus.Core.Combat.Body.VidaQueDerruba(quem.Combate.Corpo.Partes.Select(p => (p.Nome, p.Vida, p.Decepado))) ?? -1;
+		// O PASSO LENTO DE HOJE (a conta do DM dividida por 3, o pedido 143), escrito aqui
+		double PasseLento(double g) => (0.001 + GainKnobs.BPTickDoDm * 10 * g * f.GravMod * GainKnobs.GlobalGravGain * 0.02) / 3;
+		double SocoLento(double g) => 0.00001 * g * f.GravMod * GainKnobs.GlobalGravGain / 3;
+		static bool Disse(List<string> falas, string trecho) => falas.Any(s => s.Contains(trecho, StringComparison.OrdinalIgnoreCase));
+
+		try
+		{
+			PorZ(10, 1);
+			AfirmarGm("(montagem) o corpo da bancada e jogador, de pe e sem peso, com o modificador de gravidade 1 (o Humano)",
+					  EhJogador(pl) && !f.KO && !f.dead && f.Weighted == 0 && f.weight_ratio == 0 && f.GravMod == 1,
+					  $"jogador {EhJogador(pl)}; KO {f.KO}; morto {f.dead}; peso {f.Weighted}/{f.weight_ratio:0.##}; GravMod {f.GravMod}");
+
+			// ---- Z1/Z2) abaixo de 10x de maestria: o passe e o soco valem 10x o lento de hoje
+			f.GravGain();
+			double passe = f.GravMastered - 1;
+			AfirmarGm("Z1. **ATE 10x A MAESTRIA SOBE 10x MAIS DEPRESSA**: dominando 1x num chao de 10x, um passe de ficha (`GravGain`) rende 10x o lento "
+					  + "de hoje (a conta do DM / 3) -- *\"seja bem mais rapido quando for masterizar ate gravidade 10x\"*",
+					  Math.Abs(passe / PasseLento(10) - 10) < 1e-9, $"+{passe:0.##########} (lento {PasseLento(10):0.##########}; {passe / PasseLento(10):0.######}x)");
+			PorZ(4, 1);
+			f.AttackGain(new Random(5));
+			double soco = f.GravMastered - 1;
+			AfirmarGm("Z2. **...E O SOCO TAMBEM**: dominando 1x num chao de 4x (o limite do treino), um soco (`AttackGain`) rende 10x o lento de hoje",
+					  Math.Abs(soco / SocoLento(4) - 10) < 1e-9, $"+{soco:0.############} (lento {SocoLento(4):0.############}; {soco / SocoLento(4):0.######}x)");
+
+			// ---- Z3) o passo que cruza 10x: o pedaco de cima volta ao lento
+			PorZ(30, 9.9999);
+			double rapida = 9.9999 + PasseLento(30) * 10;
+			f.GravGain();
+			double cruzou = f.GravMastered;
+			AfirmarGm("Z3. **O PASSO QUE CRUZA 10x VOLTA AO LENTO**: de 9,9999x num chao de 30x, o pedaco do passe rapido que passa de 10x vale o lento "
+					  + "(dividido por 10) -- *\"acima de 10x fica a velocidade lenta atual\"*",
+					  Math.Abs(cruzou - (10 + (rapida - 10) / 10)) < 1e-12 && cruzou > 10 && cruzou < rapida - 1e-6,
+					  $"{cruzou:0.############}x (o passo rapido inteiro daria {rapida:0.############}x)");
+
+			// ---- Z4) o corte e estrito: quem domina 10,0x ja anda no lento, bit a bit
+			PorZ(26, 10);
+			f.GravGain();
+			double passeDe10 = f.GravMastered;
+			PorZ(21, 10);
+			f.AttackGain(new Random(5));
+			double socoDe10 = f.GravMastered;
+			AfirmarGm("Z4. **O CORTE E ESTRITO**: dominando 10,0x o passe (num chao de 26x) e o soco (num de 21x) sao os lentos de hoje, bit a bit",
+					  passeDe10 == 10 + PasseLento(26) && socoDe10 == Math.Min(10 + SocoLento(21), 300),
+					  $"passe {passeDe10:R} (lento {10 + PasseLento(26):R}); soco {socoDe10:R} (lento {10 + SocoLento(21):R})");
+
+			// ---- Z5) a conta do dano do jogador num chao de 10x, pela maestria
+			double[] maestrias = [1, 2, 3, 3.34, 4, 5, 7, 9];
+			double[] esperados = [0.225, 0.2, 0.175, 0.1665, 0.15, 0.125, 0.075, 0.1 * (10.0 / 9 - 1)];
+			var danos = new List<double>();
+			PorZ(10, 1);
+			foreach (double mm in maestrias)
+			{
+				f.GravMastered = mm;
+				danos.Add(Esmagamento.DanoPorSegundo(f, deJogador: true));
+			}
+			AfirmarGm("Z5. **NUM CHAO DE 10x QUEM NAO DOMINA 10x SOFRE BEM MENOS**: o jogador toma 0,225 por segundo dominando 1x (eram 20), 0,2 (2x), "
+					  + "0,175 (3x), 0,1665 (3,34x), 0,15 (4x), 0,125 (5x), 0,075 (7x) e a conta do DM a 9x -- *\"caso o jogador n tenha 10x masterizada "
+					  + "ele n sofra tanto dano ao entrar nela\"*",
+					  danos.Select((d, k) => Math.Abs(d - esperados[k]) < 1e-9).All(b => b),
+					  string.Join(" ", danos.Select((d, k) => $"{maestrias[k]}x:{d:0.######}")));
+
+			// ---- Z6) ...pelo segundo de producao: o nucleo perde isso
+			double[] maestriasDoTique = [1, 3, 5];
+			double[] perdas = [0.225, 0.175, 0.125];
+			var perdeu = new List<double>();
+			foreach (double mm in maestriasDoTique)
+			{
+				PorZ(10, mm);
+				double antes = Nucleo(pl);
+				Ouvir(TickDoEsmagamento);
+				perdeu.Add(antes - Nucleo(pl));
+			}
+			AfirmarGm("Z6. **...PELO SEGUNDO DE PRODUCAO**: o `TickDoEsmagamento` tira do nucleo 0,225 (1x), 0,175 (3x) e 0,125 (5x) num chao de 10x",
+					  perdeu.Select((d, k) => Math.Abs(d - perdas[k]) < 1e-9).All(b => b),
+					  string.Join(" ", perdeu.Select((d, k) => $"{maestriasDoTique[k]}x:-{d:0.######}")));
+
+			// ---- Z7) sem o nocaute na hora (as falas ficam pra Z13 e Z14)
+			PorZ(10, 1);
+			bool nocauteiaNaHora = Esmagamento.NocauteiaNaHora(f, deJogador: true);
+			List<string> falasDoNovato = Ouvir(TickDoEsmagamento);
+			AfirmarGm("Z7. **SEM O NOCAUTE NA HORA**: dominando 1x num chao de 10x (a razao 10, acima dos 5x do pedido 143) o jogador continua de pe "
+					  + "depois de um segundo de esmagamento -- *\"pq ficam morrendo\"*",
+					  !nocauteiaNaHora && !f.KO && !f.dead, $"nocauteia na hora {nocauteiaNaHora}; KO {f.KO}; morto {f.dead}");
+
+			// ---- Z8) acima de 10x nada muda
+			PorZ(11, 1);
+			double danoDe11 = Esmagamento.DanoPorSegundo(f, deJogador: true);
+			bool nocauteDe11 = Esmagamento.NocauteiaNaHora(f, deJogador: true);
+			double nucleoDe11 = Nucleo(pl);
+			List<string> falasDe11 = Ouvir(TickDoEsmagamento);
+			bool caiuEm11 = f.KO;
+			double perdeuEm11 = nucleoDe11 - Nucleo(pl);
+			PorZ(11, 3);
+			double danoDe11Com3 = Esmagamento.DanoPorSegundo(f, deJogador: true);
+			bool nocauteDe11Com3 = Esmagamento.NocauteiaNaHora(f, deJogador: true);
+			AfirmarGm("Z8. **ACIMA DE 10x NADA MUDA**: num chao de 11x o jogador que domina 1x cai na hora e perde 20 por segundo, com o aviso de que o "
+					  + "corpo nao vai aguentar; dominando 3x, 17 por segundo, sem o nocaute na hora -- *\"acima de 10x fica\"* como estava",
+					  danoDe11 == 20 && nocauteDe11 && caiuEm11 && Math.Abs(perdeuEm11 - 20) < 1e-9 && Disse(falasDe11, "Saia daqui AGORA ou ele não vai aguentar")
+					  && danoDe11Com3 == 17 && !nocauteDe11Com3,
+					  $"1x: {danoDe11:0.###}/s, nocaute na hora {nocauteDe11}, KO {caiuEm11}, nucleo -{perdeuEm11:0.###}; 3x: {danoDe11Com3:0.###}/s, nocaute "
+					  + $"na hora {nocauteDe11Com3}; disse \"{string.Join(" | ", falasDe11)}\"");
+
+			// ---- Z9/Z10) o peso continua a conta de sempre, de jogador ou de NPC
+			PorZ(10, 5);
+			f.weight_ratio = 3;
+			double pesoNaZonaJ = Esmagamento.DanoPorSegundo(f, deJogador: true), pesoNaZonaN = Esmagamento.DanoPorSegundo(f, deJogador: false);
+			f.WeightTick();
+			AfirmarGm("Z9. **O PESO FICA COMO ESTAVA**: num chao de 10x dominando 5x, com o peso a 3x o corpo, 2 por segundo -- jogador ou NPC",
+					  Math.Abs(pesoNaZonaJ - 2) < 1e-9 && Math.Abs(pesoNaZonaN - 2) < 1e-9, $"jogador {pesoNaZonaJ:0.######}; NPC {pesoNaZonaN:0.######}");
+			PorZ(1, 1);
+			f.weight_ratio = 2.5;
+			double pesoForaJ = Esmagamento.DanoPorSegundo(f, deJogador: true), pesoForaN = Esmagamento.DanoPorSegundo(f, deJogador: false);
+			f.WeightTick();
+			AfirmarGm("Z10. **...E FORA DA GRAVIDADE**: num chao de 1x, com o peso a 2,5x o corpo, 1,125 por segundo -- jogador ou NPC",
+					  Math.Abs(pesoForaJ - 1.125) < 1e-9 && Math.Abs(pesoForaN - 1.125) < 1e-9, $"jogador {pesoForaJ:0.######}; NPC {pesoForaN:0.######}");
+
+			// ---- Z11) o NPC fica como estava: a conta pura e o segundo de producao num corpo forjado
+			var doNpc = new List<(double Dano, bool NaHora)>();
+			foreach (double mm in maestriasDoTique)
+			{
+				PorZ(10, mm);
+				doNpc.Add((Esmagamento.DanoPorSegundo(f, deJogador: false), Esmagamento.NocauteiaNaHora(f, deJogador: false)));
+			}
+			PorZ(1, 1);
+			ServerPlayer npc = Forjar("Npc311", CorredorLivre(2), 50_000);
+			npc.Ficha.Planetgrav = 10;
+			npc.Ficha.gravmult = 0;
+			npc.Ficha.GravMastered = 1;
+			double nucleoDoNpc = Nucleo(npc);
+			Ouvir(TickDoEsmagamento);
+			bool npcCaiu = npc.Ficha.KO, npcEhJogador = EhJogador(npc);
+			double npcPerdeu = nucleoDoNpc - Nucleo(npc);
+			npc.Ficha.Planetgrav = 1;
+			LimparTudoDaBancada();
+			AfirmarGm("Z11. **O NPC FICA COMO ESTAVA**: num chao de 10x, 20 / 17 / 0,5 por segundo dominando 1x / 3x / 5x, com o nocaute na hora a 1x; e "
+					  + "o corpo forjado (NPC) dominando 1x cai no segundo de producao e perde 20",
+					  doNpc[0] == (20, true) && doNpc[1] == (17, false) && doNpc[2] == (0.5, false) && npcCaiu && !npcEhJogador && Math.Abs(npcPerdeu - 20) < 1e-9,
+					  $"{string.Join(" ", doNpc.Select((d, k) => $"{maestriasDoTique[k]}x:{d.Dano:0.###}/{(d.NaHora ? "na hora" : "de pe")}"))}; forjado: "
+					  + $"jogador {npcEhJogador}, KO {npcCaiu}, nucleo -{npcPerdeu:0.###}");
+
+			// ---- Z12) o Humano parado num chao de 10x desde 1x: cinco passes de ficha e um segundo de esmagamento por segundo
+			PorZ(10, 1);
+			int segundos = 0;
+			bool caiu = false;
+			while (f.GravMastered < 10 && segundos < 1200 && !f.dead && !caiu)
+			{
+				for (int passo = 0; passo < 5; passo++) f.GravGain();
+				Ouvir(TickDoEsmagamento);
+				segundos++;
+				caiu = f.KO;
+			}
+			double nucleoNo10 = Nucleo(pl);
+			AfirmarGm("Z12. **PARADO EM 10x, DOMINA 10x EM 486 s SEM CAIR**: o Humano num chao de 10x desde 1x (eram ~81 min, e a morte em 5 s) -- "
+					  + "*\"a galera ta levando HORAS pra masterizar 10x pq ficam morrendo\"*",
+					  f.GravMastered == 10 && !caiu && !f.dead && segundos == 486 && Math.Abs(nucleoNo10 - 47.28268804091637) < 1e-6,
+					  $"{segundos} s; maestria {f.GravMastered:0.######}x; KO {caiu}; morto {f.dead}; nucleo {nucleoNo10:0.######}");
+
+			// ---- Z13/Z14) o aviso do novato, em portugues e em ingles
+			AfirmarGm("Z13. **O AVISO DIZ QUE O CORPO SE ACOSTUMA**: preso num chao de 10x dominando 1x, o jogador le que o corpo vai se acostumando e "
+					  + "que ferido ele nao aguenta, e nao que ele nao vai aguentar",
+					  Disse(falasDoNovato, "o corpo vai se acostumando, mas ferido ele não aguenta") && !Disse(falasDoNovato, "não vai aguentar"),
+					  $"disse \"{string.Join(" | ", falasDoNovato)}\"");
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string frase = falasDoNovato.FirstOrDefault(fala => fala.StartsWith("A GRAVIDADE ESTÁ ESMAGANDO", StringComparison.Ordinal)) ?? "";
+			string emIngles = frase.Length > 0 ? ingles.Traduzir(frase) : "";
+			AfirmarGm("Z14. **...E EM INGLES**: o dicionario do disco (`lingua-en.json`) traduz o aviso novo do novato",
+					  emIngles.Contains("getting used to it, but wounded") && emIngles != frase && !ingles.ParecePortugues(emIngles),
+					  $"\"{frase}\" -> \"{emIngles}\"");
+
+			// ---- Z15) a guarda: quem domina 10x num chao de 10x
+			PorZ(10, 10);
+			bool esmagadoEm10 = EsmagadoAgora(pl);
+			double danoEm10J = Esmagamento.DanoPorSegundo(f, deJogador: true), danoEm10N = Esmagamento.DanoPorSegundo(f, deJogador: false);
+			bool nocauteEm10 = Esmagamento.NocauteiaNaHora(f, deJogador: true) || Esmagamento.NocauteiaNaHora(f, deJogador: false);
+			double nucleoEm10 = Nucleo(pl);
+			Ouvir(TickDoEsmagamento);
+			double nucleoDepois = Nucleo(pl);
+			f.GravGain();
+			AfirmarGm("Z15. (guarda) dominando 10x num chao de 10x nada acontece: sem esmagamento, sem dano (jogador ou NPC), sem nocaute, o segundo de "
+					  + "producao nao tira vida e o passe de ficha nao sobe a maestria",
+					  !esmagadoEm10 && danoEm10J == 0 && danoEm10N == 0 && !nocauteEm10 && nucleoDepois == nucleoEm10 && f.GravMastered == 10,
+					  $"esmagado {esmagadoEm10}; dano {danoEm10J}/{danoEm10N}; nocaute {nocauteEm10}; nucleo {nucleoEm10:0.###} -> {nucleoDepois:0.###}; "
+					  + $"maestria {f.GravMastered:0.######}x");
+
+			// ---- Z16) o chao de ate 10x e o TOTAL, planeta mais maquina: a Terra (1x) com a maquina em 9 e em 10
+			PorZ(1, 1, maquina: 9);
+			double nucleoEm10Total = Nucleo(pl);
+			Ouvir(TickDoEsmagamento);
+			bool caiuEm10Total = f.KO;
+			double perdeuEm10Total = nucleoEm10Total - Nucleo(pl);
+			PorZ(1, 1, maquina: 10);
+			double nucleoEm11Total = Nucleo(pl);
+			Ouvir(TickDoEsmagamento);
+			bool caiuEm11Total = f.KO;
+			double perdeuEm11Total = nucleoEm11Total - Nucleo(pl);
+			AfirmarGm("Z16. **O CHAO DE ATE 10x E O TOTAL, PLANETA MAIS MAQUINA**: na Terra (1x) com a maquina em 9 (10x) o jogador que domina 1x perde "
+					  + "0,225 do nucleo e continua de pe; com a maquina em 10 (11x) cai na hora e perde 20",
+					  !caiuEm10Total && Math.Abs(perdeuEm10Total - 0.225) < 1e-9 && caiuEm11Total && Math.Abs(perdeuEm11Total - 20) < 1e-9,
+					  $"10x: KO {caiuEm10Total}, nucleo -{perdeuEm10Total:0.######}; 11x: KO {caiuEm11Total}, nucleo -{perdeuEm11Total:0.###}");
+
+			// ---- Z17) caido num chao de 10x (nocauteado por luta, o nucleo a 19,9), parado: cinco passes e um segundo por segundo, como a Z12
+			(bool Morreu, int Segundos, double NoFim) Caido(double m)
+			{
+				PorZ(10, m);
+				foreach (Jandirus.Core.Combat.BodyPart parte in pl.Combate.Corpo.Partes) parte.Vida = 19.9;
+				pl.Combate.SincronizarVida();
+				pl.Combate.Nocautear(Jandirus.Core.Combat.MeleeResolver.TetoDoNocaute, porVital: true);
+				int seg = 0;
+				while (f.GravMastered < 10 && seg < 600 && !f.dead)
+				{
+					for (int passo = 0; passo < 5; passo++) f.GravGain();
+					Ouvir(TickDoEsmagamento);
+					seg++;
+				}
+				return (f.dead, seg, Nucleo(pl));
+			}
+			var caidoDe3 = Caido(3);
+			var caidoDe5 = Caido(5);
+			bool de5NoChao = f.KO;
+			AfirmarGm("Z17. **CAIDO, A GRAVIDADE CONTINUA LETAL PRA QUEM DOMINA POUCO**: nocauteado (o nucleo a 19,9) num chao de 10x, o jogador que "
+					  + "domina 3x morre aos 140 s; o que domina 5x chega a dominar 10x aos 270 s, ainda no chao, com 4,90 de nucleo",
+					  caidoDe3.Morreu && caidoDe3.Segundos == 140 && !caidoDe5.Morreu && de5NoChao && caidoDe5.Segundos == 270 && f.GravMastered == 10
+					  && Math.Abs(caidoDe5.NoFim - 4.902543392053093) < 1e-6,
+					  $"3x: morto {caidoDe3.Morreu} aos {caidoDe3.Segundos} s; 5x: morto {caidoDe5.Morreu} aos {caidoDe5.Segundos} s, KO {de5NoChao}, "
+					  + $"maestria {f.GravMastered:0.######}x, nucleo {caidoDe5.NoFim:0.######}");
+		}
+		finally
+		{
+			PalcoGm(pl);
+			_avisoDeEsmagamento.Remove(pl.Id);
+			LimparTudoDaBancada();
 		}
 	}
 }

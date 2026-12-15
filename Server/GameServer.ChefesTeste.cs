@@ -32,7 +32,11 @@ namespace Jandirus.Server;
 ///   H. A HORA DO CHEFE (2026-10-18) -- o Freeza de Namek nocauteado na forma 3 nao morre: o golpe letal vira a forma 4, com o anuncio, e a vida
 ///      inteira; na forma final ele morre; o Cell morre em qualquer forma. Contra: `ChefeMorreAntesDaHoraDeTeste`.
 ///   R. RESETAR UMA SAGA (2026-10-18) -- o verb de admin lista as sagas pelas escolhas e reseta a do Freeza de Namek (o Freeza morto na forma
-///      3): os chefes saem do mundo e ela recomeca do marco, com a contagem.
+///      3): os chefes saem do mundo e, com o heroi no jogo acima do marco, ela recomeca do marco, com a contagem. (2026-12-09, o pedido 352) O
+///      RESET CONFERE O MARCO: o registro de quem o bateu -- o desta saga e o das seguintes -- so fica se ele continua acima dele (no jogo pelo
+///      corpo, em qualquer lugar; fora pela copia gravada); sem registro, quem esta no jogo e, fora dele, o disco (menos nos elos de planeta,
+///      pela raca, sem a conta banida e sem a copia de quem esta no jogo). Sem ninguem ela volta a dormir e ninguem chega; o admin le quem a
+///      traz de volta. Contra: `ResetSoRecomecaDeTeste`, `ResetSemODiscoDeTeste`, `DiscoContaQuemEstaNoJogoDeTeste`.
 ///   P. PULAR OS DIAS (2026-10-18) -- o verb de admin poe no mundo, na hora, o chefe que estava a caminho. Contra: `AgoraEsperaAViradaDeTeste`.
 ///   V. PULAR UMA SAGA JA COM O CHEFE MORTO (2026-10-20) -- o verb de admin fecha a saga vencida: o Freeza no mundo (com a Death Ball no ar)
 ///      sai, o Cell que ia voltar Super Perfeito nao volta, a saga adormecida do Boo fecha com ele derrotado; os derrotados viram vilao do
@@ -52,6 +56,7 @@ public sealed partial class GameServer
 {
 	private const string ContaDaBancadaDosChefes = "bancada_chefes_ag";
 	private const string ContaPlantadaDosChefes = "bancada_chefes_disco";
+	private const string ContaDoEcoDosChefes = "bancada_chefes_eco";   // (2026-12-08, o pedido 325) quem renasce com o eco da reencarnacao
 
 	private bool _chefesRodando, _chefesJaRodou;
 	private int _chOk, _chFalhou;
@@ -77,6 +82,7 @@ public sealed partial class GameServer
 		var mesa = new MesaDeClientesCrus(this, porta, cli);
 		ServerPlayer? pl = null;
 		double bpGuardado = 0;
+		double? nascimentoGuardado = null;   // (2026-12-08, o pedido 325) o nascimento do heroi, devolvido no fim
 		try
 		{
 			pl = mesa.EntraNoMundo(cli, ContaDaBancadaDosChefes, "Testemunha");
@@ -85,6 +91,10 @@ public sealed partial class GameServer
 			// (2026-11-01, o pedido 210) seis elos: os quatro do DM e os dois da saga Saiyajin, entre o Freeza no Vegeta e Namek
 			if (pl == null || _pjMapa == null || _moldes == null || _cadeia.Length != 6) return;
 			bpGuardado = pl.Ficha.BP;
+			// (2026-12-08, o pedido 325) O HEROI CONTA O BP INTEIRO COMO GANHO (o nascimento 0), como antes do pedido: esta bancada poe o BP
+			// no marco exato. O marco pelo BP ganho (o nascimento descontado) e medido na M3 da `--chefesteste`. Devolvido no fim.
+			nascimentoGuardado = pl.Ficha.bpDeNascimento;
+			pl.Ficha.bpDeNascimento = 0;
 
 			OCuspeAcido();
 			OSpiritGun();
@@ -94,6 +104,7 @@ public sealed partial class GameServer
 			OVilaoDoInfernoVolta();
 			OMarcoBatido(pl);
 			OMarcoDoCellEm20M(pl);   // (2026-10-26) o dono: a saga do Cell aos 20M, e nao aos 5M
+			OMarcoPeloBpGanho(pl, porta);   // (2026-12-08, o pedido 325) o marco pelo BP ganho, e nao pelo de nascimento
 			AHoraDoChefe();
 			OChefeDeSagaMata();
 			NamekSalvaDoFreezaCaido();   // (2026-10-19) ver `GameServer.NamekSalvaTeste.cs`
@@ -103,6 +114,7 @@ public sealed partial class GameServer
 			ATropaDoFreeza(pl);
 			AAfterimageDosViloes();   // (2026-10-30, o pedido 187)
 			OChefeComFormaPorVirNaoSeAbsorve();   // (2026-11-13, o pedido 232k)
+			ConferirVampa(pl);   // (2026-12-15, o pedido 394) o planeta, o primeiro pouso e as fases do chefe
 		}
 		catch (Exception e)
 		{
@@ -126,6 +138,7 @@ public sealed partial class GameServer
 			EscutaDoRoteiro = null;
 			EscutaDeEscolhas = null;
 			DiscoComAsBancadasDeTeste = false;
+			ResetSoRecomecaDeTeste = ResetSemODiscoDeTeste = DiscoContaQuemEstaNoJogoDeTeste = false;   // (2026-12-09, o pedido 352) a familia R
 			Fighter.ChefeSemPisoDeTanqueDeTeste = false;
 			AtivasRaciaisNaIa.IaSemAtivasDeTeste = false;   // (2026-10-22) a familia L a liga -- ver `OChefeDeSagaMata`
 
@@ -135,6 +148,7 @@ public sealed partial class GameServer
 			_vilaoDoInferno = null;
 			_vilaoPorRetomar = null;
 			if (pl != null) pl.Ficha.BP = bpGuardado;
+			if (pl != null && nascimentoGuardado is { } nascimentoDoHeroi) pl.Ficha.bpDeNascimento = nascimentoDoHeroi;
 			_relogioDoMundo = relogioGuardado;
 			_sagas = guardado;
 			_sagasPorRetomar = false;
@@ -143,7 +157,7 @@ public sealed partial class GameServer
 			LimparTudoDaBancada();
 			mesa.Fecha();
 			if (_store != null)
-				foreach (string conta in new[] { ContaDaBancadaDosChefes, ContaPlantadaDosChefes })
+				foreach (string conta in new[] { ContaDaBancadaDosChefes, ContaPlantadaDosChefes, ContaDoEcoDosChefes })
 					try
 					{
 						string caminho = System.IO.Path.Combine(_store.Pasta, conta + ".json");
@@ -152,6 +166,167 @@ public sealed partial class GameServer
 					catch (Exception e) { GD.PushWarning($"[chefes] nao apaguei '{conta}': {e.Message}"); }
 			_chefesRodando = false;
 			GD.Print($"[chefes] ================ {_chOk} OK, {_chFalhou} FALHA(S) ================");
+		}
+	}
+
+	// (2026-12-15, o pedido 394) O cliente real da bancada faz a viagem. O livro e guardado e devolvido so na memoria.
+	private void ConferirVampa(ServerPlayer pl)
+	{
+		SistemaSolar s = Sistemas.ComPreFeito.Single(x => x.PreFeito.Nome == "Vegeta");
+		PlanetaNoEspaco p = Sistemas.Vampa;
+		ZoneKey z = Espaco.ZonaDe(p);
+		int k = s.Orbitas;
+		Vec2 centro = s.Estrela.Pos;
+		AfirmarCh("V1. (pedido 394) Vampa e um mundo a mais, oposto ao da orbita 2 e fora da carta",
+			p.Nome == "Vampa" && !p.Premade && !s.NaCarta(k) && s.Planetas().Count(x => x.Nome == p.Nome) == 1
+			&& Enumerable.Range(0, k).All(i => s.NaCarta(i) && s.Planeta(i).Seed != p.Seed)
+			&& ((p.Pos - centro) + (s.Planeta(2).Pos - centro)).Length < 1
+			&& !Civilizacao.Tem(p) && !Jandirus.Core.Npc.BillsEWhis.Casas(SeedDoUniverso).Any(c => c.Corpo.Seed == p.Seed));
+		AfirmarCh("V2. (pedido 394) o disco no espaco e pousavel sem o Nav",
+			Espaco.PlanetaSob(SeedDoUniverso, p.Pos) is { Nome: "Vampa" } sob && sob.Seed == z.Seed
+			&& Espaco.PorPerto(SeedDoUniverso, p.Chunk).Count(x => x.Seed == z.Seed) == 1);
+		AfirmarCh("V3. (pedido 394) o endereco sobrevive a um login frio e recusa outra seed",
+			CorpoGerado.DaZona(SeedDoUniverso, z) is { } volta && volta.K == k && volta.Corpo.Pos.Equals(p.Pos)
+			&& CorpoGerado.DaZona(SeedDoUniverso, ZoneKey.Procedural("Vampa", z.Seed + 1)) == null);
+		AfirmarCh("V3b. (pedido 394) o dominio aponta para o corpo certo",
+			EnderecoDoCorpo(SeedDoUniverso, p) == (s.Id.Sx, s.Id.Sy, k)
+			&& CorpoDoDominio(new Dominio { Planeta = z.Name, Seed = z.Seed, Sx = s.Id.Sx, Sy = s.Id.Sy, K = k }) is { Nome: "Vampa" });
+
+		ZoneKey origem = pl.Zone;
+		Vec2 pos = pl.Pos;
+		var antes = _batismos.Todos.ToList();
+		bool soMemoria = BatismosSoNaMemoriaDeTeste;
+		var escuta = EscutaDeAnuncios;
+		var poderes = pl.Poderes;
+		const string sense = Jandirus.Core.Skills.SenseEmNiveis.Path;
+		int nivel = pl.Niveis.Nivel(sense);
+		int Quantos() => _players.Values.Count(EhOBrolyDeVampa);
+		bool Sente()
+		{
+			pl.Poderes = (pl.Poderes | Protocol.Poder.Sense) & ~Protocol.Poder.Scouter;
+			pl.Niveis.Por(sense, AlcanceUniverso);
+			return SentidosDe(pl).Lista.Any(o => o.Chefe && o.Zona == z.Name);
+		}
+		try
+		{
+			BatismosSoNaMemoriaDeTeste = true;
+			_batismos.Limpar();
+			MoveToZone(pl.Id, ZonaDoEspaco, p.Pos);
+			MundoDaZona(z, p);
+			if (_gerando.TryGetValue(z.Hash, out GeracaoEmVoo? voo)) voo.Tarefa.Wait();
+			TickDasGeracoes();
+			_batismos.Abrir(ChaveDeVampa, z.Name);   // um registro sem descobridor nao e uma chegada
+			TickDoRoteiro();
+			AfirmarCh("V4. (pedido 394) o planeta pronto sem pouso nao revela Broly nem ao Sense do universo",
+				MundoDaZona(z) != null && !Sente() && Quantos() == 0);
+
+			bool pousou = PousarEmProcedural(pl, p);
+			TickDoRoteiro();
+			AoPisarNoMundo(pl);
+			TickDoRoteiro();
+			ServerPlayer? broly = _players.Values.FirstOrDefault(EhOBrolyDeVampa);
+			AfirmarCh("V5. (pedido 394) o primeiro pouso de jogador acorda exatamente um chefe",
+				pousou && pl.Zone.Equals(z) && _batismos.De(ChaveDeVampa)?.AssinaturaDoDescobridor == pl.Assinatura
+				&& Quantos() == 1 && broly != null && broly.Zone.Equals(z));
+			if (broly?.Papel == null) return;
+
+			AfirmarCh("V6. (pedido 394) decolar devolve a mesma orbita e agora o Sense encontra o chefe",
+				DecolarDeProcedural(pl) && pl.Zone.Equals(ZonaDoEspaco) && (pl.Pos - Espaco.PontoDeDecolagem(p)).Length < 1 && Sente(),
+				$"{pl.Zone}, nivel {NivelDoSense(pl)}, chefes {Quantos()}");
+			AfirmarCh("V7. (pedido 394) Broly e um Saiyajin Lendario normal na base, com 100 bilhoes e voo",
+				broly.Name == "Broly" && broly.Race == "Saiyan" && broly.Ficha.Class == "Legendary" && broly.Ficha.SaiyanLineage == "Saiyan"
+				&& broly.Ficha.BP == 100_000_000_000d && broly.Forma.NaBase && broly.Papel.Estagio == 0 && broly.Papel.Molde.Estagios.Length == 4
+				&& broly.Perfil.Voa && broly.Visual.Cabelo == "Broly" && broly.Visual.Roupa.Count >= 3,
+				$"{broly.Name} {broly.Race} {broly.Ficha.Class} {broly.Ficha.SaiyanLineage}, {broly.Ficha.BP}, roupa {broly.Visual.Roupa.Count}");
+
+			EscutaDeAnuncios = [];
+			bool sobe = true, cena = true, multiplicador = true, furia = true, absorcao = ChefeQueNaoSeAbsorve(broly);
+			string[] formas = ["wrathful", "c_type", "legendary"];
+			for (int i = 0; i < formas.Length; i++)
+			{
+				if (i == 1)
+				{
+					broly.Combate.Nocautear(30);
+					sobe &= !broly.Combate.Morrer();
+				}
+				else
+				{
+					BodyPart membro = broly.Combate.Corpo.Partes.First();
+					membro.Vida = membro.VidaMax * 0.2;
+					broly.Combate.SincronizarVida();
+					TickDoRoteiro();
+				}
+				string id = formas[i];
+				sobe &= broly.Papel.Estagio == i + 1 && broly.Forma.Atual == id && !broly.Ficha.KO && !broly.Ficha.dead;
+				cena &= EmCena(broly) && ChefeParadoNaCena(broly) && broly.Combate.Intocavel
+					&& EscutaDeAnuncios.Any(a => a.Quem == broly.Id && a.Para == id && a.Degrau == Jandirus.Core.Forms.DegrauDeCena.Estreia);
+				TickDaFuriaLendaria(broly, 0.1);
+				furia &= broly.CerebroDaPosse == null;
+				broly.Combate.EntrarEmCombate();
+				TickDaForma(broly, broly.CenaSegundos + 0.1);
+				double fator = Jandirus.Core.Forms.Catalogo.Multiplicador(id, new Jandirus.Core.Forms.Maestrias(), Perfil(broly), broly.Forma.CombateSegundos);
+				multiplicador &= broly.Ficha.BP == 100_000_000_000d && Math.Abs(broly.Ficha.ssjBuff - fator) < 1e-6 && broly.Forma.Maestria.De(id) == 0;
+				TickDaFuriaLendaria(broly, 0.1);
+				furia &= broly.FuriaAte > 0;
+				broly.FuriaAte = -1;
+				TickDaFuriaLendaria(broly, 0.1);
+				furia &= broly.CerebroDaPosse != null;
+			}
+			AfirmarCh("V8. (pedido 394) os ferimentos e o golpe fatal avancam uma fase de cada vez", sobe);
+			AfirmarCh("V9. (pedido 394) as tres estreias congelam o chefe e o deixam intocavel", cena);
+			AfirmarCh("V10. (pedido 394) sem pular fases por absorcao", absorcao && !ChefeQueNaoSeAbsorve(broly));
+			AfirmarCh("V11. (pedido 394) BP base fixo, multiplicador e rampa do LSSJ sem maestria", multiplicador);
+			AfirmarCh("V12. (pedido 394) a furia toma o corpo nas tres formas depois da cena", furia);
+
+			var opcoes = new JsonSerializerOptions { IncludeFields = true };
+			var salvo = JsonSerializer.Serialize(_batismos.Todos.ToList(), opcoes);
+			RemoverNpc(broly);
+			_batismos.Substituir(JsonSerializer.Deserialize<List<NomeDePlaneta>>(salvo, opcoes)!);
+			TickDoRoteiro();
+			ServerPlayer? voltaDoChefe = _players.Values.FirstOrDefault(EhOBrolyDeVampa);
+			AfirmarCh("V13. (pedido 394) o chefe retoma o Full Power do save, sem repetir a estreia",
+				voltaDoChefe is { Papel.Estagio: 3 } && voltaDoChefe.Forma.Atual == "legendary" && !EmCena(voltaDoChefe) && Quantos() == 1);
+			if (voltaDoChefe?.Papel == null) return;
+			// A seguir, cada prova parte da ultima forma, inclusive na rodada com o defeito de retomada.
+			ServerPlayer b = voltaDoChefe;
+			b.Papel.Estagio = 3;
+			void PrepararFinal()
+			{
+				b.Combate.Curar();
+				EntrarNoDegrau(b, 0, anunciar: false);
+			}
+			PrepararFinal();
+			Transformar(b, subir: false);
+			AfirmarCh("V14. (pedido 394) a IA nao pode reverter a fase", b.Forma.Atual == "legendary");
+			PrepararFinal();
+			b.Ficha.Ki = 0;
+			TickDaForma(b, 1);
+			AfirmarCh("V15. (pedido 394) mesmo com o Ki esgotado o chefe nao perde a fase", b.Forma.Atual == "legendary" && b.Ficha.Ki == 0);
+			PrepararFinal();
+			b.Combate.Nocautear(30);
+			TickDaForma(b, 1);
+			AfirmarCh("V16. (pedido 394) a fase atravessa o nocaute", b.Ficha.KO && b.Forma.Atual == "legendary");
+			PrepararFinal();
+			bool perdeu = b.Combate.Morrer();
+			_npcsPraTirar.Remove(b);
+			RemoverNpc(b);
+			TickDoRoteiro();
+			AfirmarCh("V17. (pedido 394) o golpe fatal da ultima fase encerra o encontro", perdeu && Quantos() == 0 && _batismos.De(ChaveDeVampa)?.EstagioDeBroly == -1);
+		}
+		finally
+		{
+			foreach (ServerPlayer npc in _players.Values.Where(EhOBrolyDeVampa).ToList())
+			{
+				_npcsPraTirar.Remove(npc);
+				RemoverNpc(npc);
+			}
+			EscutaDeAnuncios = escuta;
+			pl.Niveis.Por(sense, nivel);
+			pl.Poderes = poderes;
+			_batismos.Substituir(antes);
+			BatismosSoNaMemoriaDeTeste = soMemoria;
+			MoveToZone(pl.Id, origem, pos);
+			if (_zonasGeradas.ContainsKey(z.Hash) && ZoneList(z.Hash).Count == 0) DescarregarOMundoGerado(z.Hash);
 		}
 	}
 
@@ -356,12 +531,18 @@ public sealed partial class GameServer
 								  .Append(TorneioDoCell.MoldeDoCellJr).Distinct(StringComparer.Ordinal)];
 		List<string> moldes = [.. viloes.Append(BillsEWhis.MoldeDoBills)];
 		ulong semente = 18_700;
+		// (2026-12-15, o pedido 389) O sorteio de cada chefe passa pelas duas portas do voo, mesmo sem os 2 mil de BP.
+		var semVoo = new List<string>();
 		foreach (string id in moldes)
 		{
 			ServerPlayer? npc = NascerNpc(id, ZonaDaBancadaDeProjetil, TerraFirmeG12(16), semente++);
 			AfirmarCh($"(o pedido 187) **{id} nasce com a Afterimage**: sabe a tecnica e a usa (a pergunta da piscada da IA)",
 					  npc != null && npc.Livro?.Sabe(PathDoZanzoken) == true && UsaAMiragem(npc),
 					  npc == null ? "nao nasceu" : $"{npc.Livro?.Aprendidas.Count ?? 0} skills, a Afterimage no nivel {npc.Niveis.Nivel(PathDoZanzoken):0}");
+			if (_cadeia.Any(elo => elo.Chefes.Any(c => c.Molde == id))
+				&& (npc == null || NivelDeVoo(npc) < 1 || !PodeVoar(npc) || !npc.Perfil.Filtrar(LerCapacidades(npc)).PodeVoar))
+				semVoo.Add(id);
+
 			if (npc != null) RemoverNpc(npc);
 			MoldeDeNpc? m = _moldes!.Get(id);
 			if (id == BillsEWhis.MoldeDoBills)
@@ -379,6 +560,8 @@ public sealed partial class GameServer
 		AfirmarCh("(o pedido 187) ...e sao todos: os vinte e tres chefes da cadeia (os seis do DM, os tres da saga Saiyajin, os seis Saibamen do "
 				  + "Nappa, o Cui com as cinco Forcas Ginyu e o Pui Pui e o Dabura da nave do Babidi), o Cell Jr. e o Bills",
 				  moldes.Count == 25, string.Join(", ", moldes));
+		AfirmarCh("389a. (o pedido 389) O VOO DE TODOS OS CHEFES DE SAGA, incluindo Raditz e os seis Saibamen, chega ao cerebro",
+				  semVoo.Count == 0, $"sem voo: {string.Join(", ", semVoo)}");
 	}
 
 	// =====================================================================
@@ -466,6 +649,17 @@ public sealed partial class GameServer
 			SagasLimpas();
 			(_, _, EstadoDoChefe ec) = SagaComOChefeNoMundo(elo.Id, "freeza_namek");
 			if (!_players.TryGetValue(ec.Corpo, out ServerPlayer? freeza) || freeza.Papel == null) return (false, false, "o chefe nao nasceu");
+			// (2026-12-15, o pedido 389) Mesmo com voo, os dois corpos precisam de chao. O nascimento so garante a casa do chefe.
+			var mapa = MapaDaZonaOuCatalogo(freeza.Zone)!;
+			bool Livre(int x, int y) => mapa.ServeDeChao(x, y) && mapa.ServeDeChao(x + 1, y) && mapa.ServeDeChao(x + 2, y)
+				&& !NaZonaSeguraDoNascimento(freeza.Zone, mapa.CentroDaCelula(x, y))
+				&& !NaZonaSeguraDoNascimento(freeza.Zone, mapa.CentroDaCelula(x + 2, y));
+			bool chao = Livre((int)(freeza.Pos.X / ZoneCollision.TileSize), (int)(freeza.Pos.Y / ZoneCollision.TileSize));
+			for (int y = 12; y < mapa.Height - 12 && !chao; y++)
+				for (int x = 12; x < mapa.Width - 14; x++)
+					if (Livre(x, y)) { freeza.Pos = mapa.CentroDaCelula(x, y); chao = true; break; }
+			AfirmarCh($"(montagem {semente}) ha chao entre o chefe e a vitima a dois tiles", chao);
+
 			ServerPlayer vitima = Forjar("Vitima do Freeza", freeza.Pos, 1_000);
 			ZoneList(vitima.Zone.Hash).Remove(vitima);
 			vitima.Zone = freeza.Zone;
@@ -512,46 +706,466 @@ public sealed partial class GameServer
 	// =====================================================================
 	// R) RESETAR UMA SAGA
 	// =====================================================================
+	/// <summary>
+	/// (2026-10-18) O verb de admin lista as sagas e reseta a do Freeza de Namek, com o Freeza morto na forma 3. (2026-12-09, o pedido 352) O
+	/// RESET CONFERE O MARCO -- o dono: *"faca o botao de adm de resetar as sagas checar se alguem bateu o milestone, pq as vezes alguem acha
+	/// um bug de ganhar bp, da o gatilho da saga ai eu reseto o personagem mas mesmo resetando a saga os viloes voltam a spawnar pq ela so
+	/// recomeca"*. Cada regua, com o defeito que a reprova:
+	///   R2.  alguem no jogo acima do marco: a saga recomeca do marco, como antes, e o admin le quem (sem o `ConferirMarcos` do reset ela dormiria).
+	///   R2c. o caso de 2026-10-18: quem disparou a saga de Namek na Terra continua acima do marco EM NAMEK -- o registro dele fica e ela
+	///        recomeca (com o registro apagado sempre, ela dormiria).
+	///   R2b. o marco contado num planeta nao se acha no disco (sem a linha do `GatilhoNoPlaneta`, o personagem gravado a dispararia).
+	///   R1.  O BUG DO DONO: a do Boo disparada pelo bug, o heroi resetado, a saga resetada -- ela dorme, sem a nave, e passados os dias ninguem
+	///        chega; um personagem gravado ABAIXO do marco nao conta. Contra: `ResetSoRecomecaDeTeste` (o reset de antes).
+	///   R1b. o registro da saga seguinte, escrito pelo mesmo bug, cai junto (senao o Boo viria pelo registro quando o Cell acabasse).
+	///   R3c. quem esta no jogo vem antes do disco (sem a pergunta ao corpo antes do disco, o registro seria o do personagem gravado), e a saga
+	///        espera a vez dela na cadeia.
+	///   R3a. quem bateu o marco e saiu do jogo continua valendo -- um personagem da MESMA conta do heroi, noutra vaga: o registro e dele, o admin
+	///        le quem e, e a saga comeca na vez dela. Contra: `ResetSemODiscoDeTeste`.
+	///   R3g. resetar OUTRA saga nao derruba o registro de quem saiu do jogo e continua acima do marco.
+	///   R3h. o registro de quem saiu do jogo cai quando a copia gravada dele nao passa mais do marco (o admin a resetou).
+	///   R3b. a copia do disco de quem esta no jogo nao conta (o ultimo salvamento, com o BP que o admin tirou). Contra:
+	///        `DiscoContaQuemEstaNoJogoDeTeste`.
+	///   R3d. a raca do marco vale no disco (o Freeza no Vegeta: o humano gravado nao o traz, o Saiyajin traz).
+	///   R3f. a conta banida nao conta no disco.
+	///   R5.  as falas novas tem ingles (o `lingua-en.json`): quem passou do marco, o "marco batido por", a dica do botao e o comando.
+	/// </summary>
 	private void ResetarUmaSaga(ServerPlayer pl)
 	{
-		GD.Print("[chefes] -- R) resetar uma saga pelo verb de admin (dono, 2026-10-18) --");
-		EloDaSaga? elo = Array.Find(_cadeia, e => e.Chefes.Any(c => c.Molde == "freeza_namek"));
-		if (elo == null) { AfirmarCh("(montagem) a cadeia tem a saga do Freeza de Namek", false); return; }
+		GD.Print("[chefes] -- R) resetar uma saga pelo verb de admin (dono, 2026-10-18), conferindo o marco (o pedido 352) --");
+		if (Array.Find(_cadeia, e => e.Chefes.Any(c => c.Molde == "freeza_namek")) is not { } elo
+			|| Array.Find(_cadeia, e => e.Id == "cell") is not { } cell || Array.Find(_cadeia, e => e.Id == "boo") is not { } boo
+			|| Array.Find(_cadeia, e => e.GatilhoRaca.Length > 0 && !e.GatilhoNoPlaneta) is not { } vegeta)
+		{
+			AfirmarCh("(montagem) a cadeia tem as sagas do Freeza de Namek, do Cell, do Boo e uma com marco de raca fora de planeta", false);
+			return;
+		}
+		AccountSave? contaDoHeroi = pl.Peer != null && _contas.TryGetValue(pl.Peer, out AccountSave? daMesa) ? daMesa : null;
+		AfirmarCh("(montagem) o heroi do reset esta vivo, e jogador, e a conta dele esta na memoria do servidor (o marco so conta quem esta vivo e "
+				  + "joga; a outra vaga da conta e a do personagem gravado)", !pl.Ficha.dead && EhJogador(pl) && contaDoHeroi != null);
+		double bpDeVolta = pl.Ficha.BP;
+		ZoneKey zonaDeVolta = pl.Zone;
+		Vec2 posDeVolta = pl.Pos;
+		ZoneKey ondeContaNamek = ZoneKey.Premade(elo.OndeContaOMarco);
+		ZoneKey planetaDeNamek = ZoneKey.Premade(elo.Planeta);
+		const string HeroiDoDisco = "Heroi do Disco";
+		int vagaDoAlt = pl.Slot == 1 ? 2 : 1;
+		CharacterSave? altDeAntes = contaDoHeroi?.Slots[vagaDoAlt];
 
-		// O ESTADO "BUGADO" DO DONO: a saga em curso com o Freeza derrotado na forma 3, e ele ainda de pe num canto do mundo.
-		SagasLimpas();
-		EstadoDoElo est = _sagas.Do(elo.Id) ?? new EstadoDoElo { Id = elo.Id };
-		if (!_sagas.Elos.Contains(est)) _sagas.Elos.Add(est);
-		ServerPlayer? sobra = ChefeCaidoNoDegrau("freeza_namek", 2, 9_723);
-		est.Disparou = true;
-		est.Fase = FaseDaSaga.EmCurso;
-		est.Chefes.Clear();
-		est.Chefes.Add(new EstadoDoChefe { Molde = "freeza_namek", Fase = FaseDoChefe.NoMundo, Degrau = 2, Corpo = sobra?.Id ?? 0 });
+		// A CADEIA ABERTA ATE O ELO: os de antes vencidos -- ou, com `aindaContando`, o de logo antes ainda contando os dias (o chefe dele a 99
+		// dias), e o elo esperando a vez dele
+		void ACadeiaAte(EloDaSaga ate, bool aindaContando)
+		{
+			int indice = Array.IndexOf(_cadeia, ate);
+			for (int j = 0; j < indice; j++)
+				if (_sagas.Do(_cadeia[j].Id) is { } vencido) { vencido.Disparou = true; vencido.Fase = FaseDaSaga.Vencida; vencido.Chefes.Clear(); }
+			if (aindaContando && indice > 0 && _sagas.Do(_cadeia[indice - 1].Id) is { } esperando)
+			{
+				esperando.Fase = FaseDaSaga.Contando;
+				esperando.Chefes.Add(new EstadoDoChefe { Molde = _cadeia[indice - 1].Chefes[0].Molde, DiasRestantes = 99, Bps = [1] });
+			}
+		}
 
-		EscutaDeEscolhas = [];
-		List<string> listou = Ouvir(() => VerboDeAdmin(pl, "admin_sagas", ""));
-		List<string> itens = EscutaDeEscolhas.Find(e => e.Verbo == "admin_sagas").Itens ?? [];
-		EscutaDeEscolhas = null;
-		AfirmarCh("**O ADMIN VE AS SAGAS** (*\"adicione um verb pra adm q permite ele resetar uma saga\"*): a lista vai pelas escolhas, uma linha por "
-				  + "saga com o id e o estado -- a do Freeza de Namek diz \"em curso\", com ele na forma 3",
-				  itens.Count == _cadeia.Length && itens.Any(i => i.StartsWith(elo.Id + "|", StringComparison.Ordinal) && i.Contains("em curso") && i.Contains("forma 3")),
-				  string.Join(" || ", itens));
+		// A CONTA PLANTADA NO DISCO (a mesma do M): um personagem FORA do jogo com este BP ganho (o nascimento 0) -- ou vazia, com `nome` nulo
+		void GravarAPlantada(string? nome, double bpGanho, string raca = "Human", bool banida = false)
+		{
+			if (_store == null) return;
+			var plantada = new AccountSave { Conta = ContaPlantadaDosChefes, Banida = banida };
+			if (nome != null)
+				plantada.Slots[0] = new CharacterSave { Nome = nome, Raca = raca, Ficha = new Fighter { Race = raca, BP = bpGanho, bpDeNascimento = 0 } };
+			_store.Gravar(plantada);
+		}
 
-		List<string> resetou = Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", elo.Id));
-		EstadoDoElo? depois = _sagas.Do(elo.Id);
-		bool sobraSaiu = sobra == null || !_players.ContainsKey(sobra.Id);
-		AfirmarCh("**RESETAR A SAGA DO FREEZA DE NAMEK** (*\"pra eu poder resetar a do freeza de namek ja q ele morreu antes da hora\"*): o chefe que "
-				  + "estava no mundo sai, e ela recomeca do marco -- contando os dias, com todos a caminho na forma 1 (desde o pedido 230 o Cui pelos "
-				  + "dias, e as Forcas Ginyu e o Freeza pela queda de quem vem antes)",
-				  depois is { Disparou: true, Fase: FaseDaSaga.Contando } && depois.Chefes.Count == elo.Chefes.Length
-				  && depois.Chefes.All(c => c.Fase == FaseDoChefe.ACaminho && c.Degrau == 0 && (c.DiasRestantes > 0 || ChegaPelaQueda(elo, c))) && sobraSaiu
-				  && resetou.Any(f => f.Contains("resetada", StringComparison.Ordinal)),
-				  $"fase {depois?.Fase}; chefes {string.Join(", ", depois?.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d") ?? [])}; o de antes saiu {sobraSaiu}; "
-				  + string.Join(" | ", resetou));
-		List<string> errou = Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", "nao_existe"));
-		AfirmarCh("...e um id que nao existe e recusado com a lista das sagas", errou.Any(f => f.Contains(elo.Id, StringComparison.Ordinal)), string.Join(" | ", errou));
-		SagasLimpas();
+		// O OUTRO PERSONAGEM DA CONTA DO HEROI, noutra vaga, FORA do jogo, com este BP ganho -- ou nenhum, com `nome` nulo. Pela conta em
+		// memoria: o `Persistir` do heroi grava a conta inteira, e um personagem posto so no disco sumiria na proxima gravacao.
+		void GravarOAlt(string? nome, double bpGanho)
+		{
+			if (_store == null || contaDoHeroi == null) return;
+			contaDoHeroi.Slots[vagaDoAlt] = nome == null ? null
+				: new CharacterSave { Nome = nome, Raca = "Human", Ficha = new Fighter { Race = "Human", BP = bpGanho, bpDeNascimento = 0 } };
+			_store.Gravar(contaDoHeroi);
+		}
+
+		// O VERBO DO ADMIN, com o disco enxergando as contas da bancada (a plantada e a do heroi) -- o resto e a porta de producao
+		List<string> Resetar(string id)
+		{
+			DiscoComAsBancadasDeTeste = true;
+			try { return Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", id)); }
+			finally { DiscoComAsBancadasDeTeste = false; }
+		}
+
+		// O ELO DORMINDO DO ZERO, como numa cadeia nova: sem disparo, sem chefes, sem nave e sem registro de quem bateu o marco
+		static bool DormindoDoZero(EstadoDoElo? e) =>
+			e is { Disparou: false, Fase: FaseDaSaga.Adormecida, Chefes.Count: 0, TemNave: false, MarcoPeloGanho: false }
+			&& e.MarcoBatidoPor.Length == 0 && e.MarcoBatidoComBp == 0;
+
+		// O HEROI NO PLANETA ONDE O MARCO DE NAMEK E CONTADO (a Terra), com este BP
+		void HeroiNaTerra(double bp)
+		{
+			if (!pl.Zone.Equals(ondeContaNamek)) MoveToZone(pl.Id, ondeContaNamek, PontoDeNascimento(ondeContaNamek));
+			pl.Ficha.BP = bp;
+		}
+
+		// ALGUM DESTES CHEFES ESTA NO MUNDO?
+		bool MoldesNoMundo(params string[] moldes) => ChefesNoMundo().Exists(ch => ch.Papel is { } papel && Array.IndexOf(moldes, papel.Molde.Id) >= 0);
+
+		// O QUE O ADMIN LE
+		static bool Leu(List<string> falas, string pedaco) => falas.Exists(f => f.Contains(pedaco, StringComparison.Ordinal));
+		string QuemNoJogo(EloDaSaga e, string nome) => $"quem passou do marco da saga \"{e.Nome}\": {nome}, no jogo agora.";
+		string QuemGravado(EloDaSaga e, string nome) => $"quem passou do marco da saga \"{e.Nome}\": {nome}, fora do jogo (o personagem gravado).";
+
+		try
+		{
+			// ---- R0. O ESTADO "BUGADO" DO DONO: a saga em curso com o Freeza derrotado na forma 3, e ele ainda de pe num canto do mundo -- com a
+			// cadeia aberta ate ela (desde o pedido 352 o reset a dispara pela pergunta do marco, e a cadeia e sequencial)
+			SagasLimpas();
+			GravarAPlantada(null, 0);
+			GravarOAlt(null, 0);
+			ACadeiaAte(elo, aindaContando: false);
+			EstadoDoElo est = _sagas.Do(elo.Id) ?? new EstadoDoElo { Id = elo.Id };
+			if (!_sagas.Elos.Contains(est)) _sagas.Elos.Add(est);
+			ServerPlayer? sobra = ChefeCaidoNoDegrau("freeza_namek", 2, 9_723);
+			est.Disparou = true;
+			est.Fase = FaseDaSaga.EmCurso;
+			est.Chefes.Clear();
+			est.Chefes.Add(new EstadoDoChefe { Molde = "freeza_namek", Fase = FaseDoChefe.NoMundo, Degrau = 2, Corpo = sobra?.Id ?? 0 });
+
+			EscutaDeEscolhas = [];
+			Ouvir(() => VerboDeAdmin(pl, "admin_sagas", ""));
+			List<string> itens = EscutaDeEscolhas.Find(e => e.Verbo == "admin_sagas").Itens ?? [];
+			EscutaDeEscolhas = null;
+			AfirmarCh("**O ADMIN VE AS SAGAS** (*\"adicione um verb pra adm q permite ele resetar uma saga\"*): a lista vai pelas escolhas, uma linha por "
+					  + "saga com o id e o estado -- a do Freeza de Namek diz \"em curso\", com ele na forma 3",
+					  itens.Count == _cadeia.Length
+					  && itens.Any(i => i.StartsWith(elo.Id + "|", StringComparison.Ordinal) && i.Contains("em curso") && i.Contains("forma 3")),
+					  string.Join(" || ", itens));
+
+			// ---- R2. ALGUEM NO JOGO PASSOU DO MARCO (o heroi, na Terra, com o dobro): a saga recomeca do marco, como antes do pedido 352
+			HeroiNaTerra(2 * elo.GatilhoBp);
+			List<string> resetou = Resetar(elo.Id);
+			pl.Ficha.BP = 1_000;
+			EstadoDoElo? depois = _sagas.Do(elo.Id);
+			bool sobraSaiu = sobra == null || !_players.ContainsKey(sobra.Id);
+			AfirmarCh("**RESETAR A SAGA DO FREEZA DE NAMEK** (*\"pra eu poder resetar a do freeza de namek ja q ele morreu antes da hora\"*): o chefe que "
+					  + "estava no mundo sai e -- com o heroi na Terra acima do marco (o pedido 352: o reset confere o marco) -- ela recomeca do marco, contando "
+					  + "os dias, com todos a caminho na forma 1 (desde o pedido 230 o Cui pelos dias, e as Forcas Ginyu e o Freeza pela queda de quem vem "
+					  + "antes); o registro do marco e o do heroi, e o admin le que quem passou do marco esta no jogo",
+					  depois is { Disparou: true, Fase: FaseDaSaga.Contando } && depois.Chefes.Count == elo.Chefes.Length
+					  && depois.Chefes.All(c => c.Fase == FaseDoChefe.ACaminho && c.Degrau == 0 && (c.DiasRestantes > 0 || ChegaPelaQueda(elo, c))) && sobraSaiu
+					  && depois.MarcoBatidoPor == pl.Name && Leu(resetou, "resetada") && Leu(resetou, "Agora: contando os dias")
+					  && Leu(resetou, QuemNoJogo(elo, pl.Name)),
+					  $"fase {depois?.Fase}; chefes {string.Join(", ", depois?.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d") ?? [])}; "
+					  + $"o de antes saiu {sobraSaiu}; registro '{depois?.MarcoBatidoPor}'; " + string.Join(" | ", resetou));
+
+			// ---- R2c. O CASO DE 2026-10-18 (o Freeza de Namek morto antes da hora): o heroi dispara a saga de Namek na Terra -- o registro e dele --,
+			// vai pra Namek com o dobro do marco, e o admin reseta a saga. Quem a disparou continua acima do marco (em Namek, fora do planeta onde o
+			// marco e contado): o registro fica, e ela recomeca do marco
+			SagasLimpas();
+			ACadeiaAte(elo, aindaContando: false);
+			HeroiNaTerra(2 * elo.GatilhoBp);
+			ConferirMarcos();   // o disparo de verdade
+			bool disparouNaTerra = _sagas.Do(elo.Id) is { Disparou: true, Fase: FaseDaSaga.Contando } naTerra && naTerra.MarcoBatidoPor == pl.Name;
+			MoveToZone(pl.Id, planetaDeNamek, PontoDeNascimento(planetaDeNamek));
+			bool emNamek = pl.Zone.Equals(planetaDeNamek);
+			List<string> deNamek = Resetar(elo.Id);
+			EstadoDoElo? namekDeNovo = _sagas.Do(elo.Id);
+			AfirmarCh("**...E QUEM DISPAROU A SAGA DE NAMEK CONTINUA VALENDO EM NAMEK** (o pedido 352; o caso de 2026-10-18, *\"resetar a do freeza de "
+					  + "namek ja q ele morreu antes da hora\"*): o heroi a disparou na Terra e foi pra Namek com o dobro do marco -- o reset deixa o "
+					  + "registro dele, ela recomeca do marco contando os dias, e o admin le que quem passou do marco esta no jogo",
+					  disparouNaTerra && emNamek && namekDeNovo is { Disparou: true, Fase: FaseDaSaga.Contando } && namekDeNovo.MarcoBatidoPor == pl.Name
+					  && Leu(deNamek, QuemNoJogo(elo, pl.Name)),
+					  $"disparou na Terra {disparouNaTerra}; em Namek {emNamek}; agora {namekDeNovo?.Fase}, registro '{namekDeNovo?.MarcoBatidoPor}'; "
+					  + string.Join(" | ", deNamek));
+
+			// ---- R2b. O MARCO DE UM PLANETA NAO SE ACHA NO DISCO: o heroi na Terra passa do marco de Namek e a saga dispara (o bug); o admin o reseta
+			// e reseta a saga, e o unico acima do marco e um personagem GRAVADO -- fora do jogo, ele nao esta na Terra agora
+			SagasLimpas();
+			ACadeiaAte(elo, aindaContando: false);
+			HeroiNaTerra(2 * elo.GatilhoBp);
+			ConferirMarcos();   // O BUG
+			bool armouNamek = _sagas.Do(elo.Id) is { Disparou: true, Fase: FaseDaSaga.Contando } namekArmada && namekArmada.MarcoBatidoPor == pl.Name;
+			pl.Ficha.BP = 1_000;   // O ADMIN RESETA O PERSONAGEM
+			GravarAPlantada("Viajante do Disco", 2 * elo.GatilhoBp);
+			List<string> dormiu = Resetar(elo.Id);
+			EstadoDoElo? namekDepois = _sagas.Do(elo.Id);
+			AfirmarCh("**...E O MARCO DE UM PLANETA NAO SE ACHA NO DISCO** (o pedido 352, a regra da auditoria do boot): o heroi na Terra dispara a saga de "
+					  + "Namek; o admin o reseta e reseta a saga -- o unico acima do marco e um personagem gravado, fora do jogo (e fora da Terra): ela volta a "
+					  + "dormir, e o admin le \"ninguem bateu o marco\"",
+					  armouNamek && DormindoDoZero(namekDepois) && Leu(dormiu, "Agora: adormecida (ninguém bateu o marco)"),
+					  $"armou {armouNamek}; agora {namekDepois?.Fase}, disparou {namekDepois?.Disparou}, registro '{namekDepois?.MarcoBatidoPor}'; "
+					  + string.Join(" | ", dormiu));
+
+			// ---- R1. O BUG DO DONO, na saga do Boo (a que tem nave): o heroi passa do marco pelo bug e a saga dispara (contando os dias, a nave na
+			// Terra); o admin reseta o heroi e reseta a saga -- e ninguem, no jogo ou no disco, passou do marco (o gravado esta ABAIXO dele)
+			int diasDoBoo = boo.Chefes.Max(ch => Math.Max(ch.DiasMin, ch.DiasMax)) + 1;
+			string anuncioDoBoo = boo.AnuncioDoMarco.Split("{dias}")[0];
+			(bool Armou, bool Dormiu, bool Chegaram, bool OuviuOMarco, string Detalhe) OBugDoBoo()
+			{
+				SagasLimpas();
+				ACadeiaAte(boo, aindaContando: false);
+				GravarAPlantada("Fraco do Disco", 1_000);   // abaixo do marco: nao conta
+				pl.Ficha.BP = 2 * boo.GatilhoBp;
+				ConferirMarcos();   // O BUG
+				bool armou = _sagas.Do(boo.Id) is { Disparou: true, Fase: FaseDaSaga.Contando, TemNave: true } booArmado
+							 && booArmado.MarcoBatidoPor == pl.Name && NaveDaSagaDeTeste(boo.Id) != null;
+				pl.Ficha.BP = 1_000;   // O ADMIN RESETA O PERSONAGEM
+				List<string> ouvidoNoMundo = [];
+				double ceuDeAntes = _adiantoDoCeu;
+				EscutaDasSagas = ouvidoNoMundo;
+				try
+				{
+					List<string> disse = Resetar(boo.Id);
+					bool naHora = DormindoDoZero(_sagas.Do(boo.Id)) && NaveDaSagaDeTeste(boo.Id) == null
+								  && Leu(disse, "Agora: adormecida (ninguém bateu o marco)");
+					// OS DIAS PASSAM pela manivela do ceu (a virada de producao): quem estivesse a caminho chegaria
+					for (int dia = 0; dia < diasDoBoo; dia++) AvancarUmDia();
+					bool noFim = DormindoDoZero(_sagas.Do(boo.Id));
+					return (armou, naHora && noFim, MoldesNoMundo("pui_pui", "dabura"),
+							ouvidoNoMundo.Exists(t => t.StartsWith(anuncioDoBoo, StringComparison.Ordinal)),
+							$"armou {armou}; dormindo na hora {naHora}, depois de {diasDoBoo} dias {noFim}; registro '{_sagas.Do(boo.Id)?.MarcoBatidoPor}'; "
+							+ string.Join(" | ", disse));
+				}
+				finally
+				{
+					EscutaDasSagas = null;
+					_adiantoDoCeu = ceuDeAntes;
+				}
+			}
+			var bug = OBugDoBoo();
+			AfirmarCh("**O RESET CONFERE O MARCO** (o pedido 352, *\"mesmo resetando a saga os viloes voltam a spawnar pq ela so recomeca, o jogo n checa se "
+					  + "alguem bateu os reqs, oq deveria acontecer\"*): o heroi dispara a saga do Boo pelo bug; o admin o reseta e reseta a saga -- ninguem, no "
+					  + "jogo ou no disco (o personagem gravado esta abaixo do marco), passou dele: ela volta a dormir como numa cadeia nova, a nave sai da "
+					  + $"Terra, o admin le \"ninguem bateu o marco\", o mundo nao ouve o anuncio de novo e, passados {diasDoBoo} dias, ninguem chega",
+					  bug.Armou && bug.Dormiu && !bug.Chegaram && !bug.OuviuOMarco,
+					  $"chegaram {bug.Chegaram}; ouviu o anuncio {bug.OuviuOMarco}; {bug.Detalhe}");
+			ResetSoRecomecaDeTeste = true;
+			(bool Armou, bool Dormiu, bool Chegaram, bool OuviuOMarco, string Detalhe) soRecomeca;
+			try { soRecomeca = OBugDoBoo(); }
+			finally { ResetSoRecomecaDeTeste = false; }
+			foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+			TirarANaveDoElo(boo);
+			_observadoresDaSaga.Clear();
+			_esperaNaFila.Clear();
+			_cenasDePodNaFila.Clear();
+			AfirmarCh("   CONTRA-EXEMPLO (o reset que so recomeca, o jogo de antes): a saga voltaria a contar os dias, com o anuncio de novo, e no dia 7 o Pui "
+					  + "Pui e o Dabura chegariam -- a regua de cima reprovaria",
+					  soRecomeca.Armou && !soRecomeca.Dormiu && soRecomeca.OuviuOMarco && soRecomeca.Chegaram,
+					  $"chegaram {soRecomeca.Chegaram}; ouviu o anuncio {soRecomeca.OuviuOMarco}; {soRecomeca.Detalhe}");
+
+			// ---- R1b. O BUG ESCREVE O REGISTRO DE TODA SAGA QUE AINDA NAO COMECOU: o heroi passa do marco do Boo com a cadeia aberta ate o Cell -- o
+			// Cell dispara, e o registro do Boo e dele, esperando a vez; o admin reseta o heroi e a saga do Cell
+			SagasLimpas();
+			ACadeiaAte(cell, aindaContando: false);
+			GravarAPlantada(null, 0);
+			pl.Ficha.BP = 2 * boo.GatilhoBp;
+			ConferirMarcos();   // O BUG
+			bool escreveuOsDois = _sagas.Do(cell.Id) is { Disparou: true } && _sagas.Do(boo.Id) is { Disparou: false } booEsperando
+								  && booEsperando.MarcoBatidoPor == pl.Name;
+			pl.Ficha.BP = 1_000;   // O ADMIN RESETA O PERSONAGEM
+			List<string> doCell = Resetar(cell.Id);
+			EstadoDoElo? booDepois = _sagas.Do(boo.Id);
+			AfirmarCh("**...E O REGISTRO DAS SAGAS SEGUINTES CAI JUNTO** (o pedido 352): o bug do heroi dispara o Cell e deixa o registro do Boo esperando "
+					  + "a vez; o admin reseta o heroi e a saga do Cell -- o Cell volta a dormir, e o registro do Boo, de quem nao passa mais do marco, cai "
+					  + "(senao o Boo viria pelo registro quando o Cell acabasse)",
+					  escreveuOsDois && DormindoDoZero(_sagas.Do(cell.Id)) && booDepois is { Disparou: false } && booDepois.MarcoBatidoPor.Length == 0,
+					  $"o bug escreveu os dois {escreveuOsDois}; Cell {_sagas.Do(cell.Id)?.Fase}; registro do Boo '{booDepois?.MarcoBatidoPor}'; "
+					  + string.Join(" | ", doCell));
+			foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+
+			// ---- R3c, R3a e R3g. QUEM ESTA NO JOGO VEM ANTES DO DISCO, E QUEM BATEU O MARCO E SAIU DO JOGO CONTINUA VALENDO. A saga do Cell com a
+			// cadeia esperando (o Freeza de Namek contando os dias) e, na outra vaga da conta do heroi, um personagem GRAVADO acima do marco
+			List<string> respostaDoGravado = [];   // o que o admin le no reset que acha o personagem gravado (a regua do ingles, a R5)
+			(string NoJogo, bool Esperou, string DoDisco, bool LeuODisco, bool LeuQuem, string DepoisDeNamek, bool NaVez, string Detalhe) OMarcoDeQuemSaiu()
+			{
+				SagasLimpas();
+				ACadeiaAte(cell, aindaContando: true);
+				GravarAPlantada(null, 0);
+				GravarOAlt(HeroiDoDisco, 2 * cell.GatilhoBp);
+				// R3c: o heroi no jogo, acima do marco tambem -- o registro e dele, e a saga espera a vez
+				pl.Ficha.BP = 2 * cell.GatilhoBp;
+				List<string> comOHeroi = Resetar(cell.Id);
+				string noJogo = _sagas.Do(cell.Id)!.MarcoBatidoPor;
+				bool esperou = _sagas.Do(cell.Id) is { Disparou: false, Fase: FaseDaSaga.Adormecida };
+				// R3a: o admin reseta o heroi (o bug) e a saga de novo -- o registro passa ao personagem gravado, e a saga espera a vez dela
+				pl.Ficha.BP = 1_000;
+				List<string> semOHeroi = Resetar(cell.Id);
+				respostaDoGravado = semOHeroi;
+				EstadoDoElo doCell = _sagas.Do(cell.Id)!;
+				string doDisco = doCell is { Disparou: false, Fase: FaseDaSaga.Adormecida } ? doCell.MarcoBatidoPor : $"(fase {doCell.Fase})";
+				bool leu = Leu(semOHeroi, $"Agora: adormecida (marco batido por {HeroiDoDisco}, espera a vez na cadeia)");
+				bool leuQuem = Leu(semOHeroi, QuemGravado(cell, HeroiDoDisco));
+				// R3g: o admin reseta OUTRA saga (a de Namek, contando os dias) -- o registro do Cell, de quem saiu do jogo e continua acima do
+				// marco, fica
+				List<string> deNamekAgora = Resetar(elo.Id);
+				string depoisDeNamek = doCell.MarcoBatidoPor;
+				// A VEZ DELA: o Freeza de Namek vencido, e a pergunta de producao dispara a saga pelo registro
+				EstadoDoElo namek = _sagas.Do(elo.Id)!;
+				namek.Disparou = true;
+				namek.Fase = FaseDaSaga.Vencida;
+				namek.Chefes.Clear();
+				ConferirMarcos();
+				bool naVez = doCell is { Disparou: true, Fase: FaseDaSaga.Contando or FaseDaSaga.EmCurso };
+				foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+				return (noJogo, esperou, doDisco, leu, leuQuem, depoisDeNamek, naVez,
+						string.Join(" | ", comOHeroi) + " || " + string.Join(" | ", semOHeroi) + " || " + string.Join(" | ", deNamekAgora));
+			}
+			var deQuemSaiu = OMarcoDeQuemSaiu();
+			AfirmarCh("**...E QUEM ESTA NO JOGO VEM ANTES DO DISCO** (o pedido 352): com o heroi no jogo acima do marco do Cell e um personagem gravado acima "
+					  + "dele tambem, o registro que o reset deixa e o do heroi -- e a saga espera a vez dela (o Freeza de Namek ainda contando os dias)",
+					  deQuemSaiu.NoJogo == pl.Name && deQuemSaiu.Esperou, $"registro '{deQuemSaiu.NoJogo}'; esperou {deQuemSaiu.Esperou}; {deQuemSaiu.Detalhe}");
+			AfirmarCh("**...E QUEM BATEU O MARCO E SAIU DO JOGO CONTINUA VALENDO** (o pedido 352, como na auditoria do boot): o admin reseta o heroi e a saga "
+					  + "do Cell com a cadeia esperando -- o registro passa ao personagem gravado acima do marco (o da outra vaga da conta do heroi), o "
+					  + $"admin le \"marco batido por {HeroiDoDisco}\" e que ele esta fora do jogo, e a saga comeca na vez dela (o Freeza de Namek vencido)",
+					  deQuemSaiu.DoDisco == HeroiDoDisco && deQuemSaiu.LeuODisco && deQuemSaiu.LeuQuem && deQuemSaiu.NaVez,
+					  $"registro '{deQuemSaiu.DoDisco}'; o admin leu {deQuemSaiu.LeuODisco}/{deQuemSaiu.LeuQuem}; na vez dela {deQuemSaiu.NaVez}; {deQuemSaiu.Detalhe}");
+			AfirmarCh("**...E RESETAR OUTRA SAGA NAO DERRUBA ESSE REGISTRO** (o pedido 352): o admin reseta a saga de Namek -- o registro do Cell, de quem "
+					  + "saiu do jogo e continua acima do marco, fica",
+					  deQuemSaiu.DepoisDeNamek == HeroiDoDisco, $"registro do Cell depois do reset de Namek '{deQuemSaiu.DepoisDeNamek}'");
+
+			// ---- R5. AS FALAS NOVAS TEM INGLES (o `lingua-en.json`), como o admin as le: quem passou do marco no jogo (o R2) e fora dele (o R3a),
+			// o "marco batido por" dentro da resposta do reset (o antes e o agora do R3a), a resposta do reset COM chefes tirados (a
+			// `FraseDoReset`: o molde de antes, "Agora: {2}{3}", deixava o agora em portugues) -- e a dica do botao do cartao Sagas e o
+			// comando de chat
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string Fala(List<string> falas, string pedaco) => falas.Find(f => f.Contains(pedaco, StringComparison.Ordinal)) ?? "";
+			(string Pt, string En)[] falas352 =
+			[
+				(Fala(resetou, "quem passou do marco"), $"who passed the milestone of saga \"{ingles.Traduzir(elo.Nome)}\": {pl.Name}, in the game now."),
+				(Fala(respostaDoGravado, "quem passou do marco"),
+				 $"who passed the milestone of saga \"{ingles.Traduzir(cell.Nome)}\": {HeroiDoDisco}, offline (the saved character)."),
+				(Fala(respostaDoGravado, "resetada"),
+				 $"saga \"{ingles.Traduzir(cell.Nome)}\" reset. Was: dormant (milestone hit by {pl.Name}, waiting for its turn in the chain). Now: "
+				 + $"dormant (milestone hit by {HeroiDoDisco}, waiting for its turn in the chain)."),
+				// o reset COM chefes no mundo (o do bug do dono): a frase do servidor, a mesma que o admin le
+				(FraseDoReset(cell.Nome, 2, "em curso", "adormecida (ninguém bateu o marco)"),
+				 $"saga \"{ingles.Traduzir(cell.Nome)}\" reset (bosses removed from the world: 2). Was: in progress. "
+				 + "Now: dormant (no one has hit the milestone)."),
+				($"tira os chefes e confere o marco da saga \"{cell.Id}\"", $"removes the bosses and checks the milestone of saga \"{ingles.Traduzir(cell.Id)}\""),
+				("Tira os chefes de uma saga e confere o marco de novo.", "Removes a saga's bosses and checks its milestone again."),
+			];
+			AfirmarCh("(352) AS FALAS NOVAS TEM INGLES (o `lingua-en.json`): quem passou do marco, no jogo e fora dele, o \"marco batido por\" na resposta "
+					  + "do reset (com chefes tirados e sem), a dica do botao de resetar e o comando de chat",
+					  falas352.All(f => f.Pt.Length > 0 && ingles.Traduzir(f.Pt) == f.En),
+					  string.Join(" | ", falas352.Select(f => $"'{ingles.Traduzir(f.Pt)}'")));
+
+			ResetSemODiscoDeTeste = true;
+			(string NoJogo, bool Esperou, string DoDisco, bool LeuODisco, bool LeuQuem, string DepoisDeNamek, bool NaVez, string Detalhe) semODisco;
+			try { semODisco = OMarcoDeQuemSaiu(); }
+			finally { ResetSemODiscoDeTeste = false; }
+			AfirmarCh("   CONTRA-EXEMPLO (o reset que so pergunta a quem esta no jogo): o registro ficaria vazio e a saga do Cell nao comecaria na vez dela -- a "
+					  + "regua de cima reprovaria",
+					  semODisco.DoDisco.Length == 0 && !semODisco.NaVez, $"registro '{semODisco.DoDisco}'; na vez dela {semODisco.NaVez}");
+
+			// ---- R3h. QUEM BATEU O MARCO E SAIU DO JOGO FOI RESETADO NO DISCO: o registro do Cell e do personagem gravado; a copia dele volta aos
+			// 1.000 e o admin reseta a saga -- o registro cai, e ela dorme
+			SagasLimpas();
+			ACadeiaAte(cell, aindaContando: true);
+			GravarOAlt(HeroiDoDisco, 2 * cell.GatilhoBp);
+			pl.Ficha.BP = 1_000;
+			Resetar(cell.Id);
+			bool registrou = _sagas.Do(cell.Id)!.MarcoBatidoPor == HeroiDoDisco;
+			GravarOAlt(HeroiDoDisco, 1_000);   // A COPIA GRAVADA NAO PASSA MAIS DO MARCO
+			List<string> semOGravado = Resetar(cell.Id);
+			AfirmarCh("**...E O REGISTRO DE QUEM SAIU DO JOGO CAI QUANDO A COPIA GRAVADA NAO PASSA MAIS DO MARCO** (o pedido 352): o registro do Cell e "
+					  + "do personagem gravado; a copia dele volta aos 1.000 e o admin reseta a saga -- ela volta a dormir, e o admin le \"ninguem bateu o marco\"",
+					  registrou && DormindoDoZero(_sagas.Do(cell.Id)) && Leu(semOGravado, "Agora: adormecida (ninguém bateu o marco)"),
+					  $"registrou {registrou}; agora {_sagas.Do(cell.Id)?.Fase}, registro '{_sagas.Do(cell.Id)?.MarcoBatidoPor}'; " + string.Join(" | ", semOGravado));
+			GravarOAlt(null, 0);
+
+			// ---- R3b. A COPIA DO DISCO DE QUEM ESTA NO JOGO NAO CONTA: o heroi dispara a saga do Cell pelo bug (os androides chegam na hora), o
+			// salvamento grava o BP do bug, e o admin reseta o heroi -- o corpo dele e a ficha de verdade, e a copia do disco e de antes
+			(bool CopiaVelha, bool Dormiu, string Registro, bool Disparou, string Detalhe) ACopiaVelha()
+			{
+				SagasLimpas();
+				ACadeiaAte(cell, aindaContando: false);
+				GravarAPlantada(null, 0);
+				pl.Ficha.BP = 2 * cell.GatilhoBp;
+				ConferirMarcos();   // O BUG
+				Persistir(pl);   // o salvamento pega o BP do bug
+				pl.Ficha.BP = 1_000;   // O ADMIN RESETA O PERSONAGEM -- e o disco fica com a copia de antes
+				bool copiaVelha = _store?.Carregar(pl.Conta)?.Slots[pl.Slot] is { } gravado && BpGanhoProMarco(gravado.Ficha, gravado.Raca) >= cell.GatilhoBp;
+				List<string> disseDoCell = Resetar(cell.Id);
+				EstadoDoElo doCellAgora = _sagas.Do(cell.Id)!;
+				bool dormiuOCell = DormindoDoZero(doCellAgora) && !MoldesNoMundo("androide_17", "androide_18")
+								   && Leu(disseDoCell, "Agora: adormecida (ninguém bateu o marco)");
+				(string registro, bool disparou) = (doCellAgora.MarcoBatidoPor, doCellAgora.Disparou);
+				foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+				Persistir(pl);   // a copia do disco volta a ser a do corpo
+				return (copiaVelha, dormiuOCell, registro, disparou, string.Join(" | ", disseDoCell));
+			}
+			var copia = ACopiaVelha();
+			AfirmarCh("**...E A COPIA DO DISCO DE QUEM ESTA NO JOGO NAO CONTA** (o pedido 352): o heroi dispara a saga do Cell pelo bug, o salvamento grava "
+					  + "o BP do bug e o admin o reseta -- quem esta no jogo conta pelo corpo: a saga volta a dormir, com os androides fora do mundo",
+					  copia.CopiaVelha && copia.Dormiu, $"a copia velha no disco {copia.CopiaVelha}; registro '{copia.Registro}'; {copia.Detalhe}");
+			DiscoContaQuemEstaNoJogoDeTeste = true;
+			(bool CopiaVelha, bool Dormiu, string Registro, bool Disparou, string Detalhe) comACopia;
+			try { comACopia = ACopiaVelha(); }
+			finally { DiscoContaQuemEstaNoJogoDeTeste = false; }
+			AfirmarCh("   CONTRA-EXEMPLO (o disco que conta quem esta no jogo): a copia do ultimo salvamento, com o BP do bug, poria o heroi no registro e a "
+					  + "saga do Cell dispararia de novo -- a regua de cima reprovaria",
+					  comACopia.CopiaVelha && comACopia.Registro == pl.Name && comACopia.Disparou,
+					  $"registro '{comACopia.Registro}'; disparou {comACopia.Disparou}; {comACopia.Detalhe}");
+
+			// ---- R3d. A RACA DO MARCO VALE NO DISCO: o Freeza no Vegeta so vem por um Saiyajin (ou mestico) -- um humano gravado com o dobro do marco
+			// nao o traz; um Saiyajin gravado traz
+			SagasLimpas();
+			pl.Ficha.BP = 1_000;
+			GravarAPlantada("Humano do Disco", 2 * vegeta.GatilhoBp, raca: "Human");
+			List<string> doHumano = Resetar(vegeta.Id);
+			bool humanoNaoTraz = DormindoDoZero(_sagas.Do(vegeta.Id));
+			GravarAPlantada("Saiyajin do Disco", 2 * vegeta.GatilhoBp, raca: "Saiyan");
+			List<string> doSaiyajin = Resetar(vegeta.Id);
+			string registroDoSaiyajin = _sagas.Do(vegeta.Id)?.MarcoBatidoPor ?? "";
+			AfirmarCh($"**...E A RACA DO MARCO VALE NO DISCO** (o pedido 352, a regra da auditoria do boot): a saga \"{vegeta.Nome}\" so vem por um "
+					  + $"{vegeta.GatilhoRaca} -- o humano gravado com o dobro do marco a deixa dormindo; o {vegeta.GatilhoRaca} gravado vira o registro",
+					  humanoNaoTraz && registroDoSaiyajin == "Saiyajin do Disco",
+					  $"o humano a deixou dormindo {humanoNaoTraz}; registro com o Saiyajin '{registroDoSaiyajin}'; "
+					  + string.Join(" | ", doHumano) + " || " + string.Join(" | ", doSaiyajin));
+			foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+			TirarANaveDoElo(vegeta);
+
+			// ---- R3f. A CONTA BANIDA NAO CONTA: o admin bane quem abusou do bug -- a copia gravada dele, acima do marco do Cell, nao traz a saga
+			SagasLimpas();
+			ACadeiaAte(cell, aindaContando: false);
+			pl.Ficha.BP = 1_000;
+			GravarAPlantada("Banido do Disco", 2 * cell.GatilhoBp, banida: true);
+			List<string> doBanido = Resetar(cell.Id);
+			AfirmarCh("**...E A CONTA BANIDA NAO CONTA** (o pedido 352): o admin bane quem abusou do bug e reseta a saga do Cell -- a copia gravada dele, "
+					  + "acima do marco, fica de fora: a saga dorme, com os androides fora do mundo, e o admin le \"ninguem bateu o marco\"",
+					  DormindoDoZero(_sagas.Do(cell.Id)) && !MoldesNoMundo("androide_17", "androide_18")
+					  && Leu(doBanido, "Agora: adormecida (ninguém bateu o marco)"),
+					  $"agora {_sagas.Do(cell.Id)?.Fase}, registro '{_sagas.Do(cell.Id)?.MarcoBatidoPor}'; " + string.Join(" | ", doBanido));
+			foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+			GravarAPlantada(null, 0);
+
+			// ---- R4. o id que nao existe
+			List<string> errou = Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", "nao_existe"));
+			AfirmarCh("...e um id que nao existe e recusado com a lista das sagas", errou.Any(f => f.Contains(elo.Id, StringComparison.Ordinal)),
+					  string.Join(" | ", errou));
+		}
+		finally
+		{
+			ResetSoRecomecaDeTeste = ResetSemODiscoDeTeste = DiscoContaQuemEstaNoJogoDeTeste = false;
+			DiscoComAsBancadasDeTeste = false;
+			EscutaDasSagas = null;
+			EscutaDeEscolhas = null;
+			foreach (ServerPlayer ch in ChefesNoMundo()) RemoverNpc(ch);
+			foreach (EloDaSaga e in _cadeia) TirarANaveDoElo(e);
+			_observadoresDaSaga.Clear();
+			_esperaNaFila.Clear();
+			_cenasDePodNaFila.Clear();
+			GravarAPlantada(null, 0);
+			if (contaDoHeroi != null && _store != null)
+			{
+				contaDoHeroi.Slots[vagaDoAlt] = altDeAntes;
+				_store.Gravar(contaDoHeroi);
+			}
+			pl.Ficha.BP = bpDeVolta;
+			if (!pl.Zone.Equals(zonaDeVolta)) MoveToZone(pl.Id, zonaDeVolta, posDeVolta);
+			SagasLimpas();
+		}
 	}
+
 
 	// =====================================================================
 	// V) PULAR UMA SAGA JA COM O CHEFE MORTO (dono, 2026-10-20)
@@ -1004,6 +1618,7 @@ public sealed partial class GameServer
 				EstadoDoElo est = _sagas.Do("cell")!;
 				est.MarcoBatidoPor = quem;
 				est.MarcoBatidoComBp = bpDele;
+				est.MarcoPeloGanho = true;   // (2026-12-08, o pedido 325) os dois sao registros do BP ganho: aqui se mede o marco que subiu
 				AuditarSagasNoBoot();
 				return est.MarcoBatidoPor;
 			}
@@ -1021,6 +1636,159 @@ public sealed partial class GameServer
 				  comODefeito.DoVelho == Velho, $"{comODefeito}");
 
 		pl.Ficha.BP = bpDeVolta;
+		SagasLimpas();
+	}
+
+	// =====================================================================
+	// M3) O MARCO PELO BP GANHO (2026-12-08, o pedido 325)
+	// =====================================================================
+	/// <summary>
+	/// O dono: *"faca o bp q da o gatilho das sagas n ser baseado no bp inicial dos personagens e sim baseado no bp ganho por eles ... pq se
+	/// nao se alguem spawna de lssj, o server automaticamente ja comeca a saga do freeza em vegeta"*. O marco conta o BP base MENOS o
+	/// nascimento (`Fighter.bpDeNascimento`, gravado pelo `MarcarONascimento` na porta do personagem novo); o personagem de antes do pedido
+	/// desconta o TETO do nascimento da raca e da classe dele. As outras familias poem o nascimento do heroi em 0 (a montagem, como antes do
+	/// pedido); esta poe nascimentos de verdade e devolve o 0 no fim.
+	/// </summary>
+	private void OMarcoPeloBpGanho(ServerPlayer pl, int porta)
+	{
+		GD.Print("[chefes] -- M3) o marco pelo BP ganho: o que o personagem ganhou depois de nascer, com o eco da reencarnacao no nascimento --");
+		EloDaSaga raditz = Array.Find(_cadeia, e => e.Id == "raditz")!;
+		EloDaSaga cell = Array.Find(_cadeia, e => e.Id == "cell")!;
+		double bpDeVolta = pl.Ficha.BP, nascimentoDeVolta = pl.Ficha.bpDeNascimento;
+
+		// 1. o funil do marco: quem NASCEU acima dele nao o bate pelo parto; quem GANHOU o marco depois de nascer, bate
+		bool Bate(double nascimento, double bp)
+		{
+			pl.Ficha.bpDeNascimento = nascimento;
+			pl.Ficha.BP = bp;
+			return QuemBateOMarco(cell) == pl;
+		}
+		bool nasceuAcima = Bate(30_000_000, 30_000_000), ganhouQuase = Bate(30_000_000, 49_900_000), ganhouOMarco = Bate(30_000_000, 50_000_000);
+		AfirmarCh("**O MARCO E O BP GANHO, E NAO O DE NASCIMENTO** (*\"n ser baseado no bp inicial dos personagens e sim baseado no bp ganho "
+				  + "por eles\"*): o heroi nascido com 30M nao bate o marco de 20M do Cell pelo parto, nem com 19,9M ganhos -- com 20M ganhos, bate",
+				  !nasceuAcima && !ganhouQuase && ganhouOMarco, $"nasceu acima {nasceuAcima}; 19,9M ganhos {ganhouQuase}; 20M ganhos {ganhouOMarco}");
+
+		// 2. o registro, com a cadeia esperando (o Freeza no Vegeta em curso): quem ganhou o marco do Cell fica anotado com o que GANHOU
+		SagasLimpas();
+		EstadoDoElo emCurso = _sagas.Do("freeza_vegeta")!;
+		emCurso.Disparou = true;
+		emCurso.Fase = FaseDaSaga.Contando;
+		emCurso.Chefes.Add(new EstadoDoChefe { Molde = "freeza_vegeta", DiasRestantes = 99, Bps = [1] });
+		pl.Ficha.bpDeNascimento = 5_000_000;
+		pl.Ficha.BP = 5_000_000 + cell.GatilhoBp;
+		ConferirMarcos();
+		EstadoDoElo doCell = _sagas.Do("cell")!;
+		(string Quem, double Bp, bool PeloGanho, bool Disparou) anotado = (doCell.MarcoBatidoPor, doCell.MarcoBatidoComBp, doCell.MarcoPeloGanho,
+																			doCell.Disparou);
+		AfirmarCh("...E O REGISTRO GUARDA O BP GANHO: com a cadeia esperando a vez do Cell, o heroi que ganhou o marco fica anotado com os 20M que "
+				  + "GANHOU (e nao com os 25M que tem), marcado como registro do marco pelo BP ganho",
+				  anotado.Quem == pl.Name && anotado.Bp == cell.GatilhoBp && anotado.PeloGanho && !anotado.Disparou, $"{anotado}");
+
+		// 3. o boot: o registro pelo ganho vai ao disco e volta com a marca, e fica; o de antes do pedido (o BP inteiro, sem a marca) cai
+		pl.Ficha.BP = 1;
+		SalvarSagas();
+		_sagas = new EstadoDasSagas();
+		CarregarSagas();
+		EstadoDoElo? doCellDoDisco = _sagas.Do("cell");
+		bool voltouComAMarca = doCellDoDisco is { MarcoPeloGanho: true };
+		AuditarSagasNoBoot();
+		string ficouNoBoot = doCellDoDisco?.MarcoBatidoPor ?? "(sem o elo)";
+		const string DeAntes = "Anotado Antes do Pedido";
+		SagasLimpas();
+		EstadoDoElo deAntes = _sagas.Do("cell")!;
+		deAntes.MarcoBatidoPor = DeAntes;
+		deAntes.MarcoBatidoComBp = 25_000_000;
+		AuditarSagasNoBoot();
+		string quemFicouDeAntes = deAntes.MarcoBatidoPor;
+		AfirmarCh("**O REGISTRO DE ANTES DO PEDIDO CAI NO BOOT, E O DO BP GANHO FICA**: o registro anotado pelo ganho vai ao disco e volta com a "
+				  + "marca, e o boot o guarda; o de antes do pedido (25M do BP inteiro, sem a marca, acima do marco) e apagado uma vez -- quem ganhou "
+				  + "o marco e procurado de novo",
+				  voltouComAMarca && ficouNoBoot == pl.Name && quemFicouDeAntes != DeAntes,
+				  $"voltou com a marca {voltouComAMarca}; ficou no boot '{ficouNoBoot}'; o de antes virou '{quemFicouDeAntes}'");
+
+		// 4. o disco: o Lendario gravado com o nascimento de 18 mil so e achado pelo marco do Freeza no Vegeta (10 mil, Saiyajin) quando GANHOU
+		// 10 mil. 5. ...e o Lendario de antes do pedido (sem o nascimento gravado) desconta o teto do nascimento dele (ate ~21 mil)
+		const string Lendario = "Lendario do Disco";
+		string NoBoot(double nascimento, double bp)
+		{
+			if (_store == null) return "(sem disco)";
+			var plantada = new AccountSave { Conta = ContaPlantadaDosChefes };
+			plantada.Slots[0] = new CharacterSave
+			{
+				Nome = Lendario, Raca = "Saiyan",
+				Ficha = new Fighter { Race = "Saiyan", Class = "Legendary", BP = bp, bpDeNascimento = nascimento },
+			};
+			_store.Gravar(plantada);
+			SagasLimpas();
+			pl.Ficha.BP = 1;
+			DiscoComAsBancadasDeTeste = true;
+			try { AuditarSagasNoBoot(); }
+			finally { DiscoComAsBancadasDeTeste = false; }
+			return _sagas.Do("freeza_vegeta")!.MarcoBatidoPor;
+		}
+		string nasceu = NoBoot(18_000, 18_000), quase = NoBoot(18_000, 27_999), ganhou = NoBoot(18_000, 28_000);
+		AfirmarCh("**A AUDITORIA DO BOOT ACHA NO DISCO QUEM GANHOU O MARCO, E NAO QUEM NASCEU ACIMA DELE** (*\"freeza em vegeta vem quando algum "
+				  + "saiyajin treinando ganha 10k de bp em treino\"*): o Lendario gravado com o nascimento de 18 mil nao bate o marco de 10 mil com os "
+				  + "18 mil do parto, nem com 9.999 ganhos -- com 10 mil ganhos, bate",
+				  nasceu != Lendario && quase != Lendario && ganhou == Lendario, $"nasceu '{nasceu}'; 9.999 ganhos '{quase}'; 10 mil ganhos '{ganhou}'");
+
+		double tetoDoLendario = TetoDoNascimento("Saiyan", "Legendary");
+		var genomaDoLendario = Jandirus.Core.Races.Genome.Pure(Jandirus.Core.Races.RaceCatalog.ProtoDoCorpo("Saiyan"));
+		genomaDoLendario.Class = "Legendary";
+		double maiorParto = 0;
+		if (_racas != null)
+		{
+			var blocoDoLendario = genomaDoLendario.Build(_racas.Protos);
+			var dado = new Random(325);
+			for (int i = 0; i < 4000; i++) maiorParto = Math.Max(maiorParto, genomaDoLendario.StartingBp(blocoDoLendario, dado));
+		}
+		string velho = NoBoot(-1, tetoDoLendario + 9_000), velhoQueGanhou = NoBoot(-1, tetoDoLendario + 10_000);
+		AfirmarCh("...E O PERSONAGEM DE ANTES DO PEDIDO (sem o nascimento gravado) DESCONTA O TETO DO NASCIMENTO da raca e da classe: o do Lendario "
+				  + "fica entre 20 e 21 mil (a semente da classe e 10 mil) e nenhum dos 4.000 partos sorteados passa dele -- gravado com o teto + 9 mil, "
+				  + "o Lendario nao bate o marco; com o teto + 10 mil, bate",
+				  tetoDoLendario > 20_000 && tetoDoLendario < 21_000 && maiorParto <= tetoDoLendario && maiorParto > tetoDoLendario - 1_000
+				  && velho != Lendario && velhoQueGanhou == Lendario,
+				  $"teto {tetoDoLendario:N2}; maior parto {maiorParto:N2}; teto + 9 mil '{velho}'; teto + 10 mil '{velhoQueGanhou}'");
+
+		// 6. a porta do personagem novo (o CreateChar, por um cliente cru): o nascimento e gravado DEPOIS do eco da reencarnacao -- o eco e parte
+		// do nascimento, e nao treino
+		const double BpDaVidaPassada = 2_000_000;
+		double eco = DmMath.Round(BpDaVidaPassada * Alem.FracaoDaReencarnacao);
+		if (_store != null)
+		{
+			string arquivoDoEco = System.IO.Path.Combine(_store.Pasta, ContaDoEcoDosChefes + ".json");
+			if (System.IO.File.Exists(arquivoDoEco)) System.IO.File.Delete(arquivoDoEco);   // o de uma rodada cortada
+		}
+		var cliDoEco = new ClienteCruDeTeste();
+		var mesaDoEco = new MesaDeClientesCrus(this, porta, cliDoEco);
+		ServerPlayer? renascido = null;
+		try
+		{
+			if (mesaDoEco.Entra(cliDoEco) && mesaDoEco.Loga(cliDoEco, ContaDoEcoDosChefes) && cliDoEco.Slots is { Count: > 0 } vagas && !vagas[0].Ocupado
+				&& ContaViva(ContaDoEcoDosChefes) is { } contaDoEco)
+			{
+				contaDoEco.Reencarnacao = new Reencarnacao { De = "Vida Passada", BPAntigo = BpDaVidaPassada, Fracao = Alem.FracaoDaReencarnacao };
+				cliDoEco.CriarPersonagem(0, FichaDeClienteCru("Renascido"));
+				if (mesaDoEco.Bombeia(() => cliDoEco.NoMundo || cliDoEco.Recusa != null, 8000) && cliDoEco.NoMundo)
+					renascido = mesaDoEco.CorpoDe(ContaDoEcoDosChefes);
+			}
+			double nascimentoDoRenascido = renascido?.Ficha.bpDeNascimento ?? -1;
+			double ganhoDoRenascido = renascido == null ? -1 : BpGanhoProMarco(renascido.Ficha, renascido.Race);
+			AfirmarCh("**O NASCIMENTO E GRAVADO NA PORTA DO PERSONAGEM NOVO, COM O ECO DA REENCARNACAO DENTRO**: quem nasce numa conta com o eco "
+					  + $"(10% de {BpDaVidaPassada:N0} = {eco:N0}) entra com o nascimento gravado ja com o eco -- o eco nao e BP ganho: o que o "
+					  + "marco conta dele fica abaixo ate do marco do Raditz (500)",
+					  renascido != null && nascimentoDoRenascido >= eco && ganhoDoRenascido >= 0 && ganhoDoRenascido < raditz.GatilhoBp,
+					  $"renascido {renascido != null}; BP {(renascido?.Ficha.BP ?? -1):N0}; nascimento {nascimentoDoRenascido:N0}; "
+					  + $"ganho {ganhoDoRenascido:N0}");
+		}
+		finally
+		{
+			if (renascido != null) mesaDoEco.SaiDoJogo(cliDoEco, ContaDoEcoDosChefes);
+			mesaDoEco.Fecha();
+		}
+
+		pl.Ficha.BP = bpDeVolta;
+		pl.Ficha.bpDeNascimento = nascimentoDeVolta;
 		SagasLimpas();
 	}
 
@@ -1043,6 +1811,7 @@ public sealed partial class GameServer
 		List<string> Absorver(ServerPlayer quem)
 		{
 			_prontoAbsorver.Remove(quem.Id);   // os 2 s entre um aperto e outro: a bancada nao espera o relogio
+			quem.Ficha.majin_digestao_ate = 0;   // (2026-12-09, o pedido 343) e a digestao do NPC
 			return Ouvir(() => UsarHabilidade(quem, "absorver"));
 		}
 		// O CHEFE CAIDO NESTE DEGRAU: fora de qualquer cena, inteiro, e nocauteado pelo nocaute de producao
@@ -1109,6 +1878,7 @@ public sealed partial class GameServer
 					  + $"{Ultimos(majinF4)} / o bio ouviu: {Ultimos(bioF4)}");
 
 			Derrubar(f.Chefe, formas - 1);
+			f.Majin.Ficha.BP = Math.Max(f.Majin.Ficha.BP, f.Chefe.Ficha.BP / 2);   // (2026-12-09, o pedido 343) dentro do teto de 3x: o crivo medido aqui e o da cadeia
 			List<string> majinFim = Absorver(f.Majin);
 			bool freezaAbsorvido = f.Chefe.Ficha.dead && f.Chefe.SumiuAbsorvido && f.Majin.Ficha.majin_absorb_bp > 0;
 			TirarOsNpcsMortos();   // a ordem de producao: o absorvido sai no dreno do tique de combate, antes de a cadeia olhar pra ele
@@ -1151,6 +1921,7 @@ public sealed partial class GameServer
 					  + $"{Ultimos(majinC3)} / o bio ouviu: {Ultimos(bioC3)}");
 
 			Derrubar(c.Chefe, formasDoCell - 1);
+			c.Majin.Ficha.BP = Math.Max(c.Majin.Ficha.BP, c.Chefe.Ficha.BP / 2);   // (2026-12-09, o pedido 343) dentro do teto de 3x: o crivo medido aqui e o da cadeia
 			List<string> majinCFim = Absorver(c.Majin);
 			bool cellAbsorvido = c.Chefe.Ficha.dead && c.Chefe.SumiuAbsorvido && c.Majin.Ficha.majin_absorb_bp > 0;
 			_npcsPraTirar.Remove(c.Chefe);
@@ -1173,6 +1944,7 @@ public sealed partial class GameServer
 				soltoRecusado = ChefeQueNaoSeAbsorve(solto);
 				ServerPlayer majinS = ForjarAoLadoDe("bancada: o Majin (o Freeza fora da cadeia)", "Majin", solto, 1, forjados);
 				majinS.Livro.Dar(AbsorcaoMajin.Skill);
+				majinS.Ficha.BP = Math.Max(majinS.Ficha.BP, solto.Ficha.BP / 2);   // (2026-12-09, o pedido 343) dentro do teto de 3x: o crivo medido aqui e o da cadeia
 				majinSolto = Absorver(majinS);
 				soltoAbsorvido = solto.Ficha.dead && solto.SumiuAbsorvido && majinS.Ficha.majin_absorb_bp > 0;
 				_npcsPraTirar.Remove(solto);
@@ -1185,6 +1957,7 @@ public sealed partial class GameServer
 					  $"um elo em curso com o chefe no mundo {cadeiaEmCurso}; nasceu {solto != null}; corpo de saga com forma por vir, caido {soltoDeSaga}; o crivo o recusa {soltoRecusado}; absorvido "
 					  + $"{soltoAbsorvido}; ouviu: {Ultimos(majinSolto)}");
 
+			r.Majin.Ficha.BP = Math.Max(r.Majin.Ficha.BP, r.Chefe.Ficha.BP / 2);   // (2026-12-09, o pedido 343) dentro do teto de 3x: o crivo medido aqui e o da cadeia
 			List<string> majinR = Absorver(r.Majin);
 			bool raditzAbsorvido = r.Chefe.Ficha.dead && r.Chefe.SumiuAbsorvido && r.Majin.Ficha.majin_absorb_bp > 0;
 			_npcsPraTirar.Remove(r.Chefe);

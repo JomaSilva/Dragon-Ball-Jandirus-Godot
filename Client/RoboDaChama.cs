@@ -73,6 +73,13 @@ namespace Jandirus.Client;
 /// palco, a cor de forma que nao muda, as CENAS que mostram a cor da aura do personagem (a furia, a cinematica do Mistico, a aura base
 /// do Oozaru: o dono, *"Sim, levar"*) e a tira do antes e do depois (`chama-lab-233-3-antes-e-depois.png`).
 /// =====================================================================================
+///
+/// ============================ E A AURA QUE SEGUE O KI (2026-12-11, o pedido 363) ============================
+/// O dono: *"sincronize a cor da aura com a cor padrao dos ataques de ki do personagem"*, e escolheu *"Aura segue o ki"* -- as linhas
+/// 363a1 a 363z (o bloco "363)", la embaixo, e a fase 16, logo depois de assentar e antes do palco do 233): as contas do Core, a ficha
+/// que chega sem cor de aura, o ki trocado pelo `ca_cor` trocando a aura pelo fio, o servidor dizendo a mesma, e o ki da conta da
+/// bancada devolvido no fim.
+/// =====================================================================================
 /// </summary>
 public partial class RoboDaChama : Node
 {
@@ -161,6 +168,8 @@ public partial class RoboDaChama : Node
 			case 13: AsFormasGuardamACor(mundo, cli); break;
 			case 14: ATiraDoAntesEDoDepois(); break;
 			case 15: AsCenasNaCorViva(mundo, cli); break;
+			// (2026-12-11, o pedido 363) a fase da aura do ki, logo depois de assentar e antes do palco do 233: 0 -> 16 -> 10 -> 1 -> ...
+			case 16: AAuraSegueOKi(mundo, cli); break;
 			default: Fechar(); break;
 		}
 	}
@@ -171,7 +180,7 @@ public partial class RoboDaChama : Node
 	{
 		if (_t < 3) return;
 		Nota($"de pe em `{cli.Zone.Name}`, id {cli.LocalId}.");
-		Virar(10);
+		Virar(16);   // (2026-12-11, o pedido 363) a fase da aura do ki vem antes de tudo (e volta pra 10 sozinha)
 	}
 
 	// =====================================================================
@@ -1625,6 +1634,191 @@ public partial class RoboDaChama : Node
 		return total == 0 ? 0 : (double)mudou / total;
 	}
 
+	// =====================================================================
+	// 363) A AURA SEGUE O KI (2026-12-11, o pedido 363)
+	// =====================================================================
+	/// <summary>(2026-12-11, o pedido 363) Os dois kis que a fase pede pelo `ca_cor`: um verde, e o rosa do texto do dono.</summary>
+	private static readonly Jandirus.Core.Appearance.Rgb KiVerde363 = new(0, 120, 50), KiRosa363 = new(200, 40, 160);
+
+	/// <summary>
+	/// AS RESPOSTAS, ESCRITAS A MAO (e nao pedidas ao `CorDeAura.DoKi` nem ao `Viva`: a regua que le a conta de producao aprovaria a
+	/// conta errada). A faixa e `200 + 55 x c / max` por canal: o verde (0,120,50) vai a (200, 255, 200 + 55 x 50/120 = 222,9 -> 223) e
+	/// o rosa (200,40,160) a (255, 200 + 55 x 40/200 = 211, 200 + 55 x 160/200 = 244). A chama viva estica a faixa de volta, `255 x c /
+	/// max`: (0, 255, 107 -- o 106,25 do ki, arredondado na faixa) e (255, 51, 204).
+	/// </summary>
+	private static readonly Jandirus.Core.Appearance.Rgb FaixaDoVerde363 = new(200, 255, 223), VivaDoVerde363 = new(0, 255, 107);
+
+	/// <inheritdoc cref="FaixaDoVerde363"/>
+	private static readonly Jandirus.Core.Appearance.Rgb FaixaDoRosa363 = new(255, 211, 244), VivaDoRosa363 = new(255, 51, 204);
+
+	/// <summary>O teto de cada espera da fase 16 (o ki pedido chegando ao servidor e voltando na ficha): uma ida e volta de fio local.</summary>
+	private const double EsperaDoKi363 = 6;
+
+	private int _etapa363;
+	private bool _fez363, _kiVoltou363;
+	private double _inicio363;
+	private Jandirus.Core.Appearance.Rgb? _kiDeAntes363;
+
+	/// <summary>Uma `Rgb` como o node `Aura` a guarda (canal / 255).</summary>
+	private static Color NaTela363(Jandirus.Core.Appearance.Rgb c) => new(c.R / 255f, c.G / 255f, c.B / 255f);
+
+	private static bool MesmaRgb363(Jandirus.Core.Appearance.Rgb? a, Jandirus.Core.Appearance.Rgb b) =>
+		a is { } x && x.R == b.R && x.G == b.G && x.B == b.B;
+
+	/// <summary>O ki pedido esta no servidor (a ficha autoritativa) E na ficha do meu corpo (o `PeerLook` voltou).</summary>
+	private static bool Chegou363(Jandirus.Server.GameServer? srv, int eu, Jandirus.Core.Appearance.Appearance? ficha, Jandirus.Core.Appearance.Rgb ki) =>
+		MesmaRgb363(srv?.CorDoKiDeFoto(eu), ki) && MesmaRgb363(ficha?.CorKi, ki);
+
+	/// <summary>
+	/// PEDE O KI PELO FIO, como o botao "Aplicar" da mesa de tecnicas (`TelaDeTecnicas.DesenharCorDoKi`: o mesmo `SendVerbo`, o mesmo
+	/// "R,G,B"), e passa pra etapa seguinte com o relogio da espera zerado.
+	/// </summary>
+	private void Pedir363(GameClient cli, Jandirus.Core.Appearance.Rgb ki, int etapa)
+	{
+		cli.SendVerbo("ca_cor", $"{ki.R},{ki.G},{ki.B}");
+		_etapa363 = etapa;
+		_t = 0;
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 363) A AURA SEGUE O KI -- o dono: *"sincronize a cor da aura com a cor padrao dos ataques de ki do
+	/// personagem, e estranho o a aura ser rosa mas os ataques de ki serem verdes"*; perguntado, escolheu *"Aura segue o ki"*.
+	///
+	/// A FASE 16 RODA LOGO DEPOIS DE ASSENTAR (0 -> 16 -> 10), ANTES DO PALCO DO 233: o palco crava uma cor pessoal no campo de
+	/// OVERRIDE (`CorAura`), e com ele no lugar a aura nao segue ki nenhum -- de proposito, e assim que o NPC e os outros palcos
+	/// continuam com a deles. O ki e trocado pelo verb de PRODUCAO, pelo fio (o `ca_cor` do botao "Aplicar"), e o servidor de verdade
+	/// grava, reapresenta a ficha e o `PeerLook` volta. Sem relogio de parede e sem acaso: cada espera e pela MUDANCA de estado (o ki
+	/// no servidor e na ficha), com teto de 6 s.
+	///
+	///   363a1-363a5 -- as contas do Core (`CorDeAura.DoKi` e o funil `CorDeAura.DaFicha`), com as respostas escritas por extenso;
+	///   363b1       -- a ficha do meu corpo chega com a aura NULA e o ki preenchido, e o node `Aura` acende a aura do ki;
+	///   363b2/363b3 -- o ki trocado troca a aura: a pessoal e a chama acesa (a conta mais viva do 233) -- o verde, depois o rosa;
+	///   363b4       -- o servidor (a ficha autoritativa, do lado de la do fio) diz a mesma aura;
+	///   363z        -- (no `Fechar`) a fase chegou ao fim e o ki da conta da bancada VOLTOU ao de antes: o `ca_cor` grava no save.
+	/// As premissas 363p1 e 363p2 conferem que o ki pedido chegou ao servidor e voltou na ficha antes de a aura ser medida.
+	/// </summary>
+	private void AAuraSegueOKi(World mundo, GameClient cli)
+	{
+		Jandirus.Server.GameServer? srv = Jandirus.Server.GameServer.Instance;
+		int eu = cli.LocalId;
+		Jandirus.Core.Appearance.Appearance? ficha = mundo.LookDeTeste(eu)?.Ap;
+		Aura? aura = AuraDe(mundo, cli);
+		if (_etapa363 == 0)
+		{
+			// a ficha do meu corpo e o node `Aura` dele: o `PeerLook` do login chega antes do fim do `Assentar`, e a espera e so folga
+			if ((ficha == null || aura == null) && _t < 5) return;
+			_inicio363 = _vida;
+			AsContasDaAuraDoKi();
+			Color doKi = ficha?.CorKi is { } k0 ? NaTela363(Jandirus.Core.Appearance.CorDeAura.DoKi(k0)) : Aura.CorDoKiCru;
+			Conferir(ficha is { CorAura: null, CorKi: not null } && aura != null && MesmaCor(aura.CorPessoal, doKi),
+					 "363b1. A FICHA DO MEU CORPO CHEGA SEM COR DE AURA, E A AURA E A DO KI: o campo da aura veio nulo pelo fio "
+				   + $"({ficha?.CorAura?.ToString() ?? "nulo"}), o ki veio preenchido ({ficha?.CorKi?.ToString() ?? "nulo"}) e o node "
+				   + $"`Aura` acende #{aura?.CorPessoal.ToHtml(false) ?? "sem node"} (esperado #{doKi.ToHtml(false)}, a faixa do ki)");
+			_kiDeAntes363 = srv?.CorDoKiDeFoto(eu);
+			if (_kiDeAntes363 == null)
+			{
+				Nota("363) sem o servidor deste processo (ou sem ki na ficha dele): o ki nao e trocado, e o 363z reprova.");
+				Virar(10);
+				return;
+			}
+			Pedir363(cli, KiVerde363, 1);
+			return;
+		}
+
+		if (_etapa363 == 1)
+		{
+			if (!Chegou363(srv, eu, ficha, KiVerde363) && _t < EsperaDoKi363) return;
+			Conferir(Chegou363(srv, eu, ficha, KiVerde363),
+					 $"363p1. (premissa) o ki verde {KiVerde363} pedido pelo `ca_cor` chegou ao servidor ({srv?.CorDoKiDeFoto(eu)?.ToString() ?? "nulo"}) "
+				   + $"e voltou na ficha do meu corpo ({ficha?.CorKi?.ToString() ?? "nulo"}), em {_t:0.00} s");
+			Conferir(aura != null && MesmaCor(aura.CorPessoal, NaTela363(FaixaDoVerde363))
+				  && MesmaCor(aura.CorDaChama, NaTela363(VivaDoVerde363)),
+					 $"363b2. O KI TROCADO TROCA A AURA: com o ki verde {KiVerde363} a cor pessoal do meu corpo vai a faixa do ki "
+				   + $"(#{aura?.CorPessoal.ToHtml(false) ?? "sem node"}, esperado {FaixaDoVerde363}) e a chama acesa sai no verde do ki, "
+				   + $"viva (#{aura?.CorDaChama.ToHtml(false) ?? "sem node"}, esperado {VivaDoVerde363})");
+			Pedir363(cli, KiRosa363, 2);
+			return;
+		}
+
+		if (_etapa363 == 2)
+		{
+			if (!Chegou363(srv, eu, ficha, KiRosa363) && _t < EsperaDoKi363) return;
+			Conferir(Chegou363(srv, eu, ficha, KiRosa363),
+					 $"363p2. (premissa) o ki rosa {KiRosa363} pedido pelo `ca_cor` chegou ao servidor ({srv?.CorDoKiDeFoto(eu)?.ToString() ?? "nulo"}) "
+				   + $"e voltou na ficha do meu corpo ({ficha?.CorKi?.ToString() ?? "nulo"}), em {_t:0.00} s");
+			Conferir(aura != null && MesmaCor(aura.CorPessoal, NaTela363(FaixaDoRosa363))
+				  && MesmaCor(aura.CorDaChama, NaTela363(VivaDoRosa363)),
+					 $"363b3. ...E TROCA DE NOVO, SEM RELOGAR: com o ki rosa {KiRosa363} (o rosa do texto do dono) a cor pessoal vai a "
+				   + $"#{aura?.CorPessoal.ToHtml(false) ?? "sem node"} (esperado {FaixaDoRosa363}) e a chama acesa a "
+				   + $"#{aura?.CorDaChama.ToHtml(false) ?? "sem node"} (esperado {VivaDoRosa363}): a aura e o ki sao o mesmo rosa");
+			Jandirus.Core.Appearance.Rgb? noServidor = srv?.CorDeAuraDeTeste(eu);
+			Conferir(MesmaRgb363(noServidor, FaixaDoRosa363),
+					 $"363b4. ...E O SERVIDOR DIZ A MESMA: a aura que a ficha autoritativa guarda pra este corpo, pelo funil, e "
+				   + $"{noServidor?.ToString() ?? "NADA"} (esperado {FaixaDoRosa363}) -- a mesma regra nas duas pontas do fio");
+			Pedir363(cli, _kiDeAntes363.GetValueOrDefault(), 3);
+			return;
+		}
+
+		// 3: o ki da conta volta ao de antes (o `ca_cor` grava no save, e a proxima rodada tem de partir da mesma cor)
+		bool voltou = _kiDeAntes363 is { } antes && MesmaRgb363(srv?.CorDoKiDeFoto(eu), antes);
+		if (!voltou && _t < EsperaDoKi363) return;
+		_kiVoltou363 = voltou;
+		_fez363 = true;
+		Nota($"363) a fase da aura do ki levou {_vida - _inicio363:0.0} s; o ki da conta {(voltou ? "voltou" : "NAO voltou")} a {_kiDeAntes363}.");
+		Virar(10);
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 363) AS CONTAS DO CORE, com as respostas escritas por extenso: a faixa do ki e a chama viva que sai dela, o
+	/// ki sem tom, o funil (o override ganha, o nulo vem do ki, sem nada e nulo) e, em quatro mil kis de verdade, a chama no tom do ki.
+	/// </summary>
+	private void AsContasDaAuraDoKi()
+	{
+		static Jandirus.Core.Appearance.Rgb K(int r, int g, int b) =>
+			Jandirus.Core.Appearance.CorDeAura.DoKi(new Jandirus.Core.Appearance.Rgb((byte)r, (byte)g, (byte)b));
+		static Jandirus.Core.Appearance.Rgb V(Jandirus.Core.Appearance.Rgb c) => Jandirus.Core.Appearance.CorDeAura.Viva(c);
+		static bool E(Jandirus.Core.Appearance.Rgb? c, int r, int g, int b) => c is { } x && x.R == r && x.G == g && x.B == b;
+
+		Conferir(E(K(0, 120, 50), 200, 255, 223) && E(V(K(0, 120, 50)), 0, 255, 107),
+				 $"363a1. o ki VERDE (0,120,50) da a aura na faixa da folha do DM, {K(0, 120, 50)} (esperado #C8FFDF), e a chama acesa no "
+			   + $"verde do ki, {V(K(0, 120, 50))} (esperado #00FF6B)");
+		Conferir(E(K(200, 40, 160), 255, 211, 244) && E(V(K(200, 40, 160)), 255, 51, 204)
+			  && E(K(255, 0, 0), 255, 200, 200) && E(V(K(255, 0, 0)), 255, 0, 0),
+				 $"363a2. o ki ROSA do texto do dono (200,40,160) da {K(200, 40, 160)} (esperado #FFD3F4) e a chama {V(K(200, 40, 160))} "
+			   + $"(esperado #FF33CC); o vermelho puro da {K(255, 0, 0)} e a chama {V(K(255, 0, 0))} (esperado #FFC8C8 e #FF0000)");
+		Conferir(E(K(90, 90, 90), 255, 255, 255) && E(K(255, 255, 255), 255, 255, 255) && E(K(0, 0, 0), 255, 255, 255),
+				 $"363a3. ki SEM TOM da a aura BRANCA: o cinza {K(90, 90, 90)}, o branco {K(255, 255, 255)} e o PRETO {K(0, 0, 0)}, sem "
+			   + "dividir por zero");
+
+		var comAsDuas = new Jandirus.Core.Appearance.Appearance { CorAura = new Jandirus.Core.Appearance.Rgb(70, 130, 255), CorKi = KiVerde363 };
+		var soOKi = new Jandirus.Core.Appearance.Appearance { CorKi = KiVerde363 };
+		var semNada = new Jandirus.Core.Appearance.Appearance();
+		Jandirus.Core.Appearance.Rgb? daCravada = Jandirus.Core.Appearance.CorDeAura.DaFicha(comAsDuas);
+		Jandirus.Core.Appearance.Rgb? doKi = Jandirus.Core.Appearance.CorDeAura.DaFicha(soOKi);
+		Jandirus.Core.Appearance.Rgb? deNada = Jandirus.Core.Appearance.CorDeAura.DaFicha(semNada);
+		Conferir(E(daCravada, 70, 130, 255) && E(doKi, 200, 255, 223) && deNada is null,
+				 $"363a4. o FUNIL: a cor no campo da aura e OVERRIDE e ganha do ki ({daCravada}, esperado #4682FF -- o NPC e os palcos), o "
+			   + $"campo nulo vem do ki ({doKi}, esperado #C8FFDF) e a ficha sem nenhum dos dois devolve NULO "
+			   + $"({deNada?.ToString() ?? "nulo"}): a reserva e de quem chama");
+
+		const int Kis = 4000;
+		int fora = 0;
+		double erro = 0;
+		for (ulong s = 1; s <= Kis; s++)
+		{
+			Jandirus.Core.Appearance.Rgb k = Jandirus.Core.Appearance.CorDoTiro.Sortear(s * 0x9E3779B97F4A7C15UL);
+			Jandirus.Core.Appearance.Rgb a = Jandirus.Core.Appearance.CorDeAura.DoKi(k);
+			Jandirus.Core.Appearance.Rgb v = Jandirus.Core.Appearance.CorDeAura.Viva(a);
+			if (Math.Min(a.R, Math.Min(a.G, a.B)) < Jandirus.Core.Appearance.CorDeAura.PicoDaFolha) fora++;
+			int m = Math.Max(k.R, Math.Max(k.G, k.B));
+			if (m == 0) continue;
+			erro = Math.Max(erro, Math.Max(Math.Abs(v.R - 255.0 * k.R / m), Math.Max(Math.Abs(v.G - 255.0 * k.G / m), Math.Abs(v.B - 255.0 * k.B / m))));
+		}
+		Conferir(fora == 0 && erro <= 3,
+				 $"363a5. em {Kis} kis de verdade (o sorteio do tiro) toda aura cai na faixa da folha ({fora} fora) e a chama acesa e o ki "
+			   + $"no brilho maximo, no MESMO tom: cada canal a no maximo {erro:0.00} de 255 x canal / maior canal");
+	}
+
 	private void Fechar()
 	{
 		if (_acabou) return;
@@ -1639,6 +1833,12 @@ public partial class RoboDaChama : Node
 		Conferir(_fez233Abaixo && _fez233Acima && _fez233Formas && _fez233Cenas,
 				 $"233z. as quatro fases do pedido 233 chegaram ao fim (abaixo de 100% de Ki: {_fez233Abaixo}; acima de 100%: {_fez233Acima}; "
 			   + $"as formas e o Kaio-ken: {_fez233Formas}; as cenas: {_fez233Cenas}) -- fase pulada nao pode sair so como SEM MEDIDA");
+
+		// (2026-12-11, o pedido 363) A FASE DA AURA DO KI TAMBEM: pulada (sem servidor, a paciencia), ela sai FALHA -- e o ki da conta da
+		// bancada tem de ter voltado ao de antes: o `ca_cor` grava no save, e a proxima rodada partiria de outra cor.
+		Conferir(_fez363 && _kiVoltou363,
+				 $"363z. a fase da aura do ki chegou ao fim ({_fez363}) e o ki da conta da bancada VOLTOU ao de antes "
+			   + $"({_kiDeAntes363?.ToString() ?? "nao lido"}: {_kiVoltou363}) -- o `ca_cor` grava no save");
 
 		GD.Print("[chama] ================ A FOTO DA CHAMA ================");
 		foreach (string p in _passos) GD.Print("[chama] " + p);

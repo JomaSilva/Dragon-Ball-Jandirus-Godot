@@ -552,7 +552,9 @@ public sealed partial class GameServer
 		// (2026-12-06, o pedido 300) ...nem perguntar os ganhos ate a derrota do Vegeta (o cartao da aba pergunta sozinho).
 		bool listar = cmd == "admin_contas" || cmd == "admin_online" || (cmd == "admin_modo_racas" && arg.Trim().Length == 0)
 			|| (cmd == VerboDosCustosDoAlem && arg.Trim().Length == 0)
-			|| (cmd == VerboDoGanhoDaSaga && arg.Trim().Length == 0);
+			|| (cmd == VerboDoGanhoDaSaga && arg.Trim().Length == 0)
+			|| (cmd == VerboDoBpInicial && arg.Trim().Length == 0)   // (2026-12-08, o pedido 323)
+			|| (cmd == VerboDoProximoMundo && arg.Trim().Length == 0);   // (2026-12-11, o pedido 369) ...nem perguntar o proximo mundo
 		if (!listar) Registrar(pl, arg.Length > 0 ? $"{cmd} [{arg}]" : cmd);
 
 		switch (cmd)
@@ -608,6 +610,11 @@ public sealed partial class GameServer
 			case VerboDosCustosDoAlem: AdminCustosDoAlem(pl, arg); break;
 			// (2026-12-06, o pedido 300) a porcentagem dos ganhos ate a derrota do Vegeta -- ver `GameServer.GanhoDaSaga.cs`.
 			case VerboDoGanhoDaSaga: AdminGanhoDaSaga(pl, arg); break;
+			// (2026-12-08, o pedido 323) o BP inicial de raca e classe -- ver `GameServer.BpInicial.cs`.
+			case VerboDoBpInicial: AdminBpInicial(pl, arg); break;
+			// (2026-12-09, os pedidos 337 e 338) a prisao da Patrulha Galactica: soltar e mudar a pena -- ver `GameServer.PatrulhaGalactica.cs`.
+			case "admin_soltar_preso": AdminPenaDoPreso(pl, arg, soltar: true); break;
+			case "admin_pena_do_preso": AdminPenaDoPreso(pl, arg, soltar: false); break;
 
 			// ---------------------------------------------------------- ceu (ver GameServer.Clima.cs)
 			case "admin_clima": AdminClima(pl, arg); break;
@@ -688,6 +695,7 @@ public sealed partial class GameServer
 
 			case "admin_limpar": AdminPrepararLimpeza(pl); break;
 			case "admin_limpar_ja": AdminLimparServidor(pl, arg); break;
+			case VerboDoProximoMundo: AdminProximoMundo(pl, arg); break;   // (2026-12-11, o pedido 369) ver `GameServer.Limpeza.cs`
 
 			default: return false;
 		}
@@ -695,7 +703,9 @@ public sealed partial class GameServer
 		// lista das sagas, que o cartao da aba pede sozinho depois de cada gesto, e os tres comandos que JA avisam os outros admins do
 		// jeito deles (a copia da mensagem particular, a mudanca do modo de racas e a dos custos): com o aviso, cada um chegava em dobro.
 		// (2026-12-06, o pedido 300) ...e a dos ganhos ate a derrota do Vegeta, que avisa os admins do jeito dela.
-		if (!listar && cmd is not ("admin_sagas" or "admin_pm" or "admin_modo_racas" or VerboDosCustosDoAlem or VerboDoGanhoDaSaga))
+		// (2026-12-08, o pedido 323) ...e a do BP inicial de raca e classe, tambem.
+		if (!listar && cmd is not ("admin_sagas" or "admin_pm" or "admin_modo_racas" or VerboDosCustosDoAlem or VerboDoGanhoDaSaga
+								   or VerboDoBpInicial))
 			AvisarOsOutrosAdmins(pl, cmd, arg);
 		return true;
 	}
@@ -1625,6 +1635,8 @@ public sealed partial class GameServer
 		int repostas = _catalogo?.Get(adm.Zone) is { } entrada ? PorMobiliaDoMapa(entrada, soAQueFalta: true).Postas : 0;
 		if (repostas > 0) MandarObras(adm.Zone);
 
+		// (2026-12-15, o pedido 393) Casas restauradas tambem respeitam bases de jogador erguidas nas ruinas.
+		PreservarBaseNosBairros(_bases.GetValueOrDefault(adm.Zone.Hash) ?? new BaseDaZona { Zona = adm.Zone });
 		MandarLimpezaDeCenario(adm.Zone);
 
 		// AS PORTAS TEM QUE SER REENVIADAS. O cliente NAO guarda o estado delas -- "o estado de
@@ -1634,7 +1646,9 @@ public sealed partial class GameServer
 		// quando alguem encostasse nela. E a mesma razao pela qual `MoveToZone` ja manda a lista.
 		foreach (ServerPlayer p in ZoneList(adm.Zone.Hash))
 		{
+			// (2026-12-15, o pedido 393) O retrato das portas fecha tudo primeiro. Reabrir os lotes de bases antigas depois dele.
 			MandarPortas(p);
+			if (caidas.Count > 0) MandarCenario(p);
 			Avisar(p, "o chao se refaz sob os seus pes.");
 		}
 		Avisar(adm, $"{n} celula(s) de cenario restauradas."
@@ -1664,18 +1678,31 @@ public sealed partial class GameServer
 	/// <summary>
 	/// O `Announce` do original: uma linha do servidor pra TODO MUNDO, sem canal de personagem.
 	/// Vai no canal de sistema de proposito -- e o mundo falando, nao um jogador.
+	/// (2026-12-11, o pedido 373) ...E NUM TOM SO DELE, o `Fala.AnuncioDoAdmin` (<see cref="AnunciarDoAdmin"/>): a linha vermelha e grande
+	/// no chat, na aba Sistema, e a tela do meio de quem joga -- a frase, o video e o som do anuncio (`AnuncioNaTela`).
 	/// </summary>
 	private void AdminAnunciar(ServerPlayer adm, string texto)
 	{
 		texto = texto.Trim();
 		if (texto.Length == 0) { Avisar(adm, "escreva o aviso antes."); return; }
-		Anunciar($"[aviso] {texto}");
+		AnunciarDoAdmin($"[aviso] {texto}");   // (2026-12-11, o pedido 373) o tom do anuncio: a linha vermelha e a tela do meio
 		Registrar(adm, $"anunciou: {texto}");
 	}
 
 	private void Anunciar(string texto)
 	{
 		foreach (ServerPlayer p in Jogadores.ToList()) Avisar(p, texto);
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 373) O ANUNCIO DO ADMIN PRA TODO MUNDO, no tom `Fala.AnuncioDoAdmin` -- o dono: *"faca com q announcement de adm
+	/// apareca no meio da tela dos jogadores e nao so no chat"*. Falam nele so o <see cref="AdminAnunciar"/> (o `/announce` e o cartao "Aviso
+	/// ao servidor") e o `anunciar` do terminal (`TerminalAnunciar`); os outros recados pra todo mundo (a cura geral, o cargo, o torneio, o
+	/// desligar) ficam no `Anunciar`, no Sistema. O tom e novo no protocolo: a digital muda, e o DBJ.exe sobe junto com o servidor.
+	/// </summary>
+	private void AnunciarDoAdmin(string linha)
+	{
+		foreach (ServerPlayer p in Jogadores.ToList()) Avisar(p, linha, Protocol.Fala.AnuncioDoAdmin);
 	}
 
 	// =====================================================================

@@ -129,6 +129,15 @@ public partial class GameServer
 		return pl.Ficha.flightability;
 	}
 
+	// (2026-12-15, o pedido 389) O perfil permite o voo, mas sozinho nao ensina a voar. Dar a skill no primeiro nivel
+	// abre a mesma porta do jogador sem dar maestria de Ki, sem baixar um nivel maior e sem depender dos 2 mil de BP.
+	private static void EnsinarOVooAoNpc(ServerPlayer npc)
+	{
+		npc.Perfil = npc.Perfil with { Voa = true };
+		if (!npc.Livro.Sabe(SkillDoVoo)) npc.Livro.Dar(SkillDoVoo);
+		if (npc.Niveis.Nivel(SkillDoVoo) < 1) npc.Niveis.Por(SkillDoVoo, 1);
+	}
+
 	/// <summary>O nivel da skill de voo -- 0 pra quem nem aprendeu.</summary>
 	private static int NivelDeVoo(ServerPlayer pl)
 		=> pl.Livro.Sabe(SkillDoVoo) ? pl.Niveis.Nivel(SkillDoVoo) : 0;

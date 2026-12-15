@@ -69,12 +69,18 @@ public partial class RoboDaAbsorcaoMajin : Node
 	///
 	/// A LUTA E DE VERDADE, e a segunda corrida provou: com um Majin de 1 milhao e stats 5 a imagem me
 	/// NOCAUTEOU em sete segundos, de longe, a rajadas de ki -- e eu fiquei la dentro, que e a regra
-	/// ("se perder, continua absorvido"). Daqui os 600 mil e os stats 1 do `MajinDaFoto`.
+	/// ("se perder, continua absorvido"). Daqui os 600 mil e os stats 1 do `MajinDaFoto`. (2026-12-09, o pedido 343) E o preso
+	/// desce a `BpDoPreso` de poder base antes de o Majin nascer: com os 3 milhoes ele teria 5x o Majin, e quem passa de 3x escapa
+	/// sozinho.
 	/// </summary>
 	private const double BpDoMajin = 600_000;
 
 	/// <summary>O poder da vitima do ato do Majin. Bem abaixo dele: ela so precisa cair e ser engolida.</summary>
 	private const double BpDaVitima = 400_000;
+
+	/// <summary>(2026-12-09, o pedido 343) O poder base do preso no ato dele: 2,5x o Majin, dentro do teto de 3x (o corpo entra com
+	/// 3 milhoes).</summary>
+	private const double BpDoPreso = 1_500_000;
 
 	/// <summary>Meio lado da janela medida em volta do corpo, em px de mundo.</summary>
 	private const float MeiaJanela = 150f;
@@ -274,6 +280,7 @@ public partial class RoboDaAbsorcaoMajin : Node
 		if (_majin == 0)
 		{
 			if (_t < 1.0) return;   // a correcao de posicao do `AssentarNaBoca` precisa atravessar o fio
+			srv.BpBaseNaFotoDaSaga(cli.LocalId, BpDoPreso);   // (2026-12-09, o pedido 343) dentro do teto de 3x do Majin
 			_majin = srv.MajinDaFoto(cli.LocalId, new Vec2(T, 0), BpDoMajin);
 			Conferir(_majin != 0 && srv.EhMajinNaFoto(_majin),
 				"um MAJIN nasceu um tile a leste (forjado: a raca, a skill Buu Absorb e a aparencia sao de producao)");

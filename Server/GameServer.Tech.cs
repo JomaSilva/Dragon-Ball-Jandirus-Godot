@@ -1374,6 +1374,15 @@ public partial class GameServer
 		if (lab.Fornada.PrometidaEm > 0)
 		{
 			double falta = (lab.Fornada.PrometidaEm - NowMs()) / 1000.0;
+			// (2026-12-08, o pedido 329) PRAZO VENCIDO NAO E TEMPO NEGATIVO: o parto espera o criador online e vivo (`TickDaGestacao`), e o
+			// tanque dizia "Faltam -7.9 minutos" ao criador morto. Passado o prazo, a frase diz o que a criatura espera.
+			if (falta <= 0)
+			{
+				Avisar(pl, EhOCriadorDaFornada(lab.Fornada, pl) && pl.Ficha.dead
+					? "a gestação terminou -- a criatura só desperta quando você estiver vivo."
+					: "a gestação terminou -- a criatura desperta assim que quem fechou o tanque estiver online e vivo.");
+				return;
+			}
 			Avisar(pl, $"ja esta gestando. Faltam {falta / 60:0.#} minutos.");
 			return;
 		}
@@ -1573,6 +1582,9 @@ public partial class GameServer
 		MandarObras(pl.Zone);
 	}
 
+	/// <summary>(2026-12-08, o pedido 329) As fornadas cujo criador morto ja ouviu o aviso do prazo vencido -- uma vez cada (`TickDaGestacao`).</summary>
+	private readonly HashSet<Gestacao> _gestacoesAvisadasAoMorto = [];
+
 	/// <summary>
 	/// A GESTACAO TERMINOU.
 	///
@@ -1604,7 +1616,14 @@ public partial class GameServer
 			// ELE PRECISA ESTAR ONLINE **E VIVO**. Morto tambem espera: no original o nascimento e o
 			// instante em que a criatura o mata, e nao da pra matar quem ja esta morto -- o parto
 			// fica aguardando o corpo se levantar. O tanque nao estraga.
-			if (criador == null || criador.Ficha.dead) continue;
+			if (criador == null || criador.Ficha.dead)
+			{
+				// (2026-12-08, o pedido 329) O CRIADOR MORTO OUVE POR QUE A CRIATURA NAO DESPERTA, uma vez por fornada -- o dono: *"bota um
+				// aviso quando o cara estiver morto pras pessoas n se confundirem"*. E a mesma frase do tanque (`GestarBio`).
+				if (criador != null && _gestacoesAvisadasAoMorto.Add(g))
+					Avisar(criador, "a gestação terminou -- a criatura só desperta quando você estiver vivo.");
+				continue;
+			}
 
 			NascerBioAndroide(criador, lab, g);
 		}
@@ -1873,8 +1892,9 @@ public partial class GameServer
 
 	/// <summary>
 	/// ABSORVEU ALGUEM: A ESCADA ANDA. Era o `bio_note_absorb` do DM (`DNALabs.dm:534-546`: dez jogadores, o NPC valendo meio, ou UM
-	/// androide por degrau); desde o adendo do dono (2026-10-17) e a escada de MARCOS -- ver `BioAndroids.Andar`: o jogador vale um passo, o
-	/// NPC um quinto, cinco passos fazem os cinco marcos e o sexto sobe a forma. O ANDROIDE DE ENERGIA INFINITA e o atalho: a forma seguinte
+	/// androide por degrau); desde o adendo do dono (2026-10-17) e a escada de MARCOS -- ver `BioAndroids.Andar`: o jogador (e o vilao
+	/// aleatorio, o pedido 345) vale um passo, o NPC um quinto, cinco passos fazem os cinco marcos e o sexto sobe a forma. O ANDROIDE DE
+	/// ENERGIA INFINITA e o atalho: a forma seguinte
 	/// direto, e no perfeito o marco 5. (O androide de ABSORCAO nem chega aqui: a execucao o recusa -- `AbsorverBio`.)
 	///
 	/// Larva nao absorve (`Absorption.dm:111-113`) e o marco 5 do perfeito e o teto -- dali pra cima o que ha e a Super Perfeita, que e forma.
@@ -1893,14 +1913,18 @@ public partial class GameServer
 			return;
 		}
 
-		double ganho = EhJogador(vitima) ? Jandirus.Core.Races.BioAndroids.PassoDoJogador : Jandirus.Core.Races.BioAndroids.PassoDoNpc;
+		// (2026-12-09, o pedido 345) O VILAO ALEATORIO VALE O PASSO DO JOGADOR -- o dono: *"viloes aleatorios dao o mesmo milestone de
+		// evolucao de bio androide q jogadores"*. O tipo `Vilao` e so o molde do vilao avulso: o vilao aleatorio e o foragido da Patrulha.
+		bool valeComoJogador = EhJogador(vitima) || vitima.Papel?.Tipo == Jandirus.Core.Npc.TipoDeNpc.Vilao;
+		double ganho = valeComoJogador ? Jandirus.Core.Races.BioAndroids.PassoDoJogador : Jandirus.Core.Races.BioAndroids.PassoDoNpc;
 		(int novoEstagio, int novoMarco, double passos) = Jandirus.Core.Races.BioAndroids.Andar(f.bio_stage, f.bio_marco, f.bio_passos, ganho);
 		f.bio_passos = passos;
 		if (novoEstagio == f.bio_stage && novoMarco == f.bio_marco)
 		{
 			Avisar(pl, f.bio_stage >= Jandirus.Core.Races.BioAndroids.Perfeito && f.bio_marco >= Jandirus.Core.Races.BioAndroids.MarcosPorForma
 				? "a sua forma perfeita está no topo da escada: dali pra cima é a Super Perfeita."
-				: $"seu núcleo processa a nova biomassa... ({passos * 100:0}% do próximo marco -- um jogador vale um marco inteiro, um NPC um quinto)");
+				: $"seu núcleo processa a nova biomassa... ({passos * 100:0}% do próximo marco -- um jogador ou um vilão aleatório "
+				  + "vale um marco inteiro, um NPC um quinto)");
 			return;
 		}
 		MudarDegrauDoBio(pl, novoEstagio, novoMarco);

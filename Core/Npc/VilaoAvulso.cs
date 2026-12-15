@@ -69,8 +69,10 @@ public static class VilaoAvulso
 	/// minutos, em todo mundo gerado com gente: o vilao nunca nascia la, e o resto daquele tique ficava pra tras.
 	///
 	/// Ele vem DE FORA: e o ALIEN, a raca sem lar do DM (os spawnpoints dela sao lugares de passagem -- ver `Bercos.PlanetaNatal`) e a
-	/// de Zarbon, Dodoria, Cui e Appule (ele se veste com a armadura da tropa do Freeza, `RoupaDeNpc`). ESCOLHA MINHA: o dono nao falou
-	/// de mundo gerado. Pra mudar, e esta lista (raca que nao existe no `races.json` e pulada).
+	/// de Zarbon, Dodoria, Cui e Appule (ele se veste com a armadura da tropa do Freeza, `RoupaDeNpc`). A raca e escolha minha; o MUNDO e
+	/// do dono (2026-12-07, o pedido 313): *"faca q n tenha como spawnar villao aleatorio em planeta sem civilizacao"* -- so o mundo gerado
+	/// COM CIVILIZACAO (e o Yardrat) recebe vilao (`GameServer.RecebeVilao`), e o povo sorteado de la tambem nao tem berco: o vilao
+	/// continua forasteiro. Pra mudar a raca, e esta lista (raca que nao existe no `races.json` e pulada).
 	/// </summary>
 	public static readonly string[] RacasDoForasteiro = ["Alien"];
 
@@ -87,4 +89,56 @@ public static class VilaoAvulso
 
 	/// <summary>Cabe mais um evento agora? As duas contas do limite, juntas.</summary>
 	public static bool Cabe(int noServidor, int noPlaneta) => noServidor < MaxSimultaneos && noPlaneta < MaxPorPlaneta;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 365) A FOLGA EM VOLTA DE UMA BASE DE JOGADOR, em tiles: o vilao nao nasce dentro da caixa dos blocos dela
+	/// (<see cref="CaixasDasBases"/>) nem a menos disto da caixa. O dono: *"n deixe q viloes spawnem dentro da base de jogadores, eles
+	/// so podem spawnar fora mas podem tentar invadir"*. Os 4 tiles sao escolha minha (a confirmar): o corpo nao nasce colado na parede,
+	/// e a faixa de 10 a 30 tiles de quem esta no planeta continua a dele.
+	/// </summary>
+	public const int MargemDaBaseTiles = 4;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 365) AS CAIXAS DAS BASES de uma zona. Os blocos (de QUALQUER conta: piso, parede, porta) que se tocam --
+	/// pelo lado ou pela quina, a vizinhanca de 8 -- sao uma base, e cada base vira a caixa que a contem, as celulas das pontas
+	/// inclusas. Um anel de paredes e UMA caixa, e o miolo sem piso dele fica dentro. Pura: so as celulas entram, e a ordem delas so
+	/// muda a ordem das caixas.
+	/// </summary>
+	public static List<(int X0, int Y0, int X1, int Y1)> CaixasDasBases(IEnumerable<(int X, int Y)> celulas)
+	{
+		var todas = new List<(int X, int Y)>(celulas);
+		var resto = new HashSet<(int X, int Y)>(todas);
+		var caixas = new List<(int X0, int Y0, int X1, int Y1)>();
+		var fila = new Queue<(int X, int Y)>();
+		foreach ((int X, int Y) c in todas)
+		{
+			if (!resto.Remove(c)) continue;
+			fila.Enqueue(c);
+			int x0 = c.X, y0 = c.Y, x1 = c.X, y1 = c.Y;
+			while (fila.Count > 0)
+			{
+				(int x, int y) = fila.Dequeue();
+				x0 = Math.Min(x0, x);
+				y0 = Math.Min(y0, y);
+				x1 = Math.Max(x1, x);
+				y1 = Math.Max(y1, y);
+				for (int dy = -1; dy <= 1; dy++)
+					for (int dx = -1; dx <= 1; dx++)
+						if (resto.Remove((x + dx, y + dy))) fila.Enqueue((x + dx, y + dy));
+			}
+			caixas.Add((x0, y0, x1, y1));
+		}
+		return caixas;
+	}
+
+	/// <summary>
+	/// (2026-12-11, o pedido 365) A CELULA CAI DENTRO DE ALGUMA CAIXA, com a folga de <paramref name="margem"/> tiles em volta (a borda
+	/// da folga conta como dentro)?
+	/// </summary>
+	public static bool DentroDeBase(List<(int X0, int Y0, int X1, int Y1)> caixas, int cx, int cy, int margem)
+	{
+		foreach ((int x0, int y0, int x1, int y1) in caixas)
+			if (cx >= x0 - margem && cx <= x1 + margem && cy >= y0 - margem && cy <= y1 + margem) return true;
+		return false;
+	}
 }

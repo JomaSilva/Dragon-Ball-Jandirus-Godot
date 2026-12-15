@@ -26,7 +26,9 @@ namespace Jandirus.Server;
 ///         nave dela o cacou, ou onde foi denunciado). Cumprida quando o membro o ENTREGA (`patrulha_chamar`); a Patrulha prende-lo antes, ou
 ///         ele sair do jogo, a cancela.
 ///       - SEM ELE, UM FORAGIDO NPC: um planeta com povo, e o foragido nasce la quando o membro chega -- o vilao avulso, pela porta dele
-///         (`NascerVilao`). Derrota-lo cumpre a missao.
+///         (`NascerVilao`). Derrota-lo cumpre a missao. (2026-12-08, o pedido 313e) POR COINCIDENCIA (10% das vezes, e so com outro jogador
+///         vivo num planeta em que o foragido pode nascer), o planeta e um desses, com ou sem povo -- o dono: *"quando tem missao de ir
+///         atras de um fugitivo o jogo sem querer colocar ele em um planeta q ja tem jogador"*. Ver `ChanceDaCoincidenciaDoForagido`.
 ///       Cumprida, o premio da Patrulha (`PatrulhaGalactica.ZeniDaMissao` e `KarmaDaMissao`) -- alem do que o vilao e a recompensa ja pagam --,
 ///       e a proxima missao. Ela vence em `PatrulhaGalactica.MinutosDaMissao`.
 ///   * O BOTAO NO NAV (so o membro): o `S2C.MissaoDaPatrulha` diz ao cliente o planeta da missao (o endereco na carta, como a casa do Bills),
@@ -113,7 +115,8 @@ public sealed partial class GameServer
 	// =====================================================================
 	/// <summary>
 	/// UMA MISSAO NOVA: o procurado jogador cuja posicao a Patrulha conhece primeiro (o da cacada de agora, ou o denunciado/avistado ONDE
-	/// esta); sem ele, um foragido NPC num planeta com povo, longe do membro.
+	/// esta); sem ele, um foragido NPC num planeta com povo, longe do membro -- ou, por coincidencia (2026-12-08, o pedido 313e), no de
+	/// outro jogador (`PlanetaDoForagido`).
 	/// </summary>
 	private void DarMissao(ServerPlayer pl, FichaDaPatrulha f)
 	{
@@ -158,9 +161,19 @@ public sealed partial class GameServer
 	private bool LocalizadoPelaPatrulha(ServerPlayer o) =>
 		_cacadas.ContainsKey(o.Id) || FichaOuNulo(o)?.Avistado.Contains(ChaveDoAvistamento(o.Zone)) == true;
 
-	/// <summary>O planeta do foragido NPC: um com povo (o mesmo crivo do vilao avulso), vivo, fora daquele em que o membro esta. Nulo = nenhum.</summary>
+	/// <summary>
+	/// O planeta do foragido NPC: um com povo (o mesmo crivo do vilao avulso), vivo, fora daquele em que o membro esta. Nulo = nenhum.
+	///
+	/// (2026-12-08, o pedido 313e) OU, POR COINCIDENCIA, O DE OUTRO JOGADOR. O dono: *"Quando me referi a coincidendia do fugitivo da
+	/// patrulha e quando tem missao de ir atras de um fugitivo o jogo sem querer colocar ele em um planeta q ja tem jogador"*. Com a chance
+	/// <see cref="ChanceDaCoincidenciaDoForagido"/> o planeta sai, por igual, da lista dos planetas onde ha outro jogador vivo agora
+	/// (<see cref="PlanetasComJogador"/>) -- com ou sem povo, com ou sem civilizacao: o mundo do jogador isolado tambem. Sem ninguem na
+	/// lista o dado nem e lido, e fora da chance vale o sorteio de sempre, sem mudar nada.
+	/// </summary>
 	private ZoneKey? PlanetaDoForagido(ZoneKey fora)
 	{
+		if (PlanetasComJogador(fora) is { Count: > 0 } comGente && (SorteioDaCoincidenciaDeTeste ?? _rng.NextDouble()) < ChanceDaCoincidenciaDoForagido)
+			return comGente[Math.Clamp(SorteioDaMissaoDeTeste ?? _rng.Next(comGente.Count), 0, comGente.Count - 1)];
 		var candidatos = new List<ZoneKey>();
 		foreach (PlanetaNoEspaco p in Espaco.PreFeitos())
 		{
@@ -171,8 +184,37 @@ public sealed partial class GameServer
 		return candidatos[SorteioDaMissaoDeTeste ?? _rng.Next(candidatos.Count)];
 	}
 
-	/// <summary>A MOEDA DA BANCADA: o indice fixo do planeta do foragido. Nulo em jogo.</summary>
+	/// <summary>A MOEDA DA BANCADA: o indice fixo do planeta do foragido (na lista de sempre e, desde o pedido 313e, na da coincidencia). Nulo em jogo.</summary>
 	internal int? SorteioDaMissaoDeTeste;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 313e) A CHANCE DA COINCIDENCIA, por missao de foragido -- o dado so e lido quando ha outro jogador vivo num
+	/// planeta em que o foragido pode nascer. O dono, no pedido 313: *"oq pode acontecer no maximo e coincidentemente um fugitivo da patrulha
+	/// galatica ir pro mesmo planeta q vc ta isolado, mas n seria algo comum"*. "Nao seria algo comum" = 10%: ESCOLHA MINHA, a confirmar.
+	/// </summary>
+	internal const double ChanceDaCoincidenciaDoForagido = 0.10;
+
+	/// <summary>(2026-12-08, o pedido 313e) A MOEDA DA BANCADA: o dado fixo da coincidencia (0 = sempre, 1 = nunca). Nulo em jogo.</summary>
+	internal double? SorteioDaCoincidenciaDeTeste;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 313e) OS PLANETAS ONDE HA OUTRO JOGADOR VIVO AGORA -- a lista da coincidencia. So jogador (`Jogadores`, o funil
+	/// `EhJogador`: o NPC e o corpo sem ninguem na tela nao contam), vivo, num planeta da carta (`Espaco.EhPlaneta`: pre-feito ou gerado, com
+	/// ou sem povo; nao o espaco, interior, Mirante, Sala do Tempo, Outro Mundo nem a prisao) vivo, em que o foragido pode nascer (o mapa e o
+	/// habitat com vaga, <see cref="ChaoDeVilao"/>), e nao o do membro. UM POR PLANETA: dois jogadores no mesmo planeta nao o fazem sair duas
+	/// vezes -- o sorteio e por planeta. O morto nao conta: a coincidencia e com jogador VIVO (num planeta so de mortos o foragido nasceria do
+	/// mesmo jeito, a distancia do membro que chega -- e escolha, nao limite).
+	/// </summary>
+	private List<ZoneKey> PlanetasComJogador(ZoneKey fora)
+	{
+		var comGente = new List<ZoneKey>();
+		foreach (ServerPlayer p in Jogadores)
+		{
+			if (p.Ficha.dead || p.Zone.Equals(fora) || comGente.Contains(p.Zone)) continue;
+			if (Espaco.EhPlaneta(p.Zone) && !ZonaMorta(p.Zone) && ChaoDeVilao(p.Zone) != null) comGente.Add(p.Zone);
+		}
+		return comGente;
+	}
 
 	/// <summary>A frase da missao (o verbo, o aviso da missao nova e o botao do Nav dizem a mesma).</summary>
 	internal string TextoDaMissao(MissaoDaPatrulha m)
@@ -268,6 +310,9 @@ public sealed partial class GameServer
 	private void MissaoAoDerrotar(ServerPlayer vitima, ServerPlayer algoz)
 	{
 		if (FichaOuNulo(algoz) is not { Membro: true, Missao: { Tipo: MissaoForagido } m } f || m.Npc != vitima.Id) return;
+		// (2026-12-09, o pedido 344) SO A PRIMEIRA QUEDA CONTA: o foragido derrotado agora fica no chao enquanto o nocaute dura, e quem o
+		// acaba (ou o absorve) depois do nocaute de outro nao cumpre a missao -- como antes, quando ele sumia no tique seguinte ao nocaute.
+		if (_viloes.Find(v => v.Npc == vitima.Id) is { } e && e.PrimeiroAlgoz != algoz.Id) return;
 		CumprirAMissao(algoz, f, $"derrotou o foragido {vitima.Name} em {NomeDoPlaneta(m.ZonaNome)}");
 	}
 

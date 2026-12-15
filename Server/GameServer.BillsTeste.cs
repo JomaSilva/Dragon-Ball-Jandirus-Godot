@@ -951,7 +951,10 @@ public partial class GameServer
 				  EscutaDeFalas.Any(e => e.Quem == b.Id && BillsEWhis.FalasDeAcordar.Contains(e.Texto)));
 		AfirmarBw("...o novato ao lado CONTINUA fora da briga", PresaDoNpc(b)?.Id != novato.Id);
 
-		// ---- e pelo RAIO: o tiro so escreve o `UltimoAgressor`, sem rancor -- e ele revida do mesmo jeito ----
+		// ---- e pelo caminho que so escreve o autor (`UltimoAgressor`, sem rancor) -- e ele revida do mesmo jeito ----
+		// (2026-12-10, o pedido 379) Era o caminho do RAIO; hoje o impacto do tiro de ki passa pelo funil e acende o rancor tambem. A cena
+		// continua valendo pelos escritores crus que sobram: o `DestructionExplosion`, a `RajadaDoDisplay` quando o dano sai cedo e
+		// (2026-12-11, o pedido 380) o impacto do tiro de ARMA, que ficou como era.
 		ServerPlayer a2 = BwForjar("Atirador", "Human", TerraDaVisita, new Vec2(b.Pos.X + 320, b.Pos.Y), 2e9, forjados);
 		b.RancorAte = 0;
 		b.UltimoAgressor = a2.Id;

@@ -70,9 +70,22 @@ public partial class GameServer
 		// (2026-10-18) E O POVO NAO GUARDA RANCOR DO SOLDADO DE SAGA, pelo mesmo motivo: o habitante so revida GENTE (`PresaDoNpc`), e o rancor de
 		// um agressor que nao e gente cai na mesma busca alargada -- o Namekuseijin que apanhou do soldado do Freeza sairia batendo no JOGADOR mais
 		// perto, que tinha vindo ajudar. Quem enfrenta a tropa sao os jogadores. Ver `GameServer.TropaDaSaga.cs`.
+		// (2026-12-15, o pedido 391) O invasor interrompe o treino. Nao cobre a morte do parceiro anterior nem provoque
+		// a busca alargada do habitante contra o primeiro jogador que aparecer. Isto inclui a tropa do chefe solto.
+		if (vitima.Papel is { Pacifico: true } && _cercosDosViloes.TryGetValue(agressor, out _))
+		{
+			vitima.UltimoAgressor = agressor.Id;
+			vitima.RancorAte = 0;
+			vitima.AgressorEmBerserk = 0;
+			return;
+		}
 		if (vitima.Papel is { Pacifico: true } && EhSoldado(agressor) && !SoldadoProvocaOPovoDeTeste) return;
 		vitima.UltimoAgressor = agressor.Id;
 		vitima.RancorAte = NowMs() + (long)(Jandirus.Core.Npc.Povoamento.SegundosDeRancor * 1000);
+		// (2026-12-10, o pedido 370) ...E SE ELE BATEU EM BERSERK (`EmBerserk`: uma posse dirigindo o corpo dele). Reescrito a cada golpe,
+		// como o `UltimoAgressor`: quem volta a si e bate de novo apaga a anotacao, e a morte desse habitante volta a ser cobrada dele --
+		// ver `ServerPlayer.AgressorEmBerserk` e o `MorreuUmCorpoSemDono`.
+		vitima.AgressorEmBerserk = EmBerserk(agressor) ? agressor.Id : 0;
 
 		// (2026-10-26) O NPC QUE NAO E VILAO REVIDA NO LETAL quem o enfrenta FORA DO SPAR -- o pedido 83 do dono: *"npcs q nao sao viloes lutarem
 		// no letal caso vc lute com eles fora do modo spar"*. O NPC (o corpo com papel) que nao e vilao, de golpe desligado, apanhando de quem
@@ -319,7 +332,16 @@ public partial class GameServer
 		pl.Combate.AoMorrerDeNovo = _ => MorrerDeNovoNoAlem(pl);
 		// O MAJIN QUE SE DESFAZ (dono, 2026-10-15): fora do ki, o golpe que o mataria o desfaz em pedacos por 30 s -- ver
 		// `CombatState.Desfeito` e `GameServer.MajinDesfeito.cs`.
-		pl.Combate.SeDesfazAoMorrer = _ => CorpoDeMajin(pl);
+		// (2026-12-10, o pedido 374) MENOS O CORPO MORTO -- o dono: *"Todo corpo Majin"*, e *"me referi ao corpo quando falei morto"*.
+		// Sao dois corpos, um corte pra cada:
+		//   * o CADAVER deixado (`ECadaver`), deitado ou DE PE (o de quem nao e chefe nasce de pe no alem). Ele nao se refaz (fora do
+		//     `_players`, o tique que levanta quem esta em pedacos nao o alcanca): desfeito, ficava intocavel pra sempre;
+		//   * o corpo morto DEITADO dos 2 s, antes do dreno do NPC ou da viagem do jogador (`EhCadaver`): o Kid Boo recem-morto no
+		//     Ceu (o `ChefeQueNaoViraFantasma` o deita) e o Majin morto na Terra. Ele tambem apanha (o `AlvoNaFrente` o devolve), e
+		//     desfeito soltava o "se desfaz em pedacos" pra quem estava perto -- e o jogador chegava em pedacos ao Outro Mundo.
+		// Sem o desfazer, o golpe que zera o nucleo cai no coma de quem refaz membro (`QuandoONucleoCede`), que nao cura nada, e o
+		// cadaver e moido ate o `TickDosCadaveres` o tirar. O vivo e o fantasma de pe seguem se desfazendo (*"Fantasma pode manter"*).
+		pl.Combate.SeDesfazAoMorrer = _ => !pl.ECadaver && !EhCadaver(pl) && CorpoDeMajin(pl);
 		pl.Combate.AoSeDesfazer = _ => OMajinSeDesfez(pl);
 
 		// E QUEM OUVE O MEMBRO QUE CAIU -- o `SpawnLop()` do original, instalado UMA vez e valendo pra
@@ -1115,6 +1137,7 @@ public partial class GameServer
 		foreach (ServerPlayer o in ZoneList(a.Zone.Hash))
 		{
 			if (o == a || o.Combate.Intocavel) continue;
+			if (PouparNoCerco(a, o)) continue;   // (2026-12-15, o pedido 391) nem o destino do arranque
 			if (!AlcancaPelaAltura(a, o)) continue;
 
 			Vec2 d = o.Pos - a.Pos;
@@ -1168,6 +1191,7 @@ public partial class GameServer
 		foreach (ServerPlayer o in ZoneList(a.Zone.Hash))
 		{
 			if (o == a || o.Combate.Intocavel) continue;
+			if (PouparNoCerco(a, o)) continue;   // (2026-12-15, o pedido 391) um espectador no cone nao e a presa
 			// ============================ QUEM ALCANCA QUEM, POR ANDAR ============================
 			// Antes desta linha o alcance era so horizontal, e voar nao mudava NADA no combate --
 			// dois corpos a 20 tiles de altura de diferenca socavam um ao outro normalmente, o que
@@ -1600,6 +1624,7 @@ public partial class GameServer
 	/// </summary>
 	private void TickCombate(double dt)
 	{
+		MandarOsFinsDeCombate();   // (2026-12-12, o pedido 367) os abates do quadro anterior, ja depois dos `S2C.Hit` deles
 		long agora = NowMs();
 		foreach (ServerPlayer pl in _players.Values)
 		{
@@ -1806,7 +1831,8 @@ public partial class GameServer
 
 		// O BARRIGAO RONCA UMA VEZ, e nao a cada tres segundos. O `Hungry` da ficha e o que impede
 		// o aviso de virar spam; ele so volta a zero quando o personagem come.
-		if (!pl.Ficha.Hungry && Jandirus.Core.Stats.Nutricao.TemFome(pl.Ficha))
+		// (2026-12-07, o pedido 314) O MORTO NAO OUVE: ele nao depende de comida (`Nutricao.Digerir`) -- o dono: *"la n tem comida"*.
+		if (!pl.Ficha.dead && !pl.Ficha.Hungry && Jandirus.Core.Stats.Nutricao.TemFome(pl.Ficha))
 		{
 			pl.Ficha.Hungry = true;
 			Avisar(pl, pl.Ficha.CurrentNutrition <= 0
@@ -1909,6 +1935,10 @@ public partial class GameServer
 			// dele, na mochila. Ver `PesoDeTreino`.
 			PesoVestido = f.pesoVestido,
 			PesoDegrausDoCorpo = (byte)Jandirus.Core.Items.PesoDeTreino.DegrausDoCorpo(f.weight_cap_hw),
+			// (2026-12-11, o pedido 361) O GANHO AUTOMATICO DOS PESOS, em decimos: o escolhido (0 = desligado) e o que o peso vestido da no
+			// 100% nesta gravidade (0 sem peso) -- a mochila escreve com eles o botao e a escolha, no lugar. Ver `GameServer.ManterOPesoNoAlvo`.
+			PesoAlvo = (byte)Math.Clamp(Math.Round(f.pesoAlvo * 10), 0, 255),
+			PesoAlvoMax = (byte)Math.Clamp(DecimosDoPesoNoMaximo(f), 0, 255),
 
 			// A SESSAO DA SALA DO TEMPO, na mesma ficha lenta e pelo mesmo criterio: ela muda de
 			// fase tres vezes numa visita inteira, e os minutos so precisam de resolucao de MINUTO
@@ -1941,6 +1971,7 @@ public partial class GameServer
 				   // contadores da ficha, e os de tecnica sobem por fracao a cada tiro que rende. Com
 				   // resolucao fina este pacote lento sairia 30x por segundo pra quem estivesse atirando.
 				   + "|" + string.Join(',', a.Pericias.Select(p => p.ToString("0.#")))
+				   + $"|{a.PesoAlvo}|{a.PesoAlvoMax}"   // (2026-12-11, o pedido 361) o ganho automatico dos pesos (decimos: inteiros, como a %)
 				   + $"|{a.Karma}|{a.TemReputacao}|{a.Reputacao:0}";   // (2026-10-26) o karma e a reputacao: inteiros na tela, inteiros aqui
 		if (sig == pl.SigAtributos) return;
 		pl.SigAtributos = sig;
@@ -2056,8 +2087,11 @@ public partial class GameServer
 	/// QUEM LOGA MORTO JA VIAJOU? -- o palpite do login, pelo lugar: no Outro Mundo, ou entre os vivos com o passe do Enma
 	/// (v0.3.0, `ServerPlayer.EmVisita`: o morto que ANDA no mundo dos vivos, que o comentario do login esperava). O
 	/// cadaver que deslogou caido no mundo dos vivos nao.
+	///
+	/// (2026-12-10, o pedido 374) NEM O CADAVER DE CHEFE NO ALEM (`ServerPlayer.ChefeQueNaoViraFantasma`): ele nasce morto pelo
+	/// `DeixarOCadaver`, passa por aqui, e ganhava a aureola e o relogio trancado de quem ja viajou -- o Kid Boo do Ceu de aureola.
 	/// </summary>
-	private static bool JaViajouAoEntrar(ServerPlayer pl) => Alem.EhOAlem(pl.Zone) || pl.EmVisita;
+	private static bool JaViajouAoEntrar(ServerPlayer pl) => (Alem.EhOAlem(pl.Zone) || pl.EmVisita) && !pl.ChefeQueNaoViraFantasma;
 
 	/// <summary>DEFEITO INJETADO (`--alemteste`): a regeneracao volta a pular TODO morto -- a prova do fantasma tem que ficar vermelha.</summary>
 	internal bool MortoNaoRegeneraDeTeste;

@@ -50,14 +50,18 @@ public partial class TecladoNumerico : PanelContainer
 	private readonly double _min, _max;
 	private readonly Action<double> _aoConfirmar;
 	private readonly Action _aoCancelar;
+	private readonly int _casas;   // (2026-12-11, o pedido 361) as casas depois da virgula (0 = so inteiros, o teclado de sempre)
 
+	// (2026-12-11, o pedido 361) `casas` acima de zero poe a tecla de virgula e aceita ate tantas casas depois dela -- o ganho automatico
+	// dos pesos (*"ate 1 casa decimal nesse multiplicador como 7.5x"*). O visor mostra a virgula; o valor sai em `double`.
 	public TecladoNumerico(string titulo, double min, double max,
-						   Action<double> aoConfirmar, Action aoCancelar)
+						   Action<double> aoConfirmar, Action aoCancelar, int casas = 0)
 	{
 		_min = min;
 		_max = max;
 		_aoConfirmar = aoConfirmar;
 		_aoCancelar = aoCancelar;
+		_casas = Math.Max(casas, 0);
 		Montar(titulo);
 	}
 
@@ -83,7 +87,8 @@ public partial class TecladoNumerico : PanelContainer
 
 		var faixa = new Label
 		{
-			Text = $"de {_min:0} a {_max:0}",
+			// (2026-12-11, o pedido 361) com casas, a faixa tambem as mostra ("de 1,1 a 7,1")
+			Text = _casas > 0 ? $"de {_min:0.#} a {_max:0.#}" : $"de {_min:0} a {_max:0}",
 			HorizontalAlignment = HorizontalAlignment.Center,
 		};
 		faixa.AddThemeColorOverride("font_color", Tema.TextoFraco);
@@ -99,7 +104,7 @@ public partial class TecladoNumerico : PanelContainer
 		for (int i = 1; i <= 9; i++)
 		{
 			string d = i.ToString();
-			grade.AddChild(Tecla(d, () => { if (_digitado.Length < MaxDigitos) _digitado += d; }));
+			grade.AddChild(Tecla(d, () => { if (CabeAlgarismo()) _digitado += d; }));   // (2026-12-11, o pedido 361) ver `CabeAlgarismo`
 		}
 
 		grade.AddChild(Tecla("<", () => { if (_digitado.Length > 0) _digitado = _digitado[..^1]; }));
@@ -107,10 +112,12 @@ public partial class TecladoNumerico : PanelContainer
 		// ZERO A ESQUERDA NAO ENTRA: "007" e um numero que ninguem quis digitar.
 		grade.AddChild(Tecla("0", () =>
 		{
-			if (_digitado.Length > 0 && _digitado.Length < MaxDigitos) _digitado += "0";
+			if (_digitado.Length > 0 && CabeAlgarismo()) _digitado += "0";   // (2026-12-11, o pedido 361)
 		}));
 
 		grade.AddChild(Tecla("C", () => _digitado = ""));
+		// (2026-12-11, o pedido 361) A VIRGULA, so no teclado com casas: uma vez, e depois de um algarismo
+		if (_casas > 0) grade.AddChild(Tecla(",", () => { if (_digitado.Length > 0 && !_digitado.Contains(',')) _digitado += ","; }));
 
 		var linha = new HBoxContainer();
 		var cancelar = new Button { Text = "Cancelar", SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -132,10 +139,19 @@ public partial class TecladoNumerico : PanelContainer
 		return b;
 	}
 
+	/// <summary>(2026-12-11, o pedido 361) CABE MAIS UM ALGARISMO? Antes da virgula, os do teto (`MaxDigitos`); depois dela, as casas.</summary>
+	private bool CabeAlgarismo()
+	{
+		int virgula = _digitado.IndexOf(',');
+		return virgula >= 0 ? _digitado.Length - virgula - 1 < _casas : _digitado.Length < MaxDigitos;
+	}
+
 	private bool Cabe(out double valor)
 	{
 		valor = 0;
-		return double.TryParse(_digitado.Length == 0 ? "0" : _digitado, out valor)
+		// (2026-12-11, o pedido 361) a virgula do visor vira ponto, e o numero e lido sem a cultura da maquina (so algarismos e uma virgula)
+		return double.TryParse((_digitado.Length == 0 ? "0" : _digitado).Replace(',', '.'), System.Globalization.NumberStyles.Float,
+							   System.Globalization.CultureInfo.InvariantCulture, out valor)
 			   && valor >= _min && valor <= _max;
 	}
 

@@ -128,6 +128,11 @@ public partial class GameServer
 
 			// (v0.3.0) A 12a: a pergunta do refugio uma vez so (o adendo 12) -- a regra e o disco; a tela e da `--diagv030`, TR.
 			APerguntaUmaVezSo();
+
+			// (2026-12-08, o pedido 317) A 13a: a Terra escolhida leva o corpo VIVO do mundo sorteado -- na hora (o verb) e no login. O
+			// dono: *"Mesmo botando pra spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta
+			// aleatorio, resolva pf"*. Ver `GameServer.RefugioProva.cs`.
+			ATerraLevaOCorpoVivo();
 		}
 		catch (Exception ex)
 		{

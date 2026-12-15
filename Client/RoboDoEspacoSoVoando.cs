@@ -20,6 +20,10 @@ namespace Jandirus.Client;
 ///   D. CONTRA-EXEMPLO (`LocalPlayer.APeNoEspacoAndaDeTeste`): o cliente volta a prever o passo de quem nao voa -- o corpo sai do lugar na
 ///      propria tela e e devolvido pelo servidor, o tranco que a linha do conserto evita;
 ///   L. AO LEME DO POD NO VAZIO (o voo do piloto apagado pela subida), A TECLA ANDA -- quem anda e a nave.
+///   H. (2026-12-09, o pedido 358 do dono: *"tira o poente no espaco"*) O CANTO DA HORA DO HUD: na Terra ele diz a hora do ceu (H1, o
+///      contra-exemplo da zona); no vazio, cujo ceu e o crepusculo parado que o rotulo chamava de "poente", ele fica vazio (H2).
+///      E A FAIXA "LUGAR" DA ABA WORLD DO MENU P, que escrevia a mesma hora: na Terra ela a diz (H3); no vazio fica so com o nome do
+///      lugar (H4). O menu nao precisa estar aberto: o `IrPara` monta a pagina e o `ForcarRedesenho` a refaz com o ceu de agora.
 ///
 /// O QUE ELA MEDE E O DESLOCAMENTO NA TELA, e nao a contagem de correcoes: o servidor manda uma correcao por pacote a TODO corpo preso,
 /// ande ele ou nao (`GameServer.AplicarInput`), e o tranco e o corpo que anda na tela e volta -- o maior afastamento visto num quadro.
@@ -113,12 +117,40 @@ public partial class RoboDoEspacoSoVoando : Node
 			  !NoVazio(cli) && tFim > 8f && corpo.PorQueNaoAnda.Length == 0,
 			  $"zona {cli.Zone.Name}; andou {tFim:0.0} px; por que nao anda '{corpo.PorQueNaoAnda}'");
 
+		// ---- H1: na Terra, o canto da hora do HUD diz a hora (2026-12-09, o pedido 358) ----
+		string horaNaTerra = Hud.Instancia?.HoraDesenhadaDeTeste ?? "(sem HUD)";
+		string nomeNaTerra = mundo.Ceu is { } ceuDaTerra ? Jandirus.Core.World.Ceu.NomeDaHora(ceuDaTerra.Hora) : "(sem ceu)";
+		Checa("H1. **NA TERRA, O CANTO DA HORA DIZ A HORA** (o contra-exemplo da zona): o rotulo do HUD comeca pelo nome da hora do ceu daqui",
+			  !NoVazio(cli) && horaNaTerra.Length > 0 && horaNaTerra.StartsWith(nomeNaTerra, StringComparison.Ordinal),
+			  $"zona {cli.Zone.Name}; rotulo '{horaNaTerra}'; hora do ceu '{nomeNaTerra}'");
+
+		// ---- H3: na Terra, a faixa "Lugar" do menu P diz a hora (2026-12-09, o pedido 358) ----
+		string lugarNaTerra = await LugarNoMenu();
+		Checa("H3. **NA TERRA, A FAIXA 'LUGAR' DO MENU P DIZ A HORA** (o contra-exemplo da zona): o nome do lugar e, na legenda, o nome "
+			  + "da hora do ceu daqui",
+			  !NoVazio(cli) && lugarNaTerra.StartsWith(cli.NomeDoLugar, StringComparison.Ordinal)
+			  && lugarNaTerra.Contains(nomeNaTerra, StringComparison.Ordinal),
+			  $"zona {cli.Zone.Name}; faixa '{lugarNaTerra}'; hora do ceu '{nomeNaTerra}'");
+
 		// ---- E: no vazio, a pe ----
 		bool foi = srv.PalcoEv_AoEspaco(cli.LocalId) && await Ate(() => NoVazio(cli) && mundo.PosicaoLocalDeTeste != null, 10);
 		await Segundos(1.5);   // a tela de carregamento e os primeiros snapshots do vazio
 		Checa("(montagem) o palco leva o corpo ao vazio pelo `MoveToZone` de producao, a pe", foi && !srv.PalcoEv_Estado(cli.LocalId).Voando,
 			  $"zona {cli.Zone.Name}; servidor {srv.PalcoEv_Estado(cli.LocalId)}");
 		if (!foi) { Encerrar(1); return; }
+
+		// ---- H2: no vazio, o canto da hora fica vazio (2026-12-09, o pedido 358 do dono: "tira o poente no espaco") ----
+		string horaNoVazio = Hud.Instancia?.HoraDesenhadaDeTeste ?? "(sem HUD)";
+		string nomeNoVazio = mundo.Ceu is { } ceuDoVazio ? Jandirus.Core.World.Ceu.NomeDaHora(ceuDoVazio.Hora) : "(sem ceu)";
+		Checa("H2. **NO VAZIO, O CANTO DA HORA FICA VAZIO**: o ceu do espaco e o crepusculo parado (o 'poente' que o rotulo dizia), e o HUD nao o "
+			  + "escreve mais", NoVazio(cli) && nomeNoVazio == "poente" && horaNoVazio.Length == 0,
+			  $"zona {cli.Zone.Name}; rotulo '{horaNoVazio}'; hora do ceu '{nomeNoVazio}'");
+
+		// ---- H4: no vazio, a faixa "Lugar" do menu P fica so com o nome do lugar (2026-12-09, o pedido 358) ----
+		string lugarNoVazio = await LugarNoMenu();
+		Checa("H4. **NO VAZIO, A FAIXA 'LUGAR' DO MENU P FICA SO COM O NOME DO LUGAR**: sem a hora (o 'poente') e sem o ciclo do "
+			  + "crepusculo parado", NoVazio(cli) && cli.NomeDoLugar.Length > 0 && lugarNoVazio == cli.NomeDoLugar,
+			  $"zona {cli.Zone.Name}; faixa '{lugarNoVazio}'; lugar '{cli.NomeDoLugar}'");
 
 		int linhas = Chat.LinhasDeTeste().Count;
 		var (eMaior, _) = await Andar(mundo, 1.0);
@@ -246,6 +278,21 @@ public partial class RoboDoEspacoSoVoando : Node
 		string.Join(" | ", Chat.LinhasDeTeste().Skip(linhas).TakeLast(3).Select(l => l.Texto));
 
 	private static double Agora() => Time.GetTicksMsec() / 1000.0;
+
+	/// <summary>
+	/// (2026-12-09, o pedido 358) A FAIXA "LUGAR" DA ABA WORLD DO MENU P, montada agora: o `IrPara` monta a pagina mesmo com o menu fechado
+	/// (o `Redesenhar` nao pergunta se ele esta aberto), e o `ForcarRedesenho` a refaz com o ceu e a zona de agora. O texto e o do
+	/// `ValorDesenhado`: o valor grande e a legenda, a legenda vazia de fora.
+	/// </summary>
+	private async System.Threading.Tasks.Task<string> LugarNoMenu()
+	{
+		if (MenuJogo.Instancia is not { } menu) return "(sem menu)";
+		menu.IrPara("World");
+		await Quadros(2);
+		menu.ForcarRedesenho();
+		await Quadros(2);
+		return menu.ValorDesenhado("World", "Lugar") ?? "(sem faixa)";
+	}
 
 	private async Tarefa Quadros(int n)
 	{

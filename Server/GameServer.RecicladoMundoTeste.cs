@@ -108,6 +108,8 @@ public sealed partial class GameServer
 			Obra lab = plantio.Labs[0];
 			long prometida = lab.Fornada!.PrometidaEm;
 			SetDeEsferas estatua = plantio.Sets[0];
+			// (2026-12-09, o pedido 354) UM NPC JA DISSE "NAO" A LINGUA SAIYAJIN AO HERDEIRO: a recusa e da assinatura (`GameServer.Linguas.cs`)
+			_recusaDaLinguaDoNpc[ChaveDaRecusaDaLingua(sig, "Saiyan")] = 0;   // o dia nao importa: a regua so olha a chave
 			bool apagou1 = ApagarPelaSelecao(mesa, herdeiro, contaH, "Herdeiro");
 			AfirmarRec("(precondicao M1) a vaga do Herdeiro ficou vazia", apagou1);
 
@@ -132,6 +134,8 @@ public sealed partial class GameServer
 			AfirmarRec("**M1 A ESPERA ENTRE INVASOES NAO FICA NA VAGA**", !_proximaCampanha.ContainsKey(sig));
 			AfirmarRec("**M1 O TORNEIO DO CELL ESQUECE A VAGA** (ja lutou / se meteu)",
 					  _torneioDoCell is { } t1 && !t1.JaLutaram.Contains(sig) && !t1.Barrados.Contains(sig));
+			AfirmarRec("**M1 A RECUSA DE UM NPC A ENSINAR A LINGUA NAO FICA NA VAGA** (2026-12-09, o pedido 354): o novo da vaga pede no mesmo dia",
+					  !_recusaDaLinguaDoNpc.Keys.Any(chaveDaRecusa => chaveDaRecusa.StartsWith(sig + "|", StringComparison.Ordinal)));
 			TirarOTorneioPlantado(plantio);
 
 			ServerPlayer? n2 = CriarNaVaga(mesa, herdeiro, contaH, "Terceiro");
@@ -191,6 +195,7 @@ public sealed partial class GameServer
 		{
 			LigarHerancaDaVagaDeTeste(false);
 			EstatuaSemCriadorSoOCriadorDespertaDeTeste = false;
+			_recusaDaLinguaDoNpc.Remove(ChaveDaRecusaDaLingua(sig, "Saiyan"));   // (2026-12-09, o pedido 354) a recusa plantada no M1, se o conserto faltou
 			ArrancarOPlantio(plantio);
 			VoltarAsSuperEsferas(supersAntes, procuracaoAntes);
 			(clado.Race, clado.Class) = cladoAntes;

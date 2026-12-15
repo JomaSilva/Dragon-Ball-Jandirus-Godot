@@ -264,6 +264,10 @@ public partial class GameServer
 		// fora), o salto na hora com o clarao do Instant Transmission nas duas pontas e o mundo gerado que ainda nao nasceu. Corpos
 		// forjados, sem jogador. Ver `GameServer.KaiKaiTeste.cs`.
 		if (Array.IndexOf(args, "--kaikaiteste") >= 0) RodarBancadaDoKaiKai();
+		// `--escolhatecnicateste`: (2026-12-07, o pedido 312) a janela de escolha das skills que mandavam digitar -- o fio de 256 letras,
+		// a Telepathy por `#id`, cada janela e a varredura de que nenhum primeiro aperto manda digitar. Corpos forjados, sem jogador. Ver
+		// `GameServer.EscolhaDeTecnicaTeste.cs`.
+		if (Array.IndexOf(args, "--escolhatecnicateste") >= 0) RodarBancadaDaEscolhaDeTecnica();
 		// `--ganhoteste`: de onde o poder da luta vem -- o soco no ar, o objeto, a troca entre jogadores e o ki que so
 		// rende encostando. Os jogadores entram pela porta. Ver `GameServer.GanhoTeste.cs`.
 		if (Array.IndexOf(args, "--ganhoteste") >= 0) RodarBancadaDeGanho(porta);
@@ -310,6 +314,8 @@ public partial class GameServer
 		// `--servicosteste`: (2026-10-19) os servicos do Outro Mundo -- os doadores, so os mortos, a entrega e a rede, a recarga, o lugar do
 		// treino e da meditacao, o nocaute, o prazo e o revive, o cartao e o save. O jogador entra pela porta. Ver `GameServer.ServicosTeste.cs`.
 		if (Array.IndexOf(args, "--servicosteste") >= 0) RodarBancadaDosServicos(porta);
+		// (2026-12-14, o pedido 377) Do pedido ao fim da quest, o pacote que acende e apaga o painel.
+		if (Array.IndexOf(args, "--queststeste") >= 0) RodarBancadaDasQuests(porta);
 		// `--filhosteste`: (adendo 42) os filhos -- o amor correspondido, o pedido e o "sim", a fila dos bebes e o parto pela criacao. Os
 		// pais e o filho entram pela porta. Ver `GameServer.FilhosTeste.cs`.
 		if (Array.IndexOf(args, "--filhosteste") >= 0) RodarBancadaDosFilhos(porta);

@@ -553,6 +553,13 @@ public sealed class EstadoDoElo
 	public double MarcoBatidoComBp;
 
 	/// <summary>
+	/// (2026-12-08, o pedido 325) O REGISTRO FOI ANOTADO PELO BP GANHO (e o <see cref="MarcoBatidoComBp"/> e o ganho). Falso = registro
+	/// de antes do pedido, que contava o BP inteiro (o nascido grande batia o marco no parto): cai uma vez na auditoria do boot, e o
+	/// disco e varrido de novo pelo ganho.
+	/// </summary>
+	public bool MarcoPeloGanho;
+
+	/// <summary>
 	/// (2026-11-13, o pedido 232) O LUGAR DA NAVE DO ELO (<see cref="EloDaSaga.Nave"/>) FOI SORTEADO, e e o <see cref="NaveX"/>/<see cref="NaveY"/>:
 	/// escrito no disparo do marco. A nave e mobilia do mapa (fora do `mundo.json`), e depois de um reinicio ela volta AQUI -- o lugar vai pro
 	/// disco com o resto do elo. Falso = o elo nao tem nave, ou nao houve chao que servisse.

@@ -191,6 +191,9 @@ public partial class GameServer
 		// (2026-10-27) Idem: a regra inteira, pra quem nao e Kai saber que o caminho e despertar o ki divino.
 		RecusaDeLicao.SemKiDivino =>
 			$"o Kai Kai só se ensina a quem é Kai ou já despertou o ki divino (God Ki) -- {aluno.Name} não tem nenhum dos dois.",
+		// (2026-12-08, o pedido 333) Idem: a regra inteira, e o caminho que sobrou (a arvore racial do Makyo).
+		RecusaDeLicao.DoMakyo =>
+			$"{s?.Nome ?? "isso"} é uma habilidade racial do Makyo e não se ensina: só se aprende na árvore racial do Makyo.",
 		RecusaDeLicao.NaoEDoCorpoDele => s != null && Jandirus.Core.Skills.SkillsFechadas.De(s.Path) is { } fechada
 			? $"{s.Nome} ainda nao existe neste jogo (falta {fechada.Falta}): nem um mestre a ensina."
 			: $"{s?.Nome ?? "isso"} nao e do corpo de {aluno.Name}: nem um mestre ensina o que a raca ou a classe dele nao alcanca.",

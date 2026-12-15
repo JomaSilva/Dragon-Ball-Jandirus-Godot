@@ -275,6 +275,9 @@ public sealed partial class GameServer
 		if (Envelhecimento.PassouDoAuge(pl.Ficha.Race, idadeDeAntes) != Envelhecimento.PassouDoAuge(pl.Ficha.Race, pl.Idade))
 			ReapresentarOCorpo(pl);
 		AvisarDaVelhice(pl, idadeDeAntes);
+		// (2026-12-09, o pedido 355) ...E QUEM FICOU COM MENOS DE 18 PERDE O BEBE A CAMINHO -- todo escritor da idade passa por aqui (o
+		// desejo de juventude, o admin, o Restore_Youth, o Time Store). Ver `GameServer.Filhos.cs`.
+		MenorPerdeOsBebes(pl);
 	}
 
 	/// <summary>

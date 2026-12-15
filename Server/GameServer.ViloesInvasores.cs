@@ -120,6 +120,191 @@ public sealed partial class GameServer
 		return melhor;
 	}
 
+	// (2026-12-15, o pedido 391) O grupo compartilha o avancar da invasao, nunca o rancor.
+	// O primeiro olhar registra quem estava la. A reposicao de moradores nao reinicia a invasao a cada cinco minutos.
+	private sealed class PovoInvadido
+	{
+		public HashSet<int>? Moradores;
+		public bool Caiu;
+	}
+
+	// (2026-12-15, o pedido 391) So o avulso do evento e os que sairam da saga recebem cerco.
+	// O mesmo molde numa saga, na Patrulha, no Inferno ou na mao do admin continua com as regras dele.
+	private sealed class CercoDoVilao
+	{
+		public required PovoInvadido Povo;
+		public required bool LetalDeOrigem;
+		public (int X, int Y)? Edificio;
+		public long ReverCidadeEm, ReverBaseEm, BaterEm;
+		public (int Id, int X, int Y) Rumo;
+		public float MaisPerto;
+		public long ReconsiderarEm;
+		public readonly Dictionary<(int Id, int X, int Y), long> DesviarAte = [];
+
+		// (2026-12-15, o pedido 391) O A* nao pode levar a uma porta cercada por todos os lados. Se nem nos aproximamos,
+		// tente outro alvo antes de voltar a este. A pausa nao conta como vitoria sobre o morador nem sobre a cidade.
+		public void Acompanhar((int Id, int X, int Y) rumo, float distancia, long agora)
+		{
+			if (Rumo != rumo || distancia < MaisPerto - ZoneCollision.TileSize || (rumo.Id <= 0 && distancia <= AlcanceDoCerco))
+			{
+				Rumo = rumo;
+				MaisPerto = distancia;
+				ReconsiderarEm = agora + 8_000;
+			}
+			else if (agora >= ReconsiderarEm)
+			{
+				DesviarAte[rumo] = agora + 15_000;
+				Rumo = default;
+				ReverCidadeEm = ReverBaseEm = 0;
+			}
+		}
+	}
+
+	private const float AlcanceDoCerco = 2.5f * ZoneCollision.TileSize;
+	private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ServerPlayer, CercoDoVilao> _cercosDosViloes = new();
+
+	private void IniciarCerco(ServerPlayer npc, PovoInvadido? povo = null) =>
+		_cercosDosViloes.Add(npc, new CercoDoVilao { Povo = povo ?? new(), LetalDeOrigem = npc.Combate.Letal });
+
+	private static bool MoradorDoCerco(ServerPlayer p) =>
+		EhNpcDoMundo(p) && p.Papel is { Tipo: TipoDeNpc.Cidadao, DaSaga: false } && !p.Ficha.dead;
+
+	// (2026-12-15, o pedido 391) O registro da troca tambem enxerga mais de um agressor.
+	// O ultimo ainda responde pelo rancor de sempre, sem procurar outro jogador caso ele suma.
+	private bool ProvocouOVilao(ServerPlayer npc, ServerPlayer jogador) =>
+		(npc.UltimoAgressor == jogador.Id && NowMs() < npc.RancorAte) || AtacouHaPouco(jogador, npc);
+
+	private bool PouparNoCerco(ServerPlayer npc, ServerPlayer alvo) =>
+		EhJogador(alvo) && _cercosDosViloes.TryGetValue(npc, out var c) && !c.Povo.Caiu && !ProvocouOVilao(npc, alvo);
+
+	private ServerPlayer? PresaDoCerco(ServerPlayer npc, CercoDoVilao c)
+	{
+		long agora = NowMs();
+		var gente = ZoneList(npc.Zone.Hash);
+		var moradores = c.Povo.Moradores ??= gente.Where(MoradorDoCerco).Select(p => p.Id).ToHashSet();
+		ServerPlayer? agressor = null, jogador = null, morador = null;
+		float daBriga = float.MaxValue, doJogador = float.MaxValue, doPovo = float.MaxValue;
+		bool haPovo = false;
+		foreach (ServerPlayer p in gente)
+		{
+			if (p == npc || p.Ficha.dead || !p.Zone.Equals(npc.Zone)) continue;
+			float d = (p.Pos - npc.Pos).LengthSquared;
+			if (!c.Povo.Caiu && moradores.Contains(p.Id) && MoradorDoCerco(p) && !NaZonaSegura(p))
+			{
+				haPovo = true;
+				if (d >= doPovo || p.Combate.Intocavel || c.DesviarAte.GetValueOrDefault((p.Id, 0, 0)) > agora) continue;
+				doPovo = d; morador = p;
+				continue;
+			}
+			if (!EhJogador(p) || p.Combate.Intocavel || (p.Ficha.KO && !(c.LetalDeOrigem && p.Id == npc.PresaEngajada))) continue;
+			if (!AchaQuemSeEsconde(npc, p)) continue;
+			if (d < daBriga && ProvocouOVilao(npc, p)) { daBriga = d; agressor = p; }
+			if (d < doJogador) { doJogador = d; jogador = p; }
+		}
+
+		// (2026-12-15, o pedido 391) Revidar interrompe o trajeto. O cerco continua quando a briga acaba.
+		ServerPlayer? presa = agressor ?? morador;
+		if (presa != null) c.Edificio = null;
+		else
+		{
+			if (!c.Povo.Caiu && (agora >= c.ReverCidadeEm || c.Edificio == null))
+			{
+				c.ReverCidadeEm = agora + 1_000;
+				bool haCasa = false;
+				float perto = float.MaxValue;
+				c.Edificio = null;
+				foreach (var xy in AlvosDaCidade(npc.Zone))
+				{
+					if (NaZonaSeguraDoNascimento(npc.Zone, CentroDoCerco(xy))) continue;
+					haCasa = true;
+					if (c.DesviarAte.GetValueOrDefault((0, xy.X, xy.Y)) > agora) continue;
+					float d = (CentroDoCerco(xy) - npc.Pos).LengthSquared;
+					if (d < perto) { perto = d; c.Edificio = xy; }
+				}
+				c.Povo.Caiu = !haPovo && !haCasa;
+			}
+
+			// (2026-12-15, o pedido 391) Quando a cidade cai, o alvo mais perto pode ser uma base ou um jogador.
+			// So procure a parede que o vilao tem forca para derrubar. Nao varrer uma base grande a cada quadro.
+			if (c.Povo.Caiu)
+			{
+				if (agora >= c.ReverBaseEm)
+				{
+					c.ReverBaseEm = agora + 1_000;
+					c.Edificio = null;
+					if (_bases.TryGetValue(npc.Zone.Hash, out BaseDaZona? z))
+					{
+						float perto = float.MaxValue;
+						foreach (BlocoDePe b in z.Celulas.Values)
+						{
+							if (!b.Barra || b.Resistencia > npc.Ficha.expressedBP || c.DesviarAte.GetValueOrDefault((-1, b.X, b.Y)) > agora) continue;
+							float d = (CentroDoCerco((b.X, b.Y)) - npc.Pos).LengthSquared;
+							if (d < perto) { perto = d; c.Edificio = (b.X, b.Y); }
+						}
+					}
+				}
+				if (c.Edificio is not { } baseAlvo || doJogador <= (CentroDoCerco(baseAlvo) - npc.Pos).LengthSquared)
+					presa = jogador;
+			}
+		}
+
+		// (2026-12-15, o pedido 391) Contra um habitante, o nocaute nao termina a luta. Contra um jogador o avulso
+		// volta ao golpe original, como a tropa. O chefe solto ja era letal.
+		npc.Combate.Letal = c.LetalDeOrigem || (presa != null && presa == morador);
+		npc.PresaEngajada = presa?.Id ?? 0;
+		if (npc.AlvoId != 0 && npc.AlvoId != npc.PresaEngajada) Mirar(npc, 0);
+		if (presa == null && c.Edificio is { } e)
+			c.Acompanhar((c.Povo.Caiu ? -1 : 0, e.X, e.Y), (CentroDoCerco(e) - npc.Pos).Length, agora);
+		else if (presa != null && presa == morador && !AtacouHaPouco(npc, presa))
+			c.Acompanhar((presa.Id, 0, 0), MathF.Sqrt(doPovo), agora);
+		else c.Rumo = default;
+		return presa;
+	}
+
+	private static Vec2 CentroDoCerco((int X, int Y) xy) => new((xy.X + 0.5f) * ZoneCollision.TileSize, (xy.Y + 0.5f) * ZoneCollision.TileSize);
+
+	// (2026-12-15, o pedido 391) Sem alvo de carne e osso, o cerebro caminha ate a porta. O mesmo desvio de uma luta
+	// contorna muros. Ao chegar, bata onde mirou, sem procurar um jogador no cone do soco.
+	private Vec2 CaminharNoCerco(ServerPlayer npc, CercoDoVilao c)
+	{
+		if (c.Edificio is not { } e) return RumoDaFera(npc);
+		Vec2 centro = CentroDoCerco(e);
+		if ((centro - npc.Pos).Length > AlcanceDoCerco || NaZonaSegura(npc))
+		{
+			Vec2 ate = centro;
+			if (MapaDaZonaOuCatalogo(npc.Zone) is { } mapa)
+			{
+				// (2026-12-15, o pedido 391) Se o caminho atravessar o berco, nao parar dentro da zona segura para bater.
+				ate = mapa.PontoLivrePerto(centro, 1);
+				if (NaZonaSeguraDoNascimento(npc.Zone, ate)) ate = centro;
+			}
+			Vec2 desvio = DesvioDaIa(npc, ate);
+			return desvio.LengthSquared > 0 ? npc.Pos + desvio * ZoneCollision.TileSize : ate;
+		}
+
+		long agora = NowMs();
+		if (agora < c.BaterEm || !npc.Combate.PodeAtacar() || !PodeMexerOCorpo(npc) || npc.Combate.Intocavel) return npc.Pos;
+		c.BaterEm = agora + 1_200;
+		if (!c.Povo.Caiu)
+		{
+			c.ReverCidadeEm = 0;
+			if (!AtacarCidade(npc.Zone, e.X, e.Y, npc))
+			{
+				c.DesviarAte[(0, e.X, e.Y)] = agora + 15_000;
+				return npc.Pos;
+			}
+		}
+		else
+		{
+			if (BlocoQueBarra(npc.Zone, e.X, e.Y) is not { } b) return npc.Pos;
+			SocarBloco(npc, b, npc.Ficha.expressedBP);
+		}
+		npc.Combate.Recarga = 0.6;
+		npc.AtaqueAte = agora + 600;
+		Baque(npc, 2);
+		return npc.Pos;
+	}
+
 	/// <summary>Este corpo e o de um vilao solto?</summary>
 	private bool EhOCorpoDeUmSolto(ServerPlayer npc) => npc.Peer == null && _soltos.Any(v => v.Corpo == npc.Id);
 

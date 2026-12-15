@@ -116,6 +116,8 @@ public partial class GameServer
 			DoCargoSoOAtaqueDeKi(a, b);
 			OPotentialUnleashedNaoSeEnsina(a, b);   // (2026-10-23) a familia 11m -- o dono: so o ritual da a forma
 			OKaiKaiPedeOKiDivino(a, b);             // (2026-10-27) a familia 11k -- o dono: so Kai ou quem tem o ki divino
+			OKaiKaiDoSaiyanKaiEDoTrono(a, b);       // (2026-12-08) 11k8-11k10 -- os pedidos 327 (o Saiyan Kai) e 328 (o trono)
+			AsSkillsDoMakyoNaoSeEnsinam(a, b);      // (2026-12-08) 11n -- o pedido 333: nenhuma skill do Makyo se ensina
 		}
 		catch (Exception e)
 		{
@@ -1067,6 +1069,261 @@ public partial class GameServer
 		{
 			b.Race = b.Ficha.Race = racaDoB;
 			b.Ficha.godki = null;
+			a.RecargaDaLicao = 0;
+			b.PedidoDeLicao = null;
+			Zerar(a, b);
+		}
+	}
+
+	// =====================================================================
+	// 11k8-11k10) (2026-12-08, os pedidos 327 e 328) O KAI KAI DO SAIYAN KAI E O DO KAIOSHIN DE QUALQUER RACA
+	// =====================================================================
+	/// <summary>
+	/// O dono: *"quem faz o pedido do corpo saiyajin perde o god ki e o kai kai"* e *"faca com quem ja pediu recupere oq perdeu"* (o 327),
+	/// e *"players kaioshins mesmo n sendo da raca kai poderiam usar kai kai"* (o 328). Medido na licao, no login (`PrepararSkills`, pelo
+	/// save de producao) e nas duas portas do verbo (`SabeTecnica` e `TecnicasDe`).
+	/// </summary>
+	private void OKaiKaiDoSaiyanKaiEDoTrono(ServerPlayer a, ServerPlayer b)
+	{
+		GD.Print("[ensino] -- 11k8) O KAI KAI DO SAIYAN KAI E O DO KAIOSHIN DE QUALQUER RACA (dono, 2026-12-08)");
+		Skill? kaiKai = _skills!.Get(EnsinoDeSkill.KaiKai);
+		if (kaiKai == null)
+		{
+			AfirmarEns("11k8. PRECONDICAO: o Kai Kai existe no catalogo", false);
+			return;
+		}
+
+		const string trono = "kaioshin";
+		string racaDoB = b.Race, classeDoB = b.Ficha.Class;
+		bool tinhaTrono = _tronos.TryGetValue(trono, out string? contaDoTrono);
+		bool tinhaPersonagem = _personagensDosTronos.TryGetValue(trono, out (string Conta, int Slot, string Nome) personagemDoTrono);
+		try
+		{
+			// ---- 11k8) A LICAO: o Saiyan Kai sem ki divino aprende, como o Kai que ele era ----
+			Zerar(a, b);
+			b.Ficha.godki = null;
+			b.Race = b.Ficha.Race = "Saiyan";
+			b.Ficha.Class = Jandirus.Core.Forms.Catalogo.ClasseRose;
+			a.Livro.Dar(kaiKai.Path);
+			b.Livro.Conceder(50);
+			Encostar(a, b, tiles: 1);
+			AfirmarEns("11k8. (o pedido 327) **O SAIYAN KAI SEM KI DIVINO APRENDE O KAI KAI**, como o Kai que ele era",
+					   Licao(a, b, kaiKai), $"{b.Race}/{b.Ficha.Class}");
+
+			// ---- 11k9) O LOGIN DEVOLVE O KAI KAI, UMA VEZ (pelo save de producao, como a secao 7) ----
+			Zerar(b);
+			CharacterSave semKaiKai = AccountStore.DeJogador(b, NowMs());
+			var fichaDoCorpo = new Jandirus.Core.Stats.Fighter { Race = "Saiyan", Class = Jandirus.Core.Forms.Catalogo.ClasseRose, BP = 10_000 };
+			ServerPlayer Relogar(int n, Jandirus.Core.Stats.Fighter ficha, CharacterSave save)
+			{
+				var voltou = new ServerPlayer
+				{
+					Id = IdBaseDoEnsinoDeTeste + 20 + n, Peer = null, Name = "bancada: o Saiyan Kai", Race = "Saiyan", Genero = "Male", Idade = 25,
+					Zone = b.Zone, Pos = b.Pos, Conta = b.Conta, Slot = b.Slot, Ficha = ficha,
+				};
+				PrepararSkills(voltou, save);
+				return voltou;
+			}
+			ServerPlayer primeiro = Relogar(0, fichaDoCorpo, semKaiKai);
+			List<string> recado = Ouvir(() => AvisarDasAposentadas(primeiro));
+			AfirmarEns("11k9. (o pedido 327) **O SAIYAN KAI QUE O LOGIN DEIXOU SEM O KAI KAI O RECEBE DE VOLTA**, com o recado",
+					   primeiro.Livro.Sabe(kaiKai.Path) && Disse(recado, "o Kai Kai voltou"), Ultimos(recado));
+			ServerPlayer segundo = Relogar(1, fichaDoCorpo, semKaiKai);
+			AfirmarEns("11k9b. (o pedido 327) ...UMA VEZ SO: quem o esquecer depois nao o ganha de novo no login seguinte",
+					   fichaDoCorpo.KaiKaiDoCorpoDevolvido && !segundo.Livro.Sabe(kaiKai.Path), $"marca {fichaDoCorpo.KaiKaiDoCorpoDevolvido}");
+			b.Livro.Dar(kaiKai.Path);
+			CharacterSave comKaiKai = AccountStore.DeJogador(b, NowMs());
+			var fichaComOKaiKai = new Jandirus.Core.Stats.Fighter { Race = "Saiyan", Class = Jandirus.Core.Forms.Catalogo.ClasseRose, BP = 10_000 };
+			ServerPlayer terceiro = Relogar(2, fichaComOKaiKai, comKaiKai);
+			AfirmarEns("11k9c. (o pedido 327) ...E O LOGIN NAO TIRA MAIS O KAI KAI DO SAIYAN KAI sem ki divino (a regra do pedido 125 nao o conhecia)",
+					   terceiro.Livro.Sabe(kaiKai.Path) && !terceiro.KaiKaiTirado, $"tirado {terceiro.KaiKaiTirado}");
+
+			// ---- 11k10) (o pedido 328) O KAIOSHIN DE QUALQUER RACA: o Humano sem a skill, no trono e fora dele ----
+			Zerar(b);
+			b.Race = b.Ficha.Race = racaDoB;
+			b.Ficha.Class = classeDoB;
+			_tronos[trono] = b.Conta;
+			bool sabeNoTrono = SabeTecnica(b, "Kai_Kai"), botaoNoTrono = TecnicasDe(b).Contains("Kai_Kai");
+			_tronos.Remove(trono);
+			_personagensDosTronos.Remove(trono);
+			bool sabeFora = SabeTecnica(b, "Kai_Kai"), botaoFora = TecnicasDe(b).Contains("Kai_Kai");
+			AfirmarEns("11k10. (o pedido 328) **O KAIOSHIN DE QUALQUER RACA USA O KAI KAI**: o Humano sem a skill, no trono, tem o verbo -- "
+					   + "e o perde com o cargo",
+					   sabeNoTrono && !sabeFora && !b.Livro.Sabe(kaiKai.Path), $"{b.Race}: no trono {sabeNoTrono}, sem o trono {sabeFora}");
+			AfirmarEns("11k10b. (o pedido 328) ...E O BOTAO DA TECNICA, pela mesma regra (`TecnicasDe`)",
+					   botaoNoTrono && !botaoFora, $"no trono {botaoNoTrono}, sem o trono {botaoFora}");
+		}
+		finally
+		{
+			b.Race = b.Ficha.Race = racaDoB;
+			b.Ficha.Class = classeDoB;
+			b.Ficha.godki = null;
+			if (tinhaTrono) _tronos[trono] = contaDoTrono!; else _tronos.Remove(trono);
+			if (tinhaPersonagem) _personagensDosTronos[trono] = personagemDoTrono; else _personagensDosTronos.Remove(trono);
+			a.RecargaDaLicao = 0;
+			b.PedidoDeLicao = null;
+			Zerar(a, b);
+		}
+	}
+
+	/// <summary>
+	/// 11n. AS SKILLS DO MAKYO NAO SE ENSINAM (dono, 2026-12-08, o pedido 333) -- *"nenhuma skill de makyo deveria ser ensinavel"* e
+	/// *"quem aprendeu isso sem ser makyo faca perder"*. Pelas portas da 11m, com o Sun do Makyo (`/datum/skill/makyo/Sun`):
+	///   11n1/11n2  o verbo `ens_ensinar`, de um MAKYO a outro: nem a oferta chega, e a recusa diz o caminho (a arvore racial do Makyo);
+	///   11n3a/b    `PodeRepassar`, o `Repassaveis` e a lista do cartao do aluno (`OQueOMestreEnsina`) nao o tem;
+	///   11n4       a licao de mestre nao o abre;
+	///   11n5/11n5b o bio sem sangue Makyo nao o herda do doador -- e o bio com sangue Makyo herda (a arvore e dele);
+	///   11n6-11n6c o login tira as skills do Makyo de quem nao e Makyo, com o recado UMA vez -- e o Makyo e o bio de sangue Makyo ficam;
+	///   11n7       as duas frases novas saem em ingles.
+	/// O defeito injetado e `EnsinoDeSkill.MakyoSeEnsinaComoAntesDeTeste` (11nx: as portas reabrem). O botao "Ensinar" e do robo
+	/// `--diagverbs` (F8n).
+	/// </summary>
+	private void AsSkillsDoMakyoNaoSeEnsinam(ServerPlayer a, ServerPlayer b)
+	{
+		GD.Print("[ensino] -- 11n) AS SKILLS DO MAKYO NAO SE ENSINAM, e quem nao e Makyo as perde no login (dono, 2026-12-08)");
+		Skill? sol = _skills!.Get(EnsinoDeSkill.EspacoDoMakyo + "Sun"), lua = _skills.Get(EnsinoDeSkill.EspacoDoMakyo + "Moon");
+		if (sol == null || lua == null || !sol.Ensinavel || !lua.Ensinavel)
+		{
+			AfirmarEns("11n. PRECONDICAO: o Sun e o Moon do Makyo existem no catalogo e o DM os deixava ensinar (`teacher = TRUE`)",
+					   false, sol?.Nome ?? "sem o Sun");
+			return;
+		}
+
+		// A LICAO DE MESTRE, pura (o molde da 11m).
+		static RecusaDeLicao DeMestre(Skill s)
+		{
+			var doMestre = new SkillBook();
+			doMestre.Dar(s.Path);
+			var doAluno = new SkillBook();
+			doAluno.Conceder(50);
+			return EnsinoDeSkill.Avaliar(doMestre, doAluno, s, true, true, false, 1, false, eMeuAluno: true, doAlunoSozinho: Recusa.Pode);
+		}
+
+		string racaDoA = a.Race, racaDoB = b.Race;
+		try
+		{
+			// ---- 11n1/11n2) O VERBO, de um Makyo a outro, com a copia que NINGUEM ensinou ----
+			Zerar(a, b);
+			a.Race = a.Ficha.Race = b.Race = b.Ficha.Race = EnsinoDeSkill.RacaDoMakyo;
+			a.Livro.Dar(sol.Path);
+			b.Livro.Conceder(50);
+			Estacionar(a, 0);
+			Encostar(a, b, tiles: 1);
+			List<string> falas = Ouvir(() => UsarVerboDeEnsino(a, $"ens_ensinar:{sol.Path}"));
+			AfirmarEns($"11n1. (o pedido 333) **AS SKILLS DO MAKYO NAO SE ENSINAM, NEM DE UM MAKYO A OUTRO**: quem tem o '{sol.Nome}' aponta "
+					   + "pra quem esta colado e a oferta nem chega",
+					   b.PedidoDeLicao == null && !b.Livro.Sabe(sol.Path), b.PedidoDeLicao?.ToString() ?? "");
+			AfirmarEns("11n2. (o pedido 333) ...e a recusa diz a regra e o caminho que sobrou: a arvore racial do Makyo",
+					   Disse(falas, "habilidade racial do Makyo e não se ensina") && Disse(falas, "árvore racial do Makyo"), Ultimos(falas));
+
+			// ---- 11n3) AS LISTAS ----
+			List<string> repassaveis = [.. EnsinoDeSkill.Repassaveis(_skills, a.Livro).Select(s => s.Path)];
+			AfirmarEns("11n3a. (o pedido 333) AS LISTAS: o livro que o tem nao o REPASSA (`PodeRepassar`), e o `Repassaveis` nao o oferece",
+					   !EnsinoDeSkill.PodeRepassar(a.Livro, sol) && !repassaveis.Contains(sol.Path), string.Join(",", repassaveis));
+			List<string> doCartao = [.. EnsinoDeSkill.OQueOMestreEnsina(_skills, a.Livro.Aprendidas).Select(s => s.Path)];
+			AfirmarEns("11n3b. (o pedido 333) ...nem a do cartao do aluno (`OQueOMestreEnsina`)", !doCartao.Contains(sol.Path),
+					   string.Join(",", doCartao));
+
+			// ---- 11n4) A LICAO DE MESTRE ----
+			RecusaDeLicao deMestre = DeMestre(sol);
+			AfirmarEns("11n4. (o pedido 333) A LICAO DE MESTRE nao o abre: nem o mestre o mostra ao proprio aluno",
+					   deMestre == RecusaDeLicao.DoMakyo, $"{deMestre}");
+
+			// ---- 11n5) O BIO: sem sangue Makyo nao herda; com ele, herda ----
+			Zerar(b);
+			int semSangue = HerdarOLivroDosDoadores(b, new Gestacao
+			{
+				Amostras = { new Amostra { Doador = "bancada: o Humano que o sabia", Raca = "Human" } },
+				Tecnicas = { sol.Path },
+			});
+			bool herdouSemSangue = b.Livro.Sabe(sol.Path);
+			AfirmarEns("11n5. (o pedido 333) O BIO SEM SANGUE MAKYO nao o herda do doador (a heranca e porta de ensino)",
+					   !herdouSemSangue && semSangue == 0, $"herdadas {semSangue}");
+			Zerar(b);
+			int comSangue = HerdarOLivroDosDoadores(b, new Gestacao
+			{
+				Amostras = { new Amostra { Doador = "bancada: o Makyo que o sabia", Raca = EnsinoDeSkill.RacaDoMakyo } },
+				Tecnicas = { sol.Path },
+			});
+			AfirmarEns("11n5b. (o pedido 333) ...e O BIO COM SANGUE MAKYO o herda: a arvore racial do Makyo e dele",
+					   b.Livro.Sabe(sol.Path) && comSangue == 1, $"herdadas {comSangue}");
+
+			// ---- 11n6) O LOGIN (pelo save de producao, como a 11k9): quem nao e Makyo perde, o Makyo e o bio de sangue Makyo ficam ----
+			Zerar(b);
+			b.Livro.DarComoEnsinada(sol.Path);
+			b.Livro.Dar(lua.Path);
+			CharacterSave comAsDoMakyo = AccountStore.DeJogador(b, NowMs());
+			ServerPlayer Relogar(int n, string raca, Jandirus.Core.Stats.Fighter ficha)
+			{
+				var voltou = new ServerPlayer
+				{
+					Id = IdBaseDoEnsinoDeTeste + 30 + n, Peer = null, Name = $"bancada: o {raca} do login", Race = raca, Genero = "Male", Idade = 25,
+					Zone = b.Zone, Pos = b.Pos, Conta = b.Conta, Slot = b.Slot, Ficha = ficha,
+				};
+				PrepararSkills(voltou, comAsDoMakyo);
+				return voltou;
+			}
+			ServerPlayer humano = Relogar(0, "Human", new Jandirus.Core.Stats.Fighter { Race = "Human", BP = 10_000 });
+			List<string> recado = Ouvir(() => AvisarDasAposentadas(humano));
+			List<string> deNovo = Ouvir(() => AvisarDasAposentadas(humano));
+			AfirmarEns("11n6. (o pedido 333) **QUEM NAO E MAKYO PERDE AS SKILLS DO MAKYO NO LOGIN** -- a ensinada e a que veio sem marca --, "
+					   + "com o recado",
+					   !humano.Livro.Sabe(sol.Path) && !humano.Livro.Sabe(lua.Path) && Disse(recado, "saíram do seu livro")
+					   && Disse(recado, lua.Nome), Ultimos(recado));
+			AfirmarEns("11n6b. (o pedido 333) ...o recado sai UMA vez", !Disse(deNovo, "Makyo"), Ultimos(deNovo));
+			ServerPlayer makyo = Relogar(1, EnsinoDeSkill.RacaDoMakyo,
+										 new Jandirus.Core.Stats.Fighter { Race = EnsinoDeSkill.RacaDoMakyo, BP = 10_000 });
+			ServerPlayer bioMakyo = Relogar(2, Jandirus.Core.Races.BioAndroids.Raca, new Jandirus.Core.Stats.Fighter
+			{
+				Race = Jandirus.Core.Races.BioAndroids.Raca, BP = 10_000, bio_racas_dna = ["Human", EnsinoDeSkill.RacaDoMakyo],
+			});
+			AfirmarEns("11n6c. (o pedido 333) ...E O MAKYO FICA COM AS DELE, e o bio de sangue Makyo tambem (a arvore racial do Makyo e dele)",
+					   makyo.Livro.Sabe(sol.Path) && makyo.Livro.Sabe(lua.Path) && bioMakyo.Livro.Sabe(sol.Path) && bioMakyo.Livro.Sabe(lua.Path),
+					   $"Makyo {makyo.Livro.Sabe(sol.Path)}/{makyo.Livro.Sabe(lua.Path)}, bio {bioMakyo.Livro.Sabe(sol.Path)}/{bioMakyo.Livro.Sabe(lua.Path)}");
+
+			// ---- 11n7) O INGLES: as duas frases como saem em jogo (`lingua-en.json`) ----
+			var tradutor = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string recusaEmIngles = tradutor.Traduzir(falas.FirstOrDefault(f => f.Contains("habilidade racial do Makyo")) ?? "");
+			string recadoEmIngles = tradutor.Traduzir(recado.FirstOrDefault(f => f.Contains("saíram do seu livro")) ?? "");
+			AfirmarEns("11n7. (o pedido 333) ...E AS DUAS FRASES NOVAS SAEM EM INGLES (a recusa e o recado do login)",
+					   recusaEmIngles.Contains("is a Makyo racial skill", StringComparison.Ordinal)
+					   && recadoEmIngles.Contains("the Makyo skills (", StringComparison.Ordinal),
+					   $"{recusaEmIngles} | {recadoEmIngles}");
+
+			// ---- O DEFEITO INJETADO ----
+			try
+			{
+				EnsinoDeSkill.MakyoSeEnsinaComoAntesDeTeste = true;
+				Zerar(a, b);
+				a.Livro.Dar(sol.Path);
+				b.Livro.Conceder(50);
+				Encostar(a, b, tiles: 1);
+				UsarVerboDeEnsino(a, $"ens_ensinar:{sol.Path}");
+				bool ofertaChegou = b.PedidoDeLicao?.Path == sol.Path;
+				bool listas = EnsinoDeSkill.PodeRepassar(a.Livro, sol)
+							  && EnsinoDeSkill.OQueOMestreEnsina(_skills, a.Livro.Aprendidas).Any(s => s.Path == sol.Path);
+				RecusaDeLicao deMestreAntes = DeMestre(sol);
+				b.PedidoDeLicao = null;
+				Zerar(b);
+				int herdadasAntes = HerdarOLivroDosDoadores(b, new Gestacao
+				{
+					Amostras = { new Amostra { Raca = "Human" } },
+					Tecnicas = { sol.Path },
+				});
+				AfirmarEns("11nx. (defeito injetado: as skills do Makyo se ensinam como antes) a mesma regua REPROVA nas portas -- a oferta "
+						   + "chega, as listas o oferecem, a licao de mestre nao o recusa e o bio sem sangue Makyo o herda",
+						   ofertaChegou && listas && deMestreAntes != RecusaDeLicao.DoMakyo && herdadasAntes == 1,
+						   $"oferta {ofertaChegou}, listas {listas}, mestre {deMestreAntes}, bio {herdadasAntes}");
+			}
+			finally
+			{
+				EnsinoDeSkill.MakyoSeEnsinaComoAntesDeTeste = false;
+			}
+		}
+		finally
+		{
+			a.Race = a.Ficha.Race = racaDoA;
+			b.Race = b.Ficha.Race = racaDoB;
 			a.RecargaDaLicao = 0;
 			b.PedidoDeLicao = null;
 			Zerar(a, b);

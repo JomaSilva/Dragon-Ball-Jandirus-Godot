@@ -263,7 +263,9 @@ public static class DespertarDivino
 	/// de la nao existe neste port; a `Parent_Race` e a <see cref="Fighter.ParentRace"/>).
 	/// </summary>
 	public static bool SangueDivino(Fighter f) =>
-		f.Race is "Kai" or "Demon" || f.ParentRace is "Kai" or "Demon";
+		f.Race is "Kai" or "Demon" || f.ParentRace is "Kai" or "Demon"
+		// (2026-12-08, o pedido 327) ...e o Saiyan Kai: o corpo e de Saiyajin, o sangue que desperta e o do Kaioshin que ele era
+		|| string.Equals(f.Class, Catalogo.ClasseRose, StringComparison.Ordinal);
 
 	/// <summary>
 	/// O KI DIVINO DESPERTA NESTA FICHA. Idempotente: num corpo ja desperto nao escreve nada e devolve
@@ -363,7 +365,10 @@ public static class DespertarDivino
 	/// pergunta que diz quem sente os outros (`GameServer.SenteKiDivino`).
 	/// </summary>
 	public static bool KiDivinoEmUso(FormaDef? forma, string classe, string linhagem, bool usaSempre) =>
-		usaSempre || string.Equals(classe, ClasseDeKiDivino, StringComparison.OrdinalIgnoreCase) || UsaOKiDivino(forma, classe, linhagem);
+		usaSempre || string.Equals(classe, ClasseDeKiDivino, StringComparison.OrdinalIgnoreCase)
+		// (2026-12-08, o pedido 327) ...e o Saiyan Kai, o Golden Apple que vestiu o corpo de um Saiyajin: o ki divino continua dele
+		|| string.Equals(classe, Catalogo.ClasseRose, StringComparison.OrdinalIgnoreCase)
+		|| UsaOKiDivino(forma, classe, linhagem);
 
 	/// <summary>
 	/// SOBE A MAESTRIA DIVINA por <paramref name="dt"/> segundos de uso. Devolve o maior dos

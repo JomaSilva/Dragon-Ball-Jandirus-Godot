@@ -81,8 +81,9 @@ public partial class GameServer
 			: (byte)0;
 
 	/// <summary>
-	/// O pedido. Sem argumento, lista. Com argumento, concentra. O argumento <c>#id</c> e o botao da aba;
-	/// nome ou assinatura continuam valendo quando apontam UMA pessoa so.
+	/// O pedido. Sem argumento, lista (e, desde 2026-12-07 -- o pedido 312 --, abre a janela de escolha, que manda <c>#id</c>). Com
+	/// argumento, concentra. O argumento <c>#id</c> e o botao da aba e da janela; nome ou assinatura continuam valendo quando apontam
+	/// UMA pessoa so.
 	/// </summary>
 	private void TeletransporteG11(ServerPlayer pl, string arg)
 	{
@@ -113,14 +114,18 @@ public partial class GameServer
 		if (arg.Length == 0)
 		{
 			Avisar(pl, "assinaturas de Ki ao alcance:");
+			List<OpcaoDeTecnica> opcoes = [];
 			foreach ((ServerPlayer q, byte _, string rotulo, bool conhecido) in lista)
 			{
 				double razao = q.Ficha.expressedBP / Math.Max(PoderQueSeCompara(pl), 1e-9);
 				if (!conhecido) razao *= _rng.Next(100, 1001) / 500.0;
-				Avisar(pl, $"  {rotulo}: parece ter {razao:0.##}x o seu poder");
+				// (2026-12-07, o pedido 312) a MESMA razao na linha do chat e no botao da janela (o sorteio do desconhecido e um so)
+				string parece = string.Format("parece ter {0:0.##}x o seu poder", razao);
+				Avisar(pl, $"  {rotulo}: {parece}");
+				opcoes.Add(OpcaoDeTecnica.Simples(rotulo, parece, "Instant_Transmission:#" + q.Id, rotuloCru: true));
 			}
 			Avisar(pl, $"sua maestria do Instant Transmission: {Math.Floor(f.MaestriaDaTransmissao):0}%.");   // (2026-10-23) ver GameServer.MaestriaDaTransmissao.cs
-			Avisar(pl, "para ir: Instant_Transmission:<nome ou assinatura>");
+			MandarEscolhaDeTecnica(pl, new EscolhaDeTecnica("Instant_Transmission", "Teletransporte", "", false, opcoes));
 			return;
 		}
 

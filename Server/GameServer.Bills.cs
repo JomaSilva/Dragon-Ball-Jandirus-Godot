@@ -839,8 +839,10 @@ public partial class GameServer
 	///
 	/// QUEM ELE ENFRENTA E IMPOSTO DAQUI (`PapelDeNpc.PresaDoRoteiro`, o mesmo canal do torneio e do Cell), e nao
 	/// deixado pra caca de chefe: um chefe solto caca qualquer jogador a vinte tiles, e a Terra e onde os novatos
-	/// nascem. O rancor de NPC pacifico tambem nao serve: ele so se arma no soco (`MarcarAgressao`), e quem
-	/// atirasse de longe nunca seria revidado -- aqui se le o `UltimoAgressor`, que o raio tambem escreve.
+	/// nascem. Le-se o `UltimoAgressor`, que o soco e o raio escrevem, e nao o rancor de NPC pacifico: quando isto foi escrito o rancor
+	/// so se armava no soco (`MarcarAgressao`), e quem atirasse de longe nunca seria revidado. (2026-12-10, o pedido 379) Hoje o impacto
+	/// do tiro de ki tambem passa pelo funil e arma o rancor, e o de arma nao -- (2026-12-11, o pedido 380) ficou como era. A leitura
+	/// daqui fica a do autor, que os dois escrevem.
 	/// </summary>
 	private void GuiarOBillsNaTerra(double dt)
 	{

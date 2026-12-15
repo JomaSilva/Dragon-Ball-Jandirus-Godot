@@ -61,6 +61,8 @@ public partial class GameServer
 	/// </summary>
 	private void TickDoRoteiro()
 	{
+		AcordarBroly();   // (2026-12-15, o pedido 394) so depois da descoberta, fora da enumeracao de corpos
+
 		// LISTA A PARTE, como o `TickDosCorposSemDono` ja faz: avancar um estagio mexe na vida, no
 		// BP e na forma, e nada impede que amanha isso mate ou remova alguem do `_players`.
 		foreach (ServerPlayer npc in _players.Values.Where(p => p.Papel is { EhChefe: true }).ToList())
@@ -143,6 +145,7 @@ public partial class GameServer
 		EstagioDeChefe? saindo = papel.Degrau;
 		papel.Estagio++;
 		EntrarNoDegrau(npc, Math.Clamp(saindo?.Cura ?? 0.5, 0, 1));
+		GuardarFaseDeVampa(npc, papel.Estagio);   // (2026-12-15, o pedido 394) no reinicio o chefe volta na fase que conquistou
 	}
 
 	/// <summary>

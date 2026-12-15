@@ -41,7 +41,100 @@ public partial class RoboDosServicos : Node
 
 	public override void _Ready() => _ = Rodar();
 
-	public override void _ExitTree() => OuvidoDoServicoDoAlem.SurdoDeTeste = false;
+	public override void _ExitTree()
+	{
+		OuvidoDoServicoDoAlem.SurdoDeTeste = false;
+		PainelDeQuests.SurdoDeTeste = PainelDeQuests.SemTremorDeTeste = false;
+	}
+
+	// (2026-12-14, o pedido 377) O sinal chega antes do primeiro desenho. A medida comeca nesse quadro.
+	private static ulong PipelinesDoCanvas() => RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsCanvas);
+
+	private static bool QuestVisivel(string titulo) => PainelDeQuests.Instancia is { NaTela: true } p
+		&& p.QuestsDesenhadas().Any(q => q.Titulo == titulo && q.Tarefas.Count > 0);
+
+	private static bool PainelApagado(GameClient cli) => cli.Quests.Quests.Count == 0 && PainelDeQuests.Instancia is { NaTela: false };
+
+	private async Tarefa PrimeiraQuest(GameClient cli, MenuDeInteracao menuE)
+	{
+		const string titulo = "Entrega ao Sr. Kaioh";
+		bool quente = await Ate(() => Aquecimento.Terminou && Aquecimento.Ensaiou, 60);
+		bool mediu = false;
+		float inicio = 1;
+		ulong antes = 0;
+		void AoChegar()
+		{
+			if (mediu || !QuestVisivel(titulo) || PainelDeQuests.Instancia is not { } p) return;
+			antes = PipelinesDoCanvas();
+			inicio = p.Modulate.A;
+			mediu = true;
+		}
+
+		cli.QuestsMudaram += AoChegar;
+		try
+		{
+			menuE.ApertarDesenhado(titulo);
+			await Ate(() => mediu, 5);
+			await Quadros(3);
+		}
+		finally { cli.QuestsMudaram -= AoChegar; }
+		ulong depois = PipelinesDoCanvas();
+		await Segundos(0.65);
+		var painel = PainelDeQuests.Instancia;
+		bool nasceu = mediu && QuestVisivel(titulo);
+		Conferir(nasceu && painel != null && painel.MouseFilter == Control.MouseFilterEnum.Ignore
+			&& Todos(painel).OfType<Control>().All(n => n.MouseFilter == Control.MouseFilterEnum.Ignore)
+			&& Hud.RetanguloDasQuests is { } q && q.HasArea() && Hud.RetanguloDoCorpo is { } c
+			&& Math.Abs(c.End.X - q.End.X) <= 1 && Math.Abs(q.Position.Y - c.End.Y - Janelas.FolgaEntrePecas) <= 1,
+			$"Q1. entrega sob o corpo sem tomar o clique   [corpo {Hud.RetanguloDoCorpo}, painel {Hud.RetanguloDasQuests}]");
+		Conferir(nasceu && painel != null && painel.Varredura.Material == Holograma.Material
+			&& JornalGalactico.Instancia?.Varredura.Material == Holograma.Material
+			&& painel.GetThemeStylebox("panel") is StyleBoxFlat caixa && caixa.BorderColor == JornalGalactico.CianoBorda
+			&& inicio < 1 && painel.Modulate.A == 1,
+			$"Q2. holograma do jornal com tremor de abertura   [alfa {inicio} -> {painel?.Modulate.A}]");
+		Conferir(nasceu && quente && PainelDeQuests.EnsaiouDeTeste && antes == depois,
+			$"Q3. primeiro desenho sem compilar   [mediu {mediu}, ensaio {quente}/{PainelDeQuests.EnsaiouDeTeste}, pipelines {antes} -> {depois}]");
+		Fotografar("user://servicos-q1-painel.png");
+	}
+
+	private async Tarefa MarcasDaQuest(GameClient cli, Jandirus.Server.GameServer srv, int eu)
+	{
+		const string cha = "Chá da Princesa";
+		srv.PalcoSv_AoLado(eu, DoadorDoAlem.Recepcao);
+		await Ate(() => cli.Quests.Quests.Count == 0, 4);
+		PainelDeQuests.SurdoDeTeste = true;
+		try
+		{
+			srv.PalcoSv_Pegar(eu, "recado_inferno");
+			bool veio = await Ate(() => cli.Quests.Quests.Any(q => q.Titulo == "Recado do Inferno"), 5);
+			await Quadros(3);
+			Conferir(veio && !QuestVisivel("Recado do Inferno"), "Q1b. (defeito injetado) a quest chega mas o painel surdo nao a desenha");
+		}
+		finally { PainelDeQuests.SurdoDeTeste = false; }
+		cli.SendVerbo(ServicosDoAlem.VerboDesistir);
+		await Ate(() => cli.Quests.Quests.Count == 0 && cli.CartaoDoAlem.Titulo.Length == 0, 5);
+
+		bool Marca(string sinal, Color cor) => PainelDeQuests.Instancia is { NaTela: true } p && p.QuestsDesenhadas()
+			.Any(q => q.Titulo == cha && q.Tarefas.Any(l => l.Texto == "estar no palácio da Princesa Serpente" && l.Marca == sinal && l.Cor == cor));
+
+		PainelDeQuests.SemTremorDeTeste = true;
+		try
+		{
+			srv.PalcoSv_Pegar(eu, "cha_princesa");
+			bool chegou = await Ate(() => QuestVisivel(cha), 5);
+			Conferir(chegou && PainelDeQuests.Instancia?.Modulate.A == 1, "Q2b. (defeito injetado) a abertura sem tremor ja nasce opaca");
+		}
+		finally { PainelDeQuests.SemTremorDeTeste = false; }
+		bool fora = Marca("○", new Color(JornalGalactico.Ciano, 0.55f));
+		srv.PalcoSv_AoLado(eu, DoadorDoAlem.Princesa);
+		bool dentro = await Ate(() => Marca("✓", Tema.Bom), 5);
+		Conferir(fora && dentro, $"Q4. circulo fora e visto verde no palacio   [fora {fora}, dentro {dentro}]");
+		await Quadros(4);
+		Fotografar("user://servicos-q4-lugar.png");
+		cli.SendVerbo(ServicosDoAlem.VerboDesistir);
+		await Ate(() => cli.CartaoDoAlem.Titulo.Length == 0 && cli.Quests.Quests.Count == 0, 5);
+	}
+
 
 	private async Tarefa Rodar()
 	{
@@ -88,7 +181,7 @@ public partial class RoboDosServicos : Node
 			Fotografar("user://servicos-2-lista.png");
 
 			// ---- S3. a entrega ao Sr. Kaioh, no cartao da aba World ----
-			menuE.ApertarDesenhado("Entrega ao Sr. Kaioh");
+			await PrimeiraQuest(cli, menuE);
 			bool pegou = await Ate(() => cli.CartaoDoAlem.Titulo == "Entrega ao Sr. Kaioh", 5);
 			if (menuE.NaTela) Apertar(Key.Escape);
 			await Aba(menuP, "World");
@@ -134,6 +227,8 @@ public partial class RoboDosServicos : Node
 			Conferir(inferno, $"S5b. o Oni do Inferno esta na sala da passagem [\"{menuE.DicaNaTela}\"]");
 			Fotografar("user://servicos-5-inferno.png");
 
+			await MarcasDaQuest(cli, srv, eu);
+
 			// ---- S6. a entrega no Sr. Kaioh ----
 			srv.PalcoSv_AoLado(eu, DoadorDoAlem.Recepcao);
 			await Ate(() => menuE.DicaNaTela == dica, 20);
@@ -148,6 +243,7 @@ public partial class RoboDosServicos : Node
 					 && doKaioh.Contains(ServicosDoAlem.RotuloEntregar),
 					 $"S6. o menu do Sr. Kaioh tem a conversa E os dois botoes do servico [{string.Join(" | ", doKaioh)}]");
 			_ditas.Clear();
+			bool viuEntrega = await Ate(() => QuestVisivel("Entrega ao Sr. Kaioh"), 5);
 			menuE.ApertarDesenhado(ServicosDoAlem.RotuloEntregar);
 			bool pago = await Ate(() => _ditas.Any(t => t.Contains("+40.000 zeni", StringComparison.Ordinal)), 5)
 						&& await Ate(() => cli.CartaoDoAlem.Titulo.Length == 0, 3);
@@ -156,9 +252,16 @@ public partial class RoboDosServicos : Node
 			Fotografar("user://servicos-6-entregue.png");
 			if (menuE.NaTela) Apertar(Key.Escape);
 
+			bool apagou = await Ate(() => PainelApagado(cli), 5);
+			srv.PalcoSv_Pegar(eu, "almas_briguentas");
+			bool viuAntesDeReviver = await Ate(() => QuestVisivel("Almas briguentas"), 5);
+
 			// ---- S7. o vivo nao ve o cartao ----
 			srv.PalcoSv_Reviver(eu);
 			bool sumiu = await Ate(() => !cli.CartaoDoAlem.Mostrar, 5);
+			bool apagouAoReviver = await Ate(() => PainelApagado(cli), 5);
+			Conferir(viuEntrega && apagou && viuAntesDeReviver && apagouAoReviver && cli.PacotesMalLidos(Protocol.S2C.Quests) == 0,
+				$"Q5. painel some ao entregar e ao reviver sem erro de leitura   [{viuEntrega}/{apagou}, {viuAntesDeReviver}/{apagouAoReviver}]");
 			await Aba(menuP, "World");
 			await Segundos(0.5);
 			Conferir(sumiu && !TemCartaoDoAlem(menuP), "S7. revivido, o cartao dos servicos some da aba World");

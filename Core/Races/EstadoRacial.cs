@@ -94,6 +94,10 @@ public sealed class EfeitoRacial
 	/// <summary>Dreno de forma e de toggle (0 = nenhum), consumo das tecnicas de ki, e os tetos de Ki e de vigor.</summary>
 	public double Dreno = 1, CustoKi = 1, MaxKi = 1, MaxVigor = 1;
 
+	/// <summary>(2026-12-10, o pedido 378) A reserva de Ki, em tanques: o Ki que passa do `MaxKi` sem ser excesso (o Demonic Saiyan, 3 na
+	/// janela), com o tanque do tamanho de antes -- ver `Fighter.racialReservaDeKi`.</summary>
+	public double ReservaDeKi = 1;
+
 	/// <summary>O teto da carga de Ki (o 200%) e a velocidade da carga de TECNICA (o tempo ate o raio sair).</summary>
 	public double TetoDaCarga = 1, CargaDeTecnica = 1;
 
@@ -124,7 +128,8 @@ public sealed class EfeitoRacial
 	/// <summary>Ki e vigor que voltam por segundo, em fracao do maximo (Second Wind), e o Ki que um toggle cobra por segundo.</summary>
 	public double KiPorSegundo, VigorPorSegundo, KiDrenadoPorSegundo;
 
-	/// <summary>O tanque do Demonic Saiyan acabou de abrir: Ki e vigor enchem ate o teto (que esta 3x).</summary>
+	/// <summary>O Demonic Saiyan abriu a janela: o vigor enche ate o teto (que esta 3x) e o Ki ate a reserva -- (2026-12-10, o pedido 378)
+	/// a `ReservaDeKi`, 3 tanques, e nao mais um tanque triplicado.</summary>
 	public bool EncherReservas;
 
 	/// <summary>Pro HUD: o que valeu neste tique e nao cabe num fator -- a soma da False Advantage, o bonus da escalada, o degrau do
@@ -137,7 +142,7 @@ public sealed class EfeitoRacial
 		Bp = 1; SomaNaForma = 0;
 		Physoff = Physdef = Speed = Kioff = Kidef = Kiskill = Tecnica = 1;
 		RegenKiPassiva = RegenKiAtiva = RegenVigor = 1;
-		Dreno = CustoKi = MaxKi = MaxVigor = 1;
+		Dreno = CustoKi = MaxKi = MaxVigor = ReservaDeKi = 1;
 		TetoDaCarga = CargaDeTecnica = 1;
 		DanoDado = DanoDeKi = DanoRecebido = 1;
 		ReducaoDeDano = 0;
@@ -664,7 +669,9 @@ public sealed class EstadoRacial
 
 	/// <summary>
 	/// DEMONIC SAIYAN: a carga parada (andar, sair da tag ou da forma desfaz e zera) e, acesa, o ciclo de 15 s com a janela de 10 s
-	/// em que Ki e vigor estao em 300% -- o tanque triplica e enche no comeco de cada ciclo. E, aceso, o Mindless Beast e o Primitive
+	/// em que Ki e vigor estao em 300% e enchem no comeco de cada ciclo -- (2026-12-10, o pedido 378) o Ki em RESERVA (`ReservaDeKi`): o
+	/// tanque (`MaxKi`) fica do tamanho que era e o Ki passa dele, como o vigor passa do `maxstamina`. O nocaute desfaz a forma Lendaria
+	/// (o `GameServer.TickDaForma`, antes do tique racial), e o Demonic apaga com ela. E, aceso, o Mindless Beast e o Primitive
 	/// Rage. A recarga de 20 min comeca quando a carga FECHA (o servidor a escreve ao ler <see cref="DemonicoCarregou"/>).
 	/// </summary>
 	private void AndarODemonico(EntradaRacial e, EfeitoRacial o, long agora)
@@ -691,7 +698,13 @@ public sealed class EstadoRacial
 		double dentro = (agora - DemonicoDesde) / 1000.0 - ciclo * Passivas.CicloDemonico;
 		if (dentro < Passivas.JanelaDemonica)
 		{
-			o.MaxKi *= Passivas.ReservaDemonica;
+			// (2026-12-10, o pedido 378) O KI VAI A 300% EM RESERVA, e nao num tanque triplicado: com o `MaxKi` 3x a ficha, a barra e o poder
+			// liam Ki 100% (o relato: "Demonic Saiyan does not increase ki reserves to 300% like its supposed to. It does it for stam tho"),
+			// e o custo das tecnicas (`BaseDrain`, pela raiz do `MaxKi`) subia 1,73x alem do Mindless Beast. O tanque fica; ver `ReservaDeKi`.
+			// O NOCAUTE LEVA A RESERVA, SEM GUARDA AQUI: o `TickDaForma` (o primeiro laco do `TickDosRelogiosDoCorpo`, antes do racial) desfaz
+			// a forma Lendaria de quem cai, e o Demonic apaga com ela (o `DemonicoDesde`, no comeco do `Calcular`); o morto ja saiu da tag de
+			// combate (`CombatState.Morrer`). O `Nocautear` corta o Ki a 100% (a regra do nocaute), e a reserva que desce nao tira mais nada.
+			o.ReservaDeKi *= Passivas.ReservaDemonica;
 			o.MaxVigor *= Passivas.ReservaDemonica;
 			if (ciclo != _ultimoCicloDemonico) { o.EncherReservas = true; _ultimoCicloDemonico = ciclo; }
 		}

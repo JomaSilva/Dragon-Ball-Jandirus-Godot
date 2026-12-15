@@ -78,8 +78,9 @@ public enum ModoDeGerar
 ///     Namekuseijin, Arlian, Kanassa, Meta, Saibaman, Yardrat), 1 gravidez, 2 os dois (Majin, Makyo), 3 nenhum --, com o dono por
 ///     cima do 3: o MEIO-SAIYAJIN tem filho (no DM, *"Half-Breeds sao estereis"*, `Mating.dm:170-173`), e o ANDROIDE DE ENERGIA
 ///     INFINITA tambem, como humano. O de absorcao continua sem filho.
-///   * A IDADE (<see cref="IdadeParaGerar"/>): os 16 anos do `Mature_Age` (`Mating.dm:19`; o DM so dava os verbos de gerar a partir
-///     dela, `Aging.dm:153-156`) -- ou o auge da raca, quando vem antes.
+///   * A IDADE (<see cref="IdadeParaGerar"/>): (2026-12-09, o pedido 355) 18 anos pra TODA raca -- o dono: *"NAO permita q personagens
+///     abaixo de 18 possam ter filhos por motivos obvios"*. Antes eram os 16 do `Mature_Age` (`Mating.dm:19`; o DM so dava os verbos
+///     de gerar a partir dela, `Aging.dm:153-156`), ou o auge da raca quando vinha antes.
 ///   * AS RACAS CRUZAM (<see cref="RacaDoFilho"/>): a mesma raca, ou o sangue Humano com o Saiyajin -- o meio-Saiyajin; o androide
 ///     conta como Humano. Pedido do dono (*"misturar raças sem ser saiyajin e humano n é possivel"*); no DM o genoma misturava qualquer
 ///     par (`return_new_genome`, `Genetic_Sex.dm:9-70`).
@@ -115,12 +116,27 @@ public static class Filhos
 	public const int IdadeMadura = 16;
 
 	/// <summary>
-	/// A IDADE PRA GERAR: os 16 anos do DM -- ou o AUGE da raca, quando ela chega nele antes (o Saibaman, aos 10). DIVERGENCIA DECLARADA:
-	/// no DM o Saibaman passava dos 16 envelhecendo; aqui a idade so anda na Sala do Tempo, e com os 16 cravados a raca nunca poria ovo.
-	/// Quem nao envelhece (o Majin) fica nos 16. E e por esta porta que o recem-nascido nao tem filho.
+	/// (2026-12-09, o pedido 355) A IDADE MINIMA PRA TER FILHOS, pra TODA raca -- o dono: *"NAO permita q personagens abaixo de 18 possam
+	/// ter filhos por motivos obvios"*. Vale pro pedido, pro "sim", pro ovo e pro parto; e o bebe a caminho de quem volta a ter menos se
+	/// perde (`GameServer.Filhos.cs`).
+	/// </summary>
+	public const int IdadeMinimaParaFilhos = 18;
+
+	/// <summary>
+	/// A IDADE PRA GERAR -- (2026-12-09, o pedido 355) os 18 anos de <see cref="IdadeMinimaParaFilhos"/>, pra toda raca. Antes eram os 16
+	/// do DM, ou o AUGE da raca quando ela chegava nele antes (o Saibaman, aos 10), e o Majin (que nao envelhece) nos 16: o pedido do dono
+	/// passa por cima das duas regras -- o Saibaman (auge 10, vida 15) so tem filho se chegar aos 18. E e por esta porta que o recem-nascido
+	/// nao tem filho.
 	/// </summary>
 	public static int IdadeParaGerar(string raca) =>
-		Envelhecimento.NaoEnvelhece(raca) ? IdadeMadura : (int)Math.Min(IdadeMadura, Envelhecimento.AugeDaRaca(raca));
+		!IdadeDeAntesDeTeste ? IdadeMinimaParaFilhos
+		: Envelhecimento.NaoEnvelhece(raca) ? IdadeMadura : (int)Math.Min(IdadeMadura, Envelhecimento.AugeDaRaca(raca));
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--filhosteste`, o pedido 355): a idade pra gerar de antes do pedido -- os 16 anos do DM, ou o auge da
+	/// raca. Falso em jogo.
+	/// </summary>
+	public static bool IdadeDeAntesDeTeste;
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--filhosteste`): as regras de antes da resposta do dono -- o meio-Saiyajin esteril, o androide sem filho

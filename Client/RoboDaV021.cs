@@ -25,7 +25,8 @@ namespace Jandirus.Client;
 ///   B  A BANCADA DE CRIACAO (lote T7 da tech, item 13): o menu da tecla E abre a VITRINE -- a grade so com as pecas
 ///      que tem preco --, a peca escolhida chega tingida na mochila, o PENTE troca o penteado do boneco e a TINTA
 ///      troca a cor dos olhos;
-///   R  REVISTAR um nocauteado mostra a CARTEIRA dele, e os dois botoes a levam (item 18);
+///   R  REVISTAR um nocauteado mostra a CARTEIRA dele, e os dois botoes a levam (item 18) -- e (2026-12-11, o pedido 362) a MINHA
+///      carteira, que chega com a mochila dele aberta, nao reescreve a dele (R2);
 ///   G  O AGARRAO (item 36): com alguem na mao o golpe APERTA O PESCOCO sem a pose de soco e planta o corpo; no colo,
 ///      o carregado e desenhado NO PONTO de quem o carrega; e o agarrado que aperta uma direcao so VIRA;
 ///   F  AS FORMAS (itens 19 e 20): o penteado sem a arte de Super Saiyajin ganha o DOURADO, o Namekuseijin de
@@ -575,6 +576,24 @@ public partial class RoboDaV021 : Node
 			Checa("**OS DOIS BOTOES LEVAM A CARTEIRA INTEIRA**: o zeni e os recursos saem dele e chegam a quem revista -- e a carteira de quem revista chega atualizada ao cliente",
 				  apertouOZeni && levouOZeni && apertouOsRecursos && levouOsRecursos && naMinhaTela,
 				  $"zeni {apertouOZeni}/{levouOZeni}; recursos {apertouOsRecursos}/{levouOsRecursos}; meu {srv.PalcoV21_CarteiraDe(cli.LocalId)}, dele {srv.PalcoV21_CarteiraDe(caido)}; no cliente {cli.Zeni:0}");
+			// (2026-12-11, o pedido 362) R2. A MINHA CARTEIRA NAO REESCREVE A DELE: com a mochila do caido aberta chega a carteira de quem
+			// revista (minerando ou estudando ela chega a cada segundo), e na tela dele nao ha botao de largar pra reescrever -- os dois de
+			// levar ficam. Antes, a tela assenta no que sobrou dele: a minha carteira chega antes da lista dele (`RoubarACarteira`).
+			await Ate(() => mochila.SaqueDeTeste.Aberto && Math.Abs(cli.Recursos - 300) < 0.5
+							&& mochila.CarteiraDeTeste().Exists(b => !b.Ligado && b.Texto.StartsWith("Levar os recursos", StringComparison.Ordinal)), 3);
+			await Quadros(2);
+			List<(string Texto, bool Ligado)> antesDaMinha = mochila.CarteiraDeTeste();
+			(double zeniMeu, double recursosMeus) = srv.PalcoV21_CarteiraDe(cli.LocalId);
+			srv.PalcoV21_Carteira(cli.LocalId, 7, 7);
+			bool minhaChegou = await Ate(() => Math.Abs(cli.Zeni - 7) < 0.5 && Math.Abs(cli.Recursos - 7) < 0.5, 3);
+			await Quadros(2);
+			List<(string Texto, bool Ligado)> comAMinha = mochila.CarteiraDeTeste();
+			Checa("R2. (362) **A MINHA CARTEIRA NAO REESCREVE A DELE**: com a mochila do caido aberta chega a carteira de quem revista, e os"
+				  + " dois botoes de levar ficam como estavam",
+				  minhaChegou && mochila.SaqueDeTeste.Aberto && antesDaMinha.Count == 2 && comAMinha.SequenceEqual(antesDaMinha),
+				  "antes [" + string.Join(" | ", antesDaMinha.Select(b => $"{b.Texto} ({(b.Ligado ? "aceso" : "apagado")})")) + "]; com a minha ["
+				  + string.Join(" | ", comAMinha.Select(b => $"{b.Texto} ({(b.Ligado ? "aceso" : "apagado")})")) + "]");
+			srv.PalcoV21_Carteira(cli.LocalId, zeniMeu, recursosMeus);
 		}
 		finally
 		{

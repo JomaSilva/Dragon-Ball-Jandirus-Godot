@@ -73,6 +73,7 @@ public partial class GameServer
 		var mesa = new MesaDeClientesCrus(this, porta, cli);
 		ServerPlayer? pl = null;
 		double bpGuardado = 0;
+		double? nascimentoGuardado = null;   // (2026-12-08, o pedido 325) o nascimento do heroi, devolvido no fim
 		ZoneKey zonaGuardada = default;
 		Vec2 posGuardada = default;
 		try
@@ -85,6 +86,10 @@ public partial class GameServer
 					   pl != null && EhJogador(pl) && elo != null && _moldes != null && _visual != null && _obras != null && temMapa);
 			if (pl == null || elo == null || _moldes == null || _visual == null || _obras == null || !temMapa) return;
 			bpGuardado = pl.Ficha.BP;
+			// (2026-12-08, o pedido 325) O HEROI CONTA O BP INTEIRO COMO GANHO (o nascimento 0), como antes do pedido: esta bancada poe o BP
+			// no marco exato. O marco pelo BP ganho (o nascimento descontado) e medido na M3 da `--chefesteste`. Devolvido no fim.
+			nascimentoGuardado = pl.Ficha.bpDeNascimento;
+			pl.Ficha.bpDeNascimento = 0;
 			zonaGuardada = pl.Zone;
 			posGuardada = pl.Pos;
 			// A CARENCIA DO LOGIN deixaria o jogador intocavel a bancada inteira (ninguem a gasta aqui): "o Babidi nao o fere" passaria pelo
@@ -120,6 +125,7 @@ public partial class GameServer
 			if (pl != null)
 			{
 				pl.Ficha.BP = bpGuardado;
+				if (nascimentoGuardado is { } nascimentoDoHeroi) pl.Ficha.bpDeNascimento = nascimentoDoHeroi;
 				if (pl.Ficha.KO) pl.Combate.Curar();
 				if (!pl.Zone.Equals(zonaGuardada)) MoveToZone(pl.Id, zonaGuardada, posGuardada);
 				else pl.Pos = posGuardada;
@@ -1275,6 +1281,21 @@ public partial class GameServer
 	// =====================================================================
 	// J. O REINICIO (e a L2: resetar a saga nao deixa duas naves)
 	// =====================================================================
+	/// <summary>
+	/// (2026-12-09, o pedido 352) O VERBO DO ADMIN QUE RESETA A SAGA DO BOO, com o heroi NO MARCO so naquele instante. Desde o pedido o reset
+	/// confere o marco -- sem ninguem acima dele a saga volta a dormir (medido na familia R da `--chefesteste`) --, e as familias daqui a querem
+	/// contando os dias, com a nave. Logo depois o heroi volta aos 1.000: quem move a cadeia continua sendo o verbo.
+	/// </summary>
+	private void ResetarComOMarcoBab(ServerPlayer pl, EloDaSaga elo)
+	{
+		if (pl.Ficha.dead || !EhJogador(pl))
+			AfirmarBab("(montagem) o heroi do reset da saga esta vivo e e jogador (o marco so conta quem esta vivo e joga)", false,
+					   $"morto {pl.Ficha.dead}; jogador {EhJogador(pl)}");
+		pl.Ficha.BP = elo.GatilhoBp;
+		try { Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", EloDaBancadaBabidi)); }
+		finally { pl.Ficha.BP = 1_000; }
+	}
+
 	private void OsReiniciosDoBabidi(ServerPlayer pl, EloDaSaga elo)
 	{
 		const int T = ZoneCollision.TileSize;
@@ -1282,7 +1303,7 @@ public partial class GameServer
 
 		// ---- J1. o elo contando os dias, com a nave no mundo ----
 		ZerarBab();
-		Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", EloDaBancadaBabidi));
+		ResetarComOMarcoBab(pl, elo);   // (2026-12-09, o pedido 352) o reset confere o marco: o heroi no marco so no instante do verbo
 		Vec2? antes = NaveDaSagaDeTeste(EloDaBancadaBabidi)?.Onde;
 		bool contando = Elo(EloDaBancadaBabidi) is { Fase: FaseDaSaga.Contando, TemNave: true };
 		bool sumiu = ReiniciarBab();
@@ -1322,7 +1343,7 @@ public partial class GameServer
 
 		// ---- L2. resetar a saga com a nave no mundo: uma nave so ----
 		int idDeAntes = NavesNoChaoBab().FirstOrDefault()?.Id ?? 0;
-		Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", EloDaBancadaBabidi));
+		ResetarComOMarcoBab(pl, elo);
 		List<Obra> naves = NavesNoChaoBab();
 		AfirmarBab("L2. **RESETAR A SAGA NAO DEIXA DUAS NAVES**: o admin reseta a saga do Boo com a nave no mundo -- a de antes sai, uma nova e sorteada, e ha uma "
 				   + "obra so da nave no chao (a que o estado do elo aponta); os chefes que estavam no mundo saem",
@@ -1331,6 +1352,18 @@ public partial class GameServer
 				   && ChefesNoMundo().Count == 0,
 				   $"a obra de antes #{idDeAntes}; agora {naves.Count} no chao ({string.Join(",", naves.Select(o => "#" + o.Id))}); elo {Elo(EloDaBancadaBabidi).Fase}; "
 				   + $"chefes no mundo {ChefesNoMundo().Count}");
+
+		// ---- L2b. (2026-12-09, o pedido 352) o CHEGAR AGORA numa saga recem-vencida, com a nave dela ainda no chao (o tique que a tira ainda nao
+		// passou): o disparo do marco tira a de antes e ergue uma so. Desde o pedido o reset tira a nave sozinho, e era a L2 que guardava a linha do
+		// `ErguerANaveDoElo` que tira a nave de um disparo anterior.
+		int idDaVencida = NavesNoChaoBab().FirstOrDefault()?.Id ?? 0;
+		Elo(EloDaBancadaBabidi).Fase = FaseDaSaga.Vencida;
+		Ouvir(() => VerboDeAdmin(pl, "admin_saga_agora", EloDaBancadaBabidi));
+		List<Obra> navesDoAgora = NavesNoChaoBab();
+		AfirmarBab("L2b. **O CHEGAR AGORA NUMA SAGA RECEM-VENCIDA NAO DEIXA DUAS NAVES** (o pedido 352): a nave da saga vencida ainda no chao -- o "
+				   + "disparo do marco tira a de antes e ergue uma so",
+				   idDaVencida != 0 && navesDoAgora.Count == 1 && navesDoAgora[0].Id != idDaVencida,
+				   $"a de antes #{idDaVencida}; agora {navesDoAgora.Count} no chao ({string.Join(",", navesDoAgora.Select(o => "#" + o.Id))})");
 
 		// ---- J3. o Fat Boo no mundo, com o Babidi (o estado armado pela bancada: a cadeia so com o Boo, nascido pela porta dela) ----
 		if (_moldes?.Get(SagaDoBuu.Molde) is not { } moldeDoBoo) { AfirmarBab("(montagem) J3: o molde do Boo existe", false); return; }
@@ -1392,7 +1425,7 @@ public partial class GameServer
 		if (ChaveDePlaneta.Da(terra) is not { } chave) { AfirmarBab("(montagem) N1: o planeta da saga tem chave de planeta", false); return; }
 		pl.Ficha.BP = 1_000;   // abaixo de todo marco: quem move a cadeia nesta familia e o verbo do admin
 		ZerarBab();
-		Ouvir(() => VerboDeAdmin(pl, "admin_saga_resetar", EloDaBancadaBabidi));
+		ResetarComOMarcoBab(pl, elo);   // (2026-12-09, o pedido 352) o heroi no marco so no instante do verbo
 		Vec2? lugar = NaveDaSagaDeTeste(EloDaBancadaBabidi)?.Onde;
 		bool contando = Elo(EloDaBancadaBabidi) is { Fase: FaseDaSaga.Contando, TemNave: true } && lugar != null;
 		bool jaCondenada = ZonaCondenada(terra);

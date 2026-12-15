@@ -805,8 +805,15 @@ public sealed partial class GameServer
 
 		if (vazios > 0) linhas.Add($"({vazios} outro(s) sistema(s) ja estao vazios)");
 		// (2026-10-26) E QUEM VIRA O CAMPEAO -- o pedido 94: quem confirma sabe quem o mundo novo vai encontrar. Ver `GameServer.CampeaoDoWipe.cs`.
-		if (OMaisForteDoMundo() is { } campeao)
+		// (2026-12-11, o pedido 369) ...menos com o proximo mundo SEM campeao, escolhido pelo admin: a linha diz isso no lugar
+		if (_proximoMundo.SemCampeao) linhas.Add(FraseDoProximoMundo("campeao", "0"));
+		else if (OMaisForteDoMundo() is { } campeao)
 			linhas.Add($"o campeão deste mundo, {campeao.Save.Nome} (BP base {campeao.Save.Ficha.BP:N0}), vira o chefe secreto do próximo -- SOBREVIVE");
+		// (2026-12-11, o pedido 369) E O RESTO DO PROXIMO MUNDO que o admin escolheu. O "como hoje" nao vira linha: sem escolha, a previa e a
+		// de sempre.
+		if (_proximoMundo.BpInicial is { } bp) linhas.Add(FraseDoProximoMundo("bp", bp ? "1" : "0"));
+		if (_proximoMundo.Racas is { } racas) linhas.Add(FraseDoProximoMundo("aleatorias", racas == Jandirus.Core.Races.ModoDeRacas.Aleatorio ? "1" : "0"));
+		if (_proximoMundo.SemPlanetaVegeta) linhas.Add(FraseDoProximoMundo("vegeta", "0"));
 		linhas.Add("o admin.log SOBREVIVE -- e a unica testemunha de quem limpou");
 		return linhas;
 	}
@@ -833,6 +840,7 @@ public sealed partial class GameServer
 		_limpezaCodigo = sb.ToString();
 		_limpezaPedidaPor = adm.Conta;
 		_limpezaVenceEm = NowMs() + ValidadeDaPrevia;
+		_proximoMundoDaPrevia = _proximoMundo;   // (2026-12-11, o pedido 369) o proximo mundo que esta previa mostra: a confirmacao so vale com ele
 
 		List<string> linhas = InventarioDaLimpeza();
 		MandarPrevia(adm, _limpezaCodigo, linhas);
@@ -897,6 +905,14 @@ public sealed partial class GameServer
 			Avisar(adm, $"codigo errado. Digite exatamente o que esta na tela ({_limpezaCodigo.Length} caracteres).");
 			return;
 		}
+		// (2026-12-11, o pedido 369) AS ESCOLHAS DO PROXIMO MUNDO SAO AS QUE A PREVIA MOSTROU. Mudadas depois dela (pelo `/nextworld`, ou por
+		// outro admin), quem confirma estaria confirmando um mundo que nao leu -- e a previa e refeita, como a do codigo vencido.
+		if (_proximoMundoDaPrevia != _proximoMundo)
+		{
+			Avisar(adm, "as escolhas do próximo mundo mudaram depois da prévia. Peça a prévia de novo.");
+			CancelarPrevia(adm);
+			return;
+		}
 
 		// ---------------------------------------------------------- o rastro, ANTES de apagar
 		// Escrito agora e nao depois, e com a contagem: depois da limpeza nao ha mais como contar
@@ -911,6 +927,13 @@ public sealed partial class GameServer
 		_limpezaVenceEm = 0;
 
 		ResultadoDaLimpeza r = ExecutarLimpeza(adm);
+
+		// ---------------------------------------------------------- o mundo novo como o admin o escolheu (2026-12-11, o pedido 369)
+		// AQUI, E NAO NO `ExecutarLimpeza`, por duas razoes: a da semente logo abaixo (os livros das sagas e dos mortos que ele grava sairiam
+		// na vassoura do passo 4), e as escolhas sao do VERB -- as que a previa confirmada mostrou. As secoes da `--wipeteste` que chamam a
+		// limpeza direto, a `--campeaoteste` e as outras medem o primeiro boot de sempre; quem atravessa o verb inteiro com as escolhas e a
+		// secao 14 (`SecaoDoProximoMundo`). Ver o fim deste arquivo.
+		AplicarOProximoMundo(_proximoMundo);
 
 		// ---------------------------------------------------------- o endereco do mundo novo
 		// ============================ AQUI, E NAO NO `Zerar` ============================
@@ -1093,5 +1116,176 @@ public sealed partial class GameServer
 		catch (Exception e) { erros.Add($"nao recriei a pasta: {e.Message}"); }
 
 		return (apagados, poupados, erros);
+	}
+
+	// =====================================================================
+	// O PROXIMO MUNDO (2026-12-11, o pedido 369)
+	// =====================================================================
+	/// <summary>
+	/// ============================ O PROXIMO MUNDO (2026-12-11, o pedido 369) ============================
+	/// O dono: *"faca q ao clicar pra dar wipe no jogo, o adm ja pode configurar umas coisas previamente pro proximo wipe : se vai ter
+	/// campeao do wipe, se vai ter bp inicial, se vai ter raca aleatoria ou nao, se a saga do freeza vegeta ja comeca skipada entao o jogo
+	/// comecaria sem planeta vegeta etc."*. QUATRO ESCOLHAS, e o padrao de cada uma e "como hoje" (o `default` do <see cref="ProximoMundo"/>):
+	///   * o CAMPEAO DO WIPE (o pedido 94): sim (hoje) ou nao -- o mundo novo comeca sem campeao, e o guardado de antes sai junto;
+	///   * o BP INICIAL DE RACA E CLASSE (o pedido 323): como hoje, ligado ou desligado;
+	///   * as RACAS DOS PERSONAGENS NOVOS (o modo do `servidor.json`): como hoje, aleatorias ou escolhidas;
+	///   * o PLANETA VEGETA: existe (hoje) ou nao -- a saga do Freeza nele ja comeca pulada, consumada como no fim de sempre dela (o Freeza
+	///     venceu), e o mundo novo nasce sem o planeta.
+	/// As portas: o cartao "O proximo mundo" da Zona de Perigo da aba Admin (antes do "Preparar limpeza") e o `/nextworld` do chat, pelo
+	/// verb <see cref="VerboDoProximoMundo"/>. O `servidor.json` guarda as escolhas (um reinicio entre escolher e limpar nao as perde); a
+	/// previa as mostra (o "como hoje" nao vira linha), e a confirmacao so vale com as que a previa mostrou. VALEM UMA LIMPEZA: a que as usa
+	/// as devolve ao "como hoje" -- o BP inicial e o modo escolhidos ficam, como a configuracao do servidor que eles sao.
+	/// ==========================================================================================================
+	/// </summary>
+	internal const string VerboDoProximoMundo = "admin_proximo_mundo";
+
+	/// <summary>As escolhas. O `default` e o "como hoje": o campeao guardado, o BP inicial e o modo como estao, e o Planeta Vegeta de pe.</summary>
+	private readonly record struct ProximoMundo(bool SemCampeao, bool? BpInicial, Jandirus.Core.Races.ModoDeRacas? Racas, bool SemPlanetaVegeta);
+
+	/// <summary>As escolhas de agora, lidas do `servidor.json` no boot (<see cref="CarregarProximoMundo"/>).</summary>
+	private static ProximoMundo _proximoMundo;
+
+	/// <summary>Ja lidas do arquivo neste processo? Antes disso, gravar o arquivo nao pode escrever o "como hoje" por cima delas.</summary>
+	private static bool _proximoMundoLido;
+
+	/// <summary>As escolhas que a previa de agora mostrou -- a confirmacao so vale com elas.</summary>
+	private ProximoMundo _proximoMundoDaPrevia;
+
+	/// <summary>O elo da saga que destroi o Planeta Vegeta (o Freeza do `npcs.json`).</summary>
+	private const string EloDoPlanetaVegeta = "freeza_vegeta";
+
+	/// <summary>As chaves do verb, na ordem do cartao e da resposta.</summary>
+	internal static readonly string[] ChavesDoProximoMundo = ["campeao", "bp", "aleatorias", "vegeta"];
+
+	/// <summary>As escolhas em texto, na ordem das chaves: "1", "0" ou "-" (como hoje). O campeao e o Vegeta so tem o sim e o nao.</summary>
+	private static string[] ValoresDoProximoMundo(ProximoMundo m) =>
+	[
+		m.SemCampeao ? "0" : "1",
+		m.BpInicial is { } bp ? (bp ? "1" : "0") : "-",
+		m.Racas is { } racas ? (racas == Jandirus.Core.Races.ModoDeRacas.Aleatorio ? "1" : "0") : "-",
+		m.SemPlanetaVegeta ? "0" : "1",
+	];
+
+	/// <summary>As de agora, em texto -- o robo `--diagipecustos` confere o cartao contra elas.</summary>
+	internal static string[] EscolhasDoProximoMundo => ValoresDoProximoMundo(_proximoMundo);
+
+	/// <summary>A frase de uma escolha -- a mesma no cartao, na resposta do chat e na previa da limpeza.</summary>
+	internal static string FraseDoProximoMundo(string qual, string valor) => (qual, valor) switch
+	{
+		("campeao", "0") => "Campeão do wipe: não -- o próximo mundo começa sem campeão, e o guardado é apagado.",
+		("campeao", _) => "Campeão do wipe: sim -- o mais forte deste mundo vira o chefe secreto do próximo.",
+		("bp", "1") => "BP inicial de raça e classe no próximo mundo: ligado.",
+		("bp", "0") => "BP inicial de raça e classe no próximo mundo: desligado -- todo personagem novo nasce com 10 de BP.",
+		("bp", _) => "BP inicial de raça e classe no próximo mundo: como hoje.",
+		("aleatorias", "1") => "Raças dos personagens novos no próximo mundo: aleatórias.",
+		("aleatorias", "0") => "Raças dos personagens novos no próximo mundo: cada jogador escolhe a sua.",
+		("aleatorias", _) => "Raças dos personagens novos no próximo mundo: como hoje.",
+		("vegeta", "0") => "Planeta Vegeta: não existe -- o próximo mundo começa com a saga do Freeza no Planeta Vegeta já pulada.",
+		_ => "Planeta Vegeta: existe -- a saga do Freeza no Planeta Vegeta começa do começo.",
+	};
+
+	/// <summary>As quatro frases, na ordem do cartao.</summary>
+	private static List<string> FrasesDoProximoMundo(ProximoMundo m)
+	{
+		string[] v = ValoresDoProximoMundo(m);
+		return [.. ChavesDoProximoMundo.Select((qual, i) => FraseDoProximoMundo(qual, v[i]))];
+	}
+
+	/// <summary>As escolhas gravadas neste `servidor.json` -- "como hoje" sem o arquivo ou sem os campos.</summary>
+	private static void CarregarProximoMundo(string caminho)
+	{
+		ConfiguracaoDoServidor c = new();
+		try
+		{
+			if (System.IO.File.Exists(caminho))
+				c = System.Text.Json.JsonSerializer.Deserialize<ConfiguracaoDoServidor>(System.IO.File.ReadAllText(caminho)) ?? new();
+		}
+		catch (Exception e) { GD.PushWarning($"[server] {NomeDoArquivoDoServidor} ilegivel ({e.Message}) -- o proximo mundo fica como hoje"); }
+		_proximoMundo = new ProximoMundo(c.ProximoMundoSemCampeao, c.ProximoMundoBpInicial,
+			c.ProximoMundoRacas is { Length: > 0 } racas ? ModoDoTexto(racas) : null, c.ProximoMundoSemPlanetaVegeta);
+		_proximoMundoLido = true;
+		if (_proximoMundo != default) GD.Print($"[server] o proximo mundo: {string.Join(" | ", FrasesDoProximoMundo(_proximoMundo))}");
+	}
+
+	/// <summary>
+	/// O `admin_proximo_mundo`. Sem argumento responde as quatro escolhas: no chat, e pelas escolhas (os quatro valores, na ordem das
+	/// chaves) no cartao. Com a chave e o valor ("vegeta 0"), muda uma, grava o `servidor.json` e responde a nova. Os outros admins leem a
+	/// mudanca pelo aviso do funil (`AvisarOsOutrosAdmins`).
+	/// </summary>
+	private void AdminProximoMundo(ServerPlayer adm, string arg)
+	{
+		string[] partes = arg.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+		if (partes.Length == 0)
+		{
+			foreach (string frase in FrasesDoProximoMundo(_proximoMundo)) Avisar(adm, frase);
+			MandarEscolhas(adm, VerboDoProximoMundo, ValoresDoProximoMundo(_proximoMundo));
+			return;
+		}
+		int qual = Array.IndexOf(ChavesDoProximoMundo, partes[0].ToLowerInvariant());
+		string valor = partes.Length == 2 ? partes[1] : "";
+		if (qual < 0 || valor is not ("1" or "0" or "-"))
+		{
+			Avisar(adm, "use: admin_proximo_mundo <campeao|bp|aleatorias|vegeta> <1|0|->");
+			return;
+		}
+		bool? sim = valor == "-" ? null : valor == "1";
+		_proximoMundo = qual switch
+		{
+			0 => _proximoMundo with { SemCampeao = sim == false },
+			1 => _proximoMundo with { BpInicial = sim },
+			2 => _proximoMundo with { Racas = sim is { } a ? (a ? Jandirus.Core.Races.ModoDeRacas.Aleatorio : Jandirus.Core.Races.ModoDeRacas.Padrao) : null },
+			_ => _proximoMundo with { SemPlanetaVegeta = sim == false },
+		};
+		GravarConfiguracaoDoServidor();
+		string nova = FraseDoProximoMundo(ChavesDoProximoMundo[qual], ValoresDoProximoMundo(_proximoMundo)[qual]);
+		GD.Print($"[server] o proximo mundo: {nova} (por {adm.Name}, {adm.Conta})");
+		Avisar(adm, nova);
+		MandarEscolhas(adm, VerboDoProximoMundo, EscolhasDoProximoMundo);
+	}
+
+	/// <summary>
+	/// O MUNDO NOVO COMO O ADMIN O ESCOLHEU, com a pasta ja limpa (o fim do `AdminLimparServidor`): o campeao guardado sai, o BP inicial e o
+	/// modo das racas viram os escolhidos, e o Planeta Vegeta ja nasce destruido. E as escolhas voltam ao "como hoje": valem UMA limpeza.
+	/// </summary>
+	private void AplicarOProximoMundo(ProximoMundo m)
+	{
+		if (m == default) return;
+		if (m.SemCampeao) DescartarOCampeaoDoWipe();
+		if (m.BpInicial is { } bp) BpInicialDeRacaEClasse = bp;
+		if (m.Racas is { } racas) ModoDeRacas = racas;
+		if (m.SemPlanetaVegeta) PularASagaDoPlanetaVegeta();
+		_proximoMundo = default;
+		GravarConfiguracaoDoServidor();
+		GD.Print($"[limpeza] o mundo novo como o admin escolheu: {string.Join(" | ", FrasesDoProximoMundo(m))}");
+	}
+
+	/// <summary>
+	/// A SAGA DO FREEZA NO PLANETA VEGETA JA COMECA PULADA, e o mundo novo nasce sem o planeta. O elo fica como no fim de sempre dele quando
+	/// o Freeza vence (o `GanchoDeDestruicao`: disparado, condenado, consumado, o chefe consumido), e o planeta entra no livro dos mortos ja
+	/// destruido, com a janela do rescaldo fechada como no boot (`CarregarPlanetasMortos`) -- sem agonia, sem explosao no ceu, sem anuncio e
+	/// sem vilao solto (o Freeza de Vegeta nao fica solto: `ViloesSoltos.DoElo`). A saga seguinte (o Raditz na Terra) pode comecar
+	/// (`Sagas.PodeComecar`), e o povoamento, as esferas e o mapa do universo leem o planeta morto pelas perguntas de sempre. Grava os dois
+	/// livros: a vassoura acabou de apagar os arquivos deles.
+	/// </summary>
+	private void PularASagaDoPlanetaVegeta()
+	{
+		Jandirus.Core.Npc.EloDaSaga? elo = Array.Find(_cadeia, x => x.Id == EloDoPlanetaVegeta);
+		Jandirus.Core.Npc.EstadoDoElo? est = _sagas.Do(EloDoPlanetaVegeta);
+		if (elo == null || est == null || ChaveDePlaneta.Da(ZoneKey.Premade(elo.Planeta)) is not { } chave)
+		{
+			GD.PushWarning($"[limpeza] o proximo mundo sem o Planeta Vegeta: a saga '{EloDoPlanetaVegeta}' ou o planeta dela nao existe -- nada pulado");
+			return;
+		}
+		est.Disparou = true;
+		est.Condenado = true;
+		est.Fase = Jandirus.Core.Npc.FaseDaSaga.Consumada;
+		foreach (Jandirus.Core.Npc.ChefeDaSaga ficha in elo.Chefes)
+			est.Chefes.Add(new Jandirus.Core.Npc.EstadoDoChefe { Molde = ficha.Molde, Fase = Jandirus.Core.Npc.FaseDoChefe.Consumido });
+		var morte = new EstadoDaMorte { Chave = chave.Texto, Nome = elo.Planeta, Fase = FaseDaMorte.Destruido, Motivo = $"saga '{elo.Id}': pulada" };
+		FecharAJanelaDoRescaldo(morte);
+		_mortos.Por(morte);
+		SalvarSagas();
+		SalvarPlanetasMortos();
+		GD.Print($"[limpeza] o mundo novo comeca sem o Planeta {elo.Planeta}: a saga '{elo.Id}' ja pulada (consumada)");
 	}
 }

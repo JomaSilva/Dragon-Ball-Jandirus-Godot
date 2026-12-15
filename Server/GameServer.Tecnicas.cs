@@ -444,6 +444,10 @@ public partial class GameServer
 
 		// (2026-10-16) A ATIVA DA FORMA PURA: concedida pelo estado (a Forma Pura destravada), e nao por skill. Ver `GameServer.SagaDoMajin.cs`.
 		if (verb == Jandirus.Core.Races.SagaDoMajin.VerboDaFuria && ComAFormaPura(pl)) return true;
+		// (2026-12-08, o pedido 328) O KAI KAI DO KAIOSHIN DE QUALQUER RACA -- o dono: *"players kaioshins mesmo n sendo da raca kai
+		// poderiam usar kai kai"*. Pelo TRONO, como a Forma Pura: nao entra no livro, nao se ensina e some com o cargo. O verbo vem
+		// primeiro: quem pergunta por outra tecnica nao passa pelos tronos.
+		if (verb == VerboDoKaiKai && EhKaioshinDoTrono(pl)) return true;
 
 		// ============================ E OS DEGRAUS DE NIVEL, QUE NINGUEM LIA ============================
 		// COMPRAR a skill nao e o unico jeito de destravar uma habilidade: o `effector()` do DM concede
@@ -508,7 +512,15 @@ public partial class GameServer
 
 		// ...E A ATIVA DA FORMA PURA, pela mesma regra das duas listas iguais (`SabeTecnica`).
 		if (ComAFormaPura(pl) && !l.Contains(Jandirus.Core.Races.SagaDoMajin.VerboDaFuria)) l.Add(Jandirus.Core.Races.SagaDoMajin.VerboDaFuria);
+		// (2026-12-08, o pedido 328) ...e o Kai Kai do Kaioshin de qualquer raca, pela mesma regra (`SabeTecnica`)
+		if (!l.Contains(VerboDoKaiKai) && EhKaioshinDoTrono(pl)) l.Add(VerboDoKaiKai);
 
 		return l;
 	}
+
+	/// <summary>(2026-12-08, o pedido 328) O verbo do Kai Kai, que o trono de Kaioshin concede a qualquer raca.</summary>
+	private const string VerboDoKaiKai = "Kai_Kai";
+
+	/// <summary>(2026-12-08, o pedido 328) Ocupa agora uma das vagas do cargo de Kaioshin (`CargoDe`, pelo trono).</summary>
+	private bool EhKaioshinDoTrono(ServerPlayer pl) => string.Equals(CargoDe(pl), "kaioshin", StringComparison.OrdinalIgnoreCase);
 }

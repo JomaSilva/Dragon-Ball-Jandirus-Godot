@@ -178,6 +178,14 @@ public sealed partial class GameServer
 			return;
 		}
 
+		// ---------------------------------------------------------- 1b. o descanso (2026-12-10, o pedido 360)
+		// Depois de um desejo o Super Shenlong dorme 48 h reais. RECUSA LIMPA, como a da lingua: nada e consumido.
+		if (SupersDescansam())
+		{
+			Avisar(pl, string.Format(SuperEsferas.FraseDoDescanso, HorasDoDescanso()));
+			return;
+		}
+
 		// ---------------------------------------------------------- 2. A LINGUA DOS DEUSES
 		// `if(!U.godtongue_check())` (:1587). A checagem REAVALIA antes de recusar -- e o que faz um
 		// Kai recem-criado (ou um Kaio recem-coroado que nao relogou) nao levar uma recusa injusta.
@@ -267,7 +275,7 @@ public sealed partial class GameServer
 		if (!ConcederDoSuper(pl, alvo, escolha, alvoDoDesejo)) return;
 
 		// `pspace_sdb_scatter()` (:1642) -- consome os claims E a procuracao, e re-espalha.
-		ConsumirAsSupers();
+		ConsumirAsSupers(depoisDeUmDesejo: true);   // (2026-12-10, o pedido 360) o desejo dito: e o dragao descansa 48 h
 		AnunciarSupers("O desejo foi realizado... e as Super Esferas, drenadas, se espalharam "
 					 + "novamente pela galáxia.");
 
@@ -459,7 +467,7 @@ public sealed partial class GameServer
 
 		AnunciarInvocacaoDoSuper(falante);
 		DesejoSupremo(falante, null, pl);
-		ConsumirAsSupers();
+		ConsumirAsSupers(depoisDeUmDesejo: true);   // (2026-12-10, o pedido 360) o preco aceito: e o dragao descansa 48 h
 		AnunciarSupers("O desejo foi realizado... e as Super Esferas, drenadas, se espalharam "
 					 + "novamente pela galáxia.");
 		// (as janelas de quem olhava o Super Shenron fecham pelo `ComandoDoSuperShenron`, que e quem chama.)
@@ -477,6 +485,8 @@ public sealed partial class GameServer
 	{
 		AnunciarSupers($"O céu de TODA a galáxia escurece... {quem.Name} invocou SUPER SHENLONG na "
 					 + "língua dos deuses!");
+		// (2026-12-09, o pedido 353) NO ESPACO -- onde as Super Esferas estao, e portanto onde o dragao e chamado -- o funil recusa: o vacuo
+		// nao tem ceu (`ForcarClima`). O ceu que escurece e o de um planeta; o anuncio continua mundial, como no DM.
 		ForcarClima(quem.Zone, TipoDeClima.Tempestade, 30);
 	}
 
@@ -770,14 +780,17 @@ public sealed partial class GameServer
 			case "sdb_transferir": TransferirAGuarda(pl, arg.Trim()); break;
 			case "sdb_guarda_aceitar": ResponderAGuarda(pl, aceitou: true); break;
 			case "sdb_guarda_recusar": ResponderAGuarda(pl, aceitou: false); break;
+			case "sdb_doar": DoarSupers(pl, arg.Trim()); break;   // (2026-12-08, o pedido 324)
+			case "sdb_doacao_aceitar": ResponderADoacao(pl, aceitou: true); break;
+			case "sdb_doacao_recusar": ResponderADoacao(pl, aceitou: false); break;
 			case "sdb_revogar": RevogarAGuarda(pl); break;
 			case "sdb_pedido": RegistrarPedido(pl, arg); break;
 			case "sdb_aceito": AceitarOPreco(pl, arg); break;
 			default: return false;
 		}
 
-		// OS SEIS MEXEM NO QUE A JANELA DE DESEJOS DE MAIS DE UM JOGADOR MOSTRA (a oferta some de um, a guarda
-		// aparece no outro, o pedido registrado acende no porta-voz): as janelas abertas se acertam na hora,
+		// OS NOVE MEXEM NO QUE A JANELA DE DESEJOS DE MAIS DE UM JOGADOR MOSTRA (a oferta some de um, a guarda
+		// aparece no outro, o pedido registrado acende no porta-voz, a esfera dada muda de dono): as janelas abertas se acertam na hora,
 		// sem esperar o tique. So sai pacote pra quem a janela mudou -- ver `SincronizarOsMenusDoDragao`.
 		SincronizarOsMenusDoDragao();
 		return true;

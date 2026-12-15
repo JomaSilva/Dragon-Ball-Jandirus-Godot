@@ -544,9 +544,12 @@ public partial class RoboDeVerbs : Node
 		const string mistico = Jandirus.Core.Ranks.RitualDoKaioshin.SkillDoMistico;
 		string nChave = cat?.Get(chave)?.Nome ?? "", nTiro = cat?.Get(tiro)?.Nome ?? "", nDanca = cat?.Get(danca)?.Nome ?? "";
 		string nMistico = cat?.Get(mistico)?.Nome ?? "";
+		// (2026-12-08, o pedido 333) ...e o Sun do Makyo, que nao se ensina mais por porta nenhuma (F8n).
+		const string solDoMakyo = Jandirus.Core.Skills.EnsinoDeSkill.EspacoDoMakyo + "Sun";
+		string nSol = cat?.Get(solDoMakyo)?.Nome ?? "";
 		Checa("F8. PRECONDICAO: o catalogo do cliente tem as quatro (a chave da Sala, o Makankosappo, a Fusion Dance e o Potential Unleashed)",
 			  nChave.Length > 0 && nTiro.Length > 0 && nDanca.Length > 0 && nMistico.Length > 0, $"'{nChave}' '{nTiro}' '{nDanca}' '{nMistico}'");
-		List<string> postas = [.. new[] { chave, tiro, danca, mistico }.Where(cli.SkillsAprendidas.Add)];
+		List<string> postas = [.. new[] { chave, tiro, danca, mistico, solDoMakyo }.Where(cli.SkillsAprendidas.Add)];
 		static bool NaAprendizado(Dictionary<string, HashSet<string>> tela, string texto) =>
 			tela.TryGetValue(Verbos.Aprendizado, out HashSet<string>? b) && b.Contains(texto);
 		try
@@ -560,6 +563,7 @@ public partial class RoboDeVerbs : Node
 				  NaAprendizado(tela, $"Ensinar: {nTiro}") && NaAprendizado(tela, $"Ensinar: {nDanca}"), doLearning);
 			Checa($"F8m. quem tem o Potential Unleashed NAO ve \"Ensinar: {nMistico}\" (so o ritual o da, 2026-10-23) -- e o \"Esquecer a licao: {nMistico}\" continua la",
 				  !NaAprendizado(tela, $"Ensinar: {nMistico}") && NaAprendizado(tela, $"Esquecer a licao: {nMistico}"), doLearning);
+			Checka333(tela, nSol, doLearning);
 
 			Jandirus.Core.Skills.EnsinoDeSkill.CargoSeEnsinaComoAntesDeTeste = true;
 			Habilidades.Montar(cli.Atributos.Raca ?? "");
@@ -573,15 +577,34 @@ public partial class RoboDeVerbs : Node
 			Dictionary<string, HashSet<string>> comMistico = await Tela(menu, null);
 			Injeta($"F8mx. com o Potential Unleashed ensinavel de novo, o \"Ensinar: {nMistico}\" volta pra aba Learning -- o botao de antes de 2026-10-23",
 				   NaAprendizado(comMistico, $"Ensinar: {nMistico}"), string.Join(" | ", comMistico.GetValueOrDefault(Verbos.Aprendizado) ?? []));
+
+			Jandirus.Core.Skills.EnsinoDeSkill.MakyoSeEnsinaComoAntesDeTeste = true;
+			Habilidades.Montar(cli.Atributos.Raca ?? "");
+			Dictionary<string, HashSet<string>> comMakyo = await Tela(menu, null);
+			Injeta($"F8nx. (o pedido 333) com as skills do Makyo ensinaveis de novo, o \"Ensinar: {nSol}\" volta pra aba Learning -- o botao de antes",
+				   NaAprendizado(comMakyo, $"Ensinar: {nSol}"), string.Join(" | ", comMakyo.GetValueOrDefault(Verbos.Aprendizado) ?? []));
 		}
 		finally
 		{
 			Jandirus.Core.Skills.EnsinoDeSkill.CargoSeEnsinaComoAntesDeTeste = false;
 			Jandirus.Core.Skills.EnsinoDeSkill.MisticoSeEnsinaComoAntesDeTeste = false;
+			Jandirus.Core.Skills.EnsinoDeSkill.MakyoSeEnsinaComoAntesDeTeste = false;
 			foreach (string p in postas) cli.SkillsAprendidas.Remove(p);
 			Habilidades.Montar(cli.Atributos.Raca ?? "");
 			await Tela(menu, null);
 		}
+	}
+
+	/// <summary>
+	/// F8n. (2026-12-08, o pedido 333) O SUN DO MAKYO NAO TEM "Ensinar" -- o dono: *"nenhuma skill de makyo deveria ser ensinavel"*. O
+	/// "Esquecer a licao" continua: e por ele que a copia ensinada sai do livro.
+	/// </summary>
+	private void Checka333(Dictionary<string, HashSet<string>> tela, string nSol, string doLearning)
+	{
+		bool ensinar = tela.TryGetValue(Verbos.Aprendizado, out HashSet<string>? b) && b.Contains($"Ensinar: {nSol}");
+		bool esquecer = b != null && b.Contains($"Esquecer a licao: {nSol}");
+		Checa($"F8n. (o pedido 333) quem tem o Sun do Makyo NAO ve \"Ensinar: {nSol}\" -- e o \"Esquecer a licao: {nSol}\" continua la",
+			   nSol.Length > 0 && !ensinar && esquecer, doLearning);
 	}
 
 	// =====================================================================

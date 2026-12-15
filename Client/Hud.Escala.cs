@@ -41,6 +41,14 @@ public partial class Hud
 	private AlcaDeJanela _alcaDoStatus = null!, _alcaDoCorpo = null!;
 	private float _escalaAoPegar = 1f;
 
+	// (2026-12-14, o pedido 377) O painel cresce para baixo. A pilha de pedidos vem do outro lado.
+	private PainelDeQuests _questsDoHud = null!;
+	private PainelDePedidos _pilhaDoHud = null!;
+	private bool _assentandoAsQuests;
+
+	public static Rect2? RetanguloDasQuests =>
+		Instancia is { } h && IsInstanceValid(h._questsDoHud) && h._questsDoHud.NaTela ? h._questsDoHud.GetGlobalRect() : null;
+
 	/// <summary>O retangulo do painel de status NA TELA (ja com a escala), ou nulo sem HUD.</summary>
 	public static Rect2? RetanguloDoStatus =>
 		Instancia is { } h && IsInstanceValid(h._painelDeStatus) ? h._painelDeStatus.GetGlobalRect() : null;
@@ -112,6 +120,14 @@ public partial class Hud
 
 		_painelDeStatus.ItemRectChanged += AlcasSeguemOsPaineis;
 		_painelDoCorpo.ItemRectChanged += AlcasSeguemOsPaineis;
+
+		// (2026-12-14, o pedido 377) Mesmo sem mudar a quest, uma segunda linha de texto ou um convite mudam o espaco dela.
+		_questsDoHud.ItemRectChanged += AssentarAsQuests;
+		_questsDoHud.MinimumSizeChanged += AssentarAsQuests;
+		_questsDoHud.VisibilityChanged += AssentarAsQuests;
+		_pilhaDoHud.ItemRectChanged += AssentarAsQuests;
+		_pilhaDoHud.MinimumSizeChanged += AssentarAsQuests;
+		if (RadarNaTela.Instancia is { } radar) radar.VisibilityChanged += AssentarAsQuests;
 
 		// `Janelas.Mudou` E ESTATICO e o `SizeChanged` e da raiz: metodo nomeado, e `-=` no `SoltarAsEscalas`.
 		Janelas.Mudou += AplicarAsEscalas;
@@ -197,6 +213,49 @@ public partial class Hud
 		Rect2 s = _chapaDasLetras.GetGlobalRect(), c = _painelDoCorpo.GetGlobalRect();
 		_alcaDoStatus.Position = s.End - new Vector2(LadoDaAlca, LadoDaAlca);
 		_alcaDoCorpo.Position = new Vector2(c.Position.X, c.End.Y - LadoDaAlca);
+		AssentarAsQuests();
+	}
+
+	// (2026-12-14, o pedido 377) A escala em si nao muda o tamanho local do corpo. A chamada das alcas cuida desse caso.
+	// Como os dois paineis crescem da beirada direita, basta igualar a largura antes da escala e acompanhar o pe real do corpo.
+	private void AssentarAsQuests()
+	{
+		if (_assentandoAsQuests || !IsInstanceValid(_questsDoHud) || !_questsDoHud.IsVisibleInTree()
+			|| !IsInstanceValid(_pilhaDoHud) || !IsInstanceValid(_painelDoCorpo)) return;
+
+		_assentandoAsQuests = true;
+		try
+		{
+			float topo = _painelDoCorpo.GetGlobalRect().End.Y + Janelas.FolgaEntrePecas;
+			float largura = TamanhoBase(_painelDoCorpo).X;
+			if (Math.Abs(_questsDoHud.CustomMinimumSize.X - largura) > 0.5f) _questsDoHud.CustomMinimumSize = new Vector2(largura, 0);
+			// (2026-12-14, o pedido 377) A caixa solta tambem ENCOLHE. Se a ultima quest some ou a lua se poe,
+			// o minimo diminui mesmo que o retangulo antigo ainda caiba. A quebra de linha pode mudar o minimo de novo.
+			Vector2 minimo = _questsDoHud.GetCombinedMinimumSize();
+			float direita = _painelDoCorpo.OffsetRight, esquerda = direita - minimo.X, pe = topo + minimo.Y;
+			if (Math.Abs(_questsDoHud.OffsetLeft - esquerda) > 0.5f) _questsDoHud.OffsetLeft = esquerda;
+			if (Math.Abs(_questsDoHud.OffsetRight - direita) > 0.5f) _questsDoHud.OffsetRight = direita;
+			if (Math.Abs(_questsDoHud.OffsetTop - topo) > 0.5f) _questsDoHud.OffsetTop = topo;
+			if (Math.Abs(_questsDoHud.OffsetBottom - pe) > 0.5f) _questsDoHud.OffsetBottom = pe;
+
+			Vector2 tela = GetViewport().GetVisibleRect().Size;
+			float limite = tela.Y - Janelas.MargemDoHud;
+			if (RadarNaTela.Instancia is { Visible: true } radar)
+				limite = Math.Min(limite, radar.GetGlobalRect().Position.Y - Janelas.FolgaEntrePecas);
+			// (2026-12-14, o pedido 377) A pilha existe mesmo sem cartoes. So o conteudo visivel poe um limite.
+			if (_pilhaDoHud.IsVisibleInTree() && _pilhaDoHud.GetCombinedMinimumSize().Y > 0)
+				limite = Math.Min(limite, _pilhaDoHud.GetGlobalRect().Position.Y - Janelas.FolgaEntrePecas);
+
+			float chao = Math.Max(1f, limite - topo + Janelas.MargemDoHud);
+			Vector2 tamanho = TamanhoBase(_questsDoHud);
+			float escala = Janelas.EscalaQueCabe(Janelas.Arranjo.EscalaDoCorpo, tamanho, tela, chao);
+			// (2026-12-14, o pedido 377) O dono liberou encolher so as quests abaixo de 100% quando nem a base cabe.
+			// Sem vao nao sobra um pixel. Evitamos a escala nula, que nao tem inversa para o desenho do controle.
+			float teto = Math.Max(0.00001f, (limite - topo) / Math.Max(tamanho.Y, 1f));
+			escala = Math.Min(Math.Min(escala, _painelDoCorpo.Scale.X), teto);
+			Escalar(_questsDoHud, escala, new Vector2(1f, 0f));
+		}
+		finally { _assentandoAsQuests = false; }
 	}
 
 	/// <summary>

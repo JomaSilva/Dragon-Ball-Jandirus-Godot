@@ -34,10 +34,12 @@ public sealed class LacoDeAmizade
 ///     da mochila. O mesmo habitante no mesmo dia rende cada vez MENOS (a metade do anterior, <see cref="RetornoNoMesmoDia"/>).
 ///   * O TREINO (tecla E: "Treinar"): um contra um, nao letal, no molde do treino com o Bills e o Whis -- sem Zenkai, karma ou luto
 ///     (`AoPerderALuta`), ate um dos dois chegar a metade da vida ou um minuto passar. O habitante RECUSA o poder desigual demais, a
-///     mesma "inteligencia minima" do spar entre habitantes (`RotinaConfig.RazaoDePoderQueAssusta`). Rende amizade (com o mesmo
-///     retorno decrescente) e o ganho de BP de sempre por golpe em NPC (1x).
+///     mesma "inteligencia minima" do spar entre habitantes (`RotinaConfig.RazaoDePoderQueAssusta`) -- menos o MAIS FORTE, que (2026-12-08,
+///     o pedido 315) pergunta se segura o proprio poder igual ao seu ou no dobro dele (<see cref="RotuloIgualar"/>,
+///     <see cref="RotuloLutaDificil"/>). Rende amizade (com o mesmo retorno decrescente) e o ganho de BP de sempre por golpe em NPC (1x).
 ///   * BATER DE VERDADE (ou matar) ZERA o laco, e o rancor e o de sempre (`MarcarAgressao`).
 ///   * COM 100, "Recrutar": o habitante VIVO sai do povoamento (a manutencao repoe outro) e vira um ALIADO (<see cref="Aliado"/>).
+///   * (2026-12-08, pedido 320) COM 100, tambem "Tornar rival": ele passa a correr atras do poder de quem o escolheu (<see cref="Rivalidade"/>).
 ///
 /// SO O HABITANTE COMUM entra (<see cref="MoldesRecrutaveis"/>): o Rei e o Principe de Vegeta, o Guru, os Supremos Kaiohs e as
 /// almas do Outro Mundo ficam de fora -- os quatro primeiros por serem unicos, e as almas por estarem mortas (recrutar uma seria
@@ -93,6 +95,12 @@ public static class Amizade
 
 	/// <summary>(2026-10-27, o pedido 124b) ...o tempo SEGUIDO alem de <see cref="TilesDoTreino"/> que encerra; voltar perto zera a conta.</summary>
 	public const double SegundosLongeQueEncerram = 15;
+
+	/// <summary>
+	/// (2026-12-08, o pedido 315) NA LUTA DIFICIL o habitante mais forte segura o proprio poder neste tanto de vezes o de quem pede -- o
+	/// dono: "ele abaixa o proprio poder pra ficar 2x seu poder atual". Sem passar do poder inteiro dele.
+	/// </summary>
+	public const double VezesOPoderNaLutaDificil = 2;
 
 	/// <summary>
 	/// (2026-10-27, o pedido 124b) O QUE O TREINO QUE CHEGA AO FIM PAGA ALEM DA AMIZADE -- a escolha do dono, "BP + Inspirado": o BP de
@@ -195,6 +203,12 @@ public static class Amizade
 	/// <summary>Os rotulos dos botoes -- os robos os acham por aqui.</summary>
 	public const string RotuloPresente = "Dar presente", RotuloTreinar = "Treinar", RotuloRecrutar = "Recrutar", RotuloParar = "Parar o treino";
 
+	/// <summary>
+	/// (2026-12-08, o pedido 315) AS DUAS OPCOES DO HABITANTE MAIS FORTE (`S2C.Escolhas`): a que volta no "Treinar" diz o poder que ele
+	/// segura. O servidor so aceita estas duas.
+	/// </summary>
+	public const string RotuloIgualar = "Igual a mim", RotuloLutaDificil = "Luta difícil (2x o meu poder)";
+
 	private static readonly Interacoes.Acao Presente = new(RotuloPresente, VerboPresente, "",
 		"escolha um item da mochila: comida, Senzu e o que tem preço valem amizade pelo valor -- o mesmo dia rende cada vez menos",
 		Interacoes.Forma.Lista);
@@ -202,14 +216,24 @@ public static class Amizade
 	private static readonly Interacoes.Acao Treino = new(RotuloTreinar, VerboTreinar, "",
 		"um treino de um contra um: ninguém se machuca de verdade, e acaba na metade da vida de um dos dois ou em um minuto");
 
-	/// <summary>O menu do habitante comum: o presente e o treino.</summary>
-	public static readonly Interacoes.Acao[] AcoesDoHabitante = [Presente, Treino];
+	/// <summary>
+	/// O menu do habitante comum: o presente, o treino e (2026-12-09, o pedido 354) a lingua dele -- *"assim como treinar spar com vc, ensinar a
+	/// lingua natal deles"*. O botao e a regra moram em `Races.Linguas` (<see cref="Jandirus.Core.Races.Linguas.AprenderComONpc"/>).
+	/// </summary>
+	public static readonly Interacoes.Acao[] AcoesDoHabitante = [Presente, Treino, Jandirus.Core.Races.Linguas.AprenderComONpc];
 
-	/// <summary>O menu de quem ja confia em voce (o laco cheio): o mesmo, e o "Recrutar".</summary>
+	// (2026-12-15, o pedido 387) Recrutados e criaturas de capsula ja tem dono. Seu menu so oferece o treino.
+	public const string TipoDoCompanheiro = "Treino_Companheiro", VerboComCompanheiro = "amizade_companheiro";
+	public static readonly Interacoes.Acao[] AcoesDoCompanheiro = [Treino with { Verbo = VerboComCompanheiro }];
+
+	/// <summary>
+	/// O menu de quem ja confia em voce (o laco cheio): o mesmo, o "Recrutar" e (2026-12-08, pedido 320) o "Tornar rival" (`Rivalidade`).
+	/// </summary>
 	public static readonly Interacoes.Acao[] AcoesDoAmigo =
 	[
-		Presente, Treino,
+		Presente, Treino, Jandirus.Core.Races.Linguas.AprenderComONpc,   // (2026-12-09, o pedido 354) a lingua dele, como no menu do habitante
 		new(RotuloRecrutar, VerboRecrutar, "", "ele deixa a vida dele e passa a seguir você -- as ordens ficam na aba Allies (tecla P)"),
+		Rivalidade.Tornar,
 	];
 
 	/// <summary>No meio do treino o menu e a saida, a qualquer distancia (o molde do treino com o Bills).</summary>
@@ -224,6 +248,10 @@ public static class Amizade
 	public static readonly string[] FalasDoTreinoAceito = ["Vamos lá! Sem pegar pesado.", "Um treino? Pode vir!", "Certo, mostre o que sabe."];
 	public static readonly string[] FalasDeForteDemais = ["Você me esmagaria! Treine com alguém do seu tamanho.", "Nem pensar, eu não duraria um segundo."];
 	public static readonly string[] FalasDeFracoDemais = ["Hum... volte quando estiver mais forte.", "Eu acabaria te machucando. Melhor não."];
+
+	/// <summary>(2026-12-08, o pedido 315) A pergunta do habitante mais forte, junto das duas opcoes.</summary>
+	public static readonly string[] FalasDaPergunta =
+		["Sou mais forte que você. Posso segurar o meu poder: como prefere?", "Você ainda não está no meu nível... mas eu seguro o meu poder. Como vai ser?"];
 	public static readonly string[] FalasDoFimDoTreino = ["Bom treino!", "Ufa... foi divertido.", "Você luta bem. De novo outro dia?"];
 	public static readonly string[] FalasDoRecrutamento = ["Conte comigo. Aonde você for, eu vou.", "Tá decidido: eu vou com você!", "Pode contar comigo, amigo."];
 

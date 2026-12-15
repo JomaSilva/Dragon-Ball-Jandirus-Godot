@@ -280,6 +280,19 @@ public partial class World : Node2D
 	private Node2D _portas = null!;
 	private readonly Dictionary<(int X, int Y), Porta> _portasPorCelula = [];
 
+	// (2026-12-15, o pedido 393) O olho e o mesmo da visao, inclusive para o espectador. O chao continua na zona de origem.
+	public (int X, int Y)? CasaAbertaDeTeste => (_zonaAtual as PlanetaPreFeito)?.CasaRevelada?.Porta;
+
+	private void VerACasaDoBairro()
+	{
+		if (_zonaAtual is not PlanetaPreFeito pre || _colisao == null) return;
+		Vector2I? visitar = null;
+		if (_veu.CelulaDoOlho is { } p && _colisao.CasaDoBairro(p.X, p.Y) && !_colisao.Coberta(p.X, p.Y)
+			&& !(ORetratoEDesteChao() && GameClient.Instance!.CenarioCaido.Contains((p.X, p.Y))))
+			visitar = p;
+		if (pre.VisitarCasa(visitar)) _veu.InvalidarOComodo();
+	}
+
 	private Visao _veu = null!;
 	private FiltroDoTempoParado _tempoParado = null!;
 
@@ -376,6 +389,8 @@ public partial class World : Node2D
 		// refaz o leque quando ele muda -- outra zona, ou uma celula interna que caiu. Zona sem teto
 		// nenhum entrega nulo, que e "nao ha o que esconder".
 		_teto.Mudou += () => _veu.SobTeto = _teto.Largura > 0 ? CelulaSobTeto : null;
+		// (2026-12-15, o pedido 393) A porta aberta da rua nao revela o interior inteiro. O olho entra no vao para ve-lo.
+		_veu.NaCasaRevelada = (x, y) => _zonaAtual is PlanetaPreFeito { CasaRevelada: { } casa } && casa.Contem(x, y);
 		MontarDecalques();
 
 		// ============================ A VOZ VIVE E MORRE COM O MUNDO ============================
@@ -413,6 +428,7 @@ public partial class World : Node2D
 			cli.FalouPelaBoca += AoFalar;
 			cli.VozRecebida += AoOuvirVoz;
 			cli.Golpe += AoGolpe;
+			cli.FimDoCombate += FimDoCombateDoServidor;   // (2026-12-12, o pedido 367) o servidor tirou a minha tag
 			cli.GestoDoCorpo += AoGesto;
 			cli.GodKiDespertou += AoDespertarDivino;   // o som e o anel de luz -- ver `World.KiDivino.cs`
 			cli.DandoPoder += AoDarPoder;   // (2026-10-19) a corrente de poder do DU -- ver `World.CorrenteDePoder.cs`
@@ -512,6 +528,7 @@ public partial class World : Node2D
 			cli.FalouPelaBoca -= AoFalar;
 			cli.VozRecebida -= AoOuvirVoz;
 			cli.Golpe -= AoGolpe;
+			cli.FimDoCombate -= FimDoCombateDoServidor;   // (2026-12-12, o pedido 367)
 			cli.GestoDoCorpo -= AoGesto;
 			cli.GodKiDespertou -= AoDespertarDivino;
 			cli.DandoPoder -= AoDarPoder;
@@ -2543,7 +2560,7 @@ public partial class World : Node2D
 			// que este lugar nao tem beirada e o MESMO `SalaDoTempo` que a colisao pergunta logo
 			// abaixo -- se os dois discordassem, o chao apareceria onde o corpo nao pode andar.
 			pre.Semear(e.Pedacos, centro,
-					   Jandirus.Core.World.SalaDoTempo.SemBorda(e.Zona) ? new Vector2I(e.W, e.H) : null);
+					   Jandirus.Core.World.SalaDoTempo.SemBorda(e.Zona) ? new Vector2I(e.W, e.H) : null, e.Zona);
 			GD.Print($"[perf] {e.Zona}: {pre.PedacosVivos} pedaco(s) montado(s) na chegada");
 		}
 
@@ -2604,6 +2621,7 @@ public partial class World : Node2D
 		// A CENA QUE VOLTA DO CACHE JA ESTA PINTADA e nao dispara `PedacoPintado`: os tiles altos dela sao
 		// anotados aqui, de uma vez (so as celulas que o mapa trouxe sob teto sao visitadas).
 		AnotarAltosSobTeto(null);
+		VerACasaDoBairro();
 
 		GD.Print($"[world] zona carregada: {e.Zona} (z{e.Z}, {e.W}x{e.H})"
 				 + (_colisao != null ? " com colisao" : " SEM colisao"));
@@ -2658,6 +2676,8 @@ public partial class World : Node2D
 		// OS TILES ALTOS QUE O BREU ESCONDEU VOLTAM ANTES DE A CENA IR PRO CACHE: ela e a MESMA instancia
 		// que volta na proxima visita, e guardada com a cama apagada voltaria sem a cama.
 		SoltarAltosSobTeto();
+		// (2026-12-15, o pedido 393) A cena volta para o cache com todas as fachadas, mesmo se o morador saiu pelo teleporte.
+		if (_zonaAtual is PlanetaPreFeito pre) pre.VisitarCasa(null);
 
 		if (_zonaAtual == null) return;
 
@@ -2828,6 +2848,7 @@ public partial class World : Node2D
 		// o cliente passaria voando por cima do muro e o servidor puxaria de volta.
 		if (m != null && Jandirus.Core.World.Alem.ParedeBarraQuemVoa(zona)) m.ParedeBarraQuemVoa = true;
 
+		m?.CarimbarBairros(zona);
 		_mapas[caminho] = m;
 		return m;
 	}
@@ -2858,15 +2879,27 @@ public partial class World : Node2D
 		_veu.Mapa?.FecharTudo();
 		_veu.InvalidarOComodo();
 
-		if (e.Portas.Length == 0 || !Godot.FileAccess.FileExists(e.Portas)) return;
-
-		foreach (PortaDoMapa d in PortasDaZona.Parse(Godot.FileAccess.GetFileAsString(e.Portas)))
+		// (2026-12-15, o pedido 393) Portas do arquivo e dos bairros usam os mesmos nodes e os mesmos pacotes.
+		List<PortaDoMapa> portas = e.Portas.Length > 0 && Godot.FileAccess.FileExists(e.Portas)
+			? PortasDaZona.Parse(Godot.FileAccess.GetFileAsString(e.Portas)) : [];
+		portas.AddRange(Bairros.Portas(e.Zona));
+		foreach (PortaDoMapa d in portas)
 		{
 			if (!ResourceLoader.Exists(d.Arte)) continue;
 			Porta p = Porta.Criar(d);
 			_portas.AddChild(p);
 			_portasPorCelula[(d.X, d.Y)] = p;
 		}
+
+		// (2026-12-15, o pedido 393) A zona pode ter terminado de carregar depois do retrato. O estrago ainda vem por cima.
+		if (GameClient.Instance is { } cli && cli.Zone.Name == e.Zona && Bairros.De(e.Zona).Count > 0)
+			foreach (var (x, y) in cli.PortasAbertasNoMapa)
+				if (Bairros.CasaEm(e.Zona, x, y)?.Porta == (x, y) && _portasPorCelula.TryGetValue((x, y), out var porta))
+				{
+					_colisao?.Abrir(x, y);
+					_veu.Mapa?.Abrir(x, y);
+					porta.Definir(aberta: true, animar: false);
+				}
 	}
 
 	/// <summary>
@@ -4262,6 +4295,21 @@ public partial class World : Node2D
 	}
 
 	/// <summary>
+	/// (2026-12-12, o pedido 367) O SERVIDOR TIROU A MINHA TAG (`S2C.FimDoCombate`): eu matei quem estava em combate comigo. O espelho cai
+	/// na hora e a musica de luta para -- o mesmo `PararCamada` da queda pelo relogio (no `_Process`), assinado com outro motivo, e o
+	/// mesmo respeito ao perigo do chao, que segura a trilha de combate. A regra mora no servidor (`GameServer.SairDoCombateAoMatar`) e
+	/// aqui so se obedece: o pacote vem pelo canal ordenado do `S2C.Hit`, no tique seguinte ao abate, entao o golpe fatal que acabou de
+	/// rearmar o espelho ja passou por aqui. Com a tag no chao nao ha o que parar, nem o que escrever no diario.
+	/// </summary>
+	private void FimDoCombateDoServidor()
+	{
+		if (_lutaAte <= 0 || RoboDeTrilha.FimDoCombateSurdoDeTeste) return;   // a contraprova do robo (`--fimdecombatesurdo`): falsa em jogo
+		_lutaAte = 0;   // o espelho da tag, no chao
+		if (!CombateSeguradoPeloPerigo)
+			AudioDirector.Instance?.PararCamada(AudioDirector.Camada.Combate, "o servidor tirou a tag: o alvo morreu");
+	}
+
+	/// <summary>
 	/// O relato de um golpe, vindo do servidor. Aqui NAO se calcula nada -- o resultado ja
 	/// veio decidido. O que este metodo faz e traduzir o desfecho no que o jogador sente:
 	/// piscada, som e a musica de combate entrando.
@@ -4653,6 +4701,7 @@ public partial class World : Node2D
 		DizerOsNascidos();
 
 		TickDoEspectador(delta);
+		VerACasaDoBairro();
 		AtualizarNaveObservada();   // (2026-10-18) o casco desenhado no olho de quem observa uma nave sem piloto
 		TickDoTremor(delta);
 		TickDaAgonia();
@@ -7445,6 +7494,19 @@ public partial class World : Node2D
 		MarcarNaCena(escolhido);
 	}
 
+	/// <summary>
+	/// (2026-12-11, o pedido 368) SOLTA O ALVO PELA TECLA: o 2o toque rapido no `travar_alvo` (`LocalPlayer.LerMira`). O mesmo par do
+	/// duplo clique em mim mesmo (`DuploClique`): o servidor larga a mira e o anel sai do chao, com o "alvo solto." no chat -- que sai
+	/// mesmo sem alvo nenhum, e o jogador le que o gesto pegou. A fila da trava (`_ultimoDaTrava`) fica como esta: sem alvo, o toque
+	/// seguinte trava no mais perto de qualquer jeito (o `atual` do <see cref="TravarNoMaisPerto"/> e -1).
+	/// </summary>
+	public void SoltarOAlvo()
+	{
+		if (GameClient.Instance is not { } cli) return;
+		cli.SendAlvo(0);   // o servidor larga a mira (o `Mirar` com zero)
+		MarcarNaCena(0);   // o anel sai do chao, e o chat diz "alvo solto."
+	}
+
 	/// <summary>Os candidatos de um toque, reusada -- e a distancia vai AO QUADRADO (so serve pra ordenar).</summary>
 	private readonly List<(int Id, float Distancia)> _naTrava = [];
 
@@ -7544,7 +7606,8 @@ public partial class World : Node2D
 		v.MarcarFusao(FusaoDaZona(id));
 
 		// ============================ A COR DA CHAMA DESTE CORPO, ANTES DA FORMA ============================
-		// A ficha traz a cor sorteada no nascimento (`Appearance.CorAura`) e o node `Aura` e quem a
+		// A ficha traz a cor da aura -- (2026-12-11, o pedido 363) a do KI, pelo funil `CorDeAura.DaFicha` que o `Aura.CorPessoalDe`
+		// le; o NPC e os palcos de bancada trazem a deles no `Appearance.CorAura` -- e o node `Aura` e quem a
 		// guarda -- ele ja e o dono da resposta pra "de que cor e a chama deste corpo", e a
 		// `CargaVisual` e a cinematica leem dele.
 		//

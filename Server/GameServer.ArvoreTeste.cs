@@ -21,7 +21,8 @@ namespace Jandirus.Server;
 ///   * que o pacote `S2C.Skills` LEVA o estado das arvores -- montado pelo `MontarPacoteDeSkills` de
 ///     producao e desmontado com o `Protocol.LerEstadoDeSkills` que o CLIENTE usa -- e que um livro
 ///     que so recebeu esse pacote da o mesmo veredito que o do servidor;
-///   * que o verbo `skill_esquecer` reembolsa e encolhe a arvore em cascata, com aviso por skill.
+///   * que o verbo `skill_esquecer` encolhe a arvore em cascata, com aviso por skill -- e, desde 2026-12-09 (o
+///     pedido 357), NAO reembolsa: so o reset das skills pelas Esferas devolve os Marcos (a secao 3b).
 /// ==============================================================================
 ///
 ///     Godot --headless --path . --host --arvoreteste
@@ -61,6 +62,7 @@ public partial class GameServer
 			OFunilDaCompra(pl);
 			OPacote(pl);
 			OEsquecimento(pl);
+			OResetDasSkills(pl);   // (2026-12-09) o pedido 357
 			ODegrauQueAcendeEConcede();
 			OsMarcosDoBp();
 			AMeditacaoEAsSkillsDeKi();
@@ -161,8 +163,9 @@ public partial class GameServer
 				   && !vilao && aprendidas.Count == pl.Livro.Aprendidas.Count);
 		AfirmarArv("o pacote acabou exatamente onde o leitor parou (nenhum byte sobrando ou faltando)",
 				   r.EndOfData, $"{r.AvailableBytes} bytes sobrando");
-		AfirmarArv("a cauda fecha com as que NAO devolvem marco: nenhuma aqui, as cinco foram compradas pelo funil",
-				   semReembolso.Count == 0 && aprendidas.TrueForAll(pl.Livro.FoiComprada), string.Join(",", semReembolso));
+		AfirmarArv("a cauda fecha com as que NAO devolvem marco ao ser esquecidas: desde o pedido 357, TODAS -- as cinco, compradas pelo funil",
+				   semReembolso.Count == aprendidas.Count && aprendidas.TrueForAll(semReembolso.Contains) && aprendidas.TrueForAll(pl.Livro.FoiComprada),
+				   string.Join(",", semReembolso));
 		AfirmarArv("a cauda traz as arvores destravadas (Martial Skill)",
 				   destravadas.Contains("/datum/skill/tree/MartialSkill"), string.Join(",", destravadas));
 		AfirmarArv("...e o estado de cada arvore possuida, com tier, investido e proximo degrau",
@@ -202,13 +205,19 @@ public partial class GameServer
 	// =====================================================================
 	private void OEsquecimento(ServerPlayer pl)
 	{
-		GD.Print("[arvores] -- 3) O ESQUECIMENTO: skill_esquecer reembolsa e a arvore encolhe em cascata");
+		GD.Print("[arvores] -- 3) O ESQUECIMENTO: skill_esquecer encolhe a arvore em cascata -- e NAO reembolsa (o pedido 357)");
 
+		// (2026-12-09, o pedido 357) ATE AQUI CADA ESQUECIDA DEVOLVIA O SEU MARCO (e esta secao contava 4 -> 9). O dono: *"faca com q n de
+		// pra rembolsar milestone das skills somente se usar as esferas pra resetar as skills"* -- os marcos ficam em 4 do comeco ao fim
+		// desta secao, e o reset que os devolve e a 3b.
 		int marcos = pl.Livro.MarcosLivres;
 		EscutaDeAvisos = [];
 		VerboEsquecerSkill(pl, ArvQingqong);
-		AfirmarArv("esquecer Light Skill devolve 1 marco", pl.Livro.MarcosLivres == marcos + 1 && !pl.Livro.Sabe(ArvQingqong),
+		AfirmarArv("esquecer Light Skill NAO devolve o marco dela (o pedido 357)", pl.Livro.MarcosLivres == marcos && !pl.Livro.Sabe(ArvQingqong),
 				   $"{marcos} -> {pl.Livro.MarcosLivres}");
+		AfirmarArv("...e o aviso diz que ela nao devolve, e por onde os Marcos voltam (o desejo de resetar as skills)",
+				   EscutaDeAvisos.Exists(a => a.Contains("não devolve marco") && a.Contains("desejo de resetar as skills")),
+				   string.Join(" | ", EscutaDeAvisos));
 		AfirmarArv("...o Body caiu pra 5 investidos e continua no tier 2 (o Afterimage conta 2)",
 				   pl.Livro.Arvore(ArvBody) is { Investido: 5, Tier: 2 },
 				   $"{pl.Livro.Arvore(ArvBody)?.Investido}/{pl.Livro.Arvore(ArvBody)?.Tier}");
@@ -224,14 +233,58 @@ public partial class GameServer
 		AfirmarArv("...com aviso nomeando o Afterimage ('nao sustenta')",
 				   EscutaDeAvisos.Exists(a => a.Contains("Afterimage") && a.Contains("sustenta")),
 				   string.Join(" | ", EscutaDeAvisos));
-		AfirmarArv("...e os marcos voltaram todos menos o da Basic Training (10 - 1 = 9)",
-				   pl.Livro.MarcosLivres == 9, $"{pl.Livro.MarcosLivres}");
+		AfirmarArv("...e NENHUM marco voltou: nem os das tres esquecidas, nem os 2 do Afterimage que caiu junto (continuam 4; o pedido 357)",
+				   pl.Livro.MarcosLivres == 4, $"{pl.Livro.MarcosLivres}");
 
 		EscutaDeAvisos = [];
 		VerboEsquecerSkill(pl, ArvAfterimage);
 		AfirmarArv("esquecer o que nao se sabe e recusado sem mexer em marco",
-				   pl.Livro.MarcosLivres == 9 && EscutaDeAvisos.Exists(a => a.Contains("nao sabe")),
+				   pl.Livro.MarcosLivres == 4 && EscutaDeAvisos.Exists(a => a.Contains("nao sabe")),
 				   string.Join(" | ", EscutaDeAvisos));
+	}
+
+	// =====================================================================
+	// 3b) O RESET DAS SKILLS -- (2026-12-09) o pedido 357
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-09, o pedido 357) O RESET DAS SKILLS pelo efeito de producao (`ResetarAsSkills`, o que o desejo "Resetar as skills"
+	/// chama): esquece TODA skill comprada com Marcos e devolve o custo de cada uma; a que entrou de presente fica. O pedido ao dragao (a
+	/// janela, a recusa que nao gasta o pedido) e das bancadas `desejo` e `menudragao`.
+	/// </summary>
+	private void OResetDasSkills(ServerPlayer pl)
+	{
+		GD.Print("[arvores] -- 3b) O RESET DAS SKILLS (o pedido 357): as compradas saem e os Marcos delas voltam; a dada fica");
+
+		int totais = pl.Livro.MarcosTotais;
+		Aprender(pl, ArvEvasive);
+		Aprender(pl, ArvDrills);
+		Aprender(pl, ArvQingqong);
+		pl.Livro.Dar(ArvAfterimage);   // de presente (um admin, um degrau): nao foi comprada
+		AplicarEfeitos(pl);
+		int livres = pl.Livro.MarcosLivres;
+		double bodyskill = pl.Ficha.bodyskill;
+		AfirmarArv("(montagem) recompradas as tres (4 - 3 = 1 livre), com a Basic Training da secao 1 e o Afterimage DADO",
+				   livres == 1 && pl.Livro.Sabe(ArvTraining) && pl.Livro.Sabe(ArvEvasive) && pl.Livro.Sabe(ArvDrills) && pl.Livro.Sabe(ArvQingqong)
+				   && pl.Livro.Sabe(ArvAfterimage) && !pl.Livro.FoiComprada(ArvAfterimage),
+				   $"{livres} livre(s)");
+
+		List<string> leva = OResetLeva(pl);
+		AfirmarArv("o reset leva as quatro compradas (Basic Training, Evasion, Drills, Light Skill) e nao a dada",
+				   leva.Count == 4 && leva.Contains(ArvTraining) && leva.Contains(ArvEvasive) && leva.Contains(ArvDrills)
+				   && leva.Contains(ArvQingqong) && !leva.Contains(ArvAfterimage),
+				   string.Join(",", leva));
+
+		(List<string> esquecidas, int voltaram) = ResetarAsSkills(pl);
+		AfirmarArv("**O RESET DEVOLVE OS MARCOS DAS COMPRADAS**: esqueceu as quatro e devolveu os 4 delas (1 + 4 = 5 livres; o total nao mexe)",
+				   esquecidas.Count == 4 && voltaram == 4 && pl.Livro.MarcosLivres == 5 && pl.Livro.MarcosTotais == totais
+				   && !pl.Livro.Sabe(ArvTraining) && !pl.Livro.Sabe(ArvEvasive) && !pl.Livro.Sabe(ArvDrills) && !pl.Livro.Sabe(ArvQingqong),
+				   $"{esquecidas.Count} esquecida(s), +{voltaram}, {pl.Livro.MarcosLivres} livre(s), total {totais} -> {pl.Livro.MarcosTotais}");
+		AfirmarArv("...e o Afterimage, que ninguem comprou, FICOU (nem caiu com o Body de volta ao tier 1)",
+				   pl.Livro.Sabe(ArvAfterimage), string.Join(",", pl.Livro.Aprendidas));
+		AfirmarArv("...e os efeitos foram reaplicados sem as compradas (o bodyskill desceu)",
+				   pl.Ficha.bodyskill < bodyskill, $"{bodyskill} -> {pl.Ficha.bodyskill}");
+		AfirmarArv("...e um segundo reset nao tem o que levar (a dada nao conta)", OResetLeva(pl).Count == 0,
+				   string.Join(",", OResetLeva(pl)));
 	}
 
 	// =====================================================================

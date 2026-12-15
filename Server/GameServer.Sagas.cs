@@ -278,7 +278,8 @@ public partial class GameServer
 			if (quem != null && est.MarcoBatidoPor.Length == 0)
 			{
 				est.MarcoBatidoPor = quem.Name;
-				est.MarcoBatidoComBp = quem.Ficha.BP;
+				est.MarcoBatidoComBp = BpGanhoProMarco(quem.Ficha, quem.Race);
+				est.MarcoPeloGanho = true;   // (2026-12-08, o pedido 325)
 				SalvarSagas();
 			}
 
@@ -314,7 +315,13 @@ public partial class GameServer
 			if (!EhJogador(pl) || pl.Ficha.dead) continue;
 
 			// **BP BASE**, e nao `expressedBP`. Armadilha 6 da PARTE 3: o expresso e outra escala.
-			if (pl.Ficha.BP < elo.GatilhoBp) continue;
+			// (2026-12-08, o pedido 325) ...E SO O QUE ELE GANHOU DEPOIS DE NASCER -- o dono:
+			//   "e faca o bp q da o gatilho das sagas n ser baseado no bp inicial dos personagens e sim baseado no bp ganho por eles, entao
+			//   freeza em vegeta vem quando algum saiyajin treinando ganha 10k de bp em treino, saga raditz quando alguem na terra treinando
+			//   ganha 500 de bp, pq se nao se alguem spawna de lssj, o server automaticamente ja comeca a saga do freeza em vegeta, e vira tudo
+			//   uma bagunca"
+			// O Lendario nasce com ate ~21 mil (a semente da classe e 10 mil) e passava os 10 mil do Freeza de Vegeta no parto.
+			if (BpGanhoProMarco(pl.Ficha, pl.Race) < elo.GatilhoBp) continue;
 			if (!ContaProMarco(pl, elo.GatilhoRaca)) continue;
 			// (2026-11-01, o pedido 210) ...e, quando o elo pede, SO QUEM ESTA NO PLANETA DELE -- o dono: *"quando um jogador na terra bater 500 de
 			// bp"*. O registro (`MarcoBatidoPor`) sai daqui tambem, entao ele so anota quem bateu o marco la.
@@ -331,8 +338,34 @@ public partial class GameServer
 	/// </summary>
 	internal static bool MarcoSoDeQuemEstaAquiDeTeste;
 
+	/// <summary>
+	/// (2026-12-08, o pedido 325) O BP QUE CONTA PRO MARCO: o que o personagem GANHOU depois de nascer -- o BP base menos o
+	/// `Fighter.bpDeNascimento` (gravado no <see cref="MarcarONascimento"/>). O personagem de antes do pedido (-1) desconta o TETO do
+	/// nascimento da raca e da classe dele (<see cref="TetoDoNascimento"/>): o nascido grande nao bate o marco pelo parto, e quem
+	/// treinou perde no maximo o que a semente dele podia dar. Nunca negativo.
+	/// </summary>
+	internal double BpGanhoProMarco(Jandirus.Core.Stats.Fighter f, string raca) =>
+		Math.Max(0, f.BP - (f.bpDeNascimento >= 0 ? f.bpDeNascimento : TetoDoNascimento(raca, f.Class)));
+
+	/// <summary>(2026-12-08, o pedido 325) O nascimento do personagem novo: tudo o que ele tem ao entrar no mundo. Chamado no
+	/// `CreateChar`, depois do eco da reencarnacao.</summary>
+	internal static void MarcarONascimento(Jandirus.Core.Stats.Fighter f) => f.bpDeNascimento = f.BP;
+
+	private readonly Dictionary<(string, string), double> _tetosDoNascimento = [];
+
+	/// <summary>(2026-12-08, o pedido 325) O teto do BP de nascimento de uma raca e classe, pelo mesmo genoma do
+	/// `Birth.Nascer`. Sem o catalogo de racas (bancada sem dados), 0: conta o BP inteiro, o jogo de antes.</summary>
+	private double TetoDoNascimento(string raca, string classe)
+	{
+		if (_racas == null) return 0;
+		if (_tetosDoNascimento.TryGetValue((raca, classe), out double teto)) return teto;
+		var genoma = Jandirus.Core.Races.Genome.Pure(Jandirus.Core.Races.RaceCatalog.ProtoDoCorpo(raca));
+		genoma.Class = classe;
+		return _tetosDoNascimento[(raca, classe)] = genoma.TetoDoStartingBp(genoma.Build(_racas.Protos));
+	}
+
 	private void DispararElo(EloDaSaga elo, EstadoDoElo est, ServerPlayer culpado) =>
-		DispararElo(elo, est, culpado.Name, culpado.Ficha.BP);
+		DispararElo(elo, est, culpado.Name, BpGanhoProMarco(culpado.Ficha, culpado.Race));
 
 	/// <summary>(2026-10-18) O disparo pelo NOME: quem bateu o marco pode estar fora do jogo agora (`EstadoDoElo.MarcoBatidoPor`).</summary>
 	private void DispararElo(EloDaSaga elo, EstadoDoElo est, string culpado, double bpDoCulpado)
@@ -390,7 +423,7 @@ public partial class GameServer
 		ErguerANaveDoElo(elo, est);
 
 		AnunciarNoMundo(elo.AnuncioDoMarco.Replace("{dias}", primeiraChegada.ToString()));
-		GD.Print($"[server] SAGA '{elo.Id}' disparada por {culpado} (BP {bpDoCulpado:N0}) | "
+		GD.Print($"[server] SAGA '{elo.Id}' disparada por {culpado} (BP ganho {bpDoCulpado:N0}) | "
 			   + $"media {media:N0} | BP pinado: "
 			   + string.Join(" / ", est.Chefes.Select(c => $"{c.Molde} {c.Bps.FirstOrDefault():N0}")));
 
@@ -742,6 +775,16 @@ public partial class GameServer
 			// comece quando o bp seja 20m e nao 5m"*), e um save de antes pode ter anotado quem bateu os 5M enquanto a cadeia esperava a vez
 			// dela: sem estas linhas a saga dispararia pelo REGISTRO, com um BP que ja nao e o marco. Apagado, quem estiver acima do marco de
 			// agora e procurado de novo no disco, logo abaixo.
+			// (2026-12-08, o pedido 325) O REGISTRO DE ANTES DO PEDIDO NAO VALE: ele contava o BP inteiro, e o nascido grande (o Lendario,
+			// o Golden Apple) batia o marco no parto. Apagado UMA vez, quem ganhou o marco e procurado de novo no disco, logo abaixo.
+			if (!est.Disparou && est.MarcoBatidoPor.Length > 0 && !est.MarcoPeloGanho)
+			{
+				GD.Print($"[server] sagas: o registro do marco de '{elo.Id}' ({est.MarcoBatidoPor}) e de antes do marco pelo BP ganho -- nao "
+						 + "vale mais");
+				est.MarcoBatidoPor = "";
+				est.MarcoBatidoComBp = 0;
+				mudou = true;
+			}
 			if (!est.Disparou && est.MarcoBatidoPor.Length > 0 && est.MarcoBatidoComBp < elo.GatilhoBp && !RegistroVelhoValeDeTeste)
 			{
 				GD.Print($"[server] sagas: o registro do marco de '{elo.Id}' ({est.MarcoBatidoPor}, BP {est.MarcoBatidoComBp:N0}) e de antes "
@@ -760,8 +803,9 @@ public partial class GameServer
 				if (bp < elo.GatilhoBp || !RacaContaProMarco(raca, elo.GatilhoRaca)) continue;
 				est.MarcoBatidoPor = nome;
 				est.MarcoBatidoComBp = bp;
+				est.MarcoPeloGanho = true;   // (2026-12-08, o pedido 325) o `bp` do disco ja e o ganho
 				mudou = true;
-				GD.Print($"[server] sagas: o marco de '{elo.Id}' ja tinha sido batido por {nome} (BP {bp:N0}, no disco) -- a saga comeca na vez dela");
+				GD.Print($"[server] sagas: o marco de '{elo.Id}' ja tinha sido batido por {nome} (BP ganho {bp:N0}, no disco) -- a saga comeca na vez dela");
 				break;
 			}
 		}
@@ -773,19 +817,63 @@ public partial class GameServer
 	/// <summary>
 	/// (2026-10-18) OS PERSONAGENS GRAVADOS -- nome, raca e BP BASE -- de toda conta do servidor. Os MORTOS ficam de fora (o marco e de quem
 	/// esta vivo, como no <see cref="ConferirMarcos"/>), e as contas de bancada tambem: o save de um servidor de verdade pode ter sobra de
-	/// bancada antiga, e um "bancada_x" de BP inventado nao pode disparar a saga de ninguem. Lido UMA vez, pela auditoria do boot.
+	/// bancada antiga, e um "bancada_x" de BP inventado nao pode disparar a saga de ninguem. Lido pela auditoria do boot e (2026-12-09, o
+	/// pedido 352) pelo reset de saga do admin, uma vez por clique, que deixa de fora quem esta no jogo agora (`semQuemEstaNoJogo`): o corpo
+	/// dele ja foi perguntado, e a copia do disco e a do ultimo salvamento -- pode ter o BP do bug que o admin acabou de tirar.
 	/// </summary>
-	private List<(string Nome, string Raca, double Bp)> QuemEstaNoDisco()
+	private List<(string Nome, string Raca, double Bp)> QuemEstaNoDisco(bool semQuemEstaNoJogo = false)
 	{
 		var l = new List<(string, string, double)>();
 		if (_store == null) return l;
 		foreach (AccountSave a in _store.Todas())
 		{
 			if (!DiscoComAsBancadasDeTeste && a.Conta.StartsWith("bancada", StringComparison.OrdinalIgnoreCase)) continue;
-			foreach (CharacterSave? s in a.Slots)
-				if (s is { Ficha.dead: false }) l.Add((s.Nome, s.Raca, s.Ficha.BP));
+			// (2026-12-09, o pedido 352) A CONTA BANIDA NAO CONTA: o admin bane quem abusou do bug, e a copia gravada dele, ainda acima do marco,
+			// traria a saga de volta -- no reset e a cada subida do servidor.
+			if (a.Banida) continue;
+			for (int vaga = 0; vaga < a.Slots.Length; vaga++)
+			{
+				if (a.Slots[vaga] is not { Ficha.dead: false } s) continue;
+				if (semQuemEstaNoJogo && !DiscoContaQuemEstaNoJogoDeTeste && EstaNoJogo(a.Conta, vaga)) continue;   // (o pedido 352)
+				l.Add((s.Nome, s.Raca, BpGanhoProMarco(s.Ficha, s.Raca)));   // (o pedido 325) o ganho
+			}
 		}
 		return l;
+	}
+
+	/// <summary>(2026-12-09, o pedido 352) Esta vaga desta conta tem corpo no mundo agora? Entao a ficha de verdade e a do corpo.</summary>
+	private bool EstaNoJogo(string conta, int vaga) =>
+		_players.Values.Any(p => p.Slot == vaga && string.Equals(p.Conta, conta, StringComparison.OrdinalIgnoreCase));
+
+	/// <summary>
+	/// (2026-12-09, o pedido 352) O PRIMEIRO PERSONAGEM GRAVADO -- de quem esta fora do jogo agora -- que passa do marco deste elo, pelo BP
+	/// GANHO e pela raca, como a auditoria do boot o procura. Nulo = ninguem. O elo contado num planeta (`GatilhoNoPlaneta`) nao se acha no
+	/// disco: quem saiu do jogo nao esta la agora (a regra do boot). Quem pergunta e o reset de saga do admin; a lista do disco e lida no
+	/// maximo uma vez por clique (`doDisco`).
+	/// </summary>
+	private (string Nome, double Bp)? QuemBateOMarcoNoDisco(EloDaSaga elo, ref List<(string Nome, string Raca, double Bp)>? doDisco)
+	{
+		if (elo.GatilhoNoPlaneta) return null;
+		doDisco ??= QuemEstaNoDisco(semQuemEstaNoJogo: true);
+		foreach ((string nome, string raca, double bp) in doDisco)
+			if (bp >= elo.GatilhoBp && RacaContaProMarco(raca, elo.GatilhoRaca)) return (nome, bp);
+		return null;
+	}
+
+	/// <summary>
+	/// (2026-12-09, o pedido 352) O REGISTRO DE QUEM BATEU O MARCO DESTE ELO AINDA VALE? So se quem o tem continua acima do marco AGORA. No
+	/// jogo, pelo corpo -- em qualquer lugar: o registro do elo contado num planeta foi escrito la (o Freeza de Namek que o heroi trouxe da
+	/// Terra continua dele em Namek). Fora do jogo, pela copia gravada, como a auditoria do boot a le (`QuemEstaNoDisco`): o personagem
+	/// apagado, o que morreu fora do jogo e o de conta banida nao se acham, e o registro deles cai. A raca nao se pergunta de novo: foi
+	/// conferida quando o registro foi escrito.
+	/// </summary>
+	private bool RegistroAindaVale(EloDaSaga elo, EstadoDoElo est, ref List<(string Nome, string Raca, double Bp)>? doDisco)
+	{
+		string nome = est.MarcoBatidoPor;
+		List<ServerPlayer> corpos = [.. _players.Values.Where(p => EhJogador(p) && p.Name == nome)];
+		if (corpos.Count > 0) return corpos.Exists(p => BpGanhoProMarco(p.Ficha, p.Race) >= elo.GatilhoBp);
+		doDisco ??= QuemEstaNoDisco(semQuemEstaNoJogo: true);
+		return doDisco.Exists(d => d.Nome == nome && d.Bp >= elo.GatilhoBp);
 	}
 
 	/// <summary>DEFEITO INJETADO (`--chefesteste`): o boot nao audita as sagas -- o jogo de antes. Lido pela <see cref="AuditarSagasNoBoot"/>. Falso em jogo, sempre.</summary>
@@ -808,6 +896,12 @@ public partial class GameServer
 	/// tocar no save de ninguem. Falso em jogo, sempre.
 	/// </summary>
 	internal static bool DiscoComAsBancadasDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (`--chefesteste`, familia R, 2026-12-09, o pedido 352): o reset de saga do admin le no disco tambem quem esta no jogo --
+	/// a copia do ultimo salvamento, que pode ter o BP que o admin acabou de tirar. Lido pelo <see cref="QuemEstaNoDisco"/>. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool DiscoContaQuemEstaNoJogoDeTeste;
 
 	/// <summary>
 	/// DEFEITO INJETADO (`--chefesteste`): a forma nova do chefe so vai pro disco no proximo evento da cadeia -- o jogo de antes. Lido pelo
@@ -1086,6 +1180,7 @@ public partial class GameServer
 	/// </summary>
 	private bool ChefeQueNaoSeAbsorve(ServerPlayer o)
 	{
+		if (EhOBrolyDeVampa(o) && o.Papel!.Proximo != null) return true;   // (2026-12-15, o pedido 394) a absorcao nao pula as fases
 		if (o.Papel is not { DaSaga: true, Proximo: not null }) return false;
 		foreach (EloDaSaga elo in _cadeia)
 			if (_sagas.Do(elo.Id) is { Fase: FaseDaSaga.EmCurso } est && est.Chefes.Exists(c => c.Corpo == o.Id && c.Fase == FaseDoChefe.NoMundo))
@@ -1155,9 +1250,11 @@ public partial class GameServer
 	/// O MATADOR E O `UltimoAgressor`, que e o funil unico de agressao deste port (`MarcarAgressao`).
 	/// O original faz a mesma pergunta pelo `lastDamager` e tem um plano B -- o jogador em combate mais
 	/// perto (`bev_resolve_killer`, :245) -- pra o caso de o golpe final ter vindo por um caminho que
-	/// nao registra autor. Aqui esse plano B seria remendo: o caminho que nao registra autor e um
-	/// defeito conhecido (o dano por PROJETIL escreve `UltimoAgressor` por fora do funil), e o conserto
-	/// e no funil, nao numa heuristica de proximidade que acertaria a pessoa errada em silencio.
+	/// nao registra autor. Aqui esse plano B seria remendo: o caminho que nao registra autor e defeito, e o
+	/// conserto e no funil, nao numa heuristica de proximidade que acertaria a pessoa errada em silencio --
+	/// como foi com o dano por PROJETIL de ki, que escrevia o `UltimoAgressor` por fora do funil e passou por ele
+	/// (2026-12-10, o pedido 379). O de ARMA continua escrevendo por fora -- (2026-12-11, o pedido 380) o dono
+	/// quis so o ki --, e escreve o autor, que e o que se le aqui.
 	/// ==============================================================================================
 	///
 	/// SEM MATADOR, NINGUEM RECEBE -- e o console diz. Um chefe que morre de queda, de sol ou nas maos

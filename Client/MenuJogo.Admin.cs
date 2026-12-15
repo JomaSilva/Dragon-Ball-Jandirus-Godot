@@ -66,6 +66,22 @@ public partial class MenuJogo
 	private bool _pediGanhoDaSaga;
 	private int _ganhoDaSagaVez;
 
+	/// <summary>
+	/// (2026-12-08, o pedido 323) O BP inicial de raca e classe como o servidor respondeu ("1"/"0"), se ja perguntei nesta sessao, e quantas
+	/// respostas chegaram (pra assinatura da aba) -- a mesma razao dos ganhos ate a derrota do Vegeta, logo acima.
+	/// </summary>
+	private string? _bpInicialVisto;
+	private bool _pediBpInicial;
+	private int _bpInicialVez;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 369) As escolhas do proximo mundo como o servidor respondeu (os quatro valores, na ordem das chaves), se ja
+	/// perguntei nesta sessao, e quantas respostas chegaram (pra assinatura da aba) -- a razao do BP inicial, logo acima.
+	/// </summary>
+	private string[]? _proximoMundoVisto;
+	private bool _pediProximoMundo;
+	private int _proximoMundoVez;
+
 	/// <summary>O clima escolhido no painel de admin, e a forca dele. Sobrevivem ao redesenho.</summary>
 	// Nasce em `Limpo`: quem abre esta aba quase sempre quer TIRAR o clima (ver o Oozaru, que so
 	// aparece com a lua livre), nao por chuva. Por chuva e a excecao, e a excecao pode dar um clique.
@@ -565,6 +581,9 @@ public partial class MenuJogo
 		// ------------------------------------------------- (2026-12-06, o pedido 300) os ganhos ate a derrota do Vegeta
 		PainelDoGanhoDaSaga(cli);
 
+		// ------------------------------------------------- (2026-12-08, o pedido 323) o BP inicial de raca e classe
+		PainelDoBpInicial(cli);
+
 		// ------------------------------------------------- os planetas destruidos
 		PainelDosPlanetasDestruidos(cli);
 
@@ -768,6 +787,101 @@ public partial class MenuJogo
 	internal static string LinhaDoGanhoDaSaga(double porcento, bool valendo) =>
 		$"Hoje: {Jandirus.Server.GameServer.PorcentoEscrito(porcento)}% -- "
 		+ (valendo ? "o corte está valendo agora (o Vegeta ainda não foi derrotado)." : "o corte não está valendo agora: os ganhos estão inteiros.");
+
+	/// <summary>
+	/// (2026-12-08, o pedido 323) O BP INICIAL DE RACA E CLASSE -- o dono: *"e adicione uma opcao na aba de adm q desativa ou ativa bp inicial de racas e cla
+	/// sses, assim ao desativar TODO MUNDO comeca com 10 de bp n importa a classe ou raca"*. O bit de agora vem do servidor pelas escolhas
+	/// (o verb `admin_bp_inicial` sem argumento responde "1" ligado, "0" desligado), SEM pacote novo; o botao manda o verb com o
+	/// contrario do que vale. No molde do cartao dos ganhos ate a derrota do Vegeta (<see cref="PainelDoGanhoDaSaga"/>). Ver
+	/// `Server/GameServer.BpInicial.cs`.
+	/// </summary>
+	private void PainelDoBpInicial(GameClient cli)
+	{
+		VBoxContainer corpo = Cartao("BP inicial de raça e classe");
+		Nota("Desligado, todo personagem que nascer daqui pra frente começa com 10 de BP, qualquer que seja a raça ou a classe. Quem já "
+			 + "existe não muda.", corpo);
+		if (_bpInicialVisto is not { } visto)
+		{
+			Nota("perguntando ao servidor...", corpo);
+			if (!_pediBpInicial) { _pediBpInicial = true; cli.SendVerbo(Jandirus.Server.GameServer.VerboDoBpInicial); }
+			return;
+		}
+		bool ligado = visto != "0";
+		Nota(LinhaDoBpInicial(ligado), corpo);
+		var linha = new HBoxContainer();
+		linha.AddThemeConstantOverride("separation", 6);
+		var trocar = new Button { Text = ligado ? "Desligar" : "Ligar", TooltipText = "grava no servidor e vale na hora, pra todo mundo" };
+		trocar.Pressed += () => cli.SendVerbo(Jandirus.Server.GameServer.VerboDoBpInicial, ligado ? "0" : "1");
+		// os outros admins leem a mudanca no chat; o cartao deles pergunta de novo por aqui
+		var atualizar = new Button { Text = "Atualizar", TooltipText = "pergunta ao servidor se está ligado agora" };
+		atualizar.Pressed += () => cli.SendVerbo(Jandirus.Server.GameServer.VerboDoBpInicial);
+		linha.AddChild(trocar);
+		linha.AddChild(atualizar);
+		corpo.AddChild(linha);
+	}
+
+	/// <summary>(2026-12-08, o pedido 323) A resposta do bit, guardada quando CHEGA -- a razao do <see cref="AoEscolhasDoGanhoDaSaga"/>.</summary>
+	private void AoEscolhasDoBpInicial(string verbo)
+	{
+		if (verbo != Jandirus.Server.GameServer.VerboDoBpInicial || GameClient.Instance?.Escolhas is not { Itens.Count: > 0 } resposta) return;
+		_bpInicialVisto = resposta.Itens[0];
+		_bpInicialVez++;
+		AoContas();
+	}
+
+	/// <summary>(2026-12-08, o pedido 323) A linha do bit no cartao -- o robo `--diagipecustos` a compara com o bit do servidor.</summary>
+	internal static string LinhaDoBpInicial(bool ligado) => ligado
+		? "Hoje: ligado -- cada personagem novo nasce com o BP da raça e da classe dele."
+		: "Hoje: desligado -- todo personagem novo nasce com 10 de BP.";
+
+	/// <summary>
+	/// (2026-12-11, o pedido 369) O CARTAO "O PROXIMO MUNDO", dentro da Zona de Perigo e antes do "Preparar limpeza": as quatro escolhas que
+	/// a proxima limpeza usa (o campeao do wipe, o BP inicial, as racas e o Planeta Vegeta), uma fileira cada, com o "Mudar" que manda o verb
+	/// com o valor seguinte. Pergunta sozinho uma vez e guarda a resposta quando ela CHEGA -- o molde do <see cref="PainelDoBpInicial"/>.
+	/// Ver `Server/GameServer.Limpeza.cs`.
+	/// </summary>
+	private void PainelDoProximoMundo(GameClient cli, VBoxContainer corpo)
+	{
+		corpo.AddChild(Titulo("O próximo mundo", Tema.Texto, 13));
+		Nota("Vale só pra próxima limpeza total: depois dela, cada escolha volta a como hoje.", corpo);
+		if (_proximoMundoVisto is not { Length: 4 } visto)
+		{
+			Nota("perguntando ao servidor...", corpo);
+			if (!_pediProximoMundo) { _pediProximoMundo = true; cli.SendVerbo(Jandirus.Server.GameServer.VerboDoProximoMundo); }
+			return;
+		}
+		for (int i = 0; i < 4; i++)
+		{
+			string qual = Jandirus.Server.GameServer.ChavesDoProximoMundo[i], seguinte = ValorSeguinteDoProximoMundo(i, visto[i]);
+			var fileira = new HBoxContainer();
+			fileira.AddThemeConstantOverride("separation", 6);
+			fileira.AddChild(new Label
+			{
+				Text = Jandirus.Server.GameServer.FraseDoProximoMundo(qual, visto[i]), AutowrapMode = TextServer.AutowrapMode.WordSmart,
+				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+			});
+			var mudar = new Button { Text = "Mudar", TooltipText = Jandirus.Server.GameServer.FraseDoProximoMundo(qual, seguinte) };
+			mudar.Pressed += () => cli.SendVerbo(Jandirus.Server.GameServer.VerboDoProximoMundo, $"{qual} {seguinte}");
+			fileira.AddChild(mudar);
+			corpo.AddChild(fileira);
+		}
+		var atualizar = new Button { Text = "Atualizar" };
+		atualizar.Pressed += () => cli.SendVerbo(Jandirus.Server.GameServer.VerboDoProximoMundo);
+		corpo.AddChild(atualizar);
+	}
+
+	/// <summary>(2026-12-11, o pedido 369) O valor que o "Mudar" manda: o sim e o nao no campeao e no Vegeta; "-", "1", "0" e "-" de novo nos outros.</summary>
+	internal static string ValorSeguinteDoProximoMundo(int i, string agora) =>
+		i is 0 or 3 ? (agora == "0" ? "1" : "0") : agora switch { "-" => "1", "1" => "0", _ => "-" };
+
+	/// <summary>(2026-12-11, o pedido 369) A resposta das escolhas, guardada quando CHEGA -- a razao do <see cref="AoEscolhasDoGanhoDaSaga"/>.</summary>
+	private void AoEscolhasDoProximoMundo(string verbo)
+	{
+		if (verbo != Jandirus.Server.GameServer.VerboDoProximoMundo || GameClient.Instance?.Escolhas is not { Itens.Count: 4 } resposta) return;
+		_proximoMundoVisto = [.. resposta.Itens];
+		_proximoMundoVez++;
+		AoContas();
+	}
 
 	/// <summary>Um verb de admin que age sobre alguem precisa escolher na lista? Sem marca, ou com a marca em mim.</summary>
 	public static bool PrecisaEscolherAlvo(int alvoId, int meuId) => alvoId == 0 || alvoId == meuId;
@@ -1000,10 +1114,10 @@ public partial class MenuJogo
 	private void PainelDasSagas(GameClient cli)
 	{
 		VBoxContainer corpo = Cartao("Sagas");
-		Nota("Resetar recomeça a saga do marco: os chefes dela saem do mundo e a contagem em dias volta ao começo -- eles chegam de novo na "
-		   + "forma 1. Chegar agora pula os dias de aviso: os chefes a caminho chegam já (a saga que não começou dispara do marco e chega "
-		   + "na hora). Pular fecha a saga VENCIDA, com os chefes dela mortos (ninguém vira herói, e quem joga não ouve anúncio). As outras "
-		   + "sagas ficam como estão. Resetar e Pular pedem dois cliques: o primeiro pede a confirmação, o segundo faz.", corpo);
+		Nota("Resetar tira os chefes da saga do mundo e confere o marco de novo: se alguém já passou dele, ela recomeça do começo, na vez dela; se "
+		   + "ninguém passou, ela dorme até alguém passar. Chegar agora pula os dias de aviso: os chefes a caminho chegam já (a saga que não começou "
+		   + "dispara do marco e chega na hora). Pular fecha a saga VENCIDA, com os chefes dela mortos (ninguém vira herói, e quem joga não ouve "
+		   + "anúncio). As outras sagas ficam como estão. Resetar e Pular pedem dois cliques: o primeiro pede a confirmação, o segundo faz.", corpo);
 		var pedir = new Button { Text = "Ver as sagas", TooltipText = "pergunta ao servidor o estado de cada saga da cadeia" };
 		pedir.Pressed += () => cli.SendVerbo("admin_sagas", "");
 		corpo.AddChild(pedir);
@@ -1022,7 +1136,7 @@ public partial class MenuJogo
 				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
 			};
 			h.AddChild(rotulo);
-			Button b = BotaoDaSagaQueConfirma("Resetar", "Confirmar o reset?", "admin_saga_resetar", id, $"recomeça a saga \"{id}\" do marco");
+			Button b = BotaoDaSagaQueConfirma("Resetar", "Confirmar o reset?", "admin_saga_resetar", id, $"tira os chefes e confere o marco da saga \"{id}\"");
 			// A CHAVE VAI EM METADADO, como a do planeta: a bancada acha o botao DESTA saga por ela.
 			b.SetMeta("resetar_saga", id);
 			h.AddChild(b);
@@ -1215,6 +1329,9 @@ public partial class MenuJogo
 				+ "como desfazer. O botão abaixo NÃO apaga nada: ele só mostra a lista do que sumiria, com "
 				+ "contagem.", corpo);
 
+			// (2026-12-11, o pedido 369) O PROXIMO MUNDO, antes do botao: o que esta limpeza vai fazer com o mundo novo
+			PainelDoProximoMundo(cli, corpo);
+
 			var preparar = new Button
 			{
 				Text = "Preparar limpeza total do servidor...",
@@ -1357,6 +1474,10 @@ public partial class MenuJogo
 		// (2026-12-06, o pedido 300) E A RESPOSTA DOS GANHOS ATE A DERROTA DO VEGETA, pela mesma razao: ela chega pelas escolhas -- cada uma
 		// que chega (`AoEscolhasDoGanhoDaSaga`), e nao a que esta na lista agora: a das sagas pode ja ter tomado o lugar dela.
 		+ $"|{_ganhoDaSagaVez}"
+		// (2026-12-08, o pedido 323) E A RESPOSTA DO BP INICIAL DE RACA E CLASSE, pela mesma razao.
+		+ $"|{_bpInicialVez}"
+		// (2026-12-11, o pedido 369) E AS ESCOLHAS DO PROXIMO MUNDO, pela mesma razao.
+		+ $"|{_proximoMundoVez}"
 		// (2026-10-20) E O BOTAO DE SAGA ARMADO (o Resetar e o Pular de dois cliques): sem isto ele seguiria dizendo "Confirmar" depois de desarmar.
 		+ $"|{(Time.GetTicksMsec() < _gestoArmadoAteMs ? _gestoArmado : "")}"
 		// (2026-11-24, o pedido 246) E OS ARQUIVOS DE CONTA QUE NAO ABREM, pela mesma razao: a lista deles chega no `S2C.Contas` sem

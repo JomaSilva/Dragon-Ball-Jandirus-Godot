@@ -120,8 +120,13 @@ public sealed partial class GameServer
 		/// sao mudos. *"o bio parou de herdar"* devolve o port ao estado anterior a este trabalho, e
 		/// *"todo bio respira"* e o DM 1:1 (`statbiodroid.dm:51`) -- que **nao** e o que o dono
 		/// pediu. Sem poder injetar os dois, a familia 11 nao teria como provar que sabe reprovar.
+		///
+		/// (2026-12-08, o pedido 321) **E O SANGUE GUARDADO TAMBEM RESPONDE**, pela lista de agora: o bit e a resposta da lista do
+		/// dia do parto, e o Kai e o Demon entraram nela depois. O sangue (<see cref="Fighter.bio_racas_dna"/>, os doadores e os
+		/// pais deles, gravado no parto desde a v0.3.0) faz o bio de doador Kai ou Demon nascido antes respirar como o de agora.
+		/// O bit continua valendo pro bio de antes da v0.3.0, que nao tem o sangue gravado.
 		/// </summary>
-		public Func<Fighter, bool> FolegoDoDna = f => f.bio_dna_respira;
+		public Func<Fighter, bool> FolegoDoDna = f => f.bio_dna_respira || f.bio_racas_dna.Exists(Vacuo.RacaRespira);
 
 		/// <summary>A regra racial inteira -- o `spacebreather` do DM.</summary>
 		public Func<string?, string?, bool, bool, bool> Respira = Vacuo.RespiraNoVacuo;

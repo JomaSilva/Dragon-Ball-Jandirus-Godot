@@ -5,7 +5,7 @@ using Jandirus.Core.World;
 namespace Jandirus.Server;
 
 /// <summary>
-/// **A PROVA DO REFUGIO** -- as familias 8, 9, 10 e (v0.3.0) 11 da `--bercoprova`.
+/// **A PROVA DO REFUGIO** -- as familias 8, 9, 10, (v0.3.0) 11 e 12 e (2026-12-08, o pedido 317) 13 da `--bercoprova`.
 ///
 /// ============================ POR QUE ELAS EXISTEM, COM A FAMILIA 7 JA VERDE ============================
 /// A familia 7 mede os cinco estados do pedido do dono com **UM personagem** -- um Human que conquistou
@@ -1026,8 +1026,12 @@ public partial class GameServer
 					  $"RefugioNaTerra={pl.RefugioNaTerra} destino={pl.Zone.Name} @ ({pl.Pos.X:0},{pl.Pos.Y:0}) marco ({marco.X:0},{marco.Y:0})"
 				  + $" -- {porque4}");
 			GD.Print($"[bercoprova]      as frases da escolha e da volta: {string.Join("  ||  ", avisos)}");
-			Provar("...e as frases dizem a escolha e a volta pela Terra -- sem oferecer a Terra de novo a quem ja esta indo pra ela",
-					  avisos.Any(a => a.Contains("você escolhe a Terra")) && avisos.Any(a => a.Contains("Você volta pela Terra"))
+			// (2026-12-08, o pedido 317) MUDADA DE PROPOSITO: o corpo esta VIVO no mundo sorteado (a prova (3) o deixou la), e o verb
+			// agora o leva pra Terra na hora -- a frase e a do funil da volta, a mesma da morte, e a da escolha ("renasce nela") nao sai
+			// mais: ela prometeria uma volta que ja aconteceu.
+			Provar("...e a frase e a da volta pela Terra -- sem a da escolha, que prometeria renascer nela (o corpo vivo no mundo sorteado ja "
+				  + "foi, o pedido 317) e sem oferecer a Terra de novo a quem ja esta nela",
+					  avisos.Any(a => a.Contains("Você volta pela Terra")) && !avisos.Any(a => a.Contains("renasce nela"))
 					  && !avisos.Any(a => a.Contains("na Terra, o ponto de encontro")),
 					  string.Join("  ||  ", avisos));
 
@@ -1100,6 +1104,10 @@ public partial class GameServer
 			}
 
 			// ---- (10) A TERRA TAMBEM MORREU: a opcao some, e quem a escolheu volta pela vizinhanca ----
+			// (2026-12-08, o pedido 317) O CORPO ESCOLHE MORTO (de aureola no mundo sorteado, como o passe do Enma deixa): vivo, o verb
+			// agora o levaria pra Terra na hora (a prova (8) o deixou vivo no mundo sorteado), e a Terra morre logo abaixo com ele em
+			// cima. O que esta prova mede e o destino de quem a tinha escolhido, e nao onde o corpo esta.
+			pl.Ficha.dead = true;
 			ComandoDeRefugio(pl, "refugio", "terra");
 			bool escolheuAntes = pl.RefugioNaTerra;
 			if (!MatarPlanetaNoPalco(terra, "bercoprova: a Terra tambem"))
@@ -1190,5 +1198,273 @@ public partial class GameServer
 					  semCampo != json && !antigo.RefugioPerguntado, semCampo == json ? "o campo nao estava no JSON" : "");
 		}
 		finally { Recolher(pl); }
+	}
+
+	// =====================================================================
+	// 13) A TERRA ESCOLHIDA LEVA O CORPO VIVO (2026-12-08, o pedido 317)
+	// =====================================================================
+	/// <summary>
+	/// *"Mesmo botando pra spawnar na terra quando o seu planeta natal explode, o jogo ainda ta spawnando em um planeta aleatorio,
+	/// resolva pf"* (o dono, 2026-12-08).
+	///
+	/// ============================ O CORPO VIVO NO MUNDO QUE O JOGO SORTEOU ============================
+	/// A familia 11 prova a volta pela MORTE: escolhida a Terra, a morte pousa nela. O que ficava no planeta sorteado era o corpo
+	/// VIVO: o recem-nascido de raca sem natal (o nascimento nao tem escolha -- acorda no mundo vizinho que a semente dele sorteia)
+	/// e quem logava depois da explosao acordavam la, a tela abria, escolhiam a Terra e o corpo ficava -- agora e depois de relogar.
+	/// O PADRAO NAO MUDA (sem escolha, o mundo vizinho sorteado: a prova (3) da familia 11). O que muda: VIVO no mundo sorteado pra
+	/// ele e livre pra sair, o verb leva o corpo pra Terra na hora (`ComandoDeRefugio`), e o login de quem a escolheu e gravou la
+	/// acorda nela (`OndeEsteCorpoPodeAcordar`). As duas pontas, como em toda a casa: a escolha guardada e o corpo no chao, no marco.
+	/// ==================================================================================================
+	///
+	/// ============================ E O QUE CONTINUA PARADO (13c) ============================
+	/// Cada contra-exemplo com a montagem conferida antes: o corpo vivo noutro mundo, quem escolheu a vizinhanca, o MORTO (no mundo
+	/// sorteado e no Outro Mundo -- a Terra e a volta paga da morte, nunca uma volta de graca), quem nao pode sair agora (a espera
+	/// do torneio: fica, com a escolha guardada, e le por que), quem ja esta NA TERRA e a tem como mundo sorteado (a revisao: o Human
+	/// que nasceu perto de casa e perdeu a irma) e a Terra morta (o verb recusa, como sempre, e o login nao passa pelo funil). Os
+	/// mutantes do pedido 317 (`mutantes_317.py`) derrubam, cada um, as suas reguas.
+	/// =======================================================================================
+	/// </summary>
+	private void ATerraLevaOCorpoVivo()
+	{
+		GD.Print("[bercoprova] -- 13) A TERRA ESCOLHIDA LEVA O CORPO VIVO do mundo sorteado: na hora (o verb) e no login (o pedido 317)");
+
+		var namek = ZoneKey.Premade("Namek");
+		var terra = ZoneKey.Premade("Earth");
+		var outroMundo = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
+		var opcoes = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+		TorneioVivo? torneioAntes = _torneio;
+		var corpos = new List<ServerPlayer>();
+
+		// O NASCIMENTO DE VERDADE com Namek ja morta (`SaveDeBancada` passa pelo `AplicarBercoNoSave` de producao) e o pouso pelo
+		// caminho do `_Process`: o corpo acorda VIVO no mundo vizinho que a semente dele sorteia.
+		ServerPlayer NasceSemNamek(string nome)
+		{
+			CharacterSave salvo = SaveDeBancada(nome, "Namekian", LinhagemDe("Namekian"), "Normal", false, new Random(20261208));
+			ServerPlayer nascido = CorpoDoSave(salvo, FaixaDoRefugio);
+			nascido.Conta = ContaDoRefugio;   // assinatura propria: dominio e do PERSONAGEM (ver a familia 11)
+			corpos.Add(nascido);
+			PousarDeVerdade(nascido);
+			return nascido;
+		}
+
+		// O LOGIN DE VERDADE: o corpo vai pro DISCO (`DeJogador` -> JSON -> `ParaJogador`) e volta montado como o `Entrar` o monta,
+		// FORA do mundo -- o `OndeEsteCorpoPodeAcordar` roda antes de o corpo estar em `_players`.
+		ServerPlayer LoginDoDisco(ServerPlayer quem)
+		{
+			string noDisco = System.Text.Json.JsonSerializer.Serialize(AccountStore.DeJogador(quem, NowMs()), opcoes);
+			CharacterSave lido = System.Text.Json.JsonSerializer.Deserialize<CharacterSave>(noDisco, opcoes)!;
+			var volta = new ServerPlayer { Id = IdBaseDoBercoVivo + FaixaDoRefugio * 1000 + _bvCorpos++, Peer = null, LastInputMs = NowMs() };
+			AccountStore.ParaJogador(lido, volta);
+			volta.Conta = quem.Conta;
+			volta.Slot = quem.Slot;
+			volta.Zone = new ZoneKey(lido.ZonaTipo, lido.Zona, lido.ZonaSeed);
+			volta.Berco = BercoDe(lido);
+			corpos.Add(volta);
+			return volta;
+		}
+
+		using PalcoDeMortes palco = PalcoDeMortesDeBancada();   // Namek e a Terra voltam no fim do metodo
+		if (!MatarPlanetaNoPalco(namek, "bercoprova: a Terra leva o corpo vivo"))
+		{
+			Provar("(montagem) a injecao matou Namek (rodada do pedido 317)", false, "nao chegou a `Destruido` -- esta familia nao provaria nada");
+			return;
+		}
+		Vec2 marco = PontoDeNascimento(terra);
+		try
+		{
+			// ---- (13a) O RECEM-NASCIDO, VIVO NO MUNDO SORTEADO, ESCOLHE A TERRA: vai pra ela na hora ----
+			ServerPlayer novo = NasceSemNamek("Prova Terra Agora");
+			bool chaoA = PisouEmChao(novo, out string porqueA);
+			bool abre = DeveAbrirORefugio(novo, podeAbrir: true, pedidoDoJogador: false, escolha: EscolhaDeRefugio(novo).Escolha);
+			Provar("13a1. (o pedido 317) o RECEM-NASCIDO sem Namek acorda VIVO no mundo sorteado pra ele, e nao na Terra -- em chao, livre "
+				  + "pra sair, com a Terra de pe -- e a tela do refugio abriria pra ele",
+					  ZonaDoRefugioDe(novo) is { } sorteadoA && novo.Zone.Equals(sorteadoA) && !novo.Zone.Equals(terra) && !novo.Ficha.dead
+					  && chaoA && abre && !novo.RefugioNaTerra && PorQueNaoSaiDaqui(novo).Length == 0 && TerraServeDeRefugio(),
+					  $"zona={novo.Zone.Name} sorteado={ZonaDoRefugioDe(novo)?.Name} abre={abre} terra={TerraServeDeRefugio()} -- {porqueA}");
+
+			List<string> ditosA = OuvirEDevolver(() => ComandoDeRefugio(novo, "refugio", "terra"));
+			bool chaoA2 = PisouEmChao(novo, out string porqueA2);
+			GD.Print($"[bercoprova]      o que ele leu ao escolher: {string.Join("  ||  ", ditosA)}");
+			Provar("13a2. **ESCOLHENDO A TERRA VIVO NO MUNDO SORTEADO, O CORPO VAI PRA TERRA NA HORA** (o pedido 317) -- no marco de "
+				  + "nascimento dela, em chao de verdade, com a escolha guardada",
+					  novo.RefugioNaTerra && novo.Zone.Equals(terra) && chaoA2 && MesmoPonto(novo.Pos, marco),
+					  $"RefugioNaTerra={novo.RefugioNaTerra} zona={novo.Zone.Name} @ ({novo.Pos.X:0},{novo.Pos.Y:0}) marco ({marco.X:0},{marco.Y:0})"
+				  + $" -- {porqueA2}");
+			Provar("13a3. ...e o jogador le a frase da volta pela Terra, UMA vez -- sem a promessa de renascer nela, sem a 'proxima volta' e "
+				  + "sem a Terra oferecida de novo",
+					  ditosA.Count(a => a.Contains("Você volta pela Terra")) == 1
+					  && !ditosA.Any(a => a.Contains("renasce nela") || a.Contains("próxima volta") || a.Contains("na Terra, o ponto de encontro")),
+					  string.Join("  ||  ", ditosA));
+
+			ServerPlayer relogadoA = LoginDoDisco(novo);
+			Provar("13a4. ...e a escolha e a Terra vao pro DISCO e voltam (`DeJogador` -> JSON -> `ParaJogador`) -- o save ja diz Terra, no "
+				  + "marco dela",
+					  relogadoA.RefugioNaTerra && relogadoA.Zone.Equals(terra) && MesmoPonto(relogadoA.Pos, marco),
+					  $"RefugioNaTerra={relogadoA.RefugioNaTerra} zona={relogadoA.Zone.Name} @ ({relogadoA.Pos.X:0},{relogadoA.Pos.Y:0})");
+			Recolher(novo);   // fora da Terra antes de ela morrer (13c7)
+
+			// ---- (13b) O LOGIN: quem escolheu a Terra e GRAVOU VIVO no mundo sorteado acorda nela ----
+			ServerPlayer gravou = NasceSemNamek("Prova Terra Login");
+			gravou.RefugioNaTerra = true;   // a escolha de antes do conserto, que nao movia o corpo -- o save de quem relatou
+			ServerPlayer entrando = LoginDoDisco(gravou);
+			bool montouB = ZonaDoRefugioDe(entrando) is { } sorteadoB && entrando.Zone.Equals(sorteadoB) && entrando.RefugioNaTerra
+				&& !entrando.Ficha.dead && TerraServeDeRefugio();
+			string gravadoB = entrando.Zone.Name;
+			List<string> ditosB = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(entrando));
+			bool chaoB = PisouEmChao(entrando, out string porqueB);
+			Provar("13b. **QUEM ESCOLHEU A TERRA E GRAVOU VIVO NO MUNDO SORTEADO ACORDA NA TERRA** (o pedido 317) -- o login "
+				  + "(`OndeEsteCorpoPodeAcordar`, a porta do `Entrar`), no marco dela",
+					  montouB && entrando.Zone.Equals(terra) && MesmoPonto(entrando.Pos, marco) && chaoB,
+					  $"montagem={montouB} gravado={gravadoB} acordou={entrando.Zone.Name} @ ({entrando.Pos.X:0},{entrando.Pos.Y:0}) -- {porqueB}"
+				  + $" || {string.Join("  ||  ", ditosB)}");
+			Recolher(gravou);
+
+			// ---- (13c) O QUE CONTINUA PARADO -- cada contra-exemplo com a montagem conferida antes ----
+			// (1) VIVO NOUTRO MUNDO: o pre-feito vivo mais longe de Namek (fora a Terra), na bandeira dele
+			ServerPlayer fora = NasceSemNamek("Prova Terra Fora");
+			PlanetaNoEspaco longe = PreFeitoLongeDe("Namek", tambemNao: terra.Name);
+			ZoneKey zonaLonge = Espaco.ZonaDe(longe);
+			MoveToZone(fora.Id, zonaLonge, BandeiraEm(longe));
+			Vec2 posFora = fora.Pos;
+			bool montouC1 = ZonaDoRefugioDe(fora) is { } sorteadoC1 && !sorteadoC1.Equals(zonaLonge) && fora.Zone.Equals(zonaLonge)
+				&& !fora.Ficha.dead && PorQueNaoSaiDaqui(fora).Length == 0 && TerraServeDeRefugio();
+			List<string> ditosC1 = OuvirEDevolver(() => ComandoDeRefugio(fora, "refugio", "terra"));
+			ServerPlayer foraNoLogin = LoginDoDisco(fora);
+			List<string> loginC1 = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(foraNoLogin));
+			Provar("13c1. (contra-exemplo) quem escolhe a Terra VIVO NOUTRO MUNDO nao se move -- nem pelo verb, nem pelo login -- e a escolha "
+				  + "fica pra proxima volta",
+					  montouC1 && fora.RefugioNaTerra && fora.Zone.Equals(zonaLonge) && MesmoPonto(fora.Pos, posFora)
+					  && ditosC1.Any(a => a.Contains("renasce nela")) && foraNoLogin.Zone.Equals(zonaLonge) && MesmoPonto(foraNoLogin.Pos, posFora)
+					  && loginC1.Count == 0,
+					  $"montagem={montouC1} zona={fora.Zone.Name} login={foraNoLogin.Zone.Name} || {string.Join("  ||  ", ditosC1.Concat(loginC1))}");
+			Recolher(fora);
+
+			// (2) QUEM ESCOLHEU A VIZINHANCA e gravou vivo no mundo sorteado
+			ServerPlayer vizinho = NasceSemNamek("Prova Terra Vizinha");
+			ComandoDeRefugio(vizinho, "refugio", "vizinhanca");
+			ServerPlayer vizinhoNoLogin = LoginDoDisco(vizinho);
+			ZoneKey gravadoC2 = vizinhoNoLogin.Zone;
+			Vec2 posC2 = vizinhoNoLogin.Pos;
+			bool montouC2 = ZonaDoRefugioDe(vizinhoNoLogin) is { } sorteadoC2 && gravadoC2.Equals(sorteadoC2) && !vizinhoNoLogin.RefugioNaTerra
+				&& !vizinhoNoLogin.Ficha.dead && TerraServeDeRefugio();
+			List<string> loginC2 = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(vizinhoNoLogin));
+			Provar("13c2. (contra-exemplo) quem escolheu a VIZINHANCA e gravou vivo no mundo sorteado acorda la mesmo -- a Terra so leva quem "
+				  + "a escolheu",
+					  montouC2 && vizinhoNoLogin.Zone.Equals(gravadoC2) && MesmoPonto(vizinhoNoLogin.Pos, posC2) && loginC2.Count == 0,
+					  $"montagem={montouC2} gravado={gravadoC2.Name} acordou={vizinhoNoLogin.Zone.Name} || {string.Join("  ||  ", loginC2)}");
+			Recolher(vizinho);
+
+			// (3) O MORTO: de aureola no mundo sorteado (como o passe do Enma deixa), e depois no Outro Mundo
+			ServerPlayer morto = NasceSemNamek("Prova Terra Morto");
+			morto.Ficha.dead = true;
+			ZoneKey zonaC3 = morto.Zone;
+			Vec2 posC3 = morto.Pos;
+			bool montouC3 = ZonaDoRefugioDe(morto) is { } sorteadoC3 && zonaC3.Equals(sorteadoC3) && PorQueNaoSaiDaqui(morto).Length == 0
+				&& TerraServeDeRefugio();
+			List<string> ditosC3 = OuvirEDevolver(() => ComandoDeRefugio(morto, "refugio", "terra"));
+			ServerPlayer mortoNoLogin = LoginDoDisco(morto);
+			List<string> loginC3 = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(mortoNoLogin));
+			Provar("13c3. (contra-exemplo) o MORTO de aureola no mundo sorteado (o passe do Enma) que escolhe a Terra nao e levado -- nem pelo "
+				  + "verb, nem pelo login",
+					  montouC3 && morto.RefugioNaTerra && morto.Zone.Equals(zonaC3) && MesmoPonto(morto.Pos, posC3)
+					  && ditosC3.Any(a => a.Contains("renasce nela")) && mortoNoLogin.Ficha.dead && mortoNoLogin.Zone.Equals(zonaC3)
+					  && MesmoPonto(mortoNoLogin.Pos, posC3) && loginC3.Count == 0,
+					  $"montagem={montouC3} zona={morto.Zone.Name} login={mortoNoLogin.Zone.Name} || {string.Join("  ||  ", ditosC3.Concat(loginC3))}");
+
+			MoveToZone(morto.Id, outroMundo, MesaDoEnma(outroMundo));
+			Vec2 posC4 = morto.Pos;
+			bool montouC4 = _catalogo?.Get(outroMundo) != null && morto.Zone.Equals(outroMundo) && morto.Ficha.dead && TerraServeDeRefugio();
+			List<string> ditosC4 = OuvirEDevolver(() => ComandoDeRefugio(morto, "refugio", "terra"));
+			ServerPlayer alemNoLogin = LoginDoDisco(morto);
+			List<string> loginC4 = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(alemNoLogin));
+			Provar("13c4. (contra-exemplo) ...e o morto no OUTRO MUNDO que escolhe a Terra tambem fica la -- a escolha vale na volta paga, nunca "
+				  + "como uma volta de graca",
+					  montouC4 && morto.Zone.Equals(outroMundo) && MesmoPonto(morto.Pos, posC4) && ditosC4.Any(a => a.Contains("renasce nela"))
+					  && alemNoLogin.Zone.Equals(outroMundo) && MesmoPonto(alemNoLogin.Pos, posC4) && loginC4.Count == 0,
+					  $"montagem={montouC4} zona={morto.Zone.Name} login={alemNoLogin.Zone.Name} || {string.Join("  ||  ", ditosC4.Concat(loginC4))}");
+			Recolher(morto);
+
+			// (4) QUEM NAO PODE SAIR AGORA: a espera do torneio, montada como a `--traducaoteste` a monta (a de verdade volta logo abaixo)
+			ServerPlayer presa = NasceSemNamek("Prova Terra Presa");
+			ZoneKey zonaC5 = presa.Zone;
+			Vec2 posC5 = presa.Pos;
+			var espera = new TorneioVivo { Rotulo = "TORNEIO" };
+			espera.Presos.Add(presa.Id);
+			_torneio = espera;
+			string motivoC5 = PorQueNaoSaiDaqui(presa);
+			bool montouC5 = ZonaDoRefugioDe(presa) is { } sorteadoC5 && zonaC5.Equals(sorteadoC5) && !presa.Ficha.dead && motivoC5.Length > 0
+				&& TerraServeDeRefugio();
+			List<string> ditosC5 = OuvirEDevolver(() => ComandoDeRefugio(presa, "refugio", "terra"));
+			_torneio = torneioAntes;
+			Provar("13c5. (contra-exemplo) quem NAO PODE SAIR agora (a espera do torneio) fica no mundo sorteado com a escolha guardada -- e le "
+				  + "UMA frase que diz por que",
+					  montouC5 && presa.RefugioNaTerra && presa.Zone.Equals(zonaC5) && MesmoPonto(presa.Pos, posC5) && ditosC5.Count == 1
+					  && ditosC5[0].Contains("próxima volta") && ditosC5[0].EndsWith(motivoC5, StringComparison.Ordinal),
+					  $"montagem={montouC5} motivo={motivoC5} zona={presa.Zone.Name} || {string.Join("  ||  ", ditosC5)}");
+			Recolher(presa);
+
+			// (5) QUEM JA ESTA NA TERRA e a tem como mundo sorteado (a revisao do pedido 317): o Human que nasceu perto de casa e perdeu a
+			// irma da Terra onde nasceu tem a PROPRIA Terra no sorteio (a ancora e o natal, a distancia zero). Ali escolher a Terra nao
+			// leva a lugar nenhum. O nome sai da busca (o primeiro que nasce na Terra) e o corpo fica LONGE do marco, pra o "nao se move"
+			// medir alguma coisa.
+			List<PlanetaNoEspaco> irmas = Bercos.IrmasDoNatal(terra.Name);
+			int irmasMortas = 0;
+			foreach (PlanetaNoEspaco irma in irmas)
+				if (MatarPlanetaNoPalco(Espaco.ZonaDe(irma), "bercoprova: as irmas da Terra (o pedido 317)")) irmasMortas++;
+			string nomeC6 = "Prova Terra Casa 0";
+			for (int i = 0; i < 48; i++)
+			{
+				CharacterSave ensaio = SaveDeBancada($"Prova Terra Casa {i}", "Human", "Human", "Normal", true, new Random(20261208));
+				if (!new ZoneKey(ensaio.ZonaTipo, ensaio.Zona, ensaio.ZonaSeed).Equals(terra)) continue;
+				nomeC6 = ensaio.Nome;
+				break;
+			}
+			ServerPlayer emCasa = CorpoDoSave(SaveDeBancada(nomeC6, "Human", "Human", "Normal", true, new Random(20261208)), FaixaDoRefugio);
+			emCasa.Conta = ContaDoRefugio;
+			corpos.Add(emCasa);
+			MoveToZone(emCasa.Id, terra, MapaDaZonaOuCatalogo(terra)?.PontoLivrePerto(marco + new Vec2(ZoneCollision.TileSize * 10, 0)) ?? marco);
+			Vec2 posC6 = emCasa.Pos;
+			bool montouC6 = irmas.Count > 0 && irmasMortas == irmas.Count && ZonaDoRefugioDe(emCasa) is { } sorteadoC6 && sorteadoC6.Equals(terra)
+				&& emCasa.Zone.Equals(terra) && !MesmoPonto(posC6, marco) && !emCasa.Ficha.dead && PorQueNaoSaiDaqui(emCasa).Length == 0
+				&& TerraServeDeRefugio();
+			List<string> ditosC6 = OuvirEDevolver(() => ComandoDeRefugio(emCasa, "refugio", "terra"));
+			ServerPlayer emCasaNoLogin = LoginDoDisco(emCasa);
+			List<string> loginC6 = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(emCasaNoLogin));
+			Provar("13c6. (contra-exemplo) quem ja esta NA TERRA e a tem como mundo sorteado (nasceu perto de casa e a irma da Terra morreu) "
+				  + "nao se move -- nem pelo verb, nem pelo login",
+					  montouC6 && emCasa.RefugioNaTerra && emCasa.Zone.Equals(terra) && MesmoPonto(emCasa.Pos, posC6)
+					  && ditosC6.Any(a => a.Contains("renasce nela")) && !ditosC6.Any(a => a.Contains("Você volta pela Terra"))
+					  && emCasaNoLogin.Zone.Equals(terra) && MesmoPonto(emCasaNoLogin.Pos, posC6) && loginC6.Count == 0,
+					  $"montagem={montouC6} nome={nomeC6} sorteado={ZonaDoRefugioDe(emCasa)?.Name} @ ({posC6.X:0},{posC6.Y:0}) marco "
+				  + $"({marco.X:0},{marco.Y:0}) || {string.Join("  ||  ", ditosC6.Concat(loginC6))}");
+			Recolher(emCasa);   // fora da Terra antes de ela morrer (13c7)
+
+			// (6) A TERRA MORTA: o verb recusa e o login nao leva -- quem a tinha escolhido fica onde gravou
+			ServerPlayer semTerra = NasceSemNamek("Prova Terra Sem Terra");
+			semTerra.RefugioNaTerra = true;   // a escolha feita com ela de pe
+			if (!MatarPlanetaNoPalco(terra, "bercoprova: a Terra tambem (o pedido 317)"))
+			{
+				Provar("(montagem) a injecao matou a Terra (rodada do pedido 317)", false, "nao chegou a `Destruido`");
+				return;
+			}
+			ZoneKey zonaC7 = semTerra.Zone;
+			Vec2 posC7 = semTerra.Pos;
+			bool montouC7 = !TerraServeDeRefugio() && ZonaDoRefugioDe(semTerra) is { } sorteadoC7 && zonaC7.Equals(sorteadoC7)
+				&& !semTerra.Ficha.dead && PorQueNaoSaiDaqui(semTerra).Length == 0;
+			List<string> ditosC7 = OuvirEDevolver(() => ComandoDeRefugio(semTerra, "refugio", "terra"));
+			ServerPlayer semTerraNoLogin = LoginDoDisco(semTerra);
+			List<string> loginC7 = OuvirEDevolver(() => OndeEsteCorpoPodeAcordar(semTerraNoLogin));
+			Provar("13c7. (contra-exemplo) com a TERRA MORTA o verb recusa, como sempre, e o login deixa quem a tinha escolhido onde estava, no "
+				  + "mundo sorteado -- sem passar pelo funil",
+					  montouC7 && semTerra.Zone.Equals(zonaC7) && MesmoPonto(semTerra.Pos, posC7) && ditosC7.Any(a => a.Contains("também não existe mais"))
+					  && semTerraNoLogin.RefugioNaTerra && semTerraNoLogin.Zone.Equals(zonaC7) && MesmoPonto(semTerraNoLogin.Pos, posC7)
+					  && loginC7.Count == 0,
+					  $"montagem={montouC7} zona={semTerra.Zone.Name} login={semTerraNoLogin.Zone.Name} || {string.Join("  ||  ", ditosC7.Concat(loginC7))}");
+		}
+		finally
+		{
+			_torneio = torneioAntes;
+			foreach (ServerPlayer corpo in corpos) Recolher(corpo);
+		}
 	}
 }

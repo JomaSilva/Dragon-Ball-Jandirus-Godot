@@ -19,6 +19,14 @@ public sealed partial class GameServer
 		MandarCorpo(pl);
 	}
 
+	// (2026-12-15, o pedido 390) So a bancada altera o prazo. Nada de mandar a ficha a mao, para medir o cache do tique.
+	internal void AquecerNaFoto(int id, double barra, int ms)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return;
+		pl.Ficha.aquecimento = barra;
+		pl.Ficha.aquecidoAte = ms > 0 ? NowMs() + ms : 0;
+	}
+
 	/// <summary>O corpo do jogador inteiro de novo, e de pe.</summary>
 	internal void InteiroNaFoto(int id)
 	{

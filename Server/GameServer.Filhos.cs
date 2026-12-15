@@ -51,6 +51,24 @@ public sealed partial class GameServer
 	/// </summary>
 	internal static bool FilhoSemHerancaDeTeste;
 
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--filhosteste`, o pedido 355): quem volta a ter menos de 18 anos GUARDA o bebe a caminho -- o gancho da
+	/// idade nao o tira. Falso em jogo.
+	/// </summary>
+	internal static bool MenorGuardaOBebeDeTeste;
+
+	/// <summary>
+	/// DEFEITO INJETADO (bancada `--filhosteste`, o pedido 355): o parto nao confere a idade dos pais -- o bebe de quem voltou a ter menos
+	/// de 18 anos nasce. Falso em jogo.
+	/// </summary>
+	internal static bool PartoSemConferirOsPaisDeTeste;
+
+	/// <summary>
+	/// (o pedido 355) O PLACAR DA VARREDURA DA SUBIDA (<see cref="VarrerOsBebesDeMenores"/>): se rodou, quantas contas leu e quantos bebes
+	/// tirou da fila. A bancada confere que a subida a chamou.
+	/// </summary>
+	internal (bool Rodou, int Contas, int Tirados) VarreduraDosBebes;
+
 	// =====================================================================
 	// O DISCO
 	// =====================================================================
@@ -165,8 +183,10 @@ public sealed partial class GameServer
 			foreach (ServerPlayer p in (ReadOnlySpan<ServerPlayer>)[a, b])
 				if (!Filhos.ComoGera(_racas, p.Race, p.Ficha.AndroideInfinito).HasFlag(ModoDeGerar.Gravidez))
 					return Filhos.PorQueNaoTemFilhoComPar(_racas, p.Race, p.Ficha.AndroideInfinito);
+		// (2026-12-09, o pedido 355) A IDADE QUE CONTA e a mais nova entre a do jogador e a do corpo que ele usa agora (`IdadeQueConta`):
+		// o Neo Tuffle num corpo de crianca, a fusao com uma crianca.
 		foreach (ServerPlayer p in (ReadOnlySpan<ServerPlayer>)[a, b])
-			if (p.Idade < Filhos.IdadeParaGerar(p.Race))
+			if (IdadeQueConta(p) < Filhos.IdadeParaGerar(p.Race))
 				return $"{(p == a ? "você ainda é" : $"{p.Name} ainda é")} jovem demais para ter filhos ({Filhos.IdadeParaGerar(p.Race)} anos).";
 		if (Filhos.RacaDoFilho(a.Race, b.Race).Length == 0)
 			return "raças diferentes não têm filho -- só Humano, Saiyajin e meio-Saiyajin se misturam (o androide de energia infinita conta como Humano).";
@@ -179,7 +199,7 @@ public sealed partial class GameServer
 	/// <summary>A raca poe ovo e o corpo ja tem idade pra gerar? E o fato que acende "Pôr um ovo" (`Fatos.PoeOvo`).</summary>
 	internal bool PoeOvoAgora(ServerPlayer pl) =>
 		_racas != null && Filhos.ComoGera(_racas, pl.Race, pl.Ficha.AndroideInfinito).HasFlag(ModoDeGerar.Ovo)
-		&& pl.Idade >= Filhos.IdadeParaGerar(pl.Race);
+		&& IdadeQueConta(pl) >= Filhos.IdadeParaGerar(pl.Race);   // (2026-12-09, o pedido 355) a idade do corpo de agora tambem conta
 
 	/// <summary>
 	/// "PÔR UM OVO" -- o `Lay_Egg` (`Mating.dm:222-236`): as racas de ovo tem filho SOZINHAS (o dono, 2026-10-17). O ovo e um bebe a
@@ -198,7 +218,8 @@ public sealed partial class GameServer
 		if (_racas != null && !Filhos.ComoGera(_racas, pl.Race, pl.Ficha.AndroideInfinito).HasFlag(ModoDeGerar.Ovo))
 		{ Avisar(pl, Filhos.PorQueNaoPoeOvo(_racas, pl.Race, pl.Ficha.AndroideInfinito)); return; }
 		int idade = Filhos.IdadeParaGerar(pl.Race);
-		if (pl.Idade < idade) { Avisar(pl, $"você ainda é jovem demais para pôr um ovo ({idade} anos)."); return; }
+		// (2026-12-09, o pedido 355) a idade do corpo de agora tambem conta (`IdadeQueConta`: o Neo Tuffle num corpo de crianca)
+		if (IdadeQueConta(pl) < idade) { Avisar(pl, $"você ainda é jovem demais para pôr um ovo ({idade} anos)."); return; }
 		if (!EhJogador(pl) || pl.Assinatura.Length == 0) { Avisar(pl, "pôr um ovo é coisa de jogador."); return; }
 		if (pl.Ficha.dead) { Avisar(pl, "os mortos não põem ovo."); return; }
 		if (pl.Ficha.KO) { Avisar(pl, "você precisa estar acordado."); return; }
@@ -400,7 +421,9 @@ public sealed partial class GameServer
 	private Fighter NascerDoBebe(CharacterDraft ficha, string nome, BebeACaminho b)
 	{
 		bool herda = !FilhoSemHerancaDeTeste && _racas != null;
-		string classe = herda ? Filhos.ClasseDoFilho(_racas!, b, ficha.ChosenClass, _rng) : "";
+		// (2026-12-11, o pedido 372) ...e a classe herdada passa pela vaga unica do servidor: o filho do Lendario, com a vaga ocupada, sorteia
+		// a classe da linhagem dele (`ClasseQueCabe`). Sem dono, ele nasce Lendario como antes.
+		string classe = herda ? ClasseQueCabe(ficha, Filhos.ClasseDoFilho(_racas!, b, ficha.ChosenClass, _rng)) : "";
 		return Nascer(ficha, nome, classe, herda ? b.BpDoPai : 0, herda ? b.BpDaMae : 0);
 	}
 
@@ -452,6 +475,93 @@ public sealed partial class GameServer
 			GravarMundo();
 			MandarObras(ovo.Zona);
 		}
+	}
+
+	// =====================================================================
+	// (2026-12-09, o pedido 355) MENOR DE 18 NAO TEM FILHO
+	// =====================================================================
+	// O dono: *"NAO permita q personagens abaixo de 18 possam ter filhos por motivos obvios"*. A idade pra gerar virou 18 pra toda raca
+	// (`Filhos.IdadeParaGerar`), e isso ja fecha o pedido, o "sim" (que revalida) e o ovo. Aqui fica o que a porta da idade nao via:
+	//   * A IDADE QUE CONTA (`IdadeQueConta`): a mais nova entre a do jogador e a do corpo que ele usa -- o Neo Tuffle num corpo de
+	//     crianca, a fusao com uma crianca;
+	//   * O BEBE QUE JA ESTAVA A CAMINHO: quem volta a ter menos de 18 (o desejo de juventude, o admin, o Restore_Youth, o Time Store: todo
+	//     escritor da idade passa pelo `AIdadeMudou`) perde o bebe, e os pais ouvem por que; o PARTO confere a idade dos pais de novo
+	//     (`MenorEntreOsPais`, no `CreateChar`); e a SUBIDA do servidor varre a fila pela idade gravada (`VarrerOsBebesDeMenores`) -- o que
+	//     foi concebido antes deste pedido por quem tinha 16 ou 17.
+	// ESCOLHAS MINHAS, a confirmar com o dono: o bebe se PERDE (nao fica guardado ate o pai crescer); vale a idade de AGORA (o bebe de quem
+	// ja fez 18 fica); o corpo emprestado e a fusao contam pela idade mais nova.
+
+	/// <summary>
+	/// A IDADE QUE CONTA PRA TER FILHO: a do jogador, ou a do corpo que ele usa agora, se for mais nova -- o Neo Tuffle conta a do hospede (a
+	/// diferenca gravada na posse, `DisfarceG12.DiferencaDeIdade`: o corpo cresce junto com ele), e a fusao conta a do mais novo dos dois.
+	/// </summary>
+	private int IdadeQueConta(ServerPlayer p)
+	{
+		int idade = p.Idade;
+		if (p.CorpoDaPosse is { } corpo) idade = Math.Min(idade, p.Idade + corpo.DiferencaDeIdade);
+		if (FusaoDe(p.Id) is { } f) idade = Math.Min(idade, Math.Min(f.Dono.Idade, f.Passageiro.Idade));
+		return idade;
+	}
+
+	/// <summary>
+	/// O GANCHO DA IDADE (`AIdadeMudou`): quem ficou com menos de 18 anos perde o bebe a caminho -- o que ela espera, o que ele vai ter, e o
+	/// ovo que pos.
+	/// </summary>
+	private void MenorPerdeOsBebes(ServerPlayer pl)
+	{
+		if (MenorGuardaOBebeDeTeste || pl.Assinatura.Length == 0 || pl.Idade >= Filhos.IdadeParaGerar(pl.Race)) return;
+		foreach (BebeACaminho b in _bebes.Bebes.FindAll(x => x.SigPai == pl.Assinatura || x.SigMae == pl.Assinatura))
+			PerderOBebeDoMenor(b, pl.Name);
+	}
+
+	/// <summary>O PARTO CONFERE OS PAIS: o nome de quem, entre os pais que estao no jogo, tem menos de 18 anos -- ou vazio.</summary>
+	private string MenorEntreOsPais(BebeACaminho b)
+	{
+		foreach (string deQuem in (ReadOnlySpan<string>)[b.SigPai, b.SigMae])
+			if (JogadorDaAssinatura(deQuem) is { } p && p.Idade < Filhos.IdadeParaGerar(p.Race)) return p.Name;
+		return "";
+	}
+
+	/// <summary>O bebe (ou o ovo) de quem tem menos de 18 anos se perde: sai da fila e do chao, e os pais que estao no jogo ouvem por que.</summary>
+	private void PerderOBebeDoMenor(BebeACaminho b, string menor)
+	{
+		TirarOBebeDaFila(b);
+		if (b.DeOvo)
+		{
+			if (JogadorDaAssinatura(b.SigMae) is { } quemPos)
+				Avisar(quemPos, $"o seu ovo se perdeu: você tem menos de {Filhos.IdadeMinimaParaFilhos} anos agora.");
+		}
+		else
+			foreach (string sig in (ReadOnlySpan<string>)[b.SigPai, b.SigMae])
+				if (JogadorDaAssinatura(sig) is { } p)
+					Avisar(p, $"o bebê de {b.Pai} e {b.Mae} se perdeu: {menor} tem menos de {Filhos.IdadeMinimaParaFilhos} anos agora.");
+		GD.Print($"[server] filhos: o bebe #{b.Id} de {b.Mae} se perdeu -- {menor} tem menos de {Filhos.IdadeMinimaParaFilhos} anos (o pedido 355)");
+	}
+
+	/// <summary>
+	/// A VARREDURA DA SUBIDA: o bebe concebido antes do pedido 355 por quem tem menos de 18 anos sai da fila. A idade e a GRAVADA (a de cada
+	/// vaga de cada conta, lida como a varredura do convivio le) -- na subida ninguem esta no jogo. Uma vez por subida.
+	/// </summary>
+	private void VarrerOsBebesDeMenores()
+	{
+		VarreduraDosBebes = (true, 0, 0);
+		if (_store == null || _bebes.Bebes.Count == 0) return;
+		List<AccountSave> contas = _store.Todas();
+		var menores = new Dictionary<string, string>(StringComparer.Ordinal);
+		foreach (AccountSave a in contas)
+			for (int s = 0; s < a.Slots.Length; s++)
+				if (a.Slots[s] is { } c && c.Idade < Filhos.IdadeParaGerar(c.Raca)) menores[ServerPlayer.AssinaturaDe(a.Conta, s)] = c.Nome;
+		int tirados = 0;
+		foreach (BebeACaminho b in _bebes.Bebes.ToList())
+		{
+			string? menor = menores.GetValueOrDefault(b.SigPai) ?? menores.GetValueOrDefault(b.SigMae);
+			if (menor == null) continue;
+			PerderOBebeDoMenor(b, menor);   // o pai ou a mae tem menos de 18 no disco
+			tirados++;
+		}
+		VarreduraDosBebes = (true, contas.Count, tirados);
+		if (tirados > 0)
+			GD.Print($"[server] filhos: {tirados} bebe(s) de quem tem menos de {Filhos.IdadeMinimaParaFilhos} anos sairam da fila na subida (o pedido 355)");
 	}
 
 	/// <summary>

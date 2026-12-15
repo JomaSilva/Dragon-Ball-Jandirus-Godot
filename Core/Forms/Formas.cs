@@ -3805,7 +3805,18 @@ public static class Catalogo
 	/// Ou seja: ninguem cria um personagem Rose. Alguem toma o corpo de um Saiyajin por um desejo
 	/// -- e a linha divina dele sai rosa em vez de azul.
 	/// </summary>
-	public const string ClasseRose = "Kaio";
+	public const string ClasseRose = "Saiyan Kai";
+
+	/// <summary>
+	/// (2026-12-08, o pedido 327) O NOME DE ANTES da classe do corpo roubado -- o do DM. O dono: *"seria bom colocar eles como classe
+	/// saiyan kai pra facilitar a separacao"*. Continua no `races.json` gerado do DM (o `RaceCatalog` da o bloco ao nome novo) e nos
+	/// saves de antes do pedido (a carga traduz: <see cref="ClasseCanonica"/>).
+	/// </summary>
+	public const string ClasseRoseLegada = "Kaio";
+
+	/// <summary>(2026-12-08, o pedido 327) A classe com o nome de agora: o "Kaio" gravado antes do pedido volta como "Saiyan Kai".</summary>
+	public static string ClasseCanonica(string classe) =>
+		string.Equals(classe, ClasseRoseLegada, StringComparison.Ordinal) ? ClasseRose : classe;
 
 	/// <summary>
 	/// AS CLASSES E LINHAGENS QUE TEM O KI DIVINO "PADRAO" (SSG e Blue).

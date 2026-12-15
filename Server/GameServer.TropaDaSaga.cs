@@ -16,7 +16,8 @@ namespace Jandirus.Server;
 ///     resetou, a saga acabou), a tropa vai embora inteira, e o que ela carregava cai no chao (`RemoverNpc`).
 ///   * ONDE: pelo planeta inteiro, nas vagas de habitante (`PontoDeHabitante`) -- a tropa se ESPALHA, e nao desce num monte so.
 ///   * O QUE ELES FAZEM (`GuiarOSoldado`), nesta ordem:
-///       1. revidam quem os atacou (jogador ou NPC), enquanto o rancor de 90 s durar;
+///       1. revidam quem os atacou (jogador ou NPC), enquanto o rancor de 90 s durar -- (2026-12-10, o pedido 379) menos um chefe de saga
+///          (`DaSaga`), que e do lado da tropa: o tiro perdido do Freeza num soldado tambem acende o rancor (o impacto passa pelo funil);
 ///       2. vao pra cima de quem CARREGA esfera, a vinte tiles -- e o nocaute derruba a esfera (o funil das tres quedas do `TickDasEsferas`);
 ///       3. atacam o povo cacado (`caca`, o Namekuseijin -- jogador OU NPC) que esteja a vinte tiles;
 ///       4. vao ate a esfera do chao mais perto, no planeta inteiro (o radar do exercito), e a pegam;
@@ -245,6 +246,13 @@ public partial class GameServer
 			return true;
 		}
 
+		// (2026-12-15, o pedido 391) Em invasao a tropa avanca sobre a cidade e a base, nao sobre as esferas.
+		if (_cercosDosViloes.TryGetValue(npc, out var cerco))
+		{
+			destino = CaminharNoCerco(npc, cerco);
+			return true;
+		}
+
 		if (s.Esfera is { } e)
 		{
 			// UM PONTO E NAO ALGUEM: o cerebro anda ate ele (o plano Vagar), e a agua ele atravessa voando (`Travessia`).
@@ -279,15 +287,25 @@ public partial class GameServer
 	{
 		s.Presa = 0;
 		s.Esfera = null;
+		// (2026-12-15, o pedido 391) Somente a tropa que veio com o chefe solto. A da saga mantem sua lista de alvos.
+		if (!SoldadoSoltoSoNaRacaDeTeste && _cercosDosViloes.TryGetValue(npc, out var cerco))
+		{
+			s.Presa = PresaDoCerco(npc, cerco)?.Id ?? 0;
+			s.Coleira = float.MaxValue;
+			return;
+		}
 		s.Coleira = RaioDePerseguicao;
 		string caca = Array.Find(_cadeia, e => string.Equals(e.Id, s.Elo, StringComparison.OrdinalIgnoreCase))?.Tropa?.Caca ?? "";
 		// (2026-10-31, o pedido 198g) A TROPA DE UM VILAO SOLTO ataca o povo de QUALQUER raca do planeta que invade (o dono: *"atacam a
 		// populacao"*), e nao a raca de uma saga. Ver `GameServer.ViloesSoltos.cs`.
 		if (!SoldadoSoltoSoNaRacaDeTeste && s.Elo.StartsWith(ViloesSoltos.PrefixoDaTropaSolta, StringComparison.Ordinal)) caca = QualquerRaca;
 
-		// 1. QUEM O ATACOU, enquanto o rancor durar -- seja quem for (o rancor e o mesmo de todo corpo, `MarcarAgressao`).
+		// 1. QUEM O ATACOU, enquanto o rancor durar -- seja quem for (o rancor e o mesmo de todo corpo, `MarcarAgressao`)...
+		// (2026-12-10, o pedido 379) ...MENOS UM CHEFE DE SAGA (`DaSaga`), que e do lado da tropa: a regra do `QualquerRaca`, logo abaixo.
+		// O impacto do tiro de ki passou pelo funil e acende o rancor de quem ele pega -- o tiro do Freeza que pegasse um soldado no caminho
+		// o mandaria cacar o proprio chefe pelos 90 s do rancor (a explosao do chefe ja o mandava). Mede: a T7 da `--chefesteste`.
 		if (NowMs() < npc.RancorAte && _players.TryGetValue(npc.UltimoAgressor, out ServerPlayer? agressor)
-			&& PresaDoSoldado(npc, agressor, RaioDePerseguicao))
+			&& PresaDoSoldado(npc, agressor, RaioDePerseguicao) && agressor.Papel?.DaSaga != true)
 		{
 			s.Presa = agressor.Id;
 			return;

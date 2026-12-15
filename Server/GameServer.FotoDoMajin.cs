@@ -127,12 +127,14 @@ public partial class GameServer
 
 	/// <summary>
 	/// APERTA UMA HABILIDADE DESTE CORPO pelo canal de producao -- `absorver`, `expelir`, `expelir:N`. A
-	/// recarga de 2 s do verb e vencida antes: a bancada nao espera o relogio.
+	/// recarga de 2 s do verb e vencida antes: a bancada nao espera o relogio. (2026-12-09, o pedido 343) E a digestao do NPC
+	/// tambem: os robos devoram um atras do outro; quem a mede e a familia 16 da `--majinteste`.
 	/// </summary>
 	internal void HabilidadeNaFotoDoMajin(int id, string qual)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return;
 		_prontoAbsorver.Remove(id);
+		pl.Ficha.majin_digestao_ate = 0;   // (2026-12-09, o pedido 343) o robo nao espera a digestao do NPC
 		UsarHabilidade(pl, qual);
 	}
 

@@ -57,6 +57,7 @@ public partial class MenuJogo
 	/// </summary>
 	private static readonly Dictionary<string, string> GrupoDeOutrosPorNome = new(StringComparer.OrdinalIgnoreCase)
 	{
+		[VerboDoGuia] = "Treino e estudo",   // (2026-12-14, o pedido 376)
 		["Training Session"] = "Treino e estudo",
 		["View Session"] = "Treino e estudo",
 		["Study"] = "Treino e estudo",

@@ -23,8 +23,8 @@ render_mode blend_premul_alpha, unshaded;
 //   1  O BRILHO (o Blue e o Blue Evolution): macio, quase branco encostado no corpo, a cor da forma no meio, a beirada
 //      ondulando em fiapos que sobem, listras de luz por dentro.
 //   2  O ROSE: o violeta colado na silhueta, labaredas de carmim fundo em volta e a beirada delas acesa em vermelho.
-//   3  (2026-11-02, o pedido 223) A LUZ DO BLUE: uma nuvem de luz em volta do corpo -- o clarao quase branco no peito e na
-//      cabeca, o azul em volta, a beirada macia em lobulos acesa num contorno fino amarelado, e estrelinhas piscando.
+//   3  (2026-12-14, o pedido 384) A LUZ DAS DIVINAS: o miolo junto ao corpo e as labaredas que sobem e dobram.
+//      Mantem as paletas de cada forma, o aro, a escala, as estrelas e a segunda chama do Kaio-ken.
 //   4  (o pedido 223) O BLUE KAIO-KEN: a luz do Blue por dentro, e por fora uma chama VERMELHA grande de labaredas pontudas,
 //      o miolo rosado e a beirada vermelha acesa, com faiscas vermelhas subindo. O sprite do Kaio-ken por cima saiu.
 //   (2026-11-02, o pedido 223f) E A 3 VIROU A LUZ DE TODAS AS DIVINAS (o dono: *"Só as divinas"*): o SSG, a Golden Perfect e o Rose
@@ -46,6 +46,8 @@ uniform float largura_px = 48.0;
 uniform float altura_px = 62.0;
 uniform float pes_px = 56.0;
 uniform float semente = 0.0;
+// (2026-12-14, o pedido 384) So a bancada para o tempo, para poder seguir a mesma crista entre oito fotos.
+uniform float instante_de_teste = -1.0;
 
 uniform int estilo = 0;
 uniform vec4 cor_miolo : source_color = vec4(1.0, 0.96, 0.78, 1.0);
@@ -56,7 +58,7 @@ uniform vec4 cor_aro : source_color = vec4(0.86, 0.06, 0.27, 1.0);
 // (o pedido 223) o VERMELHO da chama do Blue Kaio-ken (o desenho 4): o do Kaio-ken do jogo (`Aura.CorDoKaioken`)
 uniform vec4 cor_kaioken : source_color = vec4(1.0, 0.16, 0.10, 1.0);
 // (o pedido 223g) o TAMANHO da luz (o desenho 3): 1 no Blue, no tamanho da foto do dono; as outras divinas menores (o dono:
-// *"Diminuir"*). A luz inteira em escala a partir dos pes -- o vaso, as bolhas, a faixa e as estrelinhas.
+// *"Diminuir"*). A luz inteira em escala a partir dos pes -- as labaredas, a faixa e as estrelinhas.
 uniform float tamanho_luz = 1.0;
 
 // A PRESENCA: 1 e a aura comum; a carga pulsa abaixo e acima disso. Acima de 1 so o brilho cresce -- e pela METADE do
@@ -226,50 +228,57 @@ vec4 au_rosa(vec2 p, float t) {
 	return vec4(rgb, clamp(cobre * 0.75 + halo * 0.25 * chao, 0.0, 1.0));
 }
 
-// ============================ 3 E 4) A LUZ DO BLUE E O BLUE KAIO-KEN, 1:1 COM AS FOTOS DO DONO (o pedido 223) ============================
-// O dono, sobre a primeira passada: *"As auras ainda n estao no ponto das imagens q mandei, quero elas 1:1"*. As duas sao medidas nas
-// fotos dele, pixel a pixel, na escala do corpo (o boneco de ~30 px da foto): as CORES sao as da foto, e a cor vem da DISTANCIA ATE A
-// BEIRADA, pra dentro -- um brilho interno, e nao a distancia ate o corpo. Na luz do Blue: o contorno amarelado (`cor_aro`) com o brilho
-// oliva por fora (`cor_borda`), ~2 px da faixa na cor da forma (`cor_meio`), e dai clareando devagar ate o miolo quase branco
-// (`cor_miolo`). Na chama do Blue Kaio-ken: a beirada vermelha escura, o vermelho, e o rosa clareando ate encostar na luz azul.
-// O FORMATO tambem e o da foto: a luz e um VASO (estreito nos pes, +-19 na altura da cabeca, ~48 de altura) em BOLHAS de nuvem; a chama
-// vermelha e um OVO de ponta pra cima (+-30 no meio, a base redonda nos pes) com LINGUAS que sobem -- altas no meio, curtas nos cantos.
-// O prototipo que mediu tudo isso contra as fotos usou estas mesmas funcoes de ruido.
-
-// A RAMPA DA LUZ, pela distancia `d` pra dentro da beirada (px): o contorno (`aro`) vira a faixa da cor da forma em ~1 px, ela segura
-// ~2 px, e dai clareia ate o miolo em ~11 px (a foto: 64cdee, 86c3e6, 9ccde8, acd8ea, bcdfe8, cde2e2, dbe1de, e0e0de -- o miolo da foto e
-// quase todo branco, e o ciano so na beirada).
-vec3 au_rampa_luz(float d, vec3 aro) {
-	vec3 c = mix(aro, cor_meio.rgb, smoothstep(0.0, 0.9, d));
-	float k = pow(clamp((d - 2.4) / 9.0, 0.0, 1.0), 0.7);
-	return mix(c, cor_miolo.rgb, k);
+// ============================ 3 E 4) AS AURAS DIVINAS (2026-12-14, o pedido 384) ============================
+// No fim de go.mp4 a luz acompanha o corpo por dentro. Por fora a crista de cada onda sobe mais rapido que a raiz.
+// O lado de fora chega a dobrar por cima de um recorte escuro. As duas margens tem relogios diferentes.
+//
+// A DISTANCIA ATE A CHAMA, positiva dentro. O pe abre ate os ombros. No alto a corrente se divide em pontas
+// de alturas diferentes. A linha do topo e continua de um lado ao outro, mesmo com as duas margens fora de fase.
+float au_frente(vec2 p, float t, out float corrente) {
+	float lado = p.x < 0.0 ? -1.0 : 1.0;
+	float passo = p.y - 25.0 * t;
+	float vento = au_ruido(vec2(0.091 * p.x + semente, passo * 0.085));
+	float alto = smoothstep(22.0, 44.0, p.y);
+	float ponta = au_ruido(vec2(0.138 * p.x + 0.53 * vento + semente, 1.3 * t));
+	float crista = alto * (ponta * 10.5 + 2.8 * sin(0.68 * p.x + vento * 4.2 + t * 4.7) - 0.27 * abs(p.x));
+	float raio = 9.3 + 7.5 * smoothstep(-2.5, 21.0, p.y);
+	vec2 q = vec2(abs(p.x), max(0.0, p.y - 26.0 - crista));
+	float margem = raio - length(q);
+	float a = 0.36 * passo + 1.85 * lado + semente + vento * 2.4;
+	float b = 0.81 * (p.y - 19.0 * t) - lado + 1.5 * vento;
+	float dobra = 0.58 * margem - 1.70 * smoothstep(-1.0, 3.1, -margem);
+	float onda = sin(a + dobra + 0.46 * sin(b)) * 1.92 + 0.80 * sin(b + 0.62 * dobra);
+	float flanco = smoothstep(2.0, 12.0, abs(p.x)) * (1.0 - smoothstep(29.0, 47.0, p.y));
+	corrente = vento + 0.14 * sin(a);
+	float frente = margem + (vento - 0.45) * 3.2 + flanco * onda * smoothstep(0.2, 14.0, p.y);
+	// A raiz das pontas permanece acesa mesmo quando as ondas se afastam sobre a cabeca.
+	float raiz = au_sd_elipse(p - vec2(0.0, 30.0), vec2(9.7, 16.85));
+	return -au_smin(-frente, raiz * 1.65, 1.35);
 }
 
-// O VASO DA LUZ, em distancia ate a beirada (negativa dentro): duas elipses unidas -- a de cima larga (a cabeca e os ombros), a de baixo
-// estreita (as pernas) --, as BOLHAS de nuvem (o ruido "billow", o modulo: o vinco fundo entre uma bolha e outra), bolhas menores e um
-// serrilhado fino. `esc` o escala (o Blue Kaio-ken o usa um pouco menor, por dentro do vermelho). `n1` volta pra desfiar o pe.
-float au_vaso(vec2 p, float t, float esc, out float n1) {
-	vec2 e = p / esc;
-	float cima = au_sd_elipse(e - vec2(0.0, 27.5), vec2(18.5, 18.5));
-	float baixo = au_sd_elipse(e - vec2(0.0, 13.0), vec2(10.0, 15.0));
-	float base = au_smin(cima, baixo, 5.0) * esc;
-	n1 = au_fbm3(vec2(p.x * 0.075 + semente, p.y * 0.07 - t * 0.30));
-	float bolha = 1.0 - abs(n1 - 0.5) * 2.0;
-	float bolha2 = 1.0 - abs(au_ruido(vec2(p.x * 0.26 + 4.0, p.y * 0.22 - t * 0.6)) - 0.5) * 2.0;
-	float fino = au_ruido(vec2(p.x * 0.6 + 7.0, p.y * 0.6 - t * 1.2)) - 0.5;
-	return base - (bolha - 0.45) * 11.0 - (bolha2 - 0.5) * 2.4 + fino * 0.8;
-}
-
-// A LUZ: o vaso na rampa, o brilho de fora (`fora_cor`, ~4 px sumindo) e o pe desfiado. Opaca por dentro, como na foto.
+// O MIOLO segue a silhueta, sem o branco cobrir a faixa colorida. A beirada acende outra vez ao dobrar e o brilho
+// de fora some em poucos pixels. O Kaio-ken conserva o proprio aro, o vermelho e as faiscas.
 vec4 au_luz(vec2 p, float t, float esc, vec3 aro, vec3 fora_cor, float fora_forca) {
-	float n1;
-	float d = -au_vaso(p, t, esc, n1);
-	vec3 cor = au_rampa_luz(d, aro);
-	float dentro = smoothstep(-0.35, 0.35, d);
-	float fora = exp(min(d, 0.0) / 1.1) * (1.0 - dentro) * fora_forca;
-	// COMECA NO PE
-	float chao = smoothstep(-2.5, 0.5, p.y + (n1 - 0.5) * 3.0);
-	return vec4((cor * dentro + fora_cor * fora) * chao, clamp(dentro + fora, 0.0, 1.0) * chao);
+	float corrente;
+	float d = au_frente(p / esc, t, corrente) * esc;
+	vec2 corpo = p * tamanho_luz;
+	float cabelo = au_sd_elipse(corpo - vec2(0.0, 24.5), vec2(5.5, 9.5));
+	float pele = au_smin(au_corpo(corpo), cabelo, 2.0);
+	float perto = 1.0 - smoothstep(-0.65, 4.4, pele - corrente);
+	float faixa = 1.0 - smoothstep(0.0, 3.8, d);
+	float liso = smoothstep(0.35, 2.9, d);
+	vec3 tinta = cor_meio.rgb * (0.62 + 0.26 * corrente);
+	vec3 cor = mix(tinta, cor_miolo.rgb, perto * liso);
+	vec3 lume = mix(cor_meio.rgb, cor_miolo.rgb, 0.32);
+	cor = mix(cor, lume, faixa * 0.91);
+	cor = mix(cor, aro, 1.0 - smoothstep(0.0, 1.05, d));
+	// Entre o brilho do corpo e o aro cabe uma faixa na cor da forma, mesmo nas auras menores.
+	float tom = smoothstep(0.14, 0.94, d) * (1.0 - smoothstep(1.8, 3.5, d));
+	cor = mix(cor, cor_meio.rgb, tom * mix(0.4, 0.96, perto));
+	float dentro = smoothstep(-0.55, 0.55, d);
+	float fora = exp(min(d, 0.0) / 1.28) * (1.0 - dentro) * fora_forca;
+	float chao = smoothstep(-2.5, 0.5, p.y + (corrente - 0.5) * 2.0);
+	return vec4((cor * dentro + mix(fora_cor, cor_meio.rgb, 0.22) * fora) * chao, (dentro + fora) * chao);
 }
 
 // A RAMPA DA CHAMA VERMELHA, pela distancia pra dentro da beirada (a foto: c34141, da5a5a, e77e7e, ... fcbaba, fac4c4, eacfcf).
@@ -364,6 +373,7 @@ void fragment() {
 	// O RELOGIO DOBRADO NUMA HORA: o tempo do motor so cresce, e com ele a coordenada do ruido. Uma vez por hora a chama
 	// da um salto -- o preco de ela nunca virar bloco.
 	float t = mod(TIME, 3600.0) + semente * 0.37;
+	if (instante_de_teste >= 0.0) { t = instante_de_teste; }
 
 	vec4 c;
 	if (estilo == 0) {

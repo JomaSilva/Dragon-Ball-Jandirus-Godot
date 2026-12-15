@@ -851,6 +851,19 @@ public sealed class SkillBook
 	}
 
 	/// <summary>
+	/// (2026-12-09, o pedido 357) ESQUECE SEM DEVOLVER MARCO -- o `skill_esquecer` desde que o dono fechou o reembolso: *"faca com q n de
+	/// pra rembolsar milestone das skills somente se usar as esferas pra resetar as skills"*. A skill sai do livro e a arvore encolhe como
+	/// no <see cref="EsquecerEReembolsar"/> (o que ela sustentava cai junto, com o mesmo <paramref name="deGraca"/>), e nada disso paga: os
+	/// Marcos gastos so voltam pelo desejo de resetar as skills, que chama o <see cref="EsquecerEReembolsar"/>.
+	/// </summary>
+	public List<string> EsquecerSemReembolso(SkillCatalog cat, string path, string raca, string classe, Func<string, bool>? deGraca = null)
+	{
+		if (!Sabe(path)) return [];
+		Esquecer(path);
+		return Encolher(cat, raca, classe, deGraca, reembolsar: false);
+	}
+
+	/// <summary>
 	/// A ARVORE ENCOLHEU -- o `treeshrink()` do DM (`trees.dm:119-135`): com menos investido o tier
 	/// cai, e toda skill sua que ficou ACIMA do tier da arvore (ou cujo pre-requisito saiu) e
 	/// esquecida e reembolsada, em cascata, ate nada mais cair.
@@ -869,7 +882,8 @@ public sealed class SkillBook
 	/// Afterimage no primeiro milissegundo (o defeito que este arquivo conserta) fica com ele.
 	/// </summary>
 	/// <param name="deGraca">O mesmo de <see cref="EsquecerEReembolsar"/>: quem esta nela nao cai (e por isso nao paga).</param>
-	public List<string> Encolher(SkillCatalog cat, string raca, string classe, Func<string, bool>? deGraca = null)
+	/// <param name="reembolsar">(2026-12-09, o pedido 357) Falso no <see cref="EsquecerSemReembolso"/>: o que cai junto nao paga.</param>
+	public List<string> Encolher(SkillCatalog cat, string raca, string classe, Func<string, bool>? deGraca = null, bool reembolsar = true)
 	{
 		var cascata = new List<string>();
 		for (int volta = 0; volta < 64; volta++)
@@ -896,7 +910,7 @@ public sealed class SkillBook
 			if (cai == null) break;
 
 			Esquecer(cai);
-			if (cat.Get(cai) is { } caiu) MarcosLivres += SkillCatalog.CustoDe(caiu);
+			if (reembolsar && cat.Get(cai) is { } caiu) MarcosLivres += SkillCatalog.CustoDe(caiu);
 			cascata.Add(cai);
 		}
 		return cascata;

@@ -149,7 +149,9 @@ public partial class GameServer
 		// de olhar pra raca -- no Majin ele nao muda conta nenhuma enquanto o `AbsorbBP` for zero
 		// (`base.dm:110`: `if(AbsorbDeterminesBP&&AbsorbBP)`), e a absorcao dele nao escreve la.
 		_prontoAbsorver[pl.Id] = agora + AbsorcaoMajin.RecargaMs;
-		f.AbsorbDeterminesBP = true;
+		// (2026-12-08, o pedido 334; 2026-12-09, o 343) ...menos no bio de sangue Majin: o que ele ja absorveu pela regra de antes fica
+		// SOMADO no `AbsorbBP` (a execucao dele nao da mais poder), e a media o anularia.
+		if (!Jandirus.Core.Races.BioAndroids.EhBio(f.Race)) f.AbsorbDeterminesBP = true;
 
 		// (2026-10-16) A OUTRA METADE PRIMEIRO -- a primeira coisa do `majin_absorb` (`MajinSaga.dm:124-130`): vencida, ela volta pra
 		// dentro e a saga sobe; de pe, a recusa e dela e o verb para aqui. Ver `GameServer.SagaDoMajin.cs`.
@@ -184,8 +186,31 @@ public partial class GameServer
 		// na Sala. Ver `PorQueOPresoNaoFunde`.
 		if (PorQueNaoLevaOPreso(alvo) is { Length: > 0 } prisao) { Avisar(pl, prisao); return; }
 
+		// ============================ (2026-12-09, o pedido 343) O TETO E A DIGESTAO ============================
+		// O dono: *"se o npc ou jogador for mt mais forte (acima de 3x o bp base) vc n consegue absorver ele, o jogo diz q ele escapa
+		// automaticamente de vc ao tentar absorver"*. Vale pro NPC e pro jogador; o alvo continua caido e nada arma. So aqui, na absorcao do
+		// Majin (o pedido 348: o bio que bebe pra perfeicao nao tem teto nem espera). A DIGESTAO so barra outro NPC -- *"absorver player n
+		// tem cooldown"* -- e arma depois do banquete, pelo poder BASE dos dois medido antes dele (`AbsorcaoMajin.DigestaoDoNpcMs`).
+		// ==================================================================================================
+		if (AbsorcaoMajin.Escapa(alvo.Ficha.BP, f.BP))
+		{
+			Avisar(pl, string.Format(AbsorcaoMajin.FraseDaEscapada, NomeVisivel(alvo)));
+			if (EhPessoa(alvo)) Avisar(alvo, string.Format(AbsorcaoMajin.FraseDaEscapadaPraVitima, NomeVisivel(pl)));
+			return;
+		}
+		if (!EhPessoa(alvo) && f.majin_digestao_ate > agora)
+		{
+			Avisar(pl, string.Format(AbsorcaoMajin.FraseDaDigestao, (int)Math.Ceiling((f.majin_digestao_ate - agora) / 60_000.0)));
+			return;
+		}
+
 		if (EhPessoa(alvo)) SelarNoMajin(pl, alvo);
-		else DevorarPeloMajin(pl, alvo);
+		else
+		{
+			double bpDoDevorado = alvo.Ficha.BP, bpBase = f.BP;
+			DevorarPeloMajin(pl, alvo);
+			f.majin_digestao_ate = agora + AbsorcaoMajin.DigestaoDoNpcMs(bpDoDevorado, bpBase);
+		}
 	}
 
 	/// <summary>
@@ -929,6 +954,14 @@ public partial class GameServer
 	private void AcordarSemAbsorcao(ServerPlayer pl)
 	{
 		if (LoginSemDevoradosDeTeste) pl.Ficha.majin_devorados = null;
+		// (2026-12-08, o pedido 334) O BIO QUE BEBEU PELA REGRA DE ANTES entra pela de agora: o absorvido recontado a 10% e somado, e o
+		// recado do porque. Uma vez (`BioAndroids.RecontarAbsorcaoAntiga`).
+		double absorvidoDeAntes = pl.Ficha.AbsorbBP;
+		if (Jandirus.Core.Races.BioAndroids.RecontarAbsorcaoAntiga(pl.Ficha))
+		{
+			Avisar(pl, Jandirus.Core.Races.BioAndroids.RecadoDaRecontagem);
+			GD.Print($"[server] {pl.Name} (bio) entrou com a absorcao da regra antiga: {absorvidoDeAntes:0} recontado a 10% = {pl.Ficha.AbsorbBP:0}");
+		}
 		foreach (DevoradoPeloMajin d in pl.Ficha.majin_devorados ?? [])
 			RegistrosDoMajin(pl.Id).Add(new AbsorvidoPeloMajin
 			{

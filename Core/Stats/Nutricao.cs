@@ -85,12 +85,20 @@ public static class Nutricao
 	{
 		// SO DIGERE QUEM PRECISA. O DM exige tanque com algo dentro, vivo, vigor abaixo do maximo e
 		// FORA DE COMBATE -- no meio da briga o corpo nao para pra processar comida.
-		// (2026-11-01, o pedido 220) O MORTO DIGERE: sem o vigor infinito, e a comida que o devolve -- ver `MortoComVigorInfinitoDeTeste`.
-		if ((f.dead && MortoComVigorInfinitoDeTeste) || f.CurrentNutrition <= 0 || f.stamina >= f.maxstamina || f.IsInFight)
+		// (2026-11-01, o pedido 220) O MORTO DIGERE: sem o vigor infinito, e a digestao que o devolve -- ver `MortoComVigorInfinitoDeTeste`.
+		// (2026-12-07, o pedido 314) ...E NAO PRECISA DE COMIDA: o tanque vazio so para o vivo -- o dono: *"faca q morto n perca fome pq la n
+		// tem comida"*. O morto de tanque vazio digere como quem tem comida (logo abaixo), e ninguem fica preso exausto no Outro Mundo.
+		if ((f.dead && MortoComVigorInfinitoDeTeste) || (f.CurrentNutrition <= 0 && !f.dead) || f.stamina >= f.maxstamina || f.IsInFight)
 			return (0, 0);
 
 		double metabolismo = Math.Max(f.Metabolism, 0.1);
 		double tanque = Tanque(f.Metabolism);
+
+		// (2026-12-07, o pedido 314) O MORTO NAO PERDE FOME: ele digere de um tanque CHEIO de faz-de-conta -- o vigor e o Ki saem como os de
+		// quem tem comida, mesmo com o de verdade vazio -- e o de verdade volta pra onde estava depois do Ki (`tanqueDeVerdade`). No DM o
+		// morto nem digere (`Stomach.dm:19`, o `!dead`): a fome dele tambem nao caia la. O vivo nao passa por estas linhas.
+		double tanqueDeVerdade = f.CurrentNutrition;
+		if (f.dead) f.CurrentNutrition = tanque;
 
 		// 1. a digestao cobra o proprio custo
 		f.CurrentNutrition = Math.Max(
@@ -126,6 +134,8 @@ public static class Nutricao
 				f.CurrentNutrition = 0;
 			}
 		}
+		// (2026-12-07, o pedido 314) ...e o tanque de verdade do morto volta pra onde estava: a fome dele nao cai
+		if (f.dead) f.CurrentNutrition = tanqueDeVerdade;
 
 		// QUEM SE CONTEM DESCANSA (dono, 2026-10-12): relaxado ou usando so parte do poder, o mesmo tanque de comida
 		// devolve mais vigor -- ver `PoderEmUso.FatorDeDescanso`.
@@ -307,15 +317,16 @@ public static class Nutricao
 	/// <summary>
 	/// QUANTO VIGOR VOLTA POR SEGUNDO AGORA, descansando: o pingo de cada passada do estomago (<see cref="Digerir"/>, o passo 2 -- com o
 	/// descanso de quem se contem e a recuperacao racial) menos o que a passada queima parado (<see cref="GastoParado"/>), vezes as
-	/// passadas por segundo (`Metabolism / SegundosPorPassada`: o metabolismo se cancela no pingo). Zero com o estomago vazio (o `Digerir`
-	/// sai na entrada) -- e, desde o pedido 220, o morto conta como o vivo. So a conta do aviso de quanto falta
+	/// passadas por segundo (`Metabolism / SegundosPorPassada`: o metabolismo se cancela no pingo). Zero com o estomago vazio do vivo (o
+	/// `Digerir` sai na entrada) -- desde o pedido 220 o morto digere como o vivo, e desde o pedido 314 (2026-12-07) sem precisar de comida:
+	/// o tanque vazio nao zera a conta dele. So a conta do aviso de quanto falta
 	/// (`Cansaco.SegundosAteAguentarTreinar`): fora da luta, e sem o
 	/// pouco que a regen de Ki cobra.
 	/// </summary>
 	public static double VigorQueVoltaPorSegundo(Fighter f)
 	{
-		// (2026-11-01, o pedido 220) o morto tambem: ele digere como o vivo
-		if ((f.dead && MortoComVigorInfinitoDeTeste) || f.CurrentNutrition <= 0) return 0;
+		// (2026-11-01, o pedido 220) o morto tambem: ele digere como o vivo -- e (2026-12-07, o pedido 314) mesmo de tanque vazio, como no `Digerir`
+		if ((f.dead && MortoComVigorInfinitoDeTeste) || (f.CurrentNutrition <= 0 && !f.dead)) return 0;
 		double metabolismo = Math.Max(f.Metabolism, 0.1);
 		double pingo = PingoDeVigorPorPassada * f.maxstamina / metabolismo * PoderEmUso.FatorDeDescanso(f) * f.racialRegenVigor;
 		return Math.Max(pingo - GastoParado(f), 0) * metabolismo / SegundosPorPassada;

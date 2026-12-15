@@ -452,7 +452,8 @@ public static class Cargos
 			"Ensina a Expansão Corporal (x2 ataque físico, x1,2 resistência, /1,2 velocidade, -2% de stamina por segundo).",
 			["estilo dos Deuses", "Expansão Corporal", "Guardar Corpo", "Ver Mortos", "Observar", "Reviver"]),
 		Kaio("ekai", "East_Kai", "Kaio do Leste",
-			"Ensina a Explosão de Ki (x2 poder de ki, -2% de stamina por segundo) e a Autodestruição.",
+			// (2026-12-14, o pedido 376) As duas tecnicas que este cargo ensina.
+			"Ensina a Buster Shell e a Autodestruição.",
 			["estilo dos Deuses", "Autodestruição", "Buster Shell", "Guardar Corpo", "Ver Mortos", "Observar", "Reviver"]),
 		// O DM SE CONTRADIZ AQUI, e a contradicao esta viva: o comentario da global diz "West_Kai //Can
 		// teach Self Destruction" (RankAssign.dm:245), mas o codigo da a Autodestruicao ao Kaio do
@@ -603,7 +604,8 @@ public static class Cargos
 			R("3M de BP base", DoDono, Bp(3_000_000))),
 		DoEspaco("arconianguardian", "Arconian_Guardian", "Arconian Guardian", "Modules/Admin/Rewards.dm:311",
 			"O guardião ligado à Master Emerald.",
-			["Selo Superior", "Cura", "Atalho Sagrado", "estilo Alienígena", "Detectar Fragmento"],
+			// (2026-12-08, pedido 319) o atalho dele vai so a Arconia: o lado do God Realm e do Anjo
+			["Selo Superior", "Cura", "Atalho Sagrado (só pra Arconia: o God Realm é do Anjo)", "estilo Alienígena", "Detectar Fragmento"],
 			R("karma 50+ (um guardião)", DoDono, KarmaMin(50)),
 			R("2M de BP base", DoDono, Bp(2_000_000))),
 		DoEspaco("saibamenrougeleader", "Saibamen_Rouge_Leader", "Saibamen Rouge Leader", "Modules/Admin/Rewards.dm:312",
@@ -693,6 +695,8 @@ public static class Cargos
 				+ "e com maestria de God Ki 70%+ -- e quem aprende também pode ensinar (UltraInstinct.dm:109)",
 				"aura branca e cabelo branco-prata pelo RANK (godki.dm:272, HairObject.dm:63)",
 				"a Língua dos Deuses, que nunca se esquece (WishTable.dm:33)",
+				// (2026-12-08, pedido 319) o dono: "Somente cargo anjo poderia abrir o god realm"
+				"o Atalho Sagrado: o único caminho pro God Realm (e pra Arconia), levando quem estiver colado",
 			],
 			Pendencias =
 			[

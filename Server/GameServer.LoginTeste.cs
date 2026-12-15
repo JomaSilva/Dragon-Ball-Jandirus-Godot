@@ -87,10 +87,53 @@ namespace Jandirus.Server;
 ///       `AccountStore.CopiaNaoEDitaDeTeste` (o jogo de antes: so o "nao achei" e o "entre uma vez no servidor com ela") e o
 ///       `AccountStore.CopiaPerdeProPersonagemDeTeste` (o jogo do 251: o comando cai na conta da dona do personagem). As reguas que
 ///       pedem arquivo de nome delicado (a conta "sem nome", o arquivo sem conta) rodam numa PASTA A PARTE, so da bancada.
+///   L9. A PORTA DIZ QUEM PASSA (2026-12-09, os pedidos 351 e 358 do dono: "ao entrar no server tem um aviso com a conta e ao entrar com
+///       personagem tb", e quando ele sai). Com um jogador no mundo (o OLHO, o unico), um NPC ao lado dele e a vizinha na tela de
+///       selecao: a conta que loga (pela outra grafia do arquivo) e anunciada com o nome que o arquivo guarda, "conta entrou no
+///       servidor."; o personagem que entra, "conta entrou no jogo com personagem."; o que sai do jogo, "conta (personagem) saiu do
+///       jogo."; e quem cai da tela de selecao, "conta saiu do servidor." -- cada linha lida uma vez pelo olho e ENTREGUE so a ele (nem
+///       a quem passa, nem ao NPC, nem a vizinha, que nao le nada). O login recusado (a senha errada, a conta ja conectada) e a conta
+///       sem nome (o arquivo com a conta nula) sao calados; o personagem de nome com quebra de linha, os separadores de linha e de
+///       paragrafo e o caractere que vira o texto sai com '?' no lugar de cada um; as quatro linhas tem ingles no dicionario do disco; e
+///       a parada do servidor, que derruba todo mundo de uma vez, e calada (por ultimo: ela derruba os clientes da bancada). Os
+///       contra-exemplos sao os mutantes do ciclo, no `GameServer.PortaDoLogin.cs` e no `GameServer.cs`.
+///   L10. O LIMITE DE CRIACAO (2026-12-11, o pedido 371 do dono: "cada conta pode so criar 3 personagens a cada 1hora", "a nao ser
+///       adm"). Roda ANTES da L9 (a parada da L9j fica por ultimo), com a chave da familia ligada (`LimiteDeCriacaoNaBancadaDeTeste`) e
+///       o relogio do servidor cravado em minutos desde um marco. Tres criacoes em 20 minutos entram, e o instante de cada uma vai pro
+///       arquivo da conta; apagado um personagem, a quarta e recusada com a frase do limite e os minutos que faltam -- ninguem nasce e
+///       nada se gasta (a garantia de classe rara do admin fica na copia viva e no arquivo) --, e a frase tem ingles no dicionario do
+///       disco; passada a hora da mais velha a criacao entra, a janela e corrida (a seguinte espera a segunda mais velha), e com quatro
+///       na janela a espera e ate sobrarem duas. A conta marcada administradora (pelo `admin` do terminal) e quem hospeda (a prova de
+///       anfitriao no aperto de mao) criam quatro seguidas, e as quatro vao pro arquivo. O portao do processo nas duas pontas: no jogo de
+///       verdade o limite vale sem chave nenhuma; numa bancada, sem a chave, a criacao nao tem limite. A lista nula de um arquivo mexido
+///       a mao nao estoura a criacao, e a conta gravada antes deste pedido (sem o campo) cria e ganha o campo. A familia devolve o
+///       relogio e a prova de anfitriao como os achou. Os contra-exemplos sao os mutantes do ciclo, no `GameServer.CriacaoRecusada.cs`,
+///       no `GameServer.cs`, no `CharacterStore.cs` e no `lingua-en.json`. SEM REGUA na L10: a tela do cliente (a criacao reabre com a
+///       frase pelo caminho de toda recusa da criacao, `Boot.RecusaDaCriacao.cs`). (2026-12-11, o pedido 371) O filho e o renascido do
+///       Enma ficam FORA do limite: quem os mede e a L12. (2026-12-11, o pedido 382)
+///   L11. A MARCA DA CLASSE QUE O ADMIN GARANTE (2026-12-11, o pedido 372 do dono: "a nao ser q um adm force alguem a ter classe rara e
+///       a pessoa escolha saiyajin, ai por ser coisa de adm libera ter mais um lssj"). Roda depois da L10 e antes da L9, numa conta NOVA
+///       (so dela), com a vaga unica do LSSJ e do Corrupted Majin fechada (o portao das bancadas: a marca nao depende dela). Tudo pelo
+///       caminho de producao: a conta nasce no login, a garantia vem pela funcao do verbo `admin_classe_rara`, a criacao e o `CreateChar`
+///       (o cliente cru, pela porta) e a saida do mundo e o `Drop` de sempre (o `Persistir`). O personagem que nasce da garantia (o Human
+///       com a classe mais rara) sai MARCADO no arquivo da conta (`ClasseRaraDoAdmin`), e a garantia se gasta; o controle, a criacao
+///       seguinte na mesma conta, sem a garantia, sai sem a marca. Os contra-exemplos sao os mutantes do ciclo, no `GameServer.cs` e no
+///       `CharacterStore.cs`. (2026-12-11, o pedido 372)
+///   L12. O FILHO E O RENASCIDO DO ENMA FICAM FORA DO LIMITE (2026-12-11, o pedido 382 do dono: "Esses ficam de fora", a resposta a
+///       pergunta do fecho do 371). Roda depois da L11 e antes da L9, numa conta NOVA (so dela), com a chave do limite ligada so nela e o
+///       relogio de verdade. Tres criacoes comuns enchem a janela e a quarta e recusada; o personagem da vaga 2 reencarna pelo Enma (o
+///       apagar pra sempre com o eco que o `EnmaReencarnar` monta) e a criacao seguinte ENTRA, nasce com o eco e a lista da janela no
+///       arquivo da conta continua a mesma; com um bebe a caminho na fila, a criacao que aceita nascer dele ENTRA, nasce bebe e a lista
+///       continua a mesma; a criacao comum seguinte continua recusada (e a ficha que se diz de filho sem bebe nenhum tambem); e, com o
+///       botao de bancada que ignora o eco, o personagem da vaga 3 reencarna e a criacao seguinte continua fora (o renascido e quem tem o
+///       eco na conta). Os contra-exemplos sao os mutantes do ciclo, no `GameServer.cs`. (2026-12-11, o pedido 382)
 ///   SEM REGUA: a ida das linhas ao log (a bancada le as propriedades que guardam a linha da conta ilegivel e a do "ainda nao
 ///   existe" do `--admin`, escritas pelo mesmo comando que as manda); na L4 e na L6, o lado do LINUX da pergunta "alguma conta abre
 ///   este arquivo" (la o nome com maiuscula e arquivo solto: a bancada roda no Windows, onde ele e de conta); e, na L6, quem esta
 ///   DENTRO da conta do arquivo sem nome (a copia viva dela nao tem nome de conta: a lista nao tem como dizer [online]).
+///   E, na L9: as saidas do mundo que nao sao a do proprio cliente (o kick, o ban, a absorcao do Namekuseijin, a reencarnacao pelo Enma
+///   -- todas passam pelo mesmo `Drop`, que a L9d mede pela queda do cliente), o `Entrar` que estoura antes de por o corpo no `_byPeer`
+///   (a conta disse que entrou no servidor e nao dira que saiu), e a tela do cliente em ingles (a L9i usa o tradutor do Core que ela usa).
 ///
 ///     Godot --headless --path . --server --port 13160 --loginteste
 /// Placar: `[login] ================ N OK, M FALHA(S) ================`.
@@ -127,10 +170,21 @@ public partial class GameServer
 	private const string LgnGemea = "bancada_login_gemea";
 	// (L8) um nome que a bancada RESERVA (como o `mundo`): nunca e conta nem arquivo -- so o nome de conta escrito dentro de uma copia.
 	private const string LgnReservado = "bancada_login_reservado";
+	// (L9, 2026-12-09) o olho no mundo, que le as linhas da porta, e a conta do personagem de nome que quebraria a linha
+	private const string LgnOlho = "bancada_login_olho", LgnLinha = "bancada_login_linha";
+	// (L10, 2026-12-11, o pedido 371) as contas do limite de criacao: a comum, a administradora, a de quem hospeda e a do arquivo mexido
+	private const string LgnLimite = "bancada_login_limite", LgnLimiteAdm = "bancada_login_limadm";
+	private const string LgnLimiteHost = "bancada_login_limhost", LgnLimiteNula = "bancada_login_limnula";
+	// (L11, 2026-12-11, o pedido 372) a conta da marca da classe rara do admin: nasce na L11, cria com a garantia e depois sem ela
+	private const string LgnMarca = "bancada_login_marca";
+	// (L12, 2026-12-11, o pedido 382) a conta do filho e do renascido do Enma: nasce na L12, enche a janela e cria fora do limite
+	private const string LgnFora = "bancada_login_fora";
 
 	private static readonly string[] ContasDaBancadaDoLogin =
 		[LgnGravada, LgnVizinha, LgnNovaA, LgnSigma, LgnSigmaFinal, LgnNula, LgnQuebra, LgnLixo, LgnBrotou, LgnNinguem, LgnNull, LgnOca, LgnComprida,
-		 LgnGemea];
+		 LgnGemea, LgnOlho, LgnLinha, LgnLimite, LgnLimiteAdm, LgnLimiteHost, LgnLimiteNula,   // (2026-12-11, o pedido 371) as quatro da L10
+		 LgnMarca,   // (2026-12-11, o pedido 372) a da L11
+		 LgnFora];   // (2026-12-11, o pedido 382) a da L12
 
 	private void AfirmarLgn(string nome, bool cond, string detalhe = "")
 	{
@@ -1989,6 +2043,607 @@ public partial class GameServer
 			File.WriteAllBytes(Caminho(LgnQuebra), boa);
 			File.WriteAllBytes(Caminho(LgnVizinha), aVizinhaComOHomonimo);
 			Sai(a);
+
+			// ============================================================ L10) o limite de criacao (2026-12-11, o pedido 371)
+			GD.Print("[login] -- L10) o limite de criacao: tres personagens por hora em cada conta, o admin livre (2026-12-11, o pedido 371) --");
+			// ANTES DA L9, que fica por ultimo (a parada da L9j derruba todo mundo). A familia comeca e acaba com os cinco clientes fora, e
+			// devolve o relogio do servidor e a prova de anfitriao como os achou (o servidor da bancada e o dedicado: prova nenhuma).
+			long relogioDeAntesDaL10 = AdiantoDoRelogioDeTeste;
+			byte[]? provaDeAntesDaL10 = _provaDoAnfitriao;
+			try
+			{
+				Sai(a, b, c, q, d);
+				LimiteDeCriacaoNaBancadaDeTeste = true;
+				string[] contasDaL10 = [LgnLimite, LgnLimiteAdm, LgnLimiteHost, LgnLimiteNula];
+				AfirmarLgn("(montagem L10) as quatro contas da familia comecam sem arquivo, e os cinco clientes da bancada estao fora",
+					contasDaL10.All(contaDaFamilia => !File.Exists(Caminho(contaDaFamilia)))
+					&& new[] { a, b, c, q, d }.All(cliDaFamilia => !cliDaFamilia.Conectado),
+					string.Join(", ", contasDaL10.Where(contaQueSobrou => File.Exists(Caminho(contaQueSobrou)))));
+
+				// O RELOGIO CRAVADO em minutos desde um marco: cada passo poe o relogio do servidor ali (o adianto e o do servidor inteiro,
+				// como nas outras bancadas). Os passos que leem minutos caem no MEIO do minuto: a ida e volta de um pedido (milissegundos)
+				// nao muda a conta dos minutos que faltam.
+				long marcoDaL10 = NowMs();
+				void RelogioNoMinuto(double minutos) => AdiantoDoRelogioDeTeste += marcoDaL10 + (long)(minutos * 60_000) - NowMs();
+				// CRIA NA VAGA PELA PORTA (o login e a ficha do cliente cru) e, se nasceu no mundo, sai dele. Devolve se nasceu; a recusa
+				// fica no `Recusa` do cliente, e a copia viva da conta na tela de selecao.
+				bool CriaNaVaga(ClienteCruDeTeste quemCria, string contaQueCria, int vagaQueCria, string nomeQueNasce)
+				{
+					if (!Responde(quemCria, contaQueCria) || quemCria.Slots == null) return false;
+					quemCria.CriarPersonagem(vagaQueCria, FichaDeClienteCru(nomeQueNasce));
+					bool nasceuNaVaga = mesa.Bombeia(() => quemCria.NoMundo || quemCria.Recusa != null, 8000) && quemCria.NoMundo;
+					if (nasceuNaVaga) Sai(quemCria);
+					return nasceuNaVaga;
+				}
+				// APAGA PELA TELA DE SELECAO, digitando o nome (o `DeleteChar` de sempre). Devolve se a vaga ficou vazia.
+				bool ApagaNaVaga(ClienteCruDeTeste quemApaga, string contaQueApaga, int vagaQueApaga, string nomeQueSai)
+				{
+					if (!Responde(quemApaga, contaQueApaga) || quemApaga.Slots == null) return false;
+					quemApaga.ApagarPersonagem(vagaQueApaga, nomeQueSai);
+					return mesa.Bombeia(() => quemApaga.Slots != null || quemApaga.Recusa != null, 4000)
+						   && quemApaga.Slots is { } vagasQueFicaram && !vagasQueFicaram[vagaQueApaga].Ocupado;
+				}
+				// A COPIA VIVA da conta na tela de selecao (nula fora dela), e os instantes que o ARQUIVO dela guarda, em minutos do marco --
+				// cada um no meio minuto do passo que o gravou
+				AccountSave? CopiaVivaDe(string contaViva) =>
+					_logados.Values.FirstOrDefault(viva => string.Equals(viva.Conta, contaViva, StringComparison.OrdinalIgnoreCase));
+				List<double> InstantesNoDisco(string contaNoDisco) =>
+					[.. (loja.Carregar(contaNoDisco)?.CriacoesRecentes ?? []).Order().Select(instante => (instante - marcoDaL10) / 60_000.0)];
+				static bool NosPassos(List<double> gravados, params double[] passos) =>
+					gravados.Count == passos.Length && gravados.Zip(passos).All(par => par.First >= par.Second && par.First < par.Second + 0.5);
+				static string EmMinutos(List<double> gravadosEmMinutos) => gravadosEmMinutos.Count == 0 ? "(nenhum)"
+					: string.Join(", ", gravadosEmMinutos.Select(minuto => minuto.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)));
+				static string RecusaDe(ClienteCruDeTeste quemOuviu) => quemOuviu.Recusa ?? "(nada)";
+
+				// ---- L10a) tres criacoes em vinte minutos: as tres entram, e o instante de cada uma vai pro arquivo da conta
+				RelogioNoMinuto(0);
+				bool criouAos0 = CriaNaVaga(b, LgnLimite, 0, "Limiteum");
+				RelogioNoMinuto(10);
+				bool criouAos10 = CriaNaVaga(b, LgnLimite, 1, "Limitedois");
+				RelogioNoMinuto(20);
+				bool criouAos20 = CriaNaVaga(b, LgnLimite, 2, "Limitetres");
+				List<double> dasTres = InstantesNoDisco(LgnLimite);
+				AfirmarLgn("L10a. **TRES CRIACOES NA MESMA HORA ENTRAM**: aos 0, 10 e 20 minutos do marco, uma em cada vaga -- e o instante de "
+						   + "cada uma vai pro arquivo da conta",
+					criouAos0 && criouAos10 && criouAos20 && NosPassos(dasTres, 0, 10, 20),
+					$"entraram {criouAos0}/{criouAos10}/{criouAos20}; no arquivo, em minutos do marco: {EmMinutos(dasTres)}");
+
+				// ---- L10b, L10c e L10d) a quarta, com uma vaga apagada e a garantia de classe rara do admin na conta
+				RelogioNoMinuto(20.5);
+				bool apagouAVaga1 = ApagaNaVaga(b, LgnLimite, 0, "Limiteum");
+				// a garantia pela funcao do verbo `admin_classe_rara` (o arquivo e as copias vivas). O cliente cru nasce Human, e o Human tem
+				// classe rara: nascido, ele a gastaria -- e o gasto fica so na memoria ate o gravar da criacao, entao a regua le a copia viva.
+				if (loja.Carregar(LgnLimite) is { } paraAGarantia) MarcarClasseRara(paraAGarantia, true);
+				bool quartaEntrou = CriaNaVaga(b, LgnLimite, 0, "Limitequatro");
+				string? recusaDaQuarta = b.Recusa;
+				AccountSave? vivaNaRecusa = CopiaVivaDe(LgnLimite), noDiscoNaRecusa = loja.Carregar(LgnLimite);
+				List<double> naRecusa = InstantesNoDisco(LgnLimite);
+				string fraseDos40 = string.Format(FraseDoLimiteDeCriacao, CriacoesPorJanela, 40);
+				AfirmarLgn("L10b. **A QUARTA CRIACAO DA HORA E RECUSADA**: apagado o personagem da vaga 1 aos 20,5 minutos, a criacao nela ouve a "
+						   + "frase do limite com os 40 minutos que faltam (a mais velha sai da janela aos 60) -- ninguem nasce, a vaga fica vazia "
+						   + "na copia viva e no arquivo, e o arquivo guarda os mesmos tres instantes",
+					apagouAVaga1 && !quartaEntrou && recusaDaQuarta == fraseDos40
+					&& vivaNaRecusa != null && vivaNaRecusa.Slots[0] == null && noDiscoNaRecusa != null && noDiscoNaRecusa.Slots[0] == null
+					&& NosPassos(naRecusa, 0, 10, 20),
+					$"apagou {apagouAVaga1}; entrou {quartaEntrou}; ouviu {RecusaDe(b)}; copia viva {vivaNaRecusa != null}; no arquivo: {EmMinutos(naRecusa)}");
+				AfirmarLgn("L10c. **A RECUSA NAO GASTA NADA**: a garantia de classe rara do admin continua na copia viva da tela de selecao e no "
+						   + "arquivo da conta",
+					vivaNaRecusa != null && vivaNaRecusa.ProximaClasseRara && noDiscoNaRecusa != null && noDiscoNaRecusa.ProximaClasseRara,
+					$"copia viva {vivaNaRecusa?.ProximaClasseRara}; arquivo {noDiscoNaRecusa?.ProximaClasseRara}");
+				var inglesDaL10 = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+				string quartaEmIngles = recusaDaQuarta == null ? "(nada)" : inglesDaL10.Traduzir(recusaDaQuarta);
+				AfirmarLgn("L10d. **A RECUSA TEM INGLES** no `lingua-en.json`: a frase que o cliente recebeu sai inteira em ingles, com os numeros no "
+						   + "lugar (o tradutor do Core, o mesmo da tela do cliente)",
+					quartaEmIngles == "you already created 3 characters in the last hour: wait 40 min to create another one.", quartaEmIngles);
+
+				// ---- L10e) passada a hora da mais velha, a criacao entra -- e a mais velha sai do arquivo
+				RelogioNoMinuto(61);
+				bool criouAos61 = CriaNaVaga(b, LgnLimite, 0, "Limitequatro");
+				List<double> aos61 = InstantesNoDisco(LgnLimite);
+				AfirmarLgn("L10e. **PASSADA A HORA DA MAIS VELHA, A CRIACAO ENTRA**: aos 61 minutos a criacao recusada aos 20,5 entra na vaga 1, e o "
+						   + "arquivo fica so com os instantes da janela (10, 20 e 61: o de 0 saiu)",
+					criouAos61 && NosPassos(aos61, 10, 20, 61), $"entrou {criouAos61} (ouviu {RecusaDe(b)}); no arquivo: {EmMinutos(aos61)}");
+
+				// ---- L10f) a janela e corrida: a seguinte espera a segunda mais velha sair
+				RelogioNoMinuto(61.5);
+				bool apagouDeNovo = ApagaNaVaga(b, LgnLimite, 0, "Limitequatro");
+				bool criouAos61e5 = CriaNaVaga(b, LgnLimite, 0, "Limitecinco");
+				string fraseDos9 = string.Format(FraseDoLimiteDeCriacao, CriacoesPorJanela, 9);
+				AfirmarLgn("L10f. **A JANELA E CORRIDA**: aos 61,5 minutos, apagada a vaga 1 de novo, a criacao seguinte ouve os 9 minutos que "
+						   + "faltam pra de 10 sair -- a hora nao zera de uma vez",
+					apagouDeNovo && !criouAos61e5 && b.Recusa == fraseDos9, $"apagou {apagouDeNovo}; entrou {criouAos61e5}; ouviu {RecusaDe(b)}");
+
+				// ---- L10g) a conta marcada administradora pelo `admin` do terminal cria quatro seguidas -- e as quatro vao pro arquivo
+				bool admNaSelecao = Responde(c, LgnLimiteAdm) && c.Slots != null;
+				List<string> promoveuNaL10 = NoTerminal($"admin {LgnLimiteAdm}");
+				AfirmarLgn("(montagem L10g) a conta nova, na tela de selecao, virou administradora pelo `admin` do terminal -- no arquivo e na "
+						   + "copia viva",
+					admNaSelecao && loja.Carregar(LgnLimiteAdm) is { Admin: true } && CopiaVivaDe(LgnLimiteAdm) is { Admin: true },
+					Falas(promoveuNaL10));
+				bool[] quatroDoAdmin = [CriaNaVaga(c, LgnLimiteAdm, 0, "Admum"), CriaNaVaga(c, LgnLimiteAdm, 1, "Admdois"),
+										CriaNaVaga(c, LgnLimiteAdm, 2, "Admtres"), ApagaNaVaga(c, LgnLimiteAdm, 0, "Admum"),
+										CriaNaVaga(c, LgnLimiteAdm, 0, "Admquatro")];
+				List<double> doAdminNoDisco = InstantesNoDisco(LgnLimiteAdm);
+				AfirmarLgn("L10g. **O ADMIN NAO TEM LIMITE**: a conta administradora cria quatro personagens seguidos, apagando um no meio -- e as "
+						   + "quatro criacoes vao pro arquivo dela, como as de qualquer conta",
+					quatroDoAdmin.All(foi => foi) && doAdminNoDisco.Count == 4,
+					$"{string.Join('/', quatroDoAdmin)}; a ultima ouviu {RecusaDe(c)}; no arquivo: {EmMinutos(doAdminNoDisco)}");
+
+				// ---- L10h) quem hospeda -- a prova de anfitriao no aperto de mao, a do cliente do "Hospedar partida" -- cria quatro seguidas
+				bool hospedou = SubirComAnfitriao(porta);   // o servidor ja esta no ar: so a prova desta hospedagem nasce
+				d.ProvaAoDiscar = () => ProvaDoAnfitriaoPara("127.0.0.1", porta);
+				bool hostNaSelecao = Responde(d, LgnLimiteHost) && d.Slots != null;
+				bool provou = mesa.ParDe(d) is { } parDoAnfitriao && EhHost(parDoAnfitriao);
+				AfirmarLgn("(montagem L10h) o servidor guarda a prova de quem hospeda, o cliente a mandou no aperto de mao (e o anfitriao) e a "
+						   + "conta dele NAO e administradora",
+					hospedou && hostNaSelecao && provou && loja.Carregar(LgnLimiteHost) is { Admin: false },
+					$"hospedou {hospedou}; na selecao {hostNaSelecao}; anfitriao {provou}");
+				bool[] quatroDoAnfitriao = [CriaNaVaga(d, LgnLimiteHost, 0, "Hostum"), CriaNaVaga(d, LgnLimiteHost, 1, "Hostdois"),
+											CriaNaVaga(d, LgnLimiteHost, 2, "Hosttres"), ApagaNaVaga(d, LgnLimiteHost, 0, "Hostum"),
+											CriaNaVaga(d, LgnLimiteHost, 0, "Hostquatro")];
+				List<double> doAnfitriaoNoDisco = InstantesNoDisco(LgnLimiteHost);
+				AfirmarLgn("L10h. **QUEM HOSPEDA NAO TEM LIMITE**: o anfitriao, numa conta que nao e administradora, cria quatro personagens "
+						   + "seguidos, apagando um no meio -- e as quatro vao pro arquivo dela",
+					quatroDoAnfitriao.All(foi => foi) && doAnfitriaoNoDisco.Count == 4,
+					$"{string.Join('/', quatroDoAnfitriao)}; a ultima ouviu {RecusaDe(d)}; no arquivo: {EmMinutos(doAnfitriaoNoDisco)}");
+				Sai(d);
+
+				// ---- L10i e L10j) o portao do processo, nas duas pontas
+				bool jogoComAChave = LimiteDeCriacaoValeNesteProcesso(processoDeBancada: false);
+				LimiteDeCriacaoNaBancadaDeTeste = false;
+				bool jogoSemAChave = LimiteDeCriacaoValeNesteProcesso(processoDeBancada: false);
+				bool bancadaSemAChave = LimiteDeCriacaoValeNesteProcesso(processoDeBancada: true);
+				AfirmarLgn("L10i. **NO JOGO DE VERDADE O LIMITE VALE SEM CHAVE NENHUMA** (o servidor da VPS, o DBJ.exe, o Hospedar partida); num "
+						   + "processo de bancada ou de robo, so com a chave da familia",
+					ProcessoDeBancada.Value && jogoComAChave && jogoSemAChave && !bancadaSemAChave,
+					$"processo de bancada {ProcessoDeBancada.Value}; jogo com a chave {jogoComAChave}, sem {jogoSemAChave}; bancada sem {bancadaSemAChave}");
+				RelogioNoMinuto(62);
+				bool apagouAVaga2 = ApagaNaVaga(b, LgnLimite, 1, "Limitedois");
+				bool criouSemAChave = CriaNaVaga(b, LgnLimite, 1, "Limiteseis");
+				AfirmarLgn("L10j. (a guarda das vizinhas) **NUMA BANCADA SEM A CHAVE A CRIACAO NAO TEM LIMITE**: a conta com tres criacoes na "
+						   + "janela apaga a vaga 2 aos 62 minutos e cria nela -- as bancadas e os robos que ja existiam criam e apagam pelo fio a "
+						   + "vontade",
+					apagouAVaga2 && criouSemAChave,
+					$"apagou {apagouAVaga2}; entrou {criouSemAChave} (ouviu {RecusaDe(b)}); no arquivo: {EmMinutos(InstantesNoDisco(LgnLimite))}");
+				LimiteDeCriacaoNaBancadaDeTeste = true;
+
+				// ---- L10k) quatro criacoes na janela (a de 62 entrou sem a chave, como entra a do admin que deixa de ser admin): a espera e
+				// ate sobrarem duas. Os minutos que se leem caem a um quarto de minuto de qualquer instante gravado: a conta nunca fica na beira.
+				RelogioNoMinuto(62.75);
+				bool apagouAVaga3 = ApagaNaVaga(b, LgnLimite, 2, "Limitetres");
+				bool criouComQuatro = CriaNaVaga(b, LgnLimite, 2, "Limitesete");
+				string fraseDos18 = string.Format(FraseDoLimiteDeCriacao, CriacoesPorJanela, 18);
+				AfirmarLgn("L10k. **COM QUATRO CRIACOES NA JANELA, A ESPERA E ATE SOBRAREM DUAS**: com as de 10, 20, 61 e 62 minutos no arquivo, "
+						   + "aos 62,75 a criacao na vaga 3 ouve os 18 minutos que faltam pra de 20 sair -- e nao os 8 da de 10",
+					apagouAVaga3 && !criouComQuatro && b.Recusa == fraseDos18,
+					$"apagou {apagouAVaga3}; entrou {criouComQuatro}; ouviu {RecusaDe(b)}; no arquivo: {EmMinutos(InstantesNoDisco(LgnLimite))}");
+
+				// ---- L10l e L10m) o arquivo de conta mexido a mao (a lista nula) e o de antes deste pedido (sem o campo)
+				bool nulaNasceu = Responde(q, LgnLimiteNula) && q.Slots != null && Sai(q);
+				void CampoDaLista(bool tirar)
+				{
+					var noArquivo = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Caminho(LgnLimiteNula)))!.AsObject();
+					if (tirar) noArquivo.Remove("CriacoesRecentes");
+					else noArquivo["CriacoesRecentes"] = null;
+					File.WriteAllText(Caminho(LgnLimiteNula), noArquivo.ToJsonString());
+				}
+				if (nulaNasceu) CampoDaLista(tirar: false);
+				bool comANula = nulaNasceu && File.ReadAllText(Caminho(LgnLimiteNula)).Contains("\"CriacoesRecentes\":null");
+				AfirmarLgn("(montagem L10l) a conta nasceu pelo login, e o arquivo dela foi mexido a mao: a lista das criacoes e `null`",
+					comANula, $"nasceu {nulaNasceu}");
+				bool criouComANula = CriaNaVaga(q, LgnLimiteNula, 0, "Nulaum");
+				AfirmarLgn("L10l. **A LISTA NULA NAO ESTOURA A CRIACAO**: a conta de arquivo com `null` no lugar da lista cria normalmente (sem a "
+						   + "guarda, o jogador ouviria o erro do servidor em toda criacao)",
+					criouComANula, $"entrou {criouComANula}; ouviu {RecusaDe(q)}");
+				if (nulaNasceu) CampoDaLista(tirar: true);
+				bool criouSemOCampo = CriaNaVaga(q, LgnLimiteNula, 1, "Nuladois");
+				List<double> daContaVelha = InstantesNoDisco(LgnLimiteNula);
+				AfirmarLgn("L10m. **A CONTA GRAVADA ANTES DESTE PEDIDO CRIA**: o arquivo sem o campo abre com a lista vazia, a criacao entra e o "
+						   + "campo volta ao arquivo so com o instante dela",
+					criouSemOCampo && daContaVelha.Count == 1, $"entrou {criouSemOCampo}; ouviu {RecusaDe(q)}; no arquivo: {EmMinutos(daContaVelha)}");
+				Sai(a, b, c, q, d);
+			}
+			finally
+			{
+				LimiteDeCriacaoNaBancadaDeTeste = false;
+				AdiantoDoRelogioDeTeste = relogioDeAntesDaL10;
+				d.ProvaAoDiscar = null;
+				// o `SubirComAnfitriao` so sorteia a prova se nao havia nenhuma (`??=`): devolver e apagar a que ele sorteou
+				if (provaDeAntesDaL10 == null) _provaDoAnfitriao = null;
+			}
+
+			// ============================================================ L11) a marca da classe que o admin garante (2026-12-11, o pedido 372)
+			GD.Print("[login] -- L11) a classe rara que o admin garante sai marcada no arquivo da conta, criada pela porta (2026-12-11, o pedido 372) --");
+			// DEPOIS DA L10 (o relogio e a chave do limite ja devolvidos) e ANTES DA L9 (a parada da L9j fica por ultimo). Uma conta NOVA, so
+			// dela, e tudo pelo caminho de producao: a conta nasce no login, a garantia vem pela funcao do verbo `admin_classe_rara` (o
+			// arquivo e as copias vivas), cada criacao e o `CreateChar` (o cliente cru, pela porta) e cada saida do mundo e o `Drop` de
+			// sempre, que grava o corpo (`Persistir`) -- e a regua le o ARQUIVO da conta. O cliente cru nasce Human; a vaga unica do LSSJ e
+			// do Corrupted Majin nao vale nesta bancada (o portao fechado), e a marca nao depende dela.
+			Sai(a, b, c, q, d);
+			var fichaDaMarca = FichaDeClienteCru("Marcado");
+			// A CLASSE MAIS RARA DA RACA, pela funcao que a garantia usa (`Birth.ClasseMaisRara`): dada no lugar da linhagem, a classe volta
+			// ela mesma se esta entre as mais raras (o `Random` de semente fixa so cumpre a assinatura)
+			bool EntreAsMaisRaras(string classeDaMarca) => _racas != null && classeDaMarca.Length > 0
+				&& Jandirus.Core.Races.Birth.ClasseMaisRara(_racas, fichaDaMarca.Race, classeDaMarca, new Random(0)) == classeDaMarca;
+			string raraDaFicha = _racas == null ? ""
+				: Jandirus.Core.Races.Birth.ClasseMaisRara(_racas, fichaDaMarca.Race, fichaDaMarca.ChosenClass, new Random(0));
+			AfirmarLgn("(montagem L11) a conta da familia comeca sem arquivo, os cinco clientes da bancada estao fora, o relogio e a chave do "
+					   + "limite de criacao voltaram, as racas estao no modo padrao, a vaga unica esta fechada nesta bancada, e o Human do cliente "
+					   + "cru tem classe mais rara",
+				!File.Exists(Caminho(LgnMarca)) && new[] { a, b, c, q, d }.All(cliDaMarca => !cliDaMarca.Conectado)
+				&& AdiantoDoRelogioDeTeste == relogioDeAntesDaL10 && !LimiteDeCriacaoNaBancadaDeTeste && !ClasseRaraIgnoradaDeTeste
+				&& ModoDeRacas == Jandirus.Core.Races.ModoDeRacas.Padrao && !ClasseUnicaValeNesteProcesso(ProcessoDeBancada.Value)
+				&& EntreAsMaisRaras(raraDaFicha),
+				$"arquivo {File.Exists(Caminho(LgnMarca))}; modo {ModoDeRacas}; a mais rara do {fichaDaMarca.Race}: {raraDaFicha}");
+
+			// a conta NOVA nasce no login (gravada na hora) e sai; a garantia do admin vem com ninguem dentro dela (o arquivo)
+			bool contaDaMarcaNasceu = Responde(b, LgnMarca) && b.Slots != null && Sai(b);
+			if (contaDaMarcaNasceu && loja.Carregar(LgnMarca) is { } paraAMarca) MarcarClasseRara(paraAMarca, true);
+			bool garantiaNoArquivo = loja.Carregar(LgnMarca) is { ProximaClasseRara: true, Admin: false };
+			// CRIA NA VAGA PELA PORTA (o login e a ficha do cliente cru: o `CreateChar` de producao) e SAI DO MUNDO pelo `Drop` de sempre.
+			// Devolve se nasceu e saiu inteiro; a recusa fica no `Recusa` do cliente.
+			bool NasceESaiNaMarca(int vagaDaMarca, string nomeNaMarca)
+			{
+				if (!Responde(b, LgnMarca) || b.Slots == null) return false;
+				b.CriarPersonagem(vagaDaMarca, FichaDeClienteCru(nomeNaMarca));
+				return mesa.Bombeia(() => b.NoMundo || b.Recusa != null, 8000) && b.NoMundo && Sai(b);
+			}
+
+			// ---- L11a) com a garantia: o personagem nasce com a classe mais rara, a garantia se gasta, e o ARQUIVO guarda a marca
+			bool marcadoNasceu = NasceESaiNaMarca(0, "Marcado");
+			AccountSave? comOMarcado = loja.Carregar(LgnMarca);
+			CharacterSave? oMarcado = comOMarcado?.Slots[0];
+			AfirmarLgn("L11a. **A CLASSE QUE O ADMIN GARANTE SAI MARCADA NO ARQUIVO DA CONTA**: numa conta nova e comum (nao a administradora) "
+					   + "com a garantia, o personagem criado pela porta nasce com a classe mais rara do Human e a garantia se gasta -- e, depois "
+					   + "de ele sair do jogo, o arquivo da conta guarda a marca (`ClasseRaraDoAdmin`): o do admin e mais um, fora da vaga unica",
+				contaDaMarcaNasceu && garantiaNoArquivo && marcadoNasceu && comOMarcado is { ProximaClasseRara: false }
+				&& oMarcado is { ClasseRaraDoAdmin: true } && EntreAsMaisRaras(oMarcado.Ficha.Class),
+				$"conta {contaDaMarcaNasceu}; garantia antes {garantiaNoArquivo}; nasceu {marcadoNasceu} (ouviu {b.Recusa ?? "nada"}); no arquivo: "
+				+ $"garantia {comOMarcado?.ProximaClasseRara}, classe {oMarcado?.Ficha.Class ?? "(vaga vazia)"}, marca {oMarcado?.ClasseRaraDoAdmin}");
+
+			// ---- L11b) o controle: a criacao seguinte na mesma conta, sem a garantia (ja gasta), sai sem a marca
+			bool comumNasceu = NasceESaiNaMarca(1, "Comum");
+			AccountSave? comOComum = loja.Carregar(LgnMarca);
+			CharacterSave? oComum = comOComum?.Slots[1];
+			AfirmarLgn("L11b. (o controle) **SEM A GARANTIA, SEM A MARCA**: a criacao seguinte na mesma conta, pela porta, com a garantia ja "
+					   + "gasta, sai do jogo sem a marca no arquivo da conta -- a marca vem da garantia, e so dela",
+				comumNasceu && comOComum is { ProximaClasseRara: false } && oComum is { ClasseRaraDoAdmin: false },
+				$"nasceu {comumNasceu} (ouviu {b.Recusa ?? "nada"}); no arquivo: garantia {comOComum?.ProximaClasseRara}, classe "
+				+ $"{oComum?.Ficha.Class ?? "(vaga vazia)"}, marca {oComum?.ClasseRaraDoAdmin}");
+			Sai(a, b, c, q, d);
+
+			// ============================================================ L12) o filho e o renascido do Enma fora do limite (2026-12-11, o pedido 382)
+			GD.Print("[login] -- L12) o filho e o renascido do Enma ficam fora do limite de criacao, criados pela porta (2026-12-11, o pedido 382) --");
+			// DEPOIS DA L11 E ANTES DA L9 (a parada da L9j fica por ultimo). Uma conta NOVA, so dela, com a chave do limite ligada so aqui
+			// dentro (o `finally` a desliga) e o RELOGIO DE VERDADE: o da L10 ja voltou, os passos levam segundos e a janela e de uma hora,
+			// entao nenhum instante sai dela no meio da familia. Tudo pelo caminho de producao: cada criacao e o `CreateChar` (o cliente cru,
+			// pela porta), cada saida do mundo e o `Drop` de sempre, a reencarnacao e o apagar pra sempre com o eco que o `EnmaReencarnar`
+			// monta, e o bebe a caminho entra na fila como a `--filhosteste` o poe -- e a regua le o ARQUIVO da conta. Cada regua compara a
+			// lista da janela com a de antes do passo dela, e cada passo acha a vaga que precisa: a esvaziada pela tela de selecao, ou o
+			// personagem da montagem que reencarna (o da vaga 2 na L12a, o da vaga 3 na L12d).
+			int bebeDaL12 = 0;
+			try
+			{
+				Sai(a, b, c, q, d);
+				bool cincoForaNaL12 = new[] { a, b, c, q, d }.All(cliDaL12 => !cliDaL12.Conectado);
+				bool semArquivoFora = !File.Exists(Caminho(LgnFora));
+				bool chaveEBotaoDesligados = !LimiteDeCriacaoNaBancadaDeTeste && !EcoDaReencarnacaoIgnoradoDeTeste;
+				LimiteDeCriacaoNaBancadaDeTeste = true;
+				// CRIA NA VAGA PELA PORTA (o login e a ficha do cliente cru, com o bebe de quem nasce: o `CreateChar` de producao) e SAI DO
+				// MUNDO pelo `Drop` de sempre. Devolve se nasceu e saiu inteiro; a recusa fica no `Recusa` do cliente.
+				bool NasceForaNaVaga(int vagaFora, string nomeFora, int filhoDeFora = 0)
+				{
+					if (!Responde(b, LgnFora) || b.Slots == null) return false;
+					var fichaFora = FichaDeClienteCru(nomeFora);
+					fichaFora.FilhoDe = filhoDeFora;
+					b.CriarPersonagem(vagaFora, fichaFora);
+					return mesa.Bombeia(() => b.NoMundo || b.Recusa != null, 8000) && b.NoMundo && Sai(b);
+				}
+				// A VAGA VAZIA PELA TELA DE SELECAO: quem estiver nela sai pelo `DeleteChar` de sempre, com o nome que a lista de vagas diz.
+				// Devolve se a vaga ficou vazia.
+				bool EsvaziaForaAVaga(int vagaEsvaziada)
+				{
+					if (!Responde(b, LgnFora) || b.Slots is not { } vagasAntesFora) return false;
+					if (!vagasAntesFora[vagaEsvaziada].Ocupado) return true;
+					b.ApagarPersonagem(vagaEsvaziada, vagasAntesFora[vagaEsvaziada].Nome);
+					return mesa.Bombeia(() => b.Slots != null || b.Recusa != null, 4000)
+						   && b.Slots is { } vagasDepoisFora && !vagasDepoisFora[vagaEsvaziada].Ocupado;
+				}
+				// A REENCARNACAO PELO ENMA de quem esta na vaga: entra no mundo por ela (o `PickSlot`), ganha o BP da regua e sai pelo
+				// apagar pra sempre com o eco que o `EnmaReencarnar` monta -- a despedida derruba o cliente. Devolve o eco, ou nulo se
+				// ninguem entrou pela vaga.
+				Reencarnacao? ReencarnaFora(int vagaDoEnma)
+				{
+					if (!Responde(b, LgnFora) || b.Slots is not { } vagasDoEnma || !vagasDoEnma[vagaDoEnma].Ocupado) return null;
+					b.EscolherSlot(vagaDoEnma);
+					if (!mesa.Bombeia(() => b.NoMundo || b.Recusa != null, 8000) || mesa.CorpoDe(LgnFora) is not { } corpoDoEnma) return null;
+					corpoDoEnma.Ficha.BP = 1_000_000;
+					var ecoDoEnma = new Reencarnacao
+					{
+						De = corpoDoEnma.Name, BPAntigo = corpoDoEnma.Ficha.BP, Fracao = Alem.FracaoDaReencarnacao,
+						BancoAntigo = Math.Max(corpoDoEnma.Ficha.hiddenpotential, 0),
+					};
+					ApagarOPersonagemParaSempre(corpoDoEnma, "reencarnou pelo Enma", ecoDoEnma);
+					return Sai(b) ? ecoDoEnma : null;
+				}
+				// A LISTA DA JANELA NO ARQUIVO DA CONTA (os instantes, no relogio de verdade)
+				List<long> ListaFora() => loja.Carregar(LgnFora)?.CriacoesRecentes ?? [];
+				// A FRASE DO LIMITE com quaisquer minutos: no relogio de verdade eles dependem dos segundos que os passos levaram (a conta
+				// deles e da L10)
+				string[] pontasDaFrase = string.Format(FraseDoLimiteDeCriacao, CriacoesPorJanela, "|").Split('|');
+				bool OuviuOLimite(string? recusaOuvida) => recusaOuvida != null
+					&& recusaOuvida.StartsWith(pontasDaFrase[0], StringComparison.Ordinal) && recusaOuvida.EndsWith(pontasDaFrase[1], StringComparison.Ordinal)
+					&& recusaOuvida.Length > pontasDaFrase[0].Length + pontasDaFrase[1].Length
+					&& recusaOuvida[pontasDaFrase[0].Length..^pontasDaFrase[1].Length].All(char.IsAsciiDigit);
+
+				// a JANELA CHEIA: tres criacoes comuns entram, e a quarta (apagado o personagem da vaga 1) e recusada
+				bool[] tresFora = [NasceForaNaVaga(0, "Foraum"), NasceForaNaVaga(1, "Foradois"), NasceForaNaVaga(2, "Foratres")];
+				List<long> daMontagemFora = ListaFora();
+				bool vagaDaQuartaVazia = EsvaziaForaAVaga(0);
+				bool quartaForaEntrou = NasceForaNaVaga(0, "Foraquatro");
+				string? recusaDaQuartaFora = b.Recusa;
+				AfirmarLgn("(montagem L12) a conta da familia comeca sem arquivo, os cinco clientes da bancada estao fora, o relogio voltou, a chave "
+						   + "do limite e o botao que ignora o eco estavam desligados -- e, com a chave ligada, a janela fica cheia: tres criacoes "
+						   + "comuns pela porta entram e vao pro arquivo, e a quarta (apagado o personagem da vaga 1) ouve a frase do limite",
+					cincoForaNaL12 && semArquivoFora && AdiantoDoRelogioDeTeste == relogioDeAntesDaL10 && chaveEBotaoDesligados
+					&& tresFora.All(entrouFora => entrouFora) && daMontagemFora.Count == 3 && vagaDaQuartaVazia && !quartaForaEntrou
+					&& OuviuOLimite(recusaDaQuartaFora),
+					$"arquivo antes {!semArquivoFora}; entraram {string.Join('/', tresFora)}; no arquivo {daMontagemFora.Count}; vaga 1 vazia "
+					+ $"{vagaDaQuartaVazia}; a quarta entrou {quartaForaEntrou} (ouviu {recusaDaQuartaFora ?? "nada"})");
+
+				// ---- L12a) o RENASCIDO DO ENMA: o personagem da vaga 2 reencarna pelo Enma, e a criacao seguinte, na vaga que vagou, nasce
+				// com o eco -- fora do limite
+				Reencarnacao? ecoDaL12a = ReencarnaFora(1);
+				AccountSave? comOEcoFora = loja.Carregar(LgnFora);
+				List<long> antesDoRenascido = ListaFora();
+				bool renascidoEntrou = NasceForaNaVaga(1, "Forarenasce");
+				AccountSave? doRenascidoFora = loja.Carregar(LgnFora);
+				AfirmarLgn("L12a. **O RENASCIDO DO ENMA FICA FORA DO LIMITE**: com a janela cheia, o personagem da vaga 2 reencarna pelo Enma (o eco "
+						   + "vai pro arquivo da conta, e a vaga fica vazia) e a criacao seguinte pela porta, nela, ENTRA -- nasce com o eco (o BP "
+						   + "de quem reencarnou), o eco se gasta, e a lista da janela no arquivo continua a mesma: nem recusado, nem uma das tres",
+					ecoDaL12a != null && comOEcoFora is { Reencarnacao: not null } && comOEcoFora.Slots[1] == null && renascidoEntrou
+					&& doRenascidoFora is { Reencarnacao: null } && doRenascidoFora.Slots[1] is { } renascidoFora
+					&& renascidoFora.Ficha.BP >= ecoDaL12a.BPDoNovo() && ListaFora().SequenceEqual(antesDoRenascido),
+					$"reencarnou {ecoDaL12a != null}; eco no arquivo {comOEcoFora?.Reencarnacao != null}; entrou {renascidoEntrou} (ouviu "
+					+ $"{b.Recusa ?? "nada"}); depois: eco {doRenascidoFora?.Reencarnacao != null}, BP {doRenascidoFora?.Slots[1]?.Ficha.BP:0} (o "
+					+ $"eco da {ecoDaL12a?.BPDoNovo():0}); na janela {antesDoRenascido.Count} -> {ListaFora().Count}");
+
+				// ---- L12b) o FILHO: um bebe a caminho na fila (o gesto da `--filhosteste` e do robo `--diagfilho`), e a criacao pela porta
+				// que aceita nascer dele -- fora do limite
+				bool vagaDoFilhoVazia = EsvaziaForaAVaga(0);
+				bebeDaL12 = PorUmBebeDeTeste("Forapai", "Foramae", "Human", "Human", 100, 100);
+				List<long> antesDoFilho = ListaFora();
+				bool filhoEntrou = NasceForaNaVaga(0, "Forafilho", bebeDaL12);
+				CharacterSave? filhoNoArquivo = loja.Carregar(LgnFora)?.Slots[0];
+				AfirmarLgn("L12b. **O FILHO FICA FORA DO LIMITE**: com a janela cheia, a criacao pela porta que aceita nascer de um bebe a caminho "
+						   + "ENTRA -- nasce bebe (zero anos, com a hora de bebe pela frente), o bebe sai da fila, e a lista da janela no arquivo "
+						   + "continua a mesma: nem recusado, nem uma das tres",
+					vagaDoFilhoVazia && filhoEntrou && filhoNoArquivo is { Idade: 0 } && filhoNoArquivo.BebeRestanteS > 0
+					&& _bebes.Bebes.All(naFilaDaL12 => naFilaDaL12.Id != bebeDaL12) && ListaFora().SequenceEqual(antesDoFilho),
+					$"vaga 1 vazia {vagaDoFilhoVazia}; bebe #{bebeDaL12}; entrou {filhoEntrou} (ouviu {b.Recusa ?? "nada"}); no arquivo: "
+					+ $"{filhoNoArquivo?.Nome ?? "(vaga vazia)"} de {filhoNoArquivo?.Idade} anos, bebe por {filhoNoArquivo?.BebeRestanteS:0} s; na "
+					+ $"fila {_bebes.Bebes.Any(aindaNaFila => aindaNaFila.Id == bebeDaL12)}; na janela {antesDoFilho.Count} -> {ListaFora().Count}");
+
+				// ---- L12c) o controle: a criacao comum seguinte continua recusada -- e a ficha que se diz de um filho sem bebe nenhum (o
+				// `FilhoDe` negativo, que o cliente do jogo nunca manda) tambem: o que fica de fora e o filho, e nao o numero
+				bool vagaDoControleVazia = EsvaziaForaAVaga(1);
+				List<long> antesDoControle = ListaFora();
+				bool comumForaEntrou = NasceForaNaVaga(1, "Foracinco");
+				string? recusaDoComumFora = b.Recusa;
+				bool falsoFilhoEntrou = NasceForaNaVaga(1, "Forafalso", -1);
+				string? recusaDoFalsoFilho = b.Recusa;
+				AfirmarLgn("L12c. (o controle) **A CRIACAO COMUM CONTINUA RECUSADA**: depois do renascido e do filho, apagado o personagem da vaga 2, "
+						   + "a criacao comum pela porta ouve a frase do limite -- e a ficha que se diz de filho sem bebe nenhum tambem --, e a "
+						   + "lista da janela no arquivo continua a mesma",
+					vagaDoControleVazia && !comumForaEntrou && OuviuOLimite(recusaDoComumFora) && !falsoFilhoEntrou
+					&& OuviuOLimite(recusaDoFalsoFilho) && ListaFora().SequenceEqual(antesDoControle),
+					$"vaga 2 vazia {vagaDoControleVazia}; a comum entrou {comumForaEntrou} (ouviu {recusaDoComumFora ?? "nada"}); a de filho sem "
+					+ $"bebe entrou {falsoFilhoEntrou} (ouviu {recusaDoFalsoFilho ?? "nada"}); na janela {antesDoControle.Count} -> {ListaFora().Count}");
+
+				// ---- L12d) o botao de bancada que ignora o eco (`EcoDaReencarnacaoIgnoradoDeTeste`, o defeito injetado da `--v030teste`:
+				// o jogo de antes da v0.3.0) nao poe o renascido no limite: o eco se gasta sem dar o BP (o botao valeu), e a criacao
+				// continua fora -- o renascido e quem tem o eco na conta, e nao quem ganha o BP dele
+				Reencarnacao? ecoDoBotaoFora = ReencarnaFora(2);
+				List<long> antesDoBotao = ListaFora();
+				EcoDaReencarnacaoIgnoradoDeTeste = true;
+				bool botaoEntrou = NasceForaNaVaga(2, "Forabotao");
+				EcoDaReencarnacaoIgnoradoDeTeste = false;
+				AccountSave? doBotaoFora = loja.Carregar(LgnFora);
+				AfirmarLgn("L12d. **O BOTAO QUE IGNORA O ECO NAO TIRA O RENASCIDO DE FORA**: o personagem da vaga 3 (o ultimo da montagem) reencarna "
+						   + "pelo Enma, e com o botao de bancada que ignora o eco ligado a criacao seguinte pela porta, nela, ENTRA sem o BP do "
+						   + "eco (o eco se gasta) -- e a lista da janela no arquivo continua a mesma",
+					ecoDoBotaoFora != null && botaoEntrou && doBotaoFora is { Reencarnacao: null } && doBotaoFora.Slots[2] is { } doBotaoNaVaga
+					&& doBotaoNaVaga.Ficha.BP < ecoDoBotaoFora.BPDoNovo() && ListaFora().SequenceEqual(antesDoBotao),
+					$"reencarnou {ecoDoBotaoFora != null}; entrou {botaoEntrou} (ouviu {b.Recusa ?? "nada"}); depois: eco "
+					+ $"{doBotaoFora?.Reencarnacao != null}, BP {doBotaoFora?.Slots[2]?.Ficha.BP:0} (o eco daria {ecoDoBotaoFora?.BPDoNovo():0}); "
+					+ $"na janela {antesDoBotao.Count} -> {ListaFora().Count}");
+				Sai(a, b, c, q, d);
+			}
+			finally
+			{
+				LimiteDeCriacaoNaBancadaDeTeste = false;
+				EcoDaReencarnacaoIgnoradoDeTeste = false;
+				// o bebe que a familia pos e nao nasceu (so no jogo errado) sai da fila
+				if (bebeDaL12 > 0) TirarOBebeDaFilaDeTeste(bebeDaL12);
+			}
+
+			// ============================================================ L9) a porta diz quem passa
+			GD.Print("[login] -- L9) a porta diz quem passa: quem entra no servidor, quem entra no jogo e com quem, quem sai (2026-12-09, os pedidos 351 e 358) --");
+			// O OLHO: um jogador no mundo, o UNICO, que le as linhas da porta pelo fio (o cliente cru dele); ao lado dele um NPC, que nao le; e a
+			// vizinha parada na tela de selecao, que nao tem chat. A escuta do servidor diz a quem cada linha foi ENTREGUE -- o NPC inclusive.
+			List<(int Para, string Autor, string Texto)>? entregasDeAntesDaL9 = EscutaDeEntregas;
+			var entreguesNaL9 = new List<(int Para, string Autor, string Texto)>();
+			ServerPlayer? npcDaPorta = null;
+			EscutaDeEntregas = entreguesNaL9;
+			try
+			{
+				Sai(b, c, q, d);
+				bool olhoNoMundo = Responde(a, LgnOlho) && a.Slots != null && EntraNoMundo(a, "Olho");
+				ServerPlayer? quemAssiste = mesa.CorpoDe(LgnOlho);
+				int idDoOlho = quemAssiste?.Id ?? -1;
+				if (quemAssiste != null)
+					npcDaPorta = NascerNpc("cidadao", quemAssiste.Zone, quemAssiste.Pos + new Vec2(ZoneCollision.TileSize * 3, 0), 7_957_351);
+				bool cSoNaSelecao = Responde(c, LgnVizinha) && c.Slots != null && Corpos(LgnVizinha) == 0;
+				AfirmarLgn("(montagem L9) o olho no mundo, o unico jogador nele, com um NPC ao lado; a vizinha so na tela de selecao",
+					olhoNoMundo && quemAssiste != null && npcDaPorta != null && Jogadores.Count() == 1 && cSoNaSelecao,
+					$"olho {olhoNoMundo}; NPC {npcDaPorta?.Name ?? "(nao nasceu)"}; jogadores no mundo {Jogadores.Count()}; a vizinha ouviu {Ouviu(c)}");
+
+				// AS LINHAS DA PORTA, pelo texto que o servidor escreve (`AnunciarAPorta`)
+				static bool DaPorta(string t) => t.EndsWith(" entrou no servidor.", StringComparison.Ordinal)
+					|| t.EndsWith(" saiu do servidor.", StringComparison.Ordinal) || t.EndsWith(" saiu do jogo.", StringComparison.Ordinal)
+					|| t.Contains(" entrou no jogo com ", StringComparison.Ordinal);
+				// O MARCO: uma linha da bancada ao olho, pelo mesmo canal confiavel e ordenado das linhas da porta -- chegou o marco, chegou
+				// tudo o que o servidor mandou antes dele. Devolve quantas falas o olho tem dali: o comeco da janela de um passo, sem a cauda
+				// do passo de antes (a linha da vizinha, que logou na montagem; as da conta nula, que nasce pela porta na L9g).
+				const string MarcoDaL9 = "(bancada) o marco da L9";
+				int Marco()
+				{
+					int falasAntesDoMarco = a.Falas.Count;
+					if (quemAssiste != null)
+					{
+						Avisar(quemAssiste, MarcoDaL9);
+						mesa.Bombeia(() => a.Falas.Skip(falasAntesDoMarco).Any(f => f.Texto == MarcoDaL9), 4000);
+					}
+					return a.Falas.Count;
+				}
+				// O QUE O OLHO LEU DA PORTA desde a fala `desde`, ate um marco. A espera a mais e a da vizinha, que nao tem corpo pra receber
+				// marco.
+				List<string> LeuAte(int desde)
+				{
+					Marco();
+					mesa.Bombeia(() => false, 100);
+					return [.. a.Falas.Skip(desde).Select(f => f.Texto).Where(DaPorta)];
+				}
+				// AS LINHAS DA PORTA ENTREGUES desde a entrega `desde`, a quem quer que seja: exatamente estas, nesta ordem, e todas ao olho
+				bool SoProOlho(int desde, params string[] linhas)
+				{
+					var daJanela = entreguesNaL9.Skip(desde).Where(e => DaPorta(e.Texto)).ToList();
+					return daJanela.Count == linhas.Length && daJanela.All(e => e.Para == idDoOlho) && daJanela.Select(e => e.Texto).SequenceEqual(linhas);
+				}
+				string Entregues(int desde) => string.Join(" | ", entreguesNaL9.Skip(desde).Where(e => DaPorta(e.Texto))
+					.Select(e => $"#{e.Para}{(e.Para == idDoOlho ? " (o olho)" : "")} '{e.Texto}'"));
+
+				// ---- L9a e L9b) quem entra no servidor (a janela comeca num marco: a linha da vizinha, que logou na montagem, fica de fora)
+				int lidoAntes = Marco(), entregueAntes = entreguesNaL9.Count;
+				bool bLogou = Responde(b, LgnQuebraGrafia) && b.Slots != null;
+				List<string> noLogin = LeuAte(lidoAntes);
+				string entrouNoServidor = $"{LgnQuebra} entrou no servidor.";
+				AfirmarLgn("L9a. **QUEM ENTRA NO SERVIDOR E ANUNCIADO**: o olho no mundo le '<conta> entrou no servidor.' uma vez -- com o nome que o "
+						   + $"arquivo guarda, e nao a grafia digitada ({LgnQuebraGrafia})",
+					bLogou && noLogin.SequenceEqual(new[] { entrouNoServidor }), $"logou {bLogou}; o olho leu {Falas(noLogin)}");
+				AfirmarLgn("L9b. ...e SO quem esta no mundo a recebe: nem o NPC ao lado do olho, nem a vizinha na tela de selecao, nem quem acabou de logar",
+					SoProOlho(entregueAntes, entrouNoServidor) && c.Falas.Count == 0 && b.Falas.Count == 0,
+					$"entregues: {Entregues(entregueAntes)}; a vizinha leu {c.Falas.Count}, quem logou {b.Falas.Count}");
+
+				// ---- L9c) quem entra no jogo, e com quem
+				lidoAntes = Marco();
+				entregueAntes = entreguesNaL9.Count;
+				bool bNoMundo = bLogou && EntraNoMundo(b, null);
+				List<string> naEntrada = LeuAte(lidoAntes);
+				string entrouNoJogo = $"{LgnQuebra} entrou no jogo com Quebrado.";
+				AfirmarLgn("L9c. **QUEM ENTRA NO JOGO E ANUNCIADO COM O PERSONAGEM**: o olho le '<conta> entrou no jogo com <personagem>.' uma vez, "
+						   + "e so ele a recebe -- nem quem entrou, nem o NPC, nem a vizinha na tela de selecao",
+					bNoMundo && naEntrada.SequenceEqual(new[] { entrouNoJogo }) && SoProOlho(entregueAntes, entrouNoJogo) && c.Falas.Count == 0,
+					$"entrou {bNoMundo}; o olho leu {Falas(naEntrada)}; entregues: {Entregues(entregueAntes)}; a vizinha leu {c.Falas.Count}");
+
+				// ---- L9d) quem sai do jogo
+				lidoAntes = Marco();
+				entregueAntes = entreguesNaL9.Count;
+				bool bSaiu = bNoMundo && Sai(b);
+				List<string> naSaida = LeuAte(lidoAntes);
+				string saiuDoJogo = $"{LgnQuebra} (Quebrado) saiu do jogo.";
+				AfirmarLgn("L9d. **QUEM SAI DO JOGO E ANUNCIADO**: o olho le '<conta> (<personagem>) saiu do jogo.' uma vez, e so ele a recebe -- nao o "
+						   + "corpo que saiu, que ainda esta na lista quando a linha sai",
+					bSaiu && naSaida.SequenceEqual(new[] { saiuDoJogo }) && SoProOlho(entregueAntes, saiuDoJogo),
+					$"saiu {bSaiu}; o olho leu {Falas(naSaida)}; entregues: {Entregues(entregueAntes)}");
+
+				// ---- L9e) quem sai da tela de selecao
+				lidoAntes = Marco();
+				entregueAntes = entreguesNaL9.Count;
+				bool bSaiuDaSelecao = Responde(b, LgnQuebraGrafia) && b.Slots != null && Sai(b);
+				List<string> daSelecao = LeuAte(lidoAntes);
+				string saiuDoServidor = $"{LgnQuebra} saiu do servidor.";
+				AfirmarLgn("L9e. **QUEM SAI DA TELA DE SELECAO E ANUNCIADO**: a conta entra no servidor e cai sem entrar no jogo -- o olho le as duas "
+						   + "linhas, nesta ordem ('entrou no servidor', 'saiu do servidor'), e so ele as recebe",
+					bSaiuDaSelecao && daSelecao.SequenceEqual(new[] { entrouNoServidor, saiuDoServidor })
+					&& SoProOlho(entregueAntes, entrouNoServidor, saiuDoServidor),
+					$"saiu {bSaiuDaSelecao}; o olho leu {Falas(daSelecao)}; entregues: {Entregues(entregueAntes)}");
+
+				// ---- L9f) o login recusado e calado
+				lidoAntes = Marco();
+				entregueAntes = entreguesNaL9.Count;
+				bool senhaErrada = Responde(d, LgnQuebra, "senha-errada") && d.Slots == null && d.Recusa == "senha incorreta";
+				bool olhoJaDentro = Responde(d, LgnOlho) && d.Slots == null && d.Recusa == jaConectada;
+				bool dSaiu = Sai(d);
+				List<string> nasRecusas = LeuAte(lidoAntes);
+				AfirmarLgn("L9f. **O LOGIN RECUSADO E CALADO**: a senha errada e a conta ja conectada nao viram 'entrou no servidor', e quem cai depois "
+						   + "da recusa nao vira 'saiu do servidor' -- linha da porta nenhuma, pra ninguem",
+					senhaErrada && olhoJaDentro && dSaiu && nasRecusas.Count == 0 && SoProOlho(entregueAntes),
+					$"senha errada {senhaErrada}; conta do olho {olhoJaDentro} (ouviu {Ouviu(d)}); o olho leu {Falas(nasRecusas)}; "
+					+ $"entregues: {Entregues(entregueAntes)}");
+
+				// ---- L9g) a conta sem nome: nasce pela porta e a bancada apaga o nome de dentro do arquivo, como na L1n (as linhas do nascimento
+				// ficam antes do marco da janela)
+				const char Aspas = '"';
+				if (File.Exists(Caminho(LgnNula))) File.Delete(Caminho(LgnNula));
+				bool nulaPelaPorta = Responde(d, LgnNula) && d.Slots != null && Sai(d);
+				byte[] daNulaDeNovo = nulaPelaPorta ? File.ReadAllBytes(Caminho(LgnNula)) : [];
+				byte[] oNomeDaNula = Encoding.UTF8.GetBytes($"{Aspas}Conta{Aspas}: {Aspas}{LgnNula}{Aspas}");
+				byte[] semONomeDaNula = Encoding.UTF8.GetBytes($"{Aspas}Conta{Aspas}: null");
+				int ondeONomeDaNula = daNulaDeNovo.AsSpan().IndexOf(oNomeDaNula);
+				if (ondeONomeDaNula >= 0)
+					File.WriteAllBytes(Caminho(LgnNula),
+						[.. daNulaDeNovo[..ondeONomeDaNula], .. semONomeDaNula, .. daNulaDeNovo[(ondeONomeDaNula + oNomeDaNula.Length)..]]);
+				lidoAntes = Marco();
+				entregueAntes = entreguesNaL9.Count;
+				bool nulaLogou = ondeONomeDaNula >= 0 && Responde(d, LgnNula) && d.Slots != null && _logados.Values.Any(v => v.Conta is null);
+				bool nulaSaiu = nulaLogou && Sai(d);
+				List<string> daSemNome = LeuAte(lidoAntes);
+				AfirmarLgn("L9g. **A CONTA SEM NOME NAO E ANUNCIADA** (o arquivo mexido a mao, com a conta nula): ela entra no servidor e sai da tela "
+						   + "de selecao sem linha nenhuma da porta, e o servidor segue",
+					nulaLogou && nulaSaiu && daSemNome.Count == 0 && SoProOlho(entregueAntes),
+					$"sem o nome no arquivo {ondeONomeDaNula >= 0}; entrou {nulaLogou}; saiu {nulaSaiu}; o olho leu {Falas(daSemNome)}; "
+					+ $"entregues: {Entregues(entregueAntes)}");
+
+				// ---- L9h) o personagem de nome que quebraria a linha: a quebra, os separadores de linha e de paragrafo, e o que vira o texto
+				string personagemDaLinha = $"Falsa{(char)10}[admin] x{(char)0x2028}y{(char)0x2029}z{(char)0x202E}w";
+				const string limpoDaLinha = "Falsa?[admin] x?y?z?w";
+				lidoAntes = Marco();
+				entregueAntes = entreguesNaL9.Count;
+				bool linhaEntrou = Responde(q, LgnLinha) && q.Slots != null && EntraNoMundo(q, personagemDaLinha);
+				bool linhaSaiu = linhaEntrou && Sai(q);
+				List<string> daLinha = LeuAte(lidoAntes);
+				string[] esperadasDaLinha =
+					[$"{LgnLinha} entrou no servidor.", $"{LgnLinha} entrou no jogo com {limpoDaLinha}.", $"{LgnLinha} ({limpoDaLinha}) saiu do jogo."];
+				AfirmarLgn("L9h. **O NOME DO PERSONAGEM NAO QUEBRA A LINHA**: a quebra de linha, os separadores de linha e de paragrafo e o caractere "
+						   + "que vira o texto saem como '?' -- o olho le as tres linhas inteiras, e so ele as recebe",
+					linhaEntrou && linhaSaiu && daLinha.SequenceEqual(esperadasDaLinha) && SoProOlho(entregueAntes, esperadasDaLinha),
+					$"entrou {linhaEntrou} (ouviu {Ouviu(q)}); saiu {linhaSaiu}; o olho leu {Falas(daLinha)}");
+
+				// ---- L9i) as quatro linhas em ingles: o dicionario do disco, pelo tradutor do Core que o cliente usa na linha de sistema
+				var inglesDaPorta = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+				List<string> emIngles = [.. new[] { entrouNoServidor, entrouNoJogo, saiuDoJogo, saiuDoServidor }.Select(t => inglesDaPorta.Traduzir(t))];
+				string[] esperadoEmIngles = [$"{LgnQuebra} joined the server.", $"{LgnQuebra} joined the game as Quebrado.",
+											 $"{LgnQuebra} (Quebrado) left the game.", $"{LgnQuebra} left the server."];
+				AfirmarLgn("L9i. **AS QUATRO LINHAS TEM INGLES** no `lingua-en.json`, com a conta e o personagem como vieram",
+					emIngles.SequenceEqual(esperadoEmIngles), Falas(emIngles));
+
+				// ---- L9j) a parada do servidor e calada. POR ULTIMO: ela derruba todo mundo (a rede fica aberta; os clientes saem depois)
+				bool bDeVolta = Responde(b, LgnQuebraGrafia) && b.Slots != null && EntraNoMundo(b, null);
+				int entregueNaParada = entreguesNaL9.Count;
+				int derrubados = DerrubarCadaJogadorNaParada();
+				string naParada = Entregues(entregueNaParada);
+				AfirmarLgn("L9j. **A PARADA DO SERVIDOR E CALADA**: ela derruba o olho e o Quebrado no mundo e a vizinha na tela de selecao, e nenhuma "
+						   + "das tres saidas vira linha da porta pra ninguem",
+					bDeVolta && derrubados == 2 && naParada.Length == 0 && _byPeer.Count == 0 && _logados.Count == 0,
+					$"o Quebrado voltou {bDeVolta}; derrubados no mundo {derrubados}; entregues: {(naParada.Length == 0 ? "(nada)" : naParada)}");
+				Sai(a, b, c, q, d);
+			}
+			finally
+			{
+				EscutaDeEntregas = entregasDeAntesDaL9;
+				if (npcDaPorta != null && _players.ContainsKey(npcDaPorta.Id)) RemoverNpc(npcDaPorta);
+			}
 		}
 		catch (Exception e)
 		{

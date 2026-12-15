@@ -207,7 +207,7 @@ public partial class RoboDoMenuLeve : Node
 	private async System.Threading.Tasks.Task F1_OCorpoNaoRemonta(MenuJogo menu)
 	{
 		Nota("--- F1: andando e virando, a ficha traz a DIRECAO do corpo -- e as abas que nao a desenham nao remontam ---");
-		foreach (string aba in new[] { "Tech", Verbos.Admin })
+		foreach (string aba in new[] { "Tech", Verbos.Admin, MenuJogo.AbaDoGuia }) // (2026-12-14, o pedido 376)
 		{
 			(int r, int m) = await AndarVirando(menu, aba);
 			Afirmar($"PREMISSA ({aba}): virando de lado, a ficha chegou com o Estado mudado (os bits da direcao do corpo)",

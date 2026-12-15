@@ -45,13 +45,19 @@ namespace Jandirus.Server;
 ///      dele, a troca entre jogadores (o forte perde, o fraco fica com o gap), o pacote de ki, o bicho, o NPC que ganha (1), a barra baixada ate
 ///      o fraco (so a perda da barra), as reservas pelo fator da ultima troca e o mesmo IP intocado. Contra-exemplo: `GainKnobs.InimigoNaoContaDeTeste`.
 ///   13. (2026-12-07, o pedido 308) O INIMIGO NO LETAL RENDE O DOBRO: o golpe dado e o levado de um NPC no letal, a troca (so dobra pra quem
-///      tem o INIMIGO no letal), o fraco e o letal juntos (0,1 x 2) e as reservas; o NPC que ganha continua com 1.
+///      tem o INIMIGO no letal), o fraco e o letal juntos (0,1 x 2) e as reservas; o NPC que ganha continua com 1. (2026-12-08, o pedido
+///      322) E o MORTO que ganha fica sem o dobro (13i a 13m): contra o NPC e na troca, batendo e apanhando, nas reservas, com o fraco
+///      ainda valendo; e o vivo que bate num morto no letal continua com o dobro.
 ///   14. (2026-12-07, o pedido 309, com a emenda dos 90%) O BONUS DE INIMIGO MAIS FORTE SO COM O PODER INTEIRO: com a barra em 100% o soco num
 ///      NPC com o dobro do poder rende 2x; com a barra em 90% ainda conta (sobre o 100%: contra um igual ao 100% nao ha bonus); a 89% e a 50%
 ///      (contra o dobro do poder em uso e contra o dobro do 100%), relaxado ou escondido, so a perda da barra -- no golpe dado, no levado e na
 ///      troca; o mestre e o colega continuam com o piso deles; e a varredura da barra de 1% a 100% contra inimigos de 10% a 300% do 100%. Roda
 ///      antes da 13 (a 13b e a ultima medida). O acerto de ki fica de fora: o `Blast_Gain` tem janela e sorteio proprios, e o multiplicador que
 ///      ele recebe e a mesma chamada do soco.
+///   15. (2026-12-10, o pedido 364) O AQUECIMENTO DO SELF TRAIN: o acumulador escondido do DM (`tmp_activ_gains`) nao rende mais no soco,
+///      no passe de T nem no tiro (o tiro chamado direto no `BlastGain`, com o mesmo sorteio); 5 minutos de T pago enchem a barra e avisam
+///      uma vez, no tom do aquecido (meditar, ficar parado e o NPC que treina nao enchem); a primeira troca com a barra cheia -- contra NPC
+///      ou entre jogadores, os dois lados -- arma 5 minutos de 1,25x no soco e nas reservas, e o save leva a barra e o prazo. Roda antes da 12.
 ///
 /// AS RAZOES SAO DO SOCO, E NAO DO TIRO: o `Attack_Gain` e linear no multiplicador com o estado zerado (o mesmo
 /// preparo da `GanhoDeUmSoco`), e por isso 0,1 e 2 se medem como razao. O `Blast_Gain` tem janela de tiro e sorteio
@@ -1312,6 +1318,353 @@ public partial class GameServer
 				}
 			}
 
+			// ---------------------------------------------------------------- 15. o aquecimento do self train
+			// (2026-12-10, o pedido 364) O dono: *"uns jogadores comentaram q self train antes de um combate sparing faz eles ganharam um pouco
+			// mais no spar por um tempo ... vamos transformar em um sistema real, self train acumula uma barra de aquecimento invisivel pros
+			// jogadores, ao qual ao encher ela, o jogo avisa com uma cor amarela no chat q ele esta aquecido, e apos iniciar um combate ele
+			// durante 5min vai ter 25% de ganhos a mais, tanto pve como pvp"*. O que eles sentiam era o acumulador escondido do DM
+			// (`tmp_activ_gains`): as tres primeiras medidas provam que ele saiu; as outras, o sistema de verdade (`AquecimentoDoTreino`), pelos
+			// caminhos de producao -- o `Treinar` de 5 Hz, o soco (`Atacar`, que passa pelo `FatorDaLuta`), o tique das reservas e o
+			// `AccountStore`. Roda antes da 12: a barra e o prazo de A e B voltam a zero no fim, e o `PrepararParaMedir` os zera em toda medida.
+			GD.Print("[ganho] -- 15) O AQUECIMENTO DO SELF TRAIN: 5 min de T enchem a barra, e a primeira troca arma 5 min de 25% a mais (dono, 2026-12-10) --");
+			Fighter aqF = a.Ficha;
+			ServerPlayer aqSaco = ForjarV2("SacoDoAquecido", longe + new Vec2(-6 * T, -3 * T), bp);
+			// o que a familia mexe em A e em B e devolve no fim (o `UmMinuto` prepara o treino em 1x: o teto, a gravidade, a zona)
+			double aqMarco = aqF.bp_milestone_mult, aqUpMod = aqF.UPMod, aqGravidade = aqF.Planetgrav, aqGravMult = aqF.gravmult;
+			double aqMaestria = aqF.GravMastered, aqZona = aqF.zoneGainMult, aqBoost = aqF.BPBoost, aqVigorMax = aqF.maxstamina;
+			double aqKiBase = aqF.baseKi, aqPotencial = aqF.hiddenpotential, aqZenkai = aqF.zenkaiGuardado;
+			HashSet<string> aqMarcos = new(aqF.bp_milestones_done, aqF.bp_milestones_done.Comparer);
+			int aqErrou = aqF.missedtrain, aqContaDaJanela = aqF.minuteshot_ig_ki;
+			Facing aqUltimaDirecao = aqF.lastdir, aqDirecao = aqF.dir;
+			bool aqJanela = aqF.minuteshot;
+			double aqVidaDoB = b.Ficha.HP, aqVigorMaxDoB = b.Ficha.maxstamina;
+			Vec2 aqOndeA = a.Pos, aqOndeB = b.Pos, aqOndeN = n.Pos;
+			var aqTrocasDeAntes = new Dictionary<(int Agressor, int Vitima), long>(_ultimoAtaque);
+			List<(Protocol.Fala Tom, string Texto)>? aqTonsDeAntes = EscutaDeTons;
+			var aqTons = new List<(Protocol.Fala Tom, string Texto)>();
+			EscutaDeTons = aqTons;
+			string aqPasta = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "jandirus_aquecido_" + Guid.NewGuid().ToString("N"));
+			try
+			{
+				foreach (ServerPlayer aqP in new[] { a, b })
+				{
+					aqP.Ficha.powerMod = 1;
+					aqP.Ficha.relaxado = false;
+					aqP.Knockback = true;
+					aqP.Combate.Letal = false;
+				}
+				AfirmarGn("15. (o pedido 364, montagem) o saco do aquecido e um corpo sem dono, e A e B sao jogadores",
+						  !EhJogador(aqSaco) && EhJogador(a) && EhJogador(b));
+				// (2026-12-15, o pedido 390) Da ficha real ao leitor do cliente, inclusive sem scouter e sem outra mudanca no corpo.
+				int AquecimentoNoFio(double carga, long ms)
+				{
+					var f = a.Ficha;
+					var antes = (f.aquecimento, f.aquecidoAte);
+					try
+					{
+						f.aquecimento = carga;
+						f.aquecidoAte = NowMs() + ms;
+						var escrita = new LiteNetLib.Utils.NetDataWriter();
+						FichaVisivel(a).Write(escrita);
+						return SheetState.Read(new LiteNetLib.Utils.NetDataReader(escrita.CopyData())).AquecimentoS;
+					}
+					finally { (f.aquecimento, f.aquecidoAte) = antes; }
+				}
+				AfirmarGn("AQ1. barra parcial sem tempo e barra cheia pronta",
+					AquecimentoNoFio(0.99, -1) == 0 && AquecimentoNoFio(1, -1) == 300);
+				var limiteDoTreino = new Fighter { aquecidoAte = 15101 };
+				AfirmarGn("AQ2. o prazo prevalece ate o ultimo milissegundo e some ao expirar",
+					AquecimentoNoFio(1, 119900) == 120 && AquecimentoDoTreino.SegundosNaTela(limiteDoTreino, 15100) == 1
+					&& AquecimentoDoTreino.SegundosNaTela(limiteDoTreino, 15101) == 0);
+
+				int aqCincoSegundos = (int)Math.Round(5 / SegundosPorFicha);
+				bool AqCincoMinutos(long aqPrazo, long aqAntes) => aqPrazo - aqAntes >= 300_000 && aqPrazo - aqAntes < 305_000;
+				int AqAvisos() => aqTons.Count(aqT => aqT.Tom == Protocol.Fala.AvisoDeAquecimento);
+				string AqUltimoAviso() => aqTons.LastOrDefault(aqT => aqT.Tom == Protocol.Fala.AvisoDeAquecimento).Texto ?? "";
+				// O TREINO DE A DO ZERO, no corredor: a ancora da atividade de antes sai (o primeiro passe poe uma nova onde ele esta), e o
+				// `UmMinuto` sem passes faz o resto do preparo da familia 6 -- a gravidade em 1x, o teto longe, o vigor cheio, fora da briga
+				void AqPreparar()
+				{
+					SoltarAAncoraDaAtividade(a, avisarOCliente: false);
+					a.Pos = pista;
+					a.Moving = false;
+					UmMinuto(1, 1, passadas: 0);
+				}
+				// `aqQuantos` passes do `Treinar` de producao (o vigor cheio em cada um), treinando, meditando ou parado: o BP que entrou
+				double AqPasses(int aqQuantos, bool aqTreina = true, bool aqMedita = false)
+				{
+					aqF.train = aqTreina;
+					aqF.med = aqMedita;
+					double aqAntes = aqF.BP;
+					for (int aqI = 0; aqI < aqQuantos; aqI++)
+					{
+						aqF.stamina = aqF.maxstamina;
+						Treinar(a);
+					}
+					aqF.train = aqF.med = false;
+					return aqF.BP - aqAntes;
+				}
+				// UM SOCO DE PRODUCAO DE A em `aqAlvo`, que acabou de atacar A (a troca: o NPC que revida, ou o jogador), com o acumulador
+				// escondido, a barra e o prazo de A dados, e a barra do alvo. O preparo e o do `SocoEm`; o acumulador volta a zero depois.
+				SocoMedido AqSoco(ServerPlayer aqAlvo, double aqAcumulador = 0, double aqBarra = 0, long aqArmadoAte = 0, double aqBarraDoAlvo = 0)
+				{
+					SemMarca();
+					foreach (ServerPlayer aqOutro in new[] { b, n, aqSaco })
+						if (aqOutro != aqAlvo) Estacionar(aqOutro);
+					PrepararParaMedir(a, bp);
+					aqF.tmp_activ_gains = aqAcumulador;
+					aqF.aquecimento = aqBarra;
+					aqF.aquecidoAte = aqArmadoAte;
+					PorBp(aqAlvo, bp);
+					aqAlvo.Ficha.aquecimento = aqBarraDoAlvo;
+					aqAlvo.Ficha.aquecidoAte = 0;
+					aqAlvo.Ficha.HP = 100;
+					aqAlvo.Ficha.KO = false;
+					aqAlvo.Combate.Stun = 0;
+					aqAlvo.Combate.Guardar(false);
+					aqAlvo.TiquesDeVoo = 0;
+					aqAlvo.Altitude = 0;
+					aqAlvo.Ficha.expressedBP = 1_000;
+					_ultimoAtaque[(aqAlvo.Id, a.Id)] = NowMs();
+					a.Pos = pista;
+					Encostar(a, aqAlvo, tiles: 1.0);
+					string aqEstado = EstadoDeQuemMede(a);
+					Atacar(a, Protocol.Golpe.Leve);
+					aqF.tmp_activ_gains = 0;
+					return new SocoMedido(aqF.BP - bp, 1, a.Combate.Recarga > 0, a.UltimoAlvo == aqAlvo.Id, aqEstado);
+				}
+				// O TIRO DIRETO NO `BlastGain` (o funil do Core que o acerto de ki chama), de direcao trocada -- o `missedtrain` cai a zero, o
+				// caso em que o acumulador do DM pagava --, com a janela fechada e o mesmo sorteio: o BP que entrou (o Ki base volta)
+				double AqTiro(double aqAcumulador)
+				{
+					PrepararParaMedir(a, bp);
+					double aqKi = aqF.baseKi;
+					aqF.tmp_activ_gains = aqAcumulador;
+					aqF.minuteshot = false;
+					aqF.minuteshot_ig_ki = 0;
+					aqF.lastdir = Facing.South;
+					aqF.dir = Facing.North;
+					double aqAntes = aqF.BP;
+					aqF.BlastGain(new Random(5));
+					double aqGanho = aqF.BP - aqAntes;
+					aqF.baseKi = aqKi;
+					aqF.tmp_activ_gains = 0;
+					return aqGanho;
+				}
+				// AS RESERVAS pelo tique de producao (`CuidarDaReservaDaLuta`), com os relogios a mao como os da familia 12: 5 s de luta quente
+				// com a reserva acabada de pagar, o fator do inimigo em 1 e o prazo do aquecido dado. Devolve a reserva cheia, e a zera.
+				double AqReserva(bool aqDoPvp, long aqPrazo)
+				{
+					a.ReservaDaLuta = a.ReservaDoPve = 0;
+					a.FatorDoInimigoNoPvp = a.FatorDoInimigoNoPve = 1;
+					aqF.aquecimento = 0;
+					aqF.aquecidoAte = aqPrazo;
+					long aqDesde = NowMs();
+					if (aqDoPvp)
+					{
+						a.TrocouEm = a.ReservaPagaEm = a.GolpeNaTrocaEm = aqDesde;
+						a.TrocouComNpcEm = a.ReservaDoPvePagaEm = 0;
+					}
+					else
+					{
+						a.TrocouComNpcEm = a.ReservaDoPvePagaEm = aqDesde;
+						a.TrocouEm = a.ReservaPagaEm = a.GolpeNaTrocaEm = 0;
+					}
+					for (int aqTique = 0; aqTique < aqCincoSegundos; aqTique++) CuidarDaReservaDaLuta(a);
+					double aqCheia = aqDoPvp ? a.ReservaDaLuta : a.ReservaDoPve;
+					a.ReservaDaLuta = a.ReservaDoPve = 0;
+					return aqCheia;
+				}
+
+				// ---- 15a-15c: o acumulador escondido do DM saiu das tres contas
+				AqPreparar();
+				SocoMedido aqSocoCheio = AqSoco(aqSaco, aqAcumulador: 3_000), aqSocoVazio = AqSoco(aqSaco);
+				AfirmarGn("15a. (o pedido 364) **O ACUMULADOR ESCONDIDO NAO RENDE MAIS NO SOCO**: o soco num NPC que revidou, com o `tmp_activ_gains` "
+						  + "em 3000, rende o mesmo que com ele em zero (o DM pagava 25x)",
+						  aqSocoCheio.Acertou && aqSocoVazio.Acertou && aqSocoVazio.Ganho > 0 && Bate(aqSocoCheio.Ganho, aqSocoVazio.Ganho),
+						  $"com 3000 x{Vezes(aqSocoCheio.Ganho, aqSocoVazio.Ganho):0.####}; {aqSocoCheio} | zerado {aqSocoVazio}");
+				AqPreparar();
+				aqF.missedtrain = 0;
+				aqF.tmp_activ_gains = 3_000;
+				double aqPasseCheio = AqPasses(1);
+				aqF.tmp_activ_gains = 0;
+				AqPreparar();
+				aqF.missedtrain = 0;
+				double aqPasseVazio = AqPasses(1);
+				AfirmarGn("15b. (o pedido 364) **...NEM NO PASSE DE T**: um passe do `Treinar` de producao com o acumulador em 3000 (e o `missedtrain` "
+						  + "em zero, o caso em que o DM pagava) rende o mesmo que com ele em zero",
+						  aqPasseVazio > 0 && Bate(aqPasseCheio, aqPasseVazio), $"com 3000 +{aqPasseCheio:0.##########}, zerado +{aqPasseVazio:0.##########}");
+				double aqTiroCheio = AqTiro(3_000), aqTiroVazio = AqTiro(0);
+				AfirmarGn("15c. (o pedido 364) **...NEM NO TIRO**: o `BlastGain` de direcao trocada com o acumulador em 3000 rende o mesmo que com ele "
+						  + "em zero (o mesmo sorteio, a janela fechada)",
+						  aqTiroVazio > 0 && Bate(aqTiroCheio, aqTiroVazio), $"com 3000 +{aqTiroCheio:0.##########}, zerado +{aqTiroVazio:0.##########}");
+
+				// ---- 15d-15f: so o T pago enche a barra, em 5 minutos, e o aviso sai uma vez
+				AqPreparar();
+				int aqAvisosAntes = AqAvisos();
+				double aqGanhoDoT = AqPasses(1_499);
+				double aqQuase = aqF.aquecimento;
+				bool aqCaladoAntes = AqAvisos() == aqAvisosAntes;
+				aqGanhoDoT += AqPasses(1);
+				bool aqEncheu = aqF.aquecimento == 1 && AqAvisos() == aqAvisosAntes + 1 && AqUltimoAviso() == AquecimentoDoTreino.Frase();
+				aqGanhoDoT += AqPasses(300);
+				double aqBarraDoT = aqF.aquecimento;
+				AfirmarGn("15d. (o pedido 364) **5 MINUTOS DE T ENCHEM A BARRA E AVISAM UMA VEZ, NO TOM DO AQUECIDO**: 1499 passes ainda nao, o 1500o "
+						  + "enche e avisa (a frase do `AquecimentoDoTreino`), e mais um minuto de T nao avisa de novo",
+						  aqGanhoDoT > 0 && aqQuase is > 0.99 and < 1 && aqCaladoAntes && aqEncheu && aqBarraDoT == 1 && AqAvisos() == aqAvisosAntes + 1,
+						  $"1499 passes: {aqQuase:0.#####}; encheu {aqEncheu}; barra {aqBarraDoT:0.#####}; avisos {AqAvisos() - aqAvisosAntes}; '{AqUltimoAviso()}'");
+				AqPreparar();
+				int aqAvisosDaMeditacao = AqAvisos();
+				double aqMeditou = AqPasses(1_500, aqTreina: false, aqMedita: true);
+				AfirmarGn("15e. (o pedido 364) **MEDITAR NAO AQUECE**: 5 minutos de meditacao de producao rendem, e a barra fica em zero, sem aviso",
+						  aqMeditou > 0 && aqF.aquecimento == 0 && AqAvisos() == aqAvisosDaMeditacao,
+						  $"meditou +{aqMeditou:0.##########}; barra {aqF.aquecimento:0.#####}; avisos {AqAvisos() - aqAvisosDaMeditacao}");
+				AqPreparar();
+				int aqAvisosParado = AqAvisos();
+				AqPasses(1_500, aqTreina: false);
+				AfirmarGn("15f. (o pedido 364) **FICAR PARADO NAO AQUECE**: 5 minutos de passes parado (o buffer do parado enche) e a barra fica em "
+						  + "zero, sem aviso",
+						  aqF.BPBuffer > 0 && aqF.aquecimento == 0 && AqAvisos() == aqAvisosParado,
+						  $"buffer {aqF.BPBuffer:0.##########}; barra {aqF.aquecimento:0.#####}; avisos {AqAvisos() - aqAvisosParado}");
+
+				// ---- 15g-15k: a primeira troca com a barra cheia arma 5 minutos de 1,25x
+				SocoMedido aqFrioNoNpc = AqSoco(aqSaco);
+				long aqAntesDoNpc = NowMs();
+				SocoMedido aqQuenteNoNpc = AqSoco(aqSaco, aqBarra: aqBarraDoT);
+				AfirmarGn("15g. (o pedido 364) **A PRIMEIRA TROCA COM UM NPC ARMA O AQUECIDO**: com a barra que o T encheu, o soco num NPC que revidou "
+						  + "rende 1,25x o de sempre, gasta a barra e arma 5 minutos",
+						  aqFrioNoNpc.Acertou && aqQuenteNoNpc.Acertou && Bate(aqQuenteNoNpc.Ganho, 1.25 * aqFrioNoNpc.Ganho) && aqF.aquecimento == 0
+						  && AqCincoMinutos(aqF.aquecidoAte, aqAntesDoNpc),
+						  $"x{Vezes(aqQuenteNoNpc.Ganho, aqFrioNoNpc.Ganho):0.####}; barra {aqF.aquecimento:0.#####}; prazo +{aqF.aquecidoAte - aqAntesDoNpc} ms");
+				SocoMedido aqFrioNaTroca = AqSoco(b);
+				long aqAntesDaTroca = NowMs();
+				SocoMedido aqQuenteNaTroca = AqSoco(b, aqBarra: 1, aqBarraDoAlvo: 1);
+				AfirmarGn("15h. (o pedido 364) **A TROCA ENTRE JOGADORES ARMA O AQUECIDO DE QUEM BATE**: com a barra cheia, o soco na troca rende 1,25x "
+						  + "o de sempre, gasta a barra e arma 5 minutos",
+						  aqFrioNaTroca.Acertou && aqQuenteNaTroca.Acertou && Bate(aqQuenteNaTroca.Ganho, 1.25 * aqFrioNaTroca.Ganho)
+						  && aqF.aquecimento == 0 && AqCincoMinutos(aqF.aquecidoAte, aqAntesDaTroca),
+						  $"x{Vezes(aqQuenteNaTroca.Ganho, aqFrioNaTroca.Ganho):0.####}; barra {aqF.aquecimento:0.#####}; "
+						  + $"prazo +{aqF.aquecidoAte - aqAntesDaTroca} ms");
+				AfirmarGn("15i. (o pedido 364) **...E O DE QUEM APANHA**: o alvo da troca, com a barra cheia, tambem gasta a barra e arma os 5 minutos dele",
+						  b.Ficha.aquecimento == 0 && AqCincoMinutos(b.Ficha.aquecidoAte, aqAntesDaTroca),
+						  $"barra de B {b.Ficha.aquecimento:0.#####}; prazo de B +{b.Ficha.aquecidoAte - aqAntesDaTroca} ms");
+				AqPreparar();
+				AqPasses(900);
+				double aqMeia = aqF.aquecimento;
+				SocoMedido aqFrioDaMeia = AqSoco(aqSaco), aqComAMeia = AqSoco(aqSaco, aqBarra: aqMeia);
+				AfirmarGn("15j. (o pedido 364) **A BARRA PELA METADE NAO ARMA**: 3 minutos de T enchem 60%, e a troca com o NPC rende o de sempre, "
+						  + "sem prazo, com a barra intacta",
+						  aqMeia is > 0.55 and < 0.65 && aqComAMeia.Acertou && Bate(aqComAMeia.Ganho, aqFrioDaMeia.Ganho) && aqF.aquecidoAte == 0
+						  && aqF.aquecimento == aqMeia,
+						  $"barra {aqMeia:0.#####}; x{Vezes(aqComAMeia.Ganho, aqFrioDaMeia.Ganho):0.####}; prazo {aqF.aquecidoAte}");
+				SocoMedido aqFrioDoPrazo = AqSoco(aqSaco);
+				SocoMedido aqDentroDoPrazo = AqSoco(aqSaco, aqArmadoAte: NowMs() + 5_000);
+				SocoMedido aqForaDoPrazo = AqSoco(aqSaco, aqArmadoAte: NowMs() - 5_000);
+				AfirmarGn("15k. (o pedido 364) **O AQUECIDO VALE ATE O PRAZO**: armado ate daqui a 5 s o soco rende 1,25x; vencido ha 5 s, o de sempre",
+						  aqDentroDoPrazo.Acertou && aqForaDoPrazo.Acertou && Bate(aqDentroDoPrazo.Ganho, 1.25 * aqFrioDoPrazo.Ganho)
+						  && Bate(aqForaDoPrazo.Ganho, aqFrioDoPrazo.Ganho),
+						  $"dentro x{Vezes(aqDentroDoPrazo.Ganho, aqFrioDoPrazo.Ganho):0.####}; vencido x{Vezes(aqForaDoPrazo.Ganho, aqFrioDoPrazo.Ganho):0.####}");
+
+				// ---- 15l-15m: as reservas da luta enchem 1,25x com o aquecido armado
+				double aqReservaQuente = AqReserva(aqDoPvp: true, NowMs() + 60_000), aqReservaFria = AqReserva(aqDoPvp: true, 0);
+				AfirmarGn("15l. (o pedido 364) **O AQUECIDO ENCHE A RESERVA DA LUTA 1,25x**: 5 s de troca quente entre jogadores, pelo tique de producao",
+						  aqReservaFria > 0 && Bate(aqReservaQuente, 1.25 * aqReservaFria), $"x{Vezes(aqReservaQuente, aqReservaFria):0.####}");
+				double aqPveQuente = AqReserva(aqDoPvp: false, NowMs() + 60_000), aqPveFria = AqReserva(aqDoPvp: false, 0);
+				AfirmarGn("15m. (o pedido 364) **...E A RESERVA DO PVE 1,25x**: 5 s de luta contra NPC, pelo tique de producao",
+						  aqPveFria > 0 && Bate(aqPveQuente, 1.25 * aqPveFria), $"x{Vezes(aqPveQuente, aqPveFria):0.####}");
+
+				// ---- 15n: o save leva a barra e o prazo, e nao o acumulador
+				PrepararParaMedir(a, bp);
+				aqF.tmp_activ_gains = 3_000;
+				aqF.aquecimento = 0.4;
+				long aqPrazoSalvo = NowMs() + 123_000;
+				aqF.aquecidoAte = aqPrazoSalvo;
+				CharacterSave aqSalvo = AccountStore.DeJogador(a, NowMs());
+				aqSalvo.Ficha = FichaSemOsBuffs(a);
+				var aqConta = new AccountSave { Conta = "bancada_aquecido" };
+				aqConta.Slots[0] = aqSalvo;
+				new AccountStore(aqPasta).Gravar(aqConta);
+				Fighter? aqVolta = new AccountStore(aqPasta).Carregar("bancada_aquecido")?.Slots[0]?.Ficha;
+				aqF.tmp_activ_gains = 0;
+				AfirmarGn("15n. (o pedido 364) **O SAVE LEVA A BARRA E O PRAZO, E NAO O ACUMULADOR**: o `AccountStore` grava a ficha e a le de volta "
+						  + "com a barra em 0,4 e o prazo, e o `tmp_activ_gains` (3000 na hora de gravar) volta zero",
+						  aqVolta != null && !ReferenceEquals(aqVolta, aqF) && aqVolta.aquecimento == 0.4 && aqVolta.aquecidoAte == aqPrazoSalvo
+						  && aqVolta.tmp_activ_gains == 0,
+						  aqVolta == null ? "a conta nao voltou"
+						  : $"barra {aqVolta.aquecimento}; prazo {aqVolta.aquecidoAte - aqPrazoSalvo} ms do gravado; acumulador {aqVolta.tmp_activ_gains}");
+
+				// ---- 15o: o NPC que treina nao aquece
+				int aqAvisosDoSaco = AqAvisos();
+				aqSaco.Ficha.train = true;
+				for (int aqPasse = 0; aqPasse < 1_500; aqPasse++)
+				{
+					aqSaco.Ficha.stamina = aqSaco.Ficha.maxstamina;
+					Treinar(aqSaco);
+				}
+				bool aqSacoTreinou = aqSaco.Ficha.train && aqSaco.Ficha.stamina < aqSaco.Ficha.maxstamina;
+				aqSaco.Ficha.train = false;
+				AfirmarGn("15o. (o pedido 364) **O NPC QUE TREINA NAO AQUECE**: 5 minutos de T de producao num corpo sem dono (o vigor cai a cada "
+						  + "passe) e a barra dele fica em zero, sem aviso",
+						  aqSacoTreinou && aqSaco.Ficha.aquecimento == 0 && AqAvisos() == aqAvisosDoSaco,
+						  $"treinou {aqSacoTreinou}; barra {aqSaco.Ficha.aquecimento:0.#####}; avisos {AqAvisos() - aqAvisosDoSaco}");
+			}
+			finally
+			{
+				EscutaDeTons = aqTonsDeAntes;
+				_ultimoAtaque.Clear();
+				foreach (var aqTroca in aqTrocasDeAntes) _ultimoAtaque[aqTroca.Key] = aqTroca.Value;
+				SoltarAAncoraDaAtividade(a, avisarOCliente: false);
+				if (_players.ContainsKey(aqSaco.Id)) RemoverNpc(aqSaco);
+				try
+				{
+					if (System.IO.Directory.Exists(aqPasta)) System.IO.Directory.Delete(aqPasta, recursive: true);
+				}
+				catch (Exception aqErro) { GD.PushWarning($"[ganho] nao apaguei '{aqPasta}': {aqErro.Message}"); }
+				foreach (ServerPlayer aqP in new[] { a, b })
+				{
+					aqP.Ficha.aquecimento = aqP.Ficha.aquecidoAte = 0;
+					aqP.Ficha.tmp_activ_gains = 0;
+					aqP.Ficha.train = aqP.Ficha.med = false;
+					aqP.Ficha.powerMod = 1;
+					aqP.Ficha.relaxado = false;
+					aqP.Knockback = true;
+					aqP.Combate.Letal = false;
+					aqP.ReservaDaLuta = aqP.ReservaDoPve = 0;
+					aqP.TrocouEm = aqP.ReservaPagaEm = aqP.GolpeNaTrocaEm = 0;
+					aqP.TrocouComNpcEm = aqP.ReservaDoPvePagaEm = 0;
+					aqP.FatorDoInimigoNoPvp = aqP.FatorDoInimigoNoPve = 1;
+				}
+				aqF.bp_milestone_mult = aqMarco;
+				aqF.bp_milestones_done = aqMarcos;
+				aqF.UPMod = aqUpMod;
+				aqF.Planetgrav = aqGravidade;
+				aqF.gravmult = aqGravMult;
+				aqF.GravMastered = aqMaestria;
+				aqF.zoneGainMult = aqZona;
+				aqF.BPBoost = aqBoost;
+				aqF.maxstamina = aqVigorMax;
+				aqF.baseKi = aqKiBase;
+				aqF.hiddenpotential = aqPotencial;
+				aqF.zenkaiGuardado = aqZenkai;
+				aqF.missedtrain = aqErrou;
+				aqF.minuteshot = aqJanela;
+				aqF.minuteshot_ig_ki = aqContaDaJanela;
+				aqF.lastdir = aqUltimaDirecao;
+				aqF.dir = aqDirecao;
+				b.Ficha.HP = aqVidaDoB;
+				b.Ficha.maxstamina = aqVigorMaxDoB;
+				b.Ficha.KO = false;
+				b.Combate.Stun = 0;
+				b.TiquesDeVoo = 0;
+				PorBp(a, bp);
+				PorBp(b, bp);
+				a.Ficha.stamina = a.Ficha.maxstamina;
+				b.Ficha.stamina = b.Ficha.maxstamina;
+				a.Pos = aqOndeA;
+				b.Pos = aqOndeB;
+				n.Pos = aqOndeN;
+			}
+
 			// ---------------------------------------------------------------- 12. o inimigo muito mais fraco
 			// (2026-12-07, o pedido 308) O dono: *"quando um player luta em 100% eles ganham o maximo de poder, ate ai beleza, mas isso acontece ate
 			// quando eles sao mt mais fortes q o outro player ... entao os ganhos deveriam ser menores quando o jogador/npc inimigo e mt mais fraco,
@@ -1778,6 +2131,55 @@ public partial class GameServer
 				AfirmarGn("13h. (o pedido 308) O NPC QUE GANHA CONTINUA COM 1 CONTRA UM JOGADOR NO LETAL -- batendo e apanhando dele",
 						  ieNpcContraOLetal == 1 && ieNpcApanhandoDoLetal == 1, $"batendo {ieNpcContraOLetal}, apanhando {ieNpcApanhandoDoLetal}");
 
+				// ---- (2026-12-08, o pedido 322) O MORTO NAO LEVA O DOBRO DO LETAL -- o dono: "o bonus de lutar contra alguem no lethal deve ser desativado caso o pe
+				// rsonagem esteja morto, pq tao abusando disso e virou meio q um meta". Pelo funil de todo golpe (`FatorDaLuta`), como a 13d: A morto e A vivo, na
+				// mesma montagem (B e o NPC no letal, as trocas vivas), e o fator que cada reserva leva. A volta viva e fora do letal no fim.
+				bool ieMortoAntes = a.Ficha.dead;
+				try
+				{
+					b.Combate.Letal = ieLetal.Combate.Letal = true;
+					a.Ficha.expressedBP = b.Ficha.expressedBP = ieLetal.Ficha.expressedBP = 1_000;
+					_ultimoAtaque[(a.Id, b.Id)] = _ultimoAtaque[(b.Id, a.Id)] = _ultimoAtaque[(ieLetal.Id, a.Id)] = NowMs();
+					a.Ficha.dead = false;
+					double ieVivoNoNpc = FatorDaLuta(a, ieLetal), ieVivoBatendo = FatorDaLuta(a, b), ieVivoApanhando = FatorDaLuta(b, a, quemGanha: a);
+					a.Ficha.dead = true;
+					double ieMortoNoNpc = FatorDaLuta(a, ieLetal);
+					double ieFatorPveDoMorto = a.FatorDoInimigoNoPve;
+					double ieMortoBatendo = FatorDaLuta(a, b);
+					double ieFatorPvpDoMorto = a.FatorDoInimigoNoPvp;
+					double ieMortoApanhando = FatorDaLuta(b, a, quemGanha: a);
+					double ieDobroDaTroca = GainKnobs.GanhoDaTrocaPvp * GainKnobs.GanhoContraInimigoLetal;
+					AfirmarGn("13i. (o pedido 322) O MORTO NAO LEVA O DOBRO DO LETAL -- A morto: no NPC no letal 1, e batendo e apanhando de B no letal, "
+							  + "a troca de sempre",
+							  IeExato(ieMortoNoNpc, 1) && IeExato(ieMortoBatendo, GainKnobs.GanhoDaTrocaPvp)
+							  && IeExato(ieMortoApanhando, GainKnobs.GanhoDaTrocaPvp),
+							  $"morto: no NPC {ieMortoNoNpc}, batendo {ieMortoBatendo}, apanhando {ieMortoApanhando}");
+					AfirmarGn("13j. (o pedido 322) ...E VIVO, NA MESMA MONTAGEM, ELE LEVA O DOBRO -- a regua da 13i",
+							  IeExato(ieVivoNoNpc, GainKnobs.GanhoContraInimigoLetal) && IeExato(ieVivoBatendo, ieDobroDaTroca)
+							  && IeExato(ieVivoApanhando, ieDobroDaTroca),
+							  $"vivo: no NPC {ieVivoNoNpc}, batendo {ieVivoBatendo}, apanhando {ieVivoApanhando}");
+					AfirmarGn("13k. (o pedido 322) ...E AS RESERVAS DO MORTO ENCHEM SEM O DOBRO -- o fator gravado na troca com B e com o NPC no letal e 1",
+							  IeExato(ieFatorPvpDoMorto, 1) && IeExato(ieFatorPveDoMorto, 1),
+							  $"PvP {ieFatorPvpDoMorto}, PvE {ieFatorPveDoMorto}");
+					ieLetal.Ficha.expressedBP = 500;
+					double ieMortoNoFraco = FatorDaLuta(a, ieLetal);
+					ieLetal.Ficha.expressedBP = 1_000;
+					AfirmarGn("13l. (o pedido 322) O FRACO CONTINUA VALENDO PRO MORTO -- o NPC no letal com metade do poder de A morto rende 0,55, "
+							  + "e nao 1,1",
+							  IeExato(ieMortoNoFraco, IeCurva(0.5)), $"no NPC fraco {ieMortoNoFraco} (a curva a 50%: {IeCurva(0.5)})");
+					b.Combate.Letal = false;
+					a.Combate.Letal = true;
+					double ieVivoNoMortoLetal = FatorDaLuta(b, a);
+					AfirmarGn("13m. (o pedido 322) O VIVO QUE BATE NUM MORTO NO LETAL CONTINUA COM O DOBRO -- o pedido e do morto que ganha",
+							  IeExato(ieVivoNoMortoLetal, ieDobroDaTroca), $"B vivo batendo em A morto no letal: {ieVivoNoMortoLetal}");
+				}
+				finally
+				{
+					a.Ficha.dead = ieMortoAntes;
+					a.Combate.Letal = b.Combate.Letal = ieLetal.Combate.Letal = false;
+					a.FatorDoInimigoNoPvp = a.FatorDoInimigoNoPve = b.FatorDoInimigoNoPvp = 1;
+				}
+
 				// ---- o golpe que A LEVA de um NPC no letal: a ULTIMA medida, com A curado antes -- o golpe letal pode decepar ou matar, e o
 				// corpo de A vem apanhando desde a familia 1 (nada o cura); um A sem braco ou morto estragaria as reguas que viessem depois
 				a.Combate.Curar();
@@ -1868,6 +2270,7 @@ public partial class GameServer
 		quem.Ficha.expressedBP = 1_000;
 		quem.Ficha.hiddenpotential = 0;
 		quem.Ficha.tmp_activ_gains = 0;
+		quem.Ficha.aquecimento = quem.Ficha.aquecidoAte = 0;   // (2026-12-10, o pedido 364) a barra e o prazo do aquecido: nenhuma medida herda os de outra
 		quem.Ficha.BPBuffer = 0;
 		quem.Combate.Recarga = 0;
 		quem.AtaqueAte = 0;

@@ -901,6 +901,7 @@ public partial class GameServer
 
 		if (!subir)
 		{
+			if (EhBroly(pl)) return;   // (2026-12-15, o pedido 394) quem decide a fase e o roteiro
 			RecuarPara(pl, ParaOndeSeRecua(est, perfil));
 			return;
 		}
@@ -1842,6 +1843,7 @@ public partial class GameServer
 		// sem uma segunda linha pra alguem esquecer.
 		// (MENOS A FURY do Deus da Destruicao, que no DM atravessa o nocaute e a morte -- ver `FuryAtravessaAQueda`.)
 		// (2026-10-19) E MENOS A ESCADA DO FROST DEMON NO NOCAUTE, que no DM tambem fica -- ver `FrostAtravessaONocaute`.
+		if (EhBroly(pl) && pl.Ficha.KO && !pl.Ficha.dead) return;   // (2026-12-15, o pedido 394) o nocaute nao desfaz uma fase de chefe
 		if (CaidoPraForma(pl) && !FuryAtravessaAQueda(pl) && !FrostAtravessaONocaute(pl)) { Reverter(pl, "voce cai, e a forma se desfaz."); return; }
 
 		// SSJ4 SEM RABO SE DESFAZ (`supersaiyanbuff.dm:135-162`, os tres degraus) -- ver `Ssj4SemRabo`, `GameServer.Membros.cs`.
@@ -1872,6 +1874,15 @@ public partial class GameServer
 		// (2026-11-01, o pedido 220) E O MORTO PAGA 25% MENOS -- *"(de tudo, ate de gasto de formas)"*. Ver `Fighter.FatorDeKiDoEstado`.
 		double dreno = est.PontosDeDrenoPorSegundo(LiberacaoDoPoder(pl)) * dt * pl.Racial.Efeito.Dreno * pl.Ficha.FatorDeKiDoEstado;
 		pl.Ficha.Ki -= dreno;
+
+		// (2026-12-15, o pedido 394) O roteiro segura a forma. O Ki pode acabar, a maestria nunca cresce
+		// e a rampa de combate continua na mesma curva de qualquer Lendario.
+		if (EhBroly(pl))   // a fase depende do roteiro
+		{
+			pl.Ficha.Ki = Math.Max(0, pl.Ficha.Ki);
+			AplicarForma(pl);
+			return;
+		}
 
 		// (2026-10-19) A ESCADA DO FROST DEMON TAMBEM NAO CAI POR FALTA DE KI -- ver `FrostNaoCaiPorKi`.
 		if (pl.Ficha.Ki <= 0 && !FuryAtravessaAQueda(pl) && !FrostNaoCaiPorKi(pl))   // a Fury nao cobra Ki, entao nao cai por falta dele
@@ -2059,6 +2070,8 @@ public partial class GameServer
 		// e o DirectSSJ do admin passam todos por esta linha. Descer marca ZERO (a base nao tem cena),
 		// e e assim que o congelamento acaba junto com a forma quando alguem e nocauteado no meio.
 		MarcarCena(pl, Catalogo.Def(para), degrau, instavel);
+		// (2026-12-15, o pedido 394) A cena do jogador fecha o canal de Ki do chefe como a do Freeza.
+		if (EhBroly(pl) && ChefeParadoNaCena(pl) && _canais.TryGetValue(pl.Id, out CanalDeKi? mao)) FecharCanal(pl.Id, mao, null);
 
 		// A BANCADA ESCUTA O DEGRAU AQUI. Ele nasce nesta linha e some no fio -- e as duas regras que
 		// mais custam pra o jogador sao exatamente sobre ele: a estreia do SSJ4 que TEM que tocar, e a

@@ -480,6 +480,13 @@ public sealed class ServerPlayer
 	public bool ECadaver;
 
 	/// <summary>
+	/// (2026-12-10, o pedido 374) ESTE CADAVER E DE UM CHEFE -- a foto do `Papel` do morto, tirada no `DeixarOCadaver` (o corpo novo
+	/// nasce com o `Papel` nulo, entao o "era chefe" so sobrevive aqui). Quem le e o <see cref="ChefeQueNaoViraFantasma"/>: o cadaver
+	/// do chefe morto no alem nasce deitado e sem aureola, como em qualquer outro lugar.
+	/// </summary>
+	public bool CadaverDeChefe;
+
+	/// <summary>
 	/// DE QUEM E ESTE CORPO. Guardado porque o <see cref="Name"/> ja e a frase inteira ("corpo de
 	/// Fulano") e a lapide precisa do nome limpo -- `"Here lies [name]"` (`Corpse.dm:20`) usa o nome do
 	/// morto e nao o do cadaver. Extrair de volta da frase seria parsear texto que eu mesmo montei.
@@ -733,6 +740,10 @@ public sealed class ServerPlayer
 	public List<(Jandirus.Core.Skills.SkillsAposentadas.Aposentada Skill, int Devolvidos)> SkillsQueSairam = [];
 	/// <summary>(2026-10-27, o pedido 125) O login tirou o Kai Kai deste livro (nem Kai, nem God Ki): o recado do `AvisarDasAposentadas`.</summary>
 	public bool KaiKaiTirado;
+	/// <summary>(2026-12-08, o pedido 327) O login devolveu o Kai Kai ao Saiyan Kai: o recado sai no `AvisarDasAposentadas`. Fora do save.</summary>
+	public bool KaiKaiDevolvido;
+	/// <summary>(2026-12-08, o pedido 333) As skills do Makyo que o login tirou deste livro, pelo nome: o recado do `AvisarDasAposentadas`.</summary>
+	public List<string> MakyoTiradas = [];
 
 	/// <summary>O mesmo, pras skills FECHADAS que eu tinha comprado (`SkillsFechadas.Limpar`): os marcos voltaram.</summary>
 	public List<(Jandirus.Core.Skills.SkillsFechadas.Fechada Skill, int Devolvidos)> SkillsQueFecharam = [];
@@ -974,8 +985,29 @@ public sealed class ServerPlayer
 	/// o argumento de por que a resposta e DERIVADA (morto + lugar de morto) e nao um campo.
 	///
 	/// Falso pra quem esta vivo, entao ela serve sozinha como "estou no alem, morto".
+	///
+	/// (2026-12-10, o pedido 374) MENOS O CHEFE MORTO NO ALEM (<see cref="ChefeQueNaoViraFantasma"/>): ele cai deitado como em
+	/// qualquer lugar, sem ficar de pe, sem aureola e sem a cura da "morte de novo" do fantasma (`MorrerDeNovoNoAlem`). A guarda
+	/// nova vem depois do teste do morto, que e o mais barato e o que responde pra quase todo corpo.
 	/// </summary>
-	public bool MortoDePe => Jandirus.Core.World.Alem.MortoDePe(Ficha.dead, Zone.Name) || EmVisita || EmPassagem;
+	public bool MortoDePe => (Jandirus.Core.World.Alem.MortoDePe(Ficha.dead, Zone.Name) || EmVisita || EmPassagem) && !ChefeQueNaoViraFantasma;
+
+	/// <summary>
+	/// (2026-12-10, o pedido 374) O CHEFE QUE O JOGADOR MATA NO ALEM NAO VIRA FANTASMA. O Kid Boo de saga morto no Ceu ficava de pe e
+	/// de aureola, o golpe letal seguinte o curava inteiro, e o cadaver dele nascia igual (e, no soco, em pedacos que nunca se refaziam).
+	/// O dono: *"faca com q essa checagem no outro mundo e heaven so aconteca pra personagens q nao sejam boss, pra isso do majin boo n
+	/// acontecer novamente"* -- e depois: *"n digo pra n poder ter boss morto no outro mundo ou ceu, digo de vc matar um boss nesses
+	/// locais e o jogo n reviver eles automaticamente"*.
+	///
+	/// DUAS PORTAS: o chefe vivo que acaba de morrer (o `AMorteAconteceu` apaga o <see cref="MorteJaViajou"/>) e o cadaver que ele
+	/// deixa (<see cref="CadaverDeChefe"/>, porque o cadaver nao tem `Papel`). Vale nas tres zonas do alem e na mente: a checagem e uma
+	/// so (`Alem.MortoDePe`). Quem nao e chefe segue como antes.
+	///
+	/// O CHEFE QUE JA NASCE MORTO LA SEGUE COMO E: o vilao que volta no Inferno passa pelo `FazerMortoDoAlem`, que acende o
+	/// `MorteJaViajou` -- e e SO ESSE BIT que o separa do chefe que acabou de morrer. Com o `AlmaSemAureolaDeTeste` ligado, ou com um
+	/// vilao do Inferno revivido e morto de novo (o `AMorteAconteceu` apaga o bit), ele tambem cai deitado.
+	/// </summary>
+	public bool ChefeQueNaoViraFantasma => CadaverDeChefe || (Papel is { EhChefe: true } && !MorteJaViajou);
 
 	/// <summary>
 	/// (v0.3.0) MORTO COM O PASSE DO ENMA, entre os vivos (`Alem.EmVisita`): de pe e de aureola fora do Outro Mundo ate o
@@ -1420,6 +1452,7 @@ public sealed class ServerPlayer
 	/// <summary>(v0.3.0) ...e o TERCEIRO (o passe do Enma). Na comparacao pela mesma regra do segundo.</summary>
 	public int EnvEstado3 = -1;
 	public int EnvEscape = -1;
+	public int EnvAquecimentoS;
 
 	/// <summary>(v0.4.0) As linhas raciais enviadas -- comparadas como os outros campos (uma contagem que muda tem que chegar).</summary>
 	public string EnvRaciais = "\u0001";
@@ -1605,6 +1638,17 @@ public sealed class ServerPlayer
 	public int UltimoAgressor;
 
 	/// <summary>
+	/// (2026-12-10, o pedido 370) QUEM ME ACERTOU POR ULTIMO EM BERSERK: o id do agressor quando o golpe saiu com uma POSSE dirigindo o
+	/// corpo dele (o Oozaru sem controle, a furia lendaria nao dominada, o Majin insano -- ver `EmBerserk`), e 0 quando ele mandava em si.
+	/// Escrito junto com o <see cref="UltimoAgressor"/> pelo funil de agressao, o `MarcarAgressao` -- (2026-12-10, o pedido 379) o
+	/// impacto do tiro de ki (`Acertar`) passa por ele e ja nao escreve o seu; (2026-12-11, o pedido 380) o do tiro de ARMA continua
+	/// escrevendo os dois, sem o rancor, como antes --, e lido so no `MorreuUmCorpoSemDono`: o habitante morto pela mao de quem estava
+	/// em berserk nao custa karma nem reputacao. E UM ID, e
+	/// nao um sim/nao: a anotacao de outro agressor nao livra quem bateu depois por um caminho que so escreve o `UltimoAgressor`.
+	/// </summary>
+	public int AgressorEmBerserk;
+
+	/// <summary>
 	/// A PRESA QUE ESTE NPC JA ENGAJOU (0 = nenhuma). **So o NPC hostil escreve e le isto** -- ver
 	/// <see cref="GameServer.PresaDoHostil"/>.
 	///
@@ -1659,6 +1703,12 @@ public sealed class ServerPlayer
 	/// </summary>
 	public long VelhiceVistaEmMs;
 	public long CriadoEm;
+
+	/// <summary>
+	/// (2026-12-11, o pedido 372) A CLASSE DESTE CORPO VEIO DA GARANTIA DO ADMIN -- a copia viva de `CharacterSave.ClasseRaraDoAdmin`. O
+	/// `ParaJogador` a traz do disco e o `DeJogador` a devolve: sem ela, o primeiro autosave apagaria a marca.
+	/// </summary>
+	public bool ClasseRaraDoAdmin;
 
 	/// <summary>
 	/// (2026-10-18) OS SEGUNDOS DE JOGO QUE FALTAM PRA ESTE BEBE CRESCER -- zero em quem nao nasceu bebe ou ja cresceu. Nasce no parto
@@ -2077,6 +2127,7 @@ public sealed class ServerPlayer
 							  | (SoRasteja ? 4 : 0)),
 		// (v0.4.0) o que as passivas e ativas raciais estao fazendo agora (o HUD as poe nos avisos do corpo)
 		Raciais = RaciaisNaFicha,
+		AquecimentoS = GameServer.TempoDeAquecimento(Ficha),
 	};
 }
 
@@ -2360,6 +2411,9 @@ public partial class GameServer : Node
 			if (Math.Abs(pl.Ficha.Planetgrav - sentida) >= 1e-9)
 			{
 				pl.Ficha.Planetgrav = sentida;
+				// (2026-12-11, o pedido 361) O PESO DO GANHO AUTOMATICO segue a gravidade nova AQUI, antes do tique: o passo e a ficha que
+				// saem logo abaixo ja levam os kg certos -- ver `ManterOPesoNoAlvo`.
+				ManterOPesoNoAlvo(pl);   // na troca de zona, antes do tique
 
 				// O TIQUE INTEIRO, e nao so o `Statify` que estava aqui: o `weight_ratio` multiplica a
 				// gravidade LOCAL (ver `Fighter.WeightTick`), entao quem pisa num chao 10x mais pesado
@@ -3872,6 +3926,8 @@ public partial class GameServer : Node
 			// disco e o Saiyajin vira macaco olhando pro teto do Banco, calado.
 			if (Godot.FileAccess.FileExists(e.CaminhoDoDentro)
 				&& e.Mapa.CarregarDentro(Godot.FileAccess.GetFileAsBytes(e.CaminhoDoDentro))) comDentro++;
+			// (2026-12-15, o pedido 393) Somar os interiores das casas depois de ler o plano de interiores do arquivo.
+			e.Mapa.CarimbarBairros(e.Zona);
 
 			// O `.vis` E OUTRO MAPA, e nao um campo deste. Ele diz o que CEGA, nao o que bloqueia --
 			// porta cega e nao bloqueia, beirada bloqueia e nao cega. Quem le e a VOZ
@@ -3880,6 +3936,7 @@ public partial class GameServer : Node
 			if (Godot.FileAccess.FileExists(e.Visao))
 			{
 				e.Vista = ZoneCollision.Load(Godot.FileAccess.GetFileAsBytes(e.Visao));
+				e.Vista?.CarimbarBairros(e.Zona);
 				if (e.Vista != null) comVista++;
 			}
 		}
@@ -4137,6 +4194,10 @@ public partial class GameServer : Node
 		// saem de todas as listas, uma vez por subida. Ver `GameServer.ConvivioReciclado.cs`.
 		VarrerOConvivioDeQuemNaoExisteMais();
 
+		// (2026-12-09, o pedido 355) O BEBE DE QUEM TEM MENOS DE 18: o concebido antes do pedido sai da fila, pela idade gravada -- uma vez por
+		// subida. Ver `GameServer.Filhos.cs`.
+		VarrerOsBebesDeMenores();
+
 		// AS PORTAS DOS CARGOS, mesmo ciclo de vida: a linha de sucessao do trono de Vegeta
 		// (`herdeiros.txt`) e o relogio do titulo em disputa (`titulo.txt` -- carencia, adiamentos,
 		// tarefa e falhas do Deus da Destruicao). Ver `GameServer.CargoPortas.cs`.
@@ -4376,7 +4437,8 @@ public partial class GameServer : Node
 			}
 			case Protocol.C2S.Habilidade:
 			{
-				string hab = reader.GetString(48);
+				// (2026-12-07, o pedido 312) o id inteiro, ate 256 letras (`FioDaHabilidade`): lia 48, e a telepatia de 40 letras chegava vazia
+				string hab = FioDaHabilidade.Ler(reader);
 				if (_byPeer.TryGetValue(peer, out ServerPlayer? quemUsa)) UsarHabilidade(quemUsa, hab);
 				break;
 			}
@@ -4624,6 +4686,9 @@ public partial class GameServer : Node
 		acc.VistoEm = NowMs();
 		_logados[peer] = acc;
 		MandarSlots(peer, acc);
+		// (2026-12-09, o pedido 358) A PORTA DIZ QUEM CHEGOU: aqui, depois de TODA recusa do login (a senha errada, a conta ja conectada,
+		// a ilegivel, a banida), e com o nome que o arquivo guarda -- e nao a grafia digitada. Ver `AnunciarAPorta` (GameServer.PortaDoLogin.cs).
+		AnunciarAPorta(acc.Conta, null, PassagemDaPorta.EntrouNoServidor);
 		GD.Print($"[server] conta '{conta}' entrou | slots ocupados: {acc.Slots.Count(x => x != null)}/{AccountStore.Slots}");
 	}
 
@@ -4769,12 +4834,130 @@ public partial class GameServer : Node
 	/// <summary>DEFEITO INJETADO (`--classerarateste`): a garantia do admin e ignorada no nascimento -- a classe sai do sorteio.</summary>
 	internal static bool ClasseRaraIgnoradaDeTeste;
 
+	// =====================================================================
+	// (2026-12-11, o pedido 372) AS CLASSES UNICAS DO SERVIDOR -- o dono: "so possa ter 1 lssj no server, entao quando um player pegar lssj
+	// mais nenhum pode (a nao ser q um adm force alguem a ter classe rara e a pessoa escolha saiyajin, ai por ser coisa de adm libera ter
+	// mais um lssj) o mesmo pra corrupted majin, o resto das classes podem ter a vontade"
+	// =====================================================================
+	/// <summary>
+	/// OS GRUPOS DE CLASSE UNICA -- cada grupo e UMA vaga no servidor inteiro. O LSSJ e um so pros dois Lendarios: o comum e o da linhagem
+	/// Primal (a forma dele e o "lssj1" do dono, no pedido 375); o Corrupted Majin e a outra vaga. As outras classes nao tem vaga.
+	/// </summary>
+	internal static readonly string[][] GruposDeClasseUnica =
+	[
+		[Passivas.ClasseLendaria, Passivas.ClasseLendariaPrimal],
+		[SagaDoMajin.Classe],
+	];
+
+	/// <summary>
+	/// QUANTAS VEZES O SORTEIO SE REPETE, no maximo, quando cai na classe de uma vaga com dono. Com as tabelas de hoje a segunda vez quase
+	/// sempre basta (o Saiyajin tira outro Lendario 1 vez em 100); o teto e so pra uma raca que um dia so desse a classe da vaga nao travar
+	/// o servidor -- ela nasce com a que saiu.
+	/// </summary>
+	internal const int VoltasDaClasseUnica = 64;
+
+	/// <summary>
+	/// (`--classerarateste`, familia 6) A VAGA UNICA VALE NESTE PROCESSO DE BANCADA -- a familia dela a pede. Fora dela, num processo de
+	/// bancada ou de robo a vaga nao existe (<see cref="ClasseUnicaValeNesteProcesso"/>): as bancadas e os robos que ja existiam nascem
+	/// Lendarios e Corrupted Majin pelo sorteio quantas vezes a cena pede. Falso fora da familia; o jogo de verdade nao le isto.
+	/// </summary>
+	internal static bool ClasseUnicaNaBancadaDeTeste;
+
+	/// <summary>
+	/// A VAGA VALE AQUI? No jogo de verdade (o servidor da VPS, o DBJ.exe, o "Hospedar partida"), sempre; num processo de bancada ou de
+	/// robo (`ProcessoDeBancada`), so com a chave da familia que a mede. Separado pra a bancada conferir as duas pontas.
+	/// </summary>
+	internal static bool ClasseUnicaValeNesteProcesso(bool processoDeBancada) => !processoDeBancada || ClasseUnicaNaBancadaDeTeste;
+
+	/// <summary>
+	/// (`--classerarateste`, familia 6) OS DADOS DA CLASSE NA MAO DA REGUA: cada sorteio da vaga tira o proximo daqui antes de rolar o
+	/// `_rng` -- a regua sabe o que saiu e quantas vezes sorteou, sem acaso. Vazia fora da familia: o jogo de verdade a acha vazia.
+	/// </summary>
+	internal static readonly Queue<string> DadosDaClasseDeTeste = new();
+
+	/// <summary>
+	/// O SORTEIO DA CLASSE DE QUEM NASCE: o `Birth.RollClass` que o `Birth.Nascer` faria, com os mesmos argumentos e no mesmo `_rng` (sem a
+	/// vaga, nada muda). Na familia 6 da `--classerarateste`, o dado da mao da regua (<see cref="DadosDaClasseDeTeste"/>).
+	/// </summary>
+	private string SortearAClasse(CharacterDraft ficha) =>
+		DadosDaClasseDeTeste.TryDequeue(out string? dado) ? dado : Birth.RollClass(_racas!, ficha.Race, ficha.ChosenClass, _rng);
+
+	/// <summary>O grupo de classe unica desta classe, ou nulo: a classe que nasce a vontade.</summary>
+	private static string[]? GrupoDeClasseUnica(string classe) => GruposDeClasseUnica.FirstOrDefault(g => Array.IndexOf(g, classe) >= 0);
+
+	/// <summary>
+	/// O DONO DA VAGA DESTE GRUPO: o primeiro personagem, em qualquer conta do disco, com uma classe do grupo e sem a marca do admin
+	/// (`CharacterSave.ClasseRaraDoAdmin`) -- ou nulo, a vaga livre. Derivado do disco a cada pergunta, de proposito: apagar, reencarnar no
+	/// Enma e a limpeza do mundo soltam a vaga sem gancho nenhum (o personagem sai da conta), e morrer nao solta (o morto continua nela,
+	/// como o absorvido pelo Majin ou pelo Bio). O disco e a verdade porque toda criacao e toda vaga esvaziada gravam a conta na hora
+	/// (`CreateChar`, `DeleteChar`, `ApagarOPersonagemParaSempre`). A conta que nao abre fica fora, e NPC nao e de conta nenhuma. SO LE AS CONTAS CUJO ARQUIVO CITA
+	/// a classe (`QueCitam`, o crivo do pedido 243: as outras nem sao desserializadas -- o nome da classe sai no arquivo como e escrito,
+	/// letras e espaco), e so quando o sorteio cai numa classe unica (1% dos Saiyajins, 2% dos Primal, 5% dos Majin) ou o filho a herda.
+	/// </summary>
+	private (string Conta, int Slot, string Nome)? DonoDaClasseUnica(string[] grupo)
+	{
+		if (_store == null) return null;
+		foreach (string classe in grupo)
+			foreach (AccountSave a in _store.QueCitam(classe))
+				for (int i = 0; i < a.Slots.Length; i++)
+					if (a.Slots[i] is { ClasseRaraDoAdmin: false } s && Array.IndexOf(grupo, s.Ficha?.Class) >= 0)
+						return (a.Conta, i, s.Nome);
+		return null;
+	}
+
+	/// <summary>
+	/// A CLASSE QUE CABE NESTE NASCIMENTO: a de entrada (a herdada do filho) ou, vazia, o sorteio de agora (<see cref="SortearAClasse"/>) --
+	/// e, quando ela cai num grupo de classe unica com dono, o sorteio de novo ate sair outra. A rejeicao respeita os pesos das outras
+	/// classes (o Saiyajin sai Elite 40 vezes em 990; o Majin sai Majin). Sem dono, nada muda. Chamada pelo `Nascer` (quem nasce sem
+	/// classe cravada) e pelo `NascerDoBebe`; a classe do admin e a do Frost chegam cravadas e passam por cima. O jogador nao ouve nada:
+	/// a classe e segredo (so a dica de classe a insinua); quem le e o log do servidor.
+	/// </summary>
+	private string ClasseQueCabe(CharacterDraft ficha, string classe)
+	{
+		if (!ClasseUnicaValeNesteProcesso(ProcessoDeBancada.Value)) return classe;
+		if (classe.Length == 0) classe = SortearAClasse(ficha);
+		if (GrupoDeClasseUnica(classe) is not { } grupo || DonoDaClasseUnica(grupo) is not { } dono) return classe;
+		string tirada = classe;
+		for (int volta = 0; volta < VoltasDaClasseUnica && Array.IndexOf(grupo, classe) >= 0; volta++) classe = SortearAClasse(ficha);
+		GD.Print($"[server] classe unica: o sorteio deu {tirada} pra '{ficha.Name.Trim()}', mas a vaga e de '{dono.Nome}' (conta {dono.Conta}, "
+			+ $"slot {dono.Slot + 1}) -- saiu {classe}");
+		return classe;
+	}
+
+	/// <summary>
+	/// A MARCA DO PERSONAGEM QUE NASCEU COM A CLASSE QUE O ADMIN GARANTIU (`GastarAClasseGarantida`, que devolve vazio sem garantia): o
+	/// Lendario e o Corrupted Majin dele sao "mais um" e nao ocupam a vaga (<see cref="DonoDaClasseUnica"/>). Chamada pelo `CreateChar`
+	/// logo depois de montar o save, e pela familia 6 da `--classerarateste` -- o mesmo metodo.
+	/// </summary>
+	private static void MarcarAClasseDoAdmin(CharacterSave novo, string classeRara) =>
+		novo.ClasseRaraDoAdmin = classeRara.Length > 0;
+
 	private void CreateChar(NetPeer peer, int slot, CharacterDraft ficha,
 						   Jandirus.Core.Appearance.Appearance visual)
 	{
 		if (!_logados.TryGetValue(peer, out AccountSave? acc)) { Recusar(peer, "faca login primeiro"); return; }
 		if (slot < 0 || slot >= AccountStore.Slots) { Recusar(peer, "slot invalido"); return; }
 		if (acc.Slots[slot] != null) { Recusar(peer, "esse slot ja tem um personagem"); return; }
+
+		// (2026-12-11, o pedido 371) O LIMITE DE CRIACAO -- o dono: "cada conta pode so criar 3 personagens a cada 1hora" (a nao ser o adm).
+		// AQUI, antes de tudo o que a criacao gasta ou mexe (o bebe, o sorteio da vaga, a garantia de classe rara do admin, a classe do
+		// Frost): a recusa nao custa nada, e a tela reabre com a ficha como estava. Ver `GameServer.CriacaoRecusada.cs`.
+		// (2026-12-11, o pedido 382) O FILHO E O RENASCIDO DO ENMA FICAM DE FORA -- o dono: "Esses ficam de fora". Quem nasce de um bebe a
+		// caminho (`FilhoDe`; o de um bebe que nao esta na fila e recusado logo abaixo, sem criar nada) e quem nasce numa conta com o eco
+		// da reencarnacao pelo Enma (`acc.Reencarnacao`, lido AQUI: la embaixo o `AplicarOEcoDaReencarnacao` o gasta, com ou sem o botao
+		// de bancada que ignora o eco) nem sao recusados pelo limite, nem entram na janela (o registro, junto do gravar da vaga). O resto
+		// fica como no 371: a criacao comum conta -- a de quem perdeu o personagem de outro jeito (apagou, foi absorvido) tambem --,
+		// apagar nao devolve, e o admin e quem hospeda seguem livres.
+		bool renascidoDoEnma = acc.Reencarnacao != null;
+		if (ficha.FilhoDe <= 0 && !renascidoDoEnma)
+		{
+			if (MotivoDoLimiteDeCriacao(acc, peer, NowMs()) is { Length: > 0 } limite)
+			{
+				Recusar(peer, limite);
+				GD.Print($"[server] {acc.Conta} recusada na criacao pelo limite de {CriacoesPorJanela} personagens por hora: {limite}");
+				return;
+			}
+		}
 
 		// (2026-10-17) O FILHO: quem aceitou nascer de um bebe a caminho tem raca, mundo, idade e linhagem cravados pelos pais -- e o
 		// sorteio do modo aleatorio NAO vale pra ele (o dono: *"mesmo q seja no modo de raça random"*). O bebe que ja nasceu de outro
@@ -4787,6 +4970,15 @@ public partial class GameServer : Node
 			{
 				Recusar(peer, "esse bebê já nasceu -- outra pessoa foi mais rápida. Escolha de novo.");
 				MandarSlots(peer, acc);
+				return;
+			}
+			// (2026-12-09, o pedido 355) O PARTO CONFERE OS PAIS: o bebe de quem voltou a ter menos de 18 anos depois de concebido nao nasce --
+			// ele se perde (sai da fila e do chao, e os pais no jogo ouvem), e quem ia nascer dele escolhe de novo. Ver `GameServer.Filhos.cs`.
+			if (!PartoSemConferirOsPaisDeTeste && MenorEntreOsPais(bebe) is { Length: > 0 } menorDosPais)
+			{
+				PerderOBebeDoMenor(bebe, menorDosPais);
+				Recusar(peer, $"esse bebê não pode mais nascer: {menorDosPais} tem menos de {Filhos.IdadeMinimaParaFilhos} anos agora. Escolha de novo.");
+				MandarSlots(peer, acc);   // (o pedido 355) a lista volta sem o bebe que se perdeu
 				return;
 			}
 		}
@@ -4817,6 +5009,8 @@ public partial class GameServer : Node
 		// (2026-10-26, como no DU) -- no ponto do `CheckIncarnate` do DM (`CharacterCreation.dm:208`). Consumido aqui, antes do gravar
 		// logo abaixo. Ver `AplicarOEcoDaReencarnacao`.
 		Reencarnacao? eco = AplicarOEcoDaReencarnacao(acc, lutador);
+		// (2026-12-08, o pedido 325) ...e o que ele tem agora e o BP DE NASCIMENTO: o marco das sagas conta so o que ele ganhar depois.
+		MarcarONascimento(lutador);
 
 		// APARENCIA: saneada, nunca recusada. Ela nao da vantagem nenhuma, entao um indice
 		// fora da faixa vira o padrao em vez de derrubar a conexao. O que NAO se aceita e
@@ -4838,15 +5032,11 @@ public partial class GameServer : Node
 		if (TirarArmaduraDaCriacao(visual) > 0)
 			GD.Print($"[server] aparencia de {nome} ajustada: armadura nao se escolhe na criacao");
 
-		// A COR DA AURA NAO SE ESCOLHE: ela e SORTEADA (`rand(0,255)` nos tres canais, como o
-		// `CharacterCreation.dm:25-27`), e o sorteio e do servidor. O que chega do cliente aqui e
-		// descartado -- nao porque a cor de uma chama de vantagem, mas porque "o cliente escolhe" e
-		// "o mundo sorteia" sao duas coisas diferentes e o dono pediu a sorteada.
-		//
-		// ANULAR **E** SORTEAR: quem responde e o `ParaJogador`, logo abaixo no `Entrar`, derivando
-		// de nome + `CriadoEm` (que a linha seguinte acaba de fixar). Sortear um numero aqui e
-		// grava-lo seria uma SEGUNDA regra pra a mesma cor -- e a do personagem antigo, que nao
-		// passa por este metodo, continuaria sendo a outra.
+		// A COR DA AURA NAO SE ESCOLHE NA CRIACAO. (2026-12-11, o pedido 363) Ela SEGUE A COR DO KI: o dono pediu "sincronize a cor
+		// da aura com a cor padrao dos ataques de ki do personagem" e escolheu "Aura segue o ki". O que chega do cliente aqui e
+		// descartado, e quem responde e o `AccountStore.ParaJogador`, logo abaixo no `Entrar`: ele anula este campo em todo login e
+		// deriva o `CorKi` de nome + `CriadoEm` (que a linha seguinte acaba de fixar); a aura sai do ki pelo funil `CorDeAura.DaFicha`.
+		// Um campo preenchido aqui seria o OVERRIDE (o do NPC e o dos palcos de bancada), e esta aura nao seguiria o ki.
 		visual.CorAura = null;
 
 		// OS CORPOS DAS FORMAS SO PODEM SER SANEADOS AQUI, e nao no `Sanear` visual: quantos slots
@@ -4880,6 +5070,9 @@ public partial class GameServer : Node
 			PertoDeCasa = ficha.PertoDeCasa,
 			SeedDoBerco = Jandirus.Core.Races.Bercos.SementeDoBerco(nome, nasceuEm),
 		};
+		// (2026-12-11, o pedido 372) A CLASSE QUE O ADMIN GARANTIU fica marcada no personagem: o Lendario e o Corrupted Majin dele sao "mais
+		// um" e nao ocupam a vaga unica do servidor (`DonoDaClasseUnica`). Ver `MarcarAClasseDoAdmin`.
+		MarcarAClasseDoAdmin(novo, classeRara);
 
 		// ============================ O BERCO SUBSTITUI A TERRA CRAVADA ============================
 		// A zona e a posicao saiam daqui como `SpawnZone`/`SpawnPos` -- a Terra, sempre, pra todo
@@ -4901,6 +5094,8 @@ public partial class GameServer : Node
 
 		acc.Slots[slot] = novo;
 		acc.Sorteios[slot] = null;   // (v0.3.0) o sorteio da vaga foi gasto neste personagem
+		if (bebe == null && !renascidoDoEnma)   // (2026-12-11, o pedido 382) o filho e o renascido do Enma nao entram na janela
+			RegistrarACriacao(acc, nasceuEm);   // (2026-12-11, o pedido 371) a criacao entra na janela do limite, no mesmo gravar da vaga
 		_store?.Gravar(acc);
 		if (bebe != null) TirarOBebeDaFila(bebe);   // (2026-10-17) ele nasceu -- junto com a gravacao do filho
 
@@ -5489,6 +5684,10 @@ public partial class GameServer : Node
 		if (c?.Hospedeiro is { } hospedeiro) RetomarOHospedeiro(pl, hospedeiro);
 		AplicarGravidade(pl);
 		_byPeer[peer] = pl;
+		// (2026-12-09, os pedidos 351 e 358) A PORTA DIZ QUEM ENTROU NO JOGO, e com quem, no mesmo passo que poe o corpo no `_byPeer`: dali
+		// pra frente a saida dele passa pelo galho do corpo do `Drop`, que diz que ele saiu -- as duas linhas andam juntas mesmo que o resto
+		// do `Entrar` estoure. Quem entra nao le a propria. Ver `AnunciarAPorta` (GameServer.PortaDoLogin.cs).
+		AnunciarAPorta(pl.Conta, pl.Name, PassagemDaPorta.EntrouNoJogo, pl);
 
 		// O PLANETA ESFRIOU ENQUANTO ELE ESTAVA FORA? Uma das duas portas de entrada no mundo (a
 		// outra e o `MoveToZone`), e ela tem que ser ANTES do `JoinAccepted`/do primeiro snapshot:
@@ -5601,9 +5800,11 @@ public partial class GameServer : Node
 		// save nao a tem (ver `AccountStore.ParaJogador`), e uma derivacao que mudasse entre logins
 		// seria invisivel de qualquer outro jeito -- o jogador so notaria a chama trocando de cor.
 		// Com ela impressa, duas entradas do mesmo personagem provam a estabilidade num `grep`.
+		// (2026-12-11, o pedido 363) E ELA SAI DO FUNIL (`CorDeAura.DaFicha`), com o ki de onde veio: o campo cru do jogador e sempre
+		// nulo agora (a aura segue o ki), e o log imprime a aura que a tela acende.
 		GD.Print($"[server] {pl.Name} entrou (id {pl.Id}) em {pl.Zone} | {pl.Race}/{pl.Class} " +
 				 $"| BP {pl.Ficha.BP:0.0} (expresso {pl.Ficha.expressedBP:0}) " +
-				 $"| aura {pl.Visual.CorAura}");
+				 $"| aura {Jandirus.Core.Appearance.CorDeAura.DaFicha(pl.Visual)} (ki {pl.Visual.CorKi})");
 
 		// ============================ AS BANCADAS DE DOIS PROCESSOS ============================
 		// AS TRES SAO AS ULTIMAS LINHAS DO `Entrar` de proposito, e o motivo e o mesmo pras tres: o
@@ -5955,9 +6156,17 @@ public partial class GameServer : Node
 	/// <param name="bpMae">Idem.</param>
 	private Fighter Nascer(CharacterDraft ficha, string nome, string classeForcada = "", double bpPai = 0, double bpMae = 0)
 	{
+		// (2026-12-11, o pedido 372) A VAGA UNICA DO SERVIDOR: quem nasce sem classe cravada (a criacao comum) sorteia AQUI, pela vaga do LSSJ
+		// e do Corrupted Majin (`ClasseQueCabe`) -- o mesmo sorteio que o `Birth.Nascer` faria, no mesmo `_rng`. A classe do admin e a do
+		// Frost chegam cravadas e passam por cima; a do filho passa pela vaga no `NascerDoBebe`.
+		if (classeForcada.Length == 0 && _racas != null) classeForcada = ClasseQueCabe(ficha, "");
 		Fighter f = _racas == null
 			? new Fighter { Name = nome, Race = ficha.Race, BP = 1 }
 			: Birth.Nascer(_racas, ficha.Race, ficha.ChosenClass, _rng, nome, bpPai, bpMae, classeForcada);
+		// (2026-12-08, o pedido 323) O BP INICIAL DE RACA E CLASSE DESLIGADO no painel do admin: todo mundo nasce com 10 -- o Lendario, o
+		// Frost Demon mutante e o filho (a heranca dos pais fica de fora). O eco da reencarnacao vem depois, no `CreateChar`. Ver
+		// `GameServer.BpInicial.cs`.
+		if (!BpInicialDeRacaEClasse) f.BP = BpDeQuemNasceSemSemente;
 
 		// A IDADE E O PORTE SAO DA FICHA, e nao so do cadastro. A idade alimenta a curva de
 		// `Envelhecimento` (que multiplica o BP) e o porte mexe direto nos mods -- as duas coisas
@@ -6345,8 +6554,14 @@ public partial class GameServer : Node
 	private void Drop(NetPeer peer)
 	{
 		_loginsEmCurso.Remove(peer);   // (2026-11-23, o pedido 243) caiu esperando a conta da senha: ela acaba e nao e de ninguem
-		_logados.Remove(peer);   // caiu na tela de selecao: nao ha nada a salvar
+		// caiu na tela de selecao: nao ha nada a salvar. (2026-12-09, os pedidos 351 e 358) MAS A PORTA DIZ QUE A CONTA SAIU, como disse
+		// que ela entrou -- so quem estava logado: o login recusado e o que estava em curso nunca entraram. Ver `AnunciarAPorta`.
+		if (_logados.Remove(peer, out AccountSave? naSelecao)) AnunciarAPorta(naSelecao.Conta, null, PassagemDaPorta.SaiuDoServidor);
 		if (!_byPeer.Remove(peer, out ServerPlayer? pl)) { _contas.Remove(peer); return; }
+		// (2026-12-09, os pedidos 351 e 358) A PORTA DIZ QUEM SAIU DO JOGO no mesmo passo que tira o corpo do `_byPeer` -- o par do
+		// `Entrar`, que anuncia quando o poe la: as duas linhas andam juntas mesmo que o resto desta saida estoure. O corpo ainda esta no
+		// `_players` (ele so sai no `DespedirCorpo`, la embaixo), entao ele e tirado de quem le. Ver `AnunciarAPorta`.
+		AnunciarAPorta(pl.Conta, pl.Name, PassagemDaPorta.SaiuDoJogo, pl);
 
 		// ============================ QUEM DESLOGA FORA DO CORPO VOLTA PRO CORPO PRIMEIRO ============================
 		// ANTES do `Persistir`, e a ordem e a regra inteira. O save grava a ZONA em que o personagem
@@ -6525,6 +6740,7 @@ public partial class GameServer : Node
 		_aoEsquecer.Add(EsquecerNiveisDoAdendo18);
 		_aoEsquecer.Add(EsquecerOMajinPuro);
 		_aoEsquecer.Add(EsquecerAsGosmas);   // (2026-11-01, o pedido 219) quem sai do jogo desfaz a gosma dele, e quem ia numa sai da conta
+		_aoEsquecer.Add(EsquecerAsQuests);   // (2026-12-14, o pedido 377) quem herda o id precisa do primeiro painel, mesmo se for igual
 	}
 
 	// ---------------------------------------------------------------------
@@ -6812,6 +7028,7 @@ public partial class GameServer : Node
 			if (_tickCount % TicksPorSegundo == 0) TickDaVidaLigada();   // (2026-11-01, o pedido 216) o aviso urgente ao Deus da Destruicao e a morte dele com o ultimo Kaioshin -- ver `GameServer.VidaLigada.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDoBoo();   // (2026-11-01, o pedido 218) o relogio da divisao do Fat Boo, a caca do Super Boo e a virada pro Kid -- ver `GameServer.SagaDoBuu.cs`
 			TickDaSnakeWay();   // (2026-10-27) A CORRIDA DA SNAKE WAY a cada tique: o voo cancela, a chegada ao Sr. Kaioh fecha -- ver GameServer.SnakeWay.cs
+			if (_tickCount % TicksPorSegundo == 0) TickDasQuests();   // (2026-12-14, o pedido 377) depois dos cargos, dos servicos e da corrida
 		PerfMarcar(BlocoDoTique.Segundo);
 
 		// SALVAMENTO PERIODICO: sem isto, uma queda do servidor custa tudo desde o login.
@@ -6976,6 +7193,7 @@ public partial class GameServer : Node
 				&& pl.EnvTetoKi == Jandirus.Core.Combat.CargaDeKi.TetoEmRazao(pl.Ficha)
 				&& pl.EnvMaxKi == ficha.MaxKi && pl.EnvSpeed == ficha.SpeedStat && pl.EnvMembros == ficha.MembrosRuins
 				&& pl.EnvEstado == ficha.Estado && pl.EnvEstado2 == ficha.Estado2 && pl.EnvEstado3 == ficha.Estado3
+				&& pl.EnvAquecimentoS == ficha.AquecimentoS
 				&& pl.EnvEscape == ficha.Escape && pl.EnvRaciais == ficha.Raciais) continue;
 
 			MandarFicha(pl);
@@ -7014,6 +7232,7 @@ public partial class GameServer : Node
 		pl.EnvSpeed = enviada.SpeedStat;
 		pl.EnvMembros = enviada.MembrosRuins;
 		pl.EnvRaciais = enviada.Raciais;
+		pl.EnvAquecimentoS = enviada.AquecimentoS;
 
 		var w = Protocol.Begin(Protocol.S2C.Stats);
 		FichaVisivel(pl).Write(w);
@@ -7079,6 +7298,8 @@ public partial class GameServer : Node
 		// (2026-10-18) O PESO VESTIDO TEM DE ESTAR NA MOCHILA: se ele saiu por outra porta (o saque de um gemeo, o admin, uma troca), sai do
 		// corpo junto -- senao o corpo continuaria pesando com um peso que nao tem. Ver `Fighter.pesoVestido`.
 		if (f.pesoVestido.Length > 0 && pl.Mochila.Quantos(f.pesoVestido) <= 0) TirarPeso(pl);
+		// (2026-12-11, o pedido 361) E O PESO DO GANHO AUTOMATICO: a maquina de gravidade e o corpo que cresce -- ver `ManterOPesoNoAlvo`.
+		ManterOPesoNoAlvo(pl);   // a cada passe (5 Hz)
 
 		// ============================ A MAESTRIA DE GRAVIDADE NAO PEDE TREINO (dono, 2026-10-18) ============================
 		// *"usar peso na gravidade aparentemente n ta deixando a gravidade ser masterizada"*. No DM a maestria sobe em todo `Grav_Gain`
@@ -7106,6 +7327,10 @@ public partial class GameServer : Node
 			// (2026-10-13) O TREINO CANSA, e para quando o corpo nao aguenta -- ver `PagarOVigorDoTreino`.
 			if (!PagarOVigorDoTreino(pl)) { f.BufferTick(); return; }
 			f.TrainGain(_rng, 6.0 / (1 + Math.Log(2)) * aparelho * foco * Inspiracao(pl));   // (2026-10-27) o INSPIRADO -- o pedido 124b, ver GameServer.Amizade.cs
+			// (2026-12-10, o pedido 364) O SELF TRAIN AQUECE: o passe de T pago de um JOGADOR enche a barra do aquecimento, e o passe que a
+			// enche avisa, em amarelo -- ver `AquecimentoDoTreino` (meditar e ficar parado nao enchem; o NPC que treina tambem nao)
+			if (EhJogador(pl) && AquecimentoDoTreino.Encher(f, SegundosPorFicha))
+				Avisar(pl, AquecimentoDoTreino.Frase(), Protocol.Fala.AvisoDeAquecimento);
 		}
 		else if (f.med) f.MedGain(_rng, foco);
 		else { f.BufferTick(); return; }   // parado: so acumula pro proximo treino
@@ -7538,6 +7763,9 @@ public partial class GameServer : Node
 	internal static long AdiantoDoRelogioDeTeste;
 
 	private static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + AdiantoDoRelogioDeTeste;
+
+	// (2026-12-15, o pedido 390) O mesmo relogio que decide o ganho do combate, sem depender da hora do computador do cliente.
+	internal static int TempoDeAquecimento(Fighter f) => AquecimentoDoTreino.SegundosNaTela(f, NowMs());
 
 	/// <summary>
 	/// O NOME QUE O MUNDO LE: o da fusao enquanto ela dura, o do personagem no resto do tempo.

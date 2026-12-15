@@ -1,0 +1,2284 @@
+{
+  "_leia": [
+    "O GUIA DO JOGO (2026-12-14, o pedido 376). A ordem das secoes, partes e paragrafos e a da tela.",
+    "Cada texto tem uma entrada no lingua-en.json. Use a lista de teclas para os atalhos que podem mudar.",
+    "Sem numeros nem formulas. Nao revele a classe do jogador nem os passos das formas.",
+    "Releia a parte ao mudar um arquivo da lista fontes. A lista nao aparece no jogo."
+  ],
+  "abertura": "Escolha uma seção ou procure no menu o que você quer fazer. As teclas deste guia acompanham seus atalhos.",
+  "formas_citadas": [
+    "1ª Evolução",
+    "2ª Evolução",
+    "Forma Base",
+    "Max Power",
+    "Oozaru",
+    "Potential Unleashed",
+    "Super Majin",
+    "Super Namekuseijin",
+    "Super Saiyajin",
+    "Ultra Ego"
+  ],
+  "secoes": [
+    {
+      "id": "comecar",
+      "titulo": "Primeiros passos",
+      "resumo": "As teclas, o menu do jogo, a fala e este guia.",
+      "partes": [
+        {
+          "titulo": "O guia e o menu",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/MenuJogo.cs",
+            "Client/MenuJogo.Outros.cs",
+            "Client/Verbos.cs",
+            "Client/VerbosDoJogo.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} pra abrir o menu do jogo. A busca no topo encontra ações, habilidades e seções deste guia.",
+              "teclas": [
+                "ui_menu"
+              ]
+            },
+            {
+              "texto": "Aperte {0} pra ir direto à aba Guia. Dentro de uma seção, Esc volta ao índice. No índice, Esc fecha o menu.",
+              "teclas": [
+                "ui_guia"
+              ]
+            },
+            "A aba Other agrupa ações por assunto. Procure Guia do Jogo em Treino e estudo."
+          ]
+        },
+        {
+          "titulo": "Andar e explorar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Core/Tech/Interacoes.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Ande pra cima com {0}, pra baixo com {1}, pra esquerda com {2} e pra direita com {3}. Segure {4} pra correr.",
+              "teclas": [
+                "move_up",
+                "move_down",
+                "move_left",
+                "move_right",
+                "run"
+              ]
+            },
+            {
+              "texto": "Aperte {0} perto de um objeto pra ver o que dá pra fazer com ele. Pra abrir uma porta, encoste nela.",
+              "teclas": [
+                "ui_interagir"
+              ]
+            },
+            {
+              "texto": "Abra a mochila com {0}. Use {1} pra entrar e sair do modo de construção.",
+              "teclas": [
+                "ui_mochila",
+                "ui_construir"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Treinar, carregar Ki e voar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Core/Stats/TreinoEMeditacao.cs",
+            "Core/Combat/CargaDeKi.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Use {0} pra treinar ou {1} pra meditar. Escolha um lugar tranquilo e fique parado.",
+              "teclas": [
+                "train",
+                "meditate"
+              ]
+            },
+            {
+              "texto": "Parado, segure {0} pra carregar Ki ou dê um toque duplo pra se transformar. Use {1} pra liberar o excesso ou voltar à forma anterior.",
+              "teclas": [
+                "transformar",
+                "reverter"
+              ]
+            },
+            {
+              "texto": "Use {0} pra pairar, {1} pra subir e {2} pra descer. Na água, use {3} pra nadar.",
+              "teclas": [
+                "voar",
+                "subir",
+                "descer",
+                "nadar"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Mirar e lutar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/LocalPlayer.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} pra travar a mira no alvo mais próximo. Um toque duplo solta o alvo.",
+              "teclas": [
+                "travar_alvo"
+              ]
+            },
+            {
+              "texto": "Pra mirar, clique numa parte do corpo ou use um atalho, como {0} pra cabeça. Use {1} pra soltar a mira.",
+              "teclas": [
+                "aim_head",
+                "aim_none"
+              ]
+            },
+            {
+              "texto": "Soque com {0}, erga a guarda com {1} e agarre com {2}. Pra dar um golpe pesado, soque correndo.",
+              "teclas": [
+                "attack",
+                "guard",
+                "agarrar"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Onde achar cada aba",
+          "fontes": [
+            "Client/MenuJogo.cs",
+            "Client/MenuJogo.Mundo.cs",
+            "Client/MenuJogo.Tech.cs"
+          ],
+          "textos": [
+            "Confira sua ficha em Stats, o corpo em Body, o equipamento em Equip, as formas em Forms e a energia em Ki.",
+            "Veja seus vínculos em People, confira o clima em World e consulte as funções em Cargos. Procure projetos de construção em Tech.",
+            "Aprenda habilidades em Learning, procure técnicas em Skills e confira efeitos automáticos em Passivas."
+          ]
+        },
+        {
+          "titulo": "Abas que aparecem com o tempo",
+          "fontes": [
+            "Client/MenuJogo.cs",
+            "Client/MenuJogo.Alunos.cs",
+            "Client/MenuJogo.Allies.cs",
+            "Net/FioDosAliados.cs"
+          ],
+          "textos": [
+            "O aluno vê a aba Mestre e quem ensina vê Alunos. Allies aparece se você tem um aliado, um rival ou uma amizade em andamento.",
+            "Aprenda Sense pra abrir a aba de mesmo nome. Ligar o scouter dá acesso a Scan, que toma o lugar de Sense.",
+            "Nav aparece com o Nav System. Só administradores veem a aba Admin."
+          ]
+        },
+        {
+          "titulo": "Conversa e atalhos",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/Chat.cs",
+            "Client/PauseMenu.cs",
+            "Client/TelaDeTeclas.cs"
+          ],
+          "textos": [
+            "Aperte Enter pra escrever e de novo pra enviar. A barra / inicia um comando. Esc cancela a mensagem.",
+            {
+              "texto": "Segure {0} pra falar com quem está perto. Com o scouter ligado, segure {1} pra falar pelo rádio.",
+              "teclas": [
+                "falar_voz",
+                "falar_radio"
+              ]
+            },
+            {
+              "texto": "Veja os controles com {0}. Pra mudar teclas ou criar atalhos de ações e formas, aperte Esc e escolha Configurar teclas e atalhos.",
+              "teclas": [
+                "ui_ajuda"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "barras",
+      "titulo": "Vida, Ki, vigor e fome",
+      "resumo": "As barras do corpo e o que acontece quando uma chega ao fundo.",
+      "partes": [
+        {
+          "titulo": "A marca na barra de Vida",
+          "fontes": [
+            "Client/Hud.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.Corpo.cs",
+            "Core/Combat/CombatState.cs",
+            "Core/Items/Inventario.cs"
+          ],
+          "textos": [
+            "Se a Vida cair, confira cabeça, torso e abdômen em Body. A barra acompanha a parte mais ferida entre elas.",
+            "Abaixo da marca, você sofre um nocaute. A cura dessa parte ajuda você a se levantar. Fora de combate, use Bandagens pra tratar ferimentos."
+          ]
+        },
+        {
+          "titulo": "Repor o Ki",
+          "fontes": [
+            "Core/Stats/Cansaco.cs",
+            "Core/Combat/MeleeResolver.cs",
+            "Core/Stats/RegenDeKi.cs",
+            "Core/Combat/CargaDeKi.cs",
+            "Core/Stats/Fighter.Power.cs",
+            "Client/Teclas.cs"
+          ],
+          "textos": [
+            "Voar, atirar e até socar gastam Ki. Guarde energia pra bloquear. Sem Ki suficiente, a guarda cai.",
+            {
+              "texto": "O Ki volta aos poucos. Com o Ki destravado, medite ou fique parado e segure {0} pra carregar. Carregar gasta vigor.",
+              "teclas": [
+                "transformar"
+              ]
+            },
+            "Com bom controle, dá pra carregar além do tanque e aumentar o poder. Ao parar de carregar, o excesso escapa aos poucos."
+          ]
+        },
+        {
+          "titulo": "Aumentar o tanque de Ki",
+          "fontes": [
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Server/GameServer.Ganhos.cs",
+            "Server/GameServer.Tecnicas.G12.cs",
+            "Server/GameServer.Voo.cs"
+          ],
+          "textos": [
+            "O tanque cresce com treino e meditação. Pra aumentar a capacidade de Ki, meditar rende mais que treinar.",
+            "Voar e acertar tiros de Ki em combate também ajudam. O limite de crescimento sobe com o poder base."
+          ]
+        },
+        {
+          "titulo": "Recuperar o vigor",
+          "fontes": [
+            "Core/Stats/Nutricao.cs",
+            "Core/Stats/Cansaco.cs",
+            "Core/Stats/PoderEmUso.cs",
+            "Core/Stats/RegenDeKi.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Server/GameServer.Convivio.cs"
+          ],
+          "textos": [
+            "Treinar, correr e lutar gastam vigor. Quando ele chega ao fundo, você perde poder, o treino rende menos e o Ki demora mais pra voltar.",
+            "Confira Nutrição em Stats. A digestão devolve vigor só fora da luta. Meditar por si só não devolve vigor.",
+            "Se você matar quem lutava com você, a marca de combate sai na hora, a menos que ainda esteja em luta com outra pessoa."
+          ]
+        },
+        {
+          "titulo": "Vigor máximo e vigor infinito",
+          "fontes": [
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Core/Stats/Nutricao.cs",
+            "Server/GameServer.AguaSagrada.cs",
+            "Server/GameServer.VigorDoTreino.cs",
+            "Core/Stats/Cansaco.cs"
+          ],
+          "textos": [
+            "Treino e luta aumentam o vigor máximo, ainda mais com pesos. No limite da exaustão, quem está vivo pode ganhar vigor máximo mesmo em repouso.",
+            "Sobreviver à Água Ultra Divina aumenta o vigor máximo só na primeira vez. Sem resistência física, a água pode matar.",
+            "Majin, Androide de Energia Infinita e Bio com esse sangue têm vigor infinito. O morto comum gasta vigor e o recupera sem comer."
+          ]
+        },
+        {
+          "titulo": "Comer e pescar",
+          "fontes": [
+            "Core/Stats/Nutricao.cs",
+            "Core/Items/Inventario.cs",
+            "Core/Tech/Interacoes.cs",
+            "Core/Items/TechDeBolso.cs",
+            "Core/Tech/Pesca.cs",
+            "Client/Teclas.cs"
+          ],
+          "textos": [
+            "Se você está vivo, ficar sem vigor e de estômago vazio causa ferimentos. Leve comida antes de sair pra treinar.",
+            {
+              "texto": "Use {0} perto de uma macieira pra colher uma maçã. Carne de caça alimenta mais. Abra a mochila com {1} pra comer.",
+              "teclas": [
+                "ui_interagir",
+                "ui_mochila"
+              ]
+            },
+            "Use a vara perto da água, fique parado e use a vara de novo quando o peixe morder. O peixe se come cru. Não há cozinha no jogo."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "poder",
+      "titulo": "O poder de luta",
+      "resumo": "Poder base, poder expresso, quem consegue ver e o que te enfraquece agora.",
+      "partes": [
+        {
+          "titulo": "O que a ficha mostra",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Core/Stats/Fighter.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Stats/Fighter.Power.cs"
+          ],
+          "textos": [
+            "O poder base cresce com o treino, a meditação e a luta. Em Stats, quando há leitura, ele aparece entre parênteses em Battle Power.",
+            "O valor em destaque é o poder expresso, sua força atual. Ele muda com a forma, a raiva, o poder em uso e o desgaste do corpo."
+          ]
+        },
+        {
+          "titulo": "Por que aparece uma interrogação?",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.cs",
+            "Core/Stats/Scouter.cs"
+          ],
+          "textos": [
+            "Se aparecer ??? em Stats, ligue um scouter em Equip. Ainda aparece ??? se houver Ki divino em uso ou o poder passar do limite do aparelho.",
+            "Sem o aparelho, você consegue ler o próprio poder quando seu Sense alcança o sistema. O poder dos outros ainda é só uma comparação."
+          ]
+        },
+        {
+          "titulo": "Recuperar o poder efetivo",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.Formas.cs",
+            "Core/Stats/Fighter.Power.cs",
+            "Core/Stats/Nutricao.cs"
+          ],
+          "textos": [
+            "Em Vitais, Poder efetivo mostra quanto do seu pico você pode usar. Transformar muda o multiplicador em Forms sem alterar essa medida.",
+            "Ki baixo, ferimentos, fome e vigor quase esgotado enfraquecem você. Recarregue, trate as feridas e dê tempo pra digestão.",
+            "Tire os pesos ou procure gravidade mais leve pra aliviar a carga. A idade também pesa depois do auge."
+          ]
+        },
+        {
+          "titulo": "Conter ou esconder o poder",
+          "fontes": [
+            "Client/MenuJogo.PoderEmUso.cs",
+            "Client/Habilidades.cs",
+            "Core/Stats/PoderEmUso.cs",
+            "Core/Skills/CensoDeSkills.cs"
+          ],
+          "textos": [
+            "Com o controle de poder, ajuste a barra em Ki pra dosar sua força. Baixar a barra ajuda a recuperar vigor, mas ainda dá pra detectar você.",
+            "Com a barra cheia, use Relaxar pra sumir do Sense e do scouter. Seu poder cai ao mínimo e o vigor volta mais depressa fora de combate.",
+            "Use Ficar pronto pra voltar ao poder total na hora. A raiva intensa também interrompe o relaxamento."
+          ]
+        },
+        {
+          "titulo": "Bônus de poder e marcos",
+          "fontes": [
+            "Core/Stats/Milestones.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Server/GameServer.Tecnicas.G11.cs",
+            "Client/MenuJogo.Formas.cs"
+          ],
+          "textos": [
+            "Em gravidade mais leve que a que você domina, procure Aclimatado em Forms. O bônus aumenta seu poder sem acelerar o treino.",
+            "Certas conquistas, como a liberação do potencial, aceleram o ganho de poder. Só vale o maior marco alcançado."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ficarforte",
+      "titulo": "Como ficar mais forte",
+      "resumo": "Treinar, meditar, lutar, gravidade, a Sala do Tempo e o poder guardado pra depois.",
+      "partes": [
+        {
+          "titulo": "Treinar ou meditar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/TelaDeTreino.cs",
+            "Client/TelaDeMeditacao.cs",
+            "Core/Stats/TreinoEMeditacao.cs",
+            "Core/Stats/Cansaco.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Stats/GainKnobs.cs",
+            "Core/Skills/SenseEmNiveis.cs",
+            "Server/GameServer.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Fique parado fora de combate e aperte {0} pra treinar. No Treino focado, acerte as letras do anel pra ganhar mais. Errar custa vigor.",
+              "teclas": [
+                "train"
+              ]
+            },
+            {
+              "texto": "Meditar com {0} rende menos poder, mas acelera o progresso do Sense. Saia da água pra meditar. Na água ainda dá pra treinar.",
+              "teclas": [
+                "meditate"
+              ]
+            },
+            "O treino para quando falta vigor. Até no Outro Mundo dá pra treinar de pé. O Neo Tuffle não ganha poder treinando."
+          ]
+        },
+        {
+          "titulo": "Medir o progresso",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Client/VerbosDoJogo.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Server/GameServer.Voo.cs",
+            "Server/GameServer.Nado.cs",
+            "Server/GameServer.Ganhos.cs"
+          ],
+          "textos": [
+            "Em Stats, confira Ganho de BP no cartão Treino. Ele mostra como a gravidade, os pesos, o lugar, o vigor e a idade afetam o rendimento.",
+            "Na aba Other, use Training Session pra marcar o início e View Session pra conferir o ganho desde então.",
+            "Voar e mudar de direção nadando também dão poder. Ao praticar com tiros de Ki, acerte um alvo. Tiros seguidos rendem cada vez menos."
+          ]
+        },
+        {
+          "titulo": "O que rende na luta",
+          "fontes": [
+            "Server/GameServer.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Stats/GainKnobs.cs",
+            "Server/GameServer.Ganhos.cs",
+            "Server/GameServer.Convivio.cs",
+            "Client/VerbosDoJogo.cs"
+          ],
+          "textos": [
+            "Treine até o aviso amarelo. O relógio aparece sob o poder efetivo. Na primeira troca de golpes, o bônus começa e o tempo cai. Meditar não aquece.",
+            "Troque golpes com quem revida. Relaxar ou desligar o arremesso reduz os ganhos. Um adversário muito mais fraco também rende menos.",
+            "Contra um oponente mais forte, mantenha a barra de poder no alto pra ganhar o bônus. Bichos não dão bônus de luta."
+          ]
+        },
+        {
+          "titulo": "Gravidade e pesos",
+          "fontes": [
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Stats/Esmagamento.cs",
+            "Core/Stats/TreinoEMeditacao.cs",
+            "Core/Items/PesoDeTreino.cs",
+            "Client/TelaDeInventario.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.Formas.cs"
+          ],
+          "textos": [
+            "Gravidade alta melhora o treino. Mesmo parado, você ganha maestria se a gravidade estiver acima da que domina. Ganhar poder exige atividade.",
+            "Melhore os pesos com zeni ou recursos. Na mochila, use Ganho automático pra manter o rendimento quando a gravidade mudar.",
+            "Peso ou gravidade demais causam Esmagamento e podem barrar o treino. Tire os pesos ou rasteje pra sair. A gravidade mata até Majins e Bios."
+          ]
+        },
+        {
+          "titulo": "A Sala do Tempo",
+          "fontes": [
+            "Core/World/SalaDoTempo.cs",
+            "Server/GameServer.SalaDoTempo.cs",
+            "Server/GameServer.ChaveDaSala.cs",
+            "Core/Magic/Desejos.cs",
+            "Server/GameServer.Calendario.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Client/MenuJogo.Stats.cs"
+          ],
+          "textos": [
+            "A Sala da Terra começa fechada. Abre com o tempo ou quando alguém fica forte o bastante. Pra entrar, você precisa de poder base suficiente.",
+            "Peça permissão ao Guardião da Terra. A Chave da Sala do Tempo, de um desejo ao dragão, substitui só a permissão e quebra ao entrar.",
+            "Você envelhece mais rápido. O bônus de treino não vale pra meditação. Veja Sessão na Sala em Stats e saia no prazo ou ficará preso."
+          ]
+        },
+        {
+          "titulo": "Lutas na Dimensão Mental",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/TelaDeMeditacao.cs",
+            "Core/World/DimensaoMental.cs",
+            "Server/GameServer.Mente.cs",
+            "Server/GameServer.MenteLista.cs",
+            "Client/Habilidades.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} e escolha Meditação profunda pra enfrentar seu reflexo ou uma lembrança. Só entram na lista chefes que você já viu.",
+              "teclas": [
+                "meditate"
+              ]
+            },
+            "Medite ao lado de alguém em transe pra entrar na mente dessa pessoa e lutar com ela. Um golpe no corpo real acorda você.",
+            "Lá dentro o ganho é menor e não há Zenkai. Use Sair da mente pra voltar ao seu corpo sem trazer os ferimentos da simulação."
+          ]
+        },
+        {
+          "titulo": "Potencial oculto e Zenkai",
+          "fontes": [
+            "Core/Stats/Fighter.Training.cs",
+            "Server/GameServer.Patriarca.cs",
+            "Server/GameServer.Tecnicas.G11.cs",
+            "Server/GameServer.Desejos.cs",
+            "Server/GameServer.AguaSagrada.cs",
+            "Server/GameServer.RitualDoKaioshin.cs",
+            "Server/GameServer.KitsDeAndroide.cs",
+            "Server/GameServer.Raciais.cs"
+          ],
+          "textos": [
+            "Treino e luta guardam potencial oculto. Pra convertê-lo em poder, procure o Grande Patriarca de Namek ou alguém com Unlock Potential.",
+            "O desejo de Poder, a Água Ultra Divina e o ritual do Kaioshin também liberam potencial. Androides podem recorrer a melhorias.",
+            "Só quem tem sangue Saiyajin guarda parte dos ganhos como Zenkai. Um nocaute pode liberar esse poder, exceto se você já estiver morto."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "atributos",
+      "titulo": "Os atributos",
+      "resumo": "Pra que serve cada atributo, como melhorá-lo e como ler o diagrama da ficha.",
+      "partes": [
+        {
+          "titulo": "Ler o diagrama em Stats",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Core/Stats/Fighter.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Skills/EfeitosDeSkill.cs",
+            "Server/GameServer.Estilos.cs",
+            "Server/GameServer.Passivas.cs",
+            "Server/GameServer.Buffs.cs"
+          ],
+          "textos": [
+            "A ponta mais longa indica seu forte. Alto, médio e baixo comparam cada atributo com a sua média. Use as cores pra achar seus pontos fracos.",
+            "Sua raça define os atributos iniciais. Treinar, meditar e lutar aumentam o poder base sem subir esses atributos diretamente.",
+            "As habilidades de Learning mudam atributos. Confira o Estilo de luta ativo, as passivas da raça e os reforços temporários."
+          ]
+        },
+        {
+          "titulo": "O porte e o corpo",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Server/GameServer.cs",
+            "Server/GameServer.Fusao.cs",
+            "Server/GameServer.Absorcao.cs",
+            "Server/GameServer.AbsorcaoMajin.cs"
+          ],
+          "textos": [
+            "O porte é permanente. Ágil favorece Velocidade, Ofensiva de Ki e recuperação de Ki, mas sacrifica força física e defesas.",
+            "Gigante reforça o ataque físico e de Ki e a Defesa Física, mas reduz Velocidade e Defesa de Ki. Padrão preserva o perfil da raça.",
+            "A fusão preserva o maior valor base de cada atributo. Absorver como Majin dá poder. A absorção do Bio ajuda a evoluir e repõe Ki e vigor."
+          ]
+        },
+        {
+          "titulo": "Ofensiva e Defesa Física",
+          "fontes": [
+            "Core/Combat/CombatMath.cs",
+            "Core/Items/ArmaduraDeTech.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Server/GameServer.Tecnicas.G1.cs",
+            "Assets/Data/skills.json",
+            "Client/MenuJogo.Stats.cs",
+            "Client/Teclas.cs",
+            "Core/Combat/NaoLetal.cs"
+          ],
+          "textos": [
+            "Ofensiva Física dá força ao soco. Defesa Física reduz o dano que você leva no corpo a corpo. Técnica ajuda a bater e a se defender.",
+            "Ative Fighting Power pra bater mais forte. Vestir armadura de Tech soma Defesa Física, mas a proteção diminui conforme seu poder base sobe.",
+            {
+              "texto": "Confira Golpe em Stats antes de treinar com alguém. Use {0} pra alternar entre letal e não letal. Um soco não letal só derruba.",
+              "teclas": [
+                "lethal"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Velocidade, Técnica e ritmo do soco",
+          "fontes": [
+            "Core/World/MoveRules.cs",
+            "Core/Stats/Esmagamento.cs",
+            "Core/Combat/CombatMath.cs",
+            "Core/Combat/MeleeResolver.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Forms/Oozaru.cs",
+            "Core/Forms/Formas.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Assets/Data/skills.json"
+          ],
+          "textos": [
+            "Velocidade ajuda a andar e a esquivar dos socos. Peso ou gravidade demais deixam você lento. A forma pode mudar a Cadência do soco.",
+            "Técnica melhora a pontaria, os críticos, a guarda e o ganho de poder na luta. Pra investir nela e em Velocidade, veja Taller Legs.",
+            "Velocidade não acelera os socos. O Oozaru ganha força física, mas perde Velocidade e Técnica. Tente se aproximar antes de atacar."
+          ]
+        },
+        {
+          "titulo": "Ofensiva e Defesa de Ki",
+          "fontes": [
+            "Core/Combat/Projetil.cs",
+            "Core/Combat/DanoDeKi.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Assets/Data/skills.json",
+            "Core/Stats/Nutricao.cs"
+          ],
+          "textos": [
+            "Ofensiva de Ki e Perícia de Ki dão força aos tiros. Sharpened Ki melhora a Ofensiva de Ki.",
+            "Defesa de Ki reduz o dano dos tiros e usa o maior valor entre Técnica e Perícia de Ki. Jack of Trades reforça a defesa do Humano.",
+            "Com o vigor no fundo, caem as ofensivas e defesas físicas e de Ki, além da Velocidade. Técnica, Perícia de Ki e Esotérico se mantêm."
+          ]
+        },
+        {
+          "titulo": "Perícia de Ki e Esotérico",
+          "fontes": [
+            "Core/Combat/CargaDeKi.cs",
+            "Core/Skills/NiveisDeSkill.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Server/GameServer.Tecnicas.G11.cs",
+            "Assets/Data/skills.json"
+          ],
+          "textos": [
+            "Perícia de Ki melhora a carga e a recuperação de energia e acelera o aprendizado das técnicas de Ki. O tamanho do tanque é outra coisa.",
+            "A primeira liberação do potencial aumenta sua Perícia de Ki. Outras liberações não repetem esse ganho.",
+            "Esotérico aumenta sua capacidade de mana e ajuda a recuperar Ki quando supera sua Técnica. O Makyo pode melhorá-lo com Supreme Magic."
+          ]
+        },
+        {
+          "titulo": "Força de Vontade",
+          "fontes": [
+            "Core/Stats/Fighter.Statify.cs",
+            "Core/Stats/Nutricao.cs",
+            "Core/Skills/EfeitosDeSkill.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json"
+          ],
+          "textos": [
+            "Força de Vontade faz o vigor durar mais, ameniza a fadiga na luta e aumenta o limite da raiva.",
+            "Várias árvores raciais oferecem Willed pra reforçar a Força de Vontade. Se você é Humano, procure também Complete Will."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "luta",
+      "titulo": "A luta e o corpo",
+      "resumo": "Soco, guarda, mira, agarrão e golpes letais. Partes do corpo, cura e raiva.",
+      "partes": [
+        {
+          "titulo": "Soco e guarda",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Core/Combat/CombatMath.cs",
+            "Core/Combat/MeleeResolver.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} pra socar. Pra dar um golpe pesado, segure {1} ao socar, como se fosse correr.",
+              "teclas": [
+                "attack",
+                "run"
+              ]
+            },
+            "Sua Técnica ajuda a acertar. A Velocidade do alvo ajuda a esquivar. A diferença de poder também pesa. Velocidade não acelera o soco.",
+            {
+              "texto": "Segure {0} pra se defender. Bloquear custa Ki e o membro que aparou ainda sofre dano. No instante certo, a guarda vira contra-ataque.",
+              "teclas": [
+                "guard"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Travar o alvo e mirar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/LocalPlayer.cs",
+            "Client/World.cs",
+            "Core/Combat/MeleeResolver.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} pra travar no alvo mais próximo que esteja de pé e à vista. Outro toque muda o alvo. Um toque duplo solta a trava.",
+              "teclas": [
+                "travar_alvo"
+              ]
+            },
+            {
+              "texto": "Pra mirar no núcleo, use {0} pra cabeça, {1} pro torso ou {2} pro abdômen.",
+              "teclas": [
+                "aim_head",
+                "aim_torso",
+                "aim_abdomen"
+              ]
+            },
+            {
+              "texto": "Use {0} pros braços, {1} pras pernas e {2} pro rabo. Aperte {3} pra soltar a mira. Perder um braço prejudica a pontaria.",
+              "teclas": [
+                "aim_arms",
+                "aim_legs",
+                "aim_tail",
+                "aim_none"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Agarrar ou carregar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Core/Combat/Agarrao.cs",
+            "Server/GameServer.Agarrao.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} pra agarrar. Se você andar enquanto segura alguém, vai arremessar a pessoa.",
+              "teclas": [
+                "agarrar"
+              ]
+            },
+            "Quer levar alguém com você? Depois de agarrar, aperte a mesma tecla de novo antes de andar. Já carregando, repita o toque pra soltar."
+          ]
+        },
+        {
+          "titulo": "Golpe letal e fim da luta",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/LocalPlayer.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Core/Combat/MeleeResolver.cs",
+            "Server/GameServer.Companheiros.cs",
+            "Core/Tech/Companheiros.cs",
+            "Server/GameServer.Convivio.cs",
+            "Core/Combat/CombatState.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Aperte {0} pra ligar ou desligar o golpe letal. Quer só nocautear no soco? Confira se a linha Golpe na aba Stats indica não letal.",
+              "teclas": [
+                "lethal"
+              ]
+            },
+            "Se você mandar seu companheiro matar o alvo marcado, os golpes dele serão letais mesmo com seu golpe letal desligado.",
+            "Matar seu adversário tira a marca de combate na hora se não houver outra luta em curso. Nocautear um jogador mantém a marca."
+          ]
+        },
+        {
+          "titulo": "Ferimentos e nocaute",
+          "fontes": [
+            "Core/Combat/Body.cs",
+            "Core/Combat/CombatState.cs",
+            "Core/Combat/MeleeResolver.cs",
+            "Core/Items/Saque.cs",
+            "Client/Hud.cs",
+            "Client/MenuJogo.Corpo.cs",
+            "Client/MenuJogo.Stats.cs"
+          ],
+          "textos": [
+            "Veja cada ferimento na aba Body. Entre a cabeça, o torso e o abdômen, a parte mais ferida é a que aparece na barra de Vida.",
+            "Se a Vida cair abaixo do traço, você desmaia. O núcleo precisa sarar pra você se levantar. A linha Condição na aba Stats mostra como você está.",
+            "Nocauteado, você não bloqueia nem esquiva. Quem estiver perto pode até saquear sua mochila e levar o que você está vestindo."
+          ]
+        },
+        {
+          "titulo": "Cura e membros perdidos",
+          "fontes": [
+            "Core/Items/Inventario.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Core/Combat/Body.cs",
+            "Core/Combat/CombatState.cs",
+            "Server/GameServer.Combat.cs",
+            "Core/Races/SangueDoBio.cs",
+            "Core/Races/SonoDoMajin.cs",
+            "Server/GameServer.Raciais.cs",
+            "Assets/Data/races.json"
+          ],
+          "textos": [
+            "Use Bandagens fora da luta. O Kit de Primeiros Socorros cura mais. A Senzu recupera por completo os membros que você ainda tem.",
+            "A raça e as habilidades decidem se os membros voltam. O Namekuseijin usa Regenerar. O Sleep do Majin só cura se o sono chegar ao fim.",
+            "Se o núcleo for destruído, Meta, Tsufurujin e Yardrat podem ficar em coma até ele sarar. O Kai refaz membros, mas perde a vida sem o núcleo."
+          ]
+        },
+        {
+          "titulo": "Quando bate a raiva",
+          "fontes": [
+            "Core/Combat/Irritado.cs",
+            "Core/Combat/RaivaEmDegraus.cs",
+            "Core/Social/Convivio.cs",
+            "Client/MenuJogo.Gente.cs"
+          ],
+          "textos": [
+            "Ferimentos graves em luta de verdade podem te deixar irritado. Perder um membro irrita na hora. Treino e spar ficam de fora.",
+            "Na aba People, você declara quem é seu amigo. Ver um amigo cair nocauteado desperta a raiva comum.",
+            "A raiva extrema vem ao ver um amigo morrer ou ser absorvido. Com bom controle de Ki, ela leva seu Ki ao teto de carga."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ki",
+      "titulo": "Ki, voo e sentidos",
+      "resumo": "Carregar, voar, nadar, sentir o poder dos outros e o scouter.",
+      "partes": [
+        {
+          "titulo": "Carregar o Ki",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Core/Combat/CargaDeKi.cs",
+            "Core/Stats/Fighter.Power.cs",
+            "Server/GameServer.Formas.cs",
+            "Assets/Data/skills.json"
+          ],
+          "textos": [
+            {
+              "texto": "Depois de aprender Ki Unlocked, fique parado e segure {0} pra carregar o Ki. Se você andar, a carga para de subir.",
+              "teclas": [
+                "transformar"
+              ]
+            },
+            "Com prática em Basic Ki Control, dá pra passar do tanque cheio e acender a aura. O excesso aumenta seu poder enquanto durar e pode te ferir.",
+            {
+              "texto": "O excesso escorre quando você para de carregar. Aperte {0} pra liberar o que passou do tanque. Ki de reserva também aumenta seu poder.",
+              "teclas": [
+                "reverter"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "O que olhar na aba Ki",
+          "fontes": [
+            "Client/MenuJogo.Ki.cs",
+            "Core/Stats/Fighter.Statify.cs",
+            "Core/Skills/NiveisDeSkill.cs",
+            "Core/Combat/Projetil.cs",
+            "Core/Combat/DanoDeKi.cs"
+          ],
+          "textos": [
+            "O Teto de carga mostra até onde o Ki pode subir além do tanque cheio. Melhore o controle e a circulação do Ki pra elevar esse limite.",
+            "Confira o domínio de Ki e as perícias de cada família de técnicas. Use suas habilidades pra evoluir. A Perícia de Ki acelera o aprendizado.",
+            "Seus tiros usam Ofensiva de Ki e Perícia de Ki. Contra tiros, a Defesa de Ki trabalha com a mais alta entre Técnica e Perícia de Ki."
+          ]
+        },
+        {
+          "titulo": "Sair do chão e atravessar água",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/Habilidades.cs",
+            "Core/Skills/DegrausDoPort.cs",
+            "Server/GameServer.Voo.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Server/GameServer.Nado.cs",
+            "Core/World/MoveRules.cs"
+          ],
+          "textos": [
+            "Medite pra ganhar maestria em Ki Unlocked. Com a prática, o voo se libera sozinho. Voar gasta Ki e ajuda o tanque a crescer.",
+            {
+              "texto": "Use {0} pra começar ou parar de pairar. No ar, use {1} pra subir e {2} pra descer. Segure {3} pra acelerar.",
+              "teclas": [
+                "voar",
+                "subir",
+                "descer",
+                "run"
+              ]
+            },
+            {
+              "texto": "De frente pra água, aperte {0} pra nadar. Em terra firme, o nado para. Se o Ki acabar na água, espere parado até ele voltar e nade de novo.",
+              "teclas": [
+                "nadar"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Sentir e rastrear",
+          "fontes": [
+            "Core/Skills/SenseEmNiveis.cs",
+            "Client/MenuJogo.Sentidos.cs",
+            "Client/MenuJogo.Rastro.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.cs",
+            "Core/Stats/Scouter.cs"
+          ],
+          "textos": [
+            "Aprenda Sense pra abrir a aba de mesmo nome. Ela compara o poder dos outros com o seu sem dar a leitura exata.",
+            "O alcance cresce com o tempo. Meditar acelera o aprendizado. A partir do alcance planetário, você só detecta jogadores e chefes.",
+            "Busque alguém e clique no nome pra seguir a seta. Clique de novo pra parar. Com alcance de sistema, você lê seu próprio poder na ficha."
+          ]
+        },
+        {
+          "titulo": "O scouter e a aba Scan",
+          "fontes": [
+            "Client/MenuJogo.cs",
+            "Client/MenuJogo.Equip.cs",
+            "Client/MenuJogo.Sentidos.cs",
+            "Client/MenuJogo.Rastro.cs",
+            "Client/Teclas.cs",
+            "Core/Stats/Scouter.cs"
+          ],
+          "textos": [
+            "Ligue o scouter na aba Equip. Scan aparece mesmo pra quem nunca aprendeu Sense. Se você já tinha a aba Sense, Scan toma o lugar dela.",
+            "Busque pelo nome em Scan pra seguir alguém. Acima do limite do scouter, a leitura exata dá lugar a “???”. O aparelho não detecta Ki divino.",
+            {
+              "texto": "O scouter também tem rádio. Segure {0} pra falar nele.",
+              "teclas": [
+                "falar_radio"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "formas",
+      "titulo": "Transformações",
+      "resumo": "Como as formas aparecem e se dominam, e os poderes que não são forma.",
+      "partes": [
+        {
+          "titulo": "Transformar e voltar",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/LocalPlayer.cs",
+            "Client/MenuJogo.Formas.cs",
+            "Core/Forms/LimiaresPessoais.cs",
+            "Core/Forms/SubidaPelaRaiva.cs",
+            "Server/GameServer.Formas.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Dê um toque duplo em {0} pra tentar se transformar. Cada um descobre suas formas no próprio ritmo. A raiva pode te transformar de surpresa.",
+              "teclas": [
+                "transformar"
+              ]
+            },
+            {
+              "texto": "Espere a cena acabar e aperte {0} pra recuar. Se o Ki passou do tanque, o toque só libera o excesso. Aperte de novo pra mudar de forma.",
+              "teclas": [
+                "reverter"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Maestria e poder na aba Forms",
+          "fontes": [
+            "Client/MenuJogo.Formas.cs",
+            "Core/Forms/Formas.cs",
+            "Core/Stats/Fighter.Training.cs"
+          ],
+          "textos": [
+            "Forms mostra sua forma atual e as que já despertou. Nas formas com maestria própria, você a treina ao manter a forma e gastar Ki.",
+            "Dominar uma forma pode reduzir o gasto de Ki e aumentar a força dela. Transformar muda o Multiplicador total e mantém o Poder efetivo.",
+            "Apareceu Aclimatado? Você ganhou um bônus de poder porque seu corpo já domina uma gravidade maior que a daqui."
+          ]
+        },
+        {
+          "titulo": "Ascensão e mudanças permanentes",
+          "fontes": [
+            "Core/Races/Ascensao.cs",
+            "Client/MenuJogo.Formas.cs",
+            "Core/Races/BioAndroids.cs",
+            "Core/Forms/Formas.cs",
+            "Server/GameServer.Absorcao.cs"
+          ],
+          "textos": [
+            "Raças sem transformação própria, como Android e Kai, têm Ascensão. O bônus é contínuo, cresce com o poder base e pode subir com Ki divino.",
+            "Majins ficam fora da Ascensão. O Bio-Androide evolui absorvendo pessoas. Voltar à forma anterior preserva essas mudanças no corpo."
+          ]
+        },
+        {
+          "titulo": "O custo do Kaio-ken",
+          "fontes": [
+            "Core/Tech/Interacoes.cs",
+            "Core/Ranks/Ranks.cs",
+            "Client/MenuJogo.Formas.cs",
+            "Server/GameServer.Formas.cs"
+          ],
+          "textos": [
+            "O Sr. Kaioh ensina o Kaio-ken a quem tem o coração limpo. Quem ocupa o cargo de Kaio do Norte também pode ensinar.",
+            "Na aba Forms, compare o Kaio-ken ativo com o que já domina. A maestria cresce com ele ligado. Forçar além dela custa Ki, vigor e até vida."
+          ]
+        },
+        {
+          "titulo": "Ki divino, Ultra Instinto e Ultra Ego",
+          "fontes": [
+            "Core/Forms/DespertarDivino.cs",
+            "Core/World/AtmosferaDivina.cs",
+            "Core/Forms/Disciplinas.cs",
+            "Server/GameServer.Disciplinas.cs",
+            "Core/Combat/MeleeResolver.cs",
+            "Client/MenuJogo.Formas.cs",
+            "Core/Ranks/Ranks.cs"
+          ],
+          "textos": [
+            "Passar tempo numa atmosfera divina ou lutar com quem tem Ki divino pode despertá-lo em você. Só conta quando seu poder base está à altura.",
+            "O Ultra Instinto do Anjo ajuda a esquivar sem pensar. O Ultra Ego do Deus da Destruição devolve dano a quem te soca. Os caminhos se excluem.",
+            "Acompanhe a maestria na aba Forms. Ela sobe ao usar a disciplina em luta. A precisão cai com o uso e não volta sozinha durante a luta."
+          ]
+        },
+        {
+          "titulo": "O ritual do Kaioshin",
+          "fontes": [
+            "Core/Ranks/Ranks.cs",
+            "Core/Ranks/RitualDoKaioshin.cs",
+            "Server/GameServer.RitualDoKaioshin.cs",
+            "Core/Magic/Desejos.cs"
+          ],
+          "textos": [
+            "O cargo de Kaioshin permite oferecer o ritual. Quem recebe desperta o potencial oculto e ganha Potential Unleashed. A forma não se ensina.",
+            "Fique de frente pro Kaioshin e aceite o convite. Se alguém sair do lugar ou entrar em combate, o ritual se interrompe.",
+            "O Namekuseijin também pode ganhar Potential Unleashed com o desejo de Poder. Quem criou as Esferas não pode fazer esse pedido."
+          ]
+        },
+        {
+          "titulo": "Oozaru e a lua cheia",
+          "fontes": [
+            "Core/Forms/Oozaru.cs",
+            "Client/LuaNoCeu.cs",
+            "Client/Habilidades.cs",
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Server/GameServer.Clone.cs"
+          ],
+          "textos": [
+            "O Saiyajin e o meio-Saiyajin com rabo podem virar Oozaru. Sob a lua cheia, clique no botão vermelho de olhar pra lua.",
+            "Em berserk, a fera age por conta própria. Quando conseguir controlar o Oozaru, tente a opção Voltar ao normal na aba Skills."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "habilidades",
+      "titulo": "Habilidades e mestres",
+      "resumo": "Marcos, árvores, passivas, mestres, alunos, estilos e técnicas próprias.",
+      "partes": [
+        {
+          "titulo": "Ganhar e gastar marcos",
+          "fontes": [
+            "Core/Skills/MarcosDeBp.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.Skills.cs",
+            "Assets/Data/skilltrees.json",
+            "Assets/Data/skills.json",
+            "Core/Skills/SkillBook.cs",
+            "Core/Skills/CensoDeSkills.cs"
+          ],
+          "textos": [
+            "Em Stats, Marcos mostra o saldo livre e o total recebido. Você ganha marcos ao elevar o poder base, e o ritmo varia por raça.",
+            "Em Learning, explore Strength of Body, Strength of Mind, Strength of Spirit e a árvore da sua raça. Investir na árvore abre novas linhas.",
+            "Abra a ficha pra ver o custo. Se a habilidade estiver apagada, leia o motivo. Algumas escolhas se excluem e há habilidades indisponíveis."
+          ]
+        },
+        {
+          "titulo": "Aprender e esquecer",
+          "fontes": [
+            "Core/Skills/EfeitosDeSkill.cs",
+            "Core/Skills/NiveisDeSkill.cs",
+            "Core/Skills/SkillBook.cs",
+            "Client/MenuJogo.Skills.cs",
+            "Core/Magic/Desejos.cs"
+          ],
+          "textos": [
+            "Comprar uma habilidade já dá o efeito passivo. Veja o que aprendeu em Passivas. Pratique pra subir de nível e liberar golpes ligados a ela.",
+            "Esquecer uma habilidade pode apagar as que dependem dela e não devolve marcos. Só o desejo Resetar as skills reembolsa os gastos."
+          ]
+        },
+        {
+          "titulo": "Encontrar um mestre",
+          "fontes": [
+            "Core/Skills/Discipulado.cs",
+            "Client/Habilidades.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Client/MenuJogo.cs"
+          ],
+          "textos": [
+            "Se você for bem mais forte, fique de frente pro aprendiz e use Convidar aluno. Quando ele aceitar, confira a aba Alunos.",
+            "Treinar contra seu mestre rende mais até você superá-lo. Ele também pode ajudar no despertar de formas. O vínculo continua após a morte."
+          ]
+        },
+        {
+          "titulo": "O que dá pra ensinar",
+          "fontes": [
+            "Core/Skills/EnsinoDeSkill.cs",
+            "Client/Habilidades.cs",
+            "Core/Ranks/DadivaDeCargo.cs",
+            "Core/Ranks/Ranks.cs"
+          ],
+          "textos": [
+            "No ensino comum, fique perto e de frente pra quem ensina. Você precisa de marcos livres e não os gasta. Não dá pra repassar a lição.",
+            "Lições exclusivas de mestre custam marcos. O Kai Kai só se ensina a um Kai ou a quem já despertou o Ki divino.",
+            "Dos cargos, ensine ataques de Ki, Mafuba e Fusion Dance da Geti Star. As habilidades exclusivas do Makyo e Potential Unleashed não se ensinam."
+          ]
+        },
+        {
+          "titulo": "Escolher um estilo",
+          "fontes": [
+            "Core/Combat/Estilos.cs",
+            "Server/GameServer.Estilos.cs",
+            "Client/Habilidades.cs",
+            "Core/Ranks/DadivaDeCargo.cs",
+            "Assets/Data/estilos.json",
+            "Assets/Data/skills.json"
+          ],
+          "textos": [
+            "Martial Arts dá o Basic Style. Outros estilos vêm de cargos ou de quem ensina. Ative um por vez em Skills. Trocar é grátis.",
+            "Treine e lute na postura escolhida pra ganhar maestria. Os estilos que você deixa de usar podem perder maestria com o tempo."
+          ]
+        },
+        {
+          "titulo": "Criar técnicas e atalhos",
+          "fontes": [
+            "Client/Habilidades.cs",
+            "Core/Skills/TecnicaCustomizada.cs",
+            "Client/PauseMenu.cs",
+            "Client/TelaDeTeclas.cs"
+          ],
+          "textos": [
+            "Procure Inventar técnicas de ki. Escolha raio, bola ou esfera teleguiada. Só o raio permite ajustar o alcance.",
+            "Distribua pontos entre potência, carga, custo e velocidade. Veja a ficha da técnica em Skills pra saber como disparar.",
+            "Pra usar uma habilidade por atalho, abra Configurar teclas e atalhos na pausa. Busque o nome, clique no botão e aperte a tecla."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "racas",
+      "titulo": "As raças",
+      "resumo": "Planeta natal, linhagem e o que cada raça tem de seu.",
+      "partes": [
+        {
+          "titulo": "Planeta natal, raça e linhagem",
+          "fontes": [
+            "Core/Races/CharacterDraft.cs",
+            "Client/CreationScreen.cs",
+            "Core/Races/Berco.cs",
+            "Server/GameServer.Berco.cs",
+            "Server/GameServer.Refugio.cs",
+            "Server/GameServer.ModoDeRacas.cs",
+            "Server/GameServer.CriacaoRecusada.cs",
+            "Server/GameServer.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.Mundo.cs"
+          ],
+          "textos": [
+            "Na criação, o mundo filtra os povos e a raça define o berço. No modo aleatório, a vaga vem com mundo, raça e linhagem sorteados.",
+            "Se houver vizinhos, dá pra nascer perto de casa por sorteio. Nem todo Saiyajin nasce em Vegeta. Sem planeta natal, veja Refúgio na aba World.",
+            "A ficha oculta a linhagem. Algumas raras dependem de vaga no servidor. No limite de criações da conta, apagar personagens não encurta a espera."
+          ]
+        },
+        {
+          "titulo": "Human",
+          "raca": "Human",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/Passivas.cs",
+            "Core/Forms/Formas.cs",
+            "Core/Races/SkillsRaciais.cs"
+          ],
+          "textos": [
+            "Seu berço é a Terra. Com Persistence, o treino contínuo rende cada vez mais. Second Wind recupera Ki e vigor aos poucos.",
+            "A Tensão é a transformação dos Humanos. Mesmo transformado, use Max Power pra ganhar ataque e defesa físicos e velocidade à custa de Ki.",
+            "As linhagens são Ancient Hermit, Triclops Descendant, Peak Human e Normal. A sua é revelada quando o combate mostrar do que você é feito."
+          ]
+        },
+        {
+          "titulo": "Shapeshifter",
+          "raca": "Shapeshifter",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/Ascensao.cs",
+            "Core/Combat/VisaoDoInvisivel.cs",
+            "Core/Combat/Regeneracao.cs"
+          ],
+          "textos": [
+            "Seu berço é a Terra. Sem variação de linhagem. Seu poder cresce com a Ascensão.",
+            "Você enxerga a lâmina de ar que o Kiai solta. Na luta, fique de olho nela e proteja os membros, que não voltam sozinhos."
+          ]
+        },
+        {
+          "titulo": "Demigod",
+          "raca": "Demigod",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json"
+          ],
+          "textos": [
+            "Seu berço é a Terra, mesmo se escolheu seu povo no Outro Mundo ou no Inferno. Use Observe pra saber onde alguém está e quem está por perto.",
+            "Rift Teleport abre uma passagem pra outro mundo. Prepare-se pra chegar lá sem Ki.",
+            "As linhagens possíveis são Ogre, Demigod e Genie. A sua é revelada quando o combate mostrar do que você é feito."
+          ]
+        },
+        {
+          "titulo": "Majin",
+          "raca": "Majin",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Stats/Nutricao.cs",
+            "Core/World/Vacuo.cs",
+            "Core/Combat/CombatState.cs",
+            "Core/Races/Envelhecimento.cs",
+            "Core/Races/GosmaDoMajin.cs",
+            "Core/Forms/Formas.cs"
+          ],
+          "textos": [
+            "Seu berço é a Terra. Você respira no espaço, não envelhece e tem vigor sem fim. Ponha Gosma no chão pra armar uma cilada.",
+            "O Super Majin leva tempo pra dominar. Se um soco te despedaça, você se refaz. Se o Ki destrói seu núcleo, você morre de vez.",
+            "As linhagens possíveis são Corrupted Majin e Majin. A sua é revelada quando o combate mostrar do que você é feito."
+          ]
+        },
+        {
+          "titulo": "Alien",
+          "raca": "Alien",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/World/Vacuo.cs",
+            "Core/Skills/SkillBook.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Server/GameServer.Combat.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Server/GameServer.Tecnicas.G11.cs",
+            "Server/GameServer.Convivio.cs"
+          ],
+          "textos": [
+            "Seu berço é a Terra, mesmo se escolheu seu povo em Vegeta ou Namek. Você respira no espaço. Sem variação de linhagem.",
+            "Planeje onde gastar seus marcos. Depois de investir na árvore racial, você pode perder acesso aos outros galhos.",
+            "Time Skip paralisa as pernas dos outros jogadores por perto. Com Regenerate, seus ferimentos começam a sarar até no meio da luta."
+          ]
+        },
+        {
+          "titulo": "Saiyan",
+          "raca": "Saiyan",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/Forms/Oozaru.cs",
+            "Core/Races/RaboDoSaiyajin.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Forms/SubidaPelaRaiva.cs",
+            "Server/GameServer.Limpeza.cs"
+          ],
+          "textos": [
+            "Seu planeta natal é Vegeta. Há universos que já começam sem ele. Na criação comum, escolha entre Saiyan e Primal Saiyan.",
+            "A criação lista Legendary, Elite, Low-Class e Normal como possibilidades. A raiva pode despertar o Super Saiyajin.",
+            "O Zenkai guarda parte do que você ganha. Um nocaute pode liberar esse poder. Proteja o rabo. A perda pode ser definitiva."
+          ]
+        },
+        {
+          "titulo": "Tsufurujin",
+          "raca": "Tsujin",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Core/Combat/CombatState.cs",
+            "Client/Habilidades.cs",
+            "Server/GameServer.NeoTuffle.cs"
+          ],
+          "textos": [
+            "Seu berço é Vegeta. Sem variação de linhagem. Você refaz membros e pode ficar em coma até seu núcleo se recuperar.",
+            "Escolha entre a inteligência de Biggest Brain e a força de Against the Odds. Aprender qualquer uma fecha a outra.",
+            "Vire Neo Tuffle no Neo Tuffle Lab. Possuir um nocauteado é temporário. Você deixa de ganhar poder com treino.",
+            "Hospedeiro permanente mata o outro jogador. Domine a cópia pra liberar mais poder. Se ela morrer enquanto você a controla, você morre junto."
+          ]
+        },
+        {
+          "titulo": "Saibamen",
+          "raca": "Saibaman",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Core/Combat/Regeneracao.cs"
+          ],
+          "textos": [
+            "Seu berço é Vegeta. Sem variação de linhagem. As feridas saram na luta, mas membros perdidos não voltam sozinhos.",
+            "Acid Spit envenena o alvo. Pra ganhar energia e poder na hora, use Growth Spurt. O preço desse estirão é envelhecer."
+          ]
+        },
+        {
+          "titulo": "Heran",
+          "raca": "Heran",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Forms/Formas.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Server/GameServer.Combat.cs",
+            "Core/Combat/Regeneracao.cs"
+          ],
+          "textos": [
+            "Seu berço é Vegeta. A raiva pode te transformar. Com Regenerate, suas feridas passam a sarar mesmo durante a luta.",
+            "Ligue Psycho Thread e dê um clique duplo no chão. No lugar do Zanzoken, você arma um fio que paralisa as pernas de quem pisar nele.",
+            "As linhagens possíveis são Omega, Epsilon e Low-Class. A sua é revelada quando o combate mostrar do que você é feito."
+          ]
+        },
+        {
+          "titulo": "Meta",
+          "raca": "Meta",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Core/Combat/Regeneracao.cs",
+            "Core/Combat/CombatState.cs",
+            "Core/Ranks/Ranks.cs",
+            "Core/Ranks/DadivaDeCargo.cs",
+            "Core/Skills/EnsinoDeSkill.cs"
+          ],
+          "textos": [
+            "Seu berço é Vegeta. Você é um robô vivo, sem variação de linhagem. Seu corpo refaz membros e se cura em combate.",
+            "Stunlock trava as pernas do alvo. Esse disparo não pode ser defletido.",
+            "Pra aprender Fusion Dance, procure quem possa ensinar. A dança vem com o cargo de Geti Star King/Queen."
+          ]
+        },
+        {
+          "titulo": "Frost Demon",
+          "raca": "Frost Demon",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/Races/Passivas.cs",
+            "Core/Forms/Formas.cs",
+            "Core/World/Vacuo.cs",
+            "Core/Races/SkillsRaciais.cs"
+          ],
+          "textos": [
+            "Procure o Frost Demon em Vegeta na criação. Seu berço é Icer. Você respira no espaço e escolhe a aparência das suas formas.",
+            "Com Perfect Control, suas técnicas de Ki carregam mais rápido e batem mais forte. Extreme Tenacity encurta o nocaute.",
+            "As linhagens possíveis são Mutant Frost Demon e Frost Demon. A criação já faz o sorteio e a etapa das formas avisa se sair Mutante."
+          ]
+        },
+        {
+          "titulo": "Namekian",
+          "raca": "Namekian",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/Forms/Formas.cs",
+            "Core/Races/Passivas.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Server/GameServer.Raciais.cs",
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Assets/Data/skills.json",
+            "Core/Races/SkillsRaciais.cs"
+          ],
+          "textos": [
+            "Seu berço é Namek. Na criação comum, escolha seu clã entre Warrior clan, Demon clan e Dragon clan.",
+            "Na luta, as feridas não saram sozinhas. Use Regenerar pra gastar Ki e refazer um membro perdido ou curar a pior ferida.",
+            "Além da forma Super Namekian, você tem Spirit Disruption. Ative a técnica e acerte golpes limpos pra baixar o Ki máximo do alvo por um tempo."
+          ]
+        },
+        {
+          "titulo": "Arlian",
+          "raca": "Arlian",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Core/Ranks/Ranks.cs",
+            "Core/Races/Filhos.cs"
+          ],
+          "textos": [
+            "Escolha Namek pra encontrar esse povo na criação. O berço é Arlia. Sem variação de linhagem. Você pode ter um filho pondo um ovo.",
+            "Você se cura lutando, mas membros perdidos não voltam sozinhos. Quer o cargo de Arlian King? Cultive uma boa reputação em Arlia."
+          ]
+        },
+        {
+          "titulo": "Makyo",
+          "raca": "Makyo",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/Skills/EnsinoDeSkill.cs",
+            "Server/GameServer.Tecnicas.G11.cs",
+            "Core/Skills/EfeitosEscritosAMao.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Core/Races/Filhos.cs"
+          ],
+          "textos": [
+            "Na criação, procure o povo em Namek. Seu berço é a Estrela Makyo. Sem variação de linhagem. Dá pra ter filhos com um par ou pôr ovos.",
+            "De dia, Sun aumenta seu poder. À noite, Moon faz o mesmo. Procure essas habilidades na árvore racial. Nem outro Makyo pode te ensinar."
+          ]
+        },
+        {
+          "titulo": "Gray",
+          "raca": "Gray",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Assets/Data/skilltrees.json",
+            "Assets/Data/skills.json",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Server/GameServer.Tecnicas.G11.cs"
+          ],
+          "textos": [
+            "Seu berço é Namek. Você se cura em combate. Com prática, Meditate Power pode render poder extra enquanto você medita.",
+            "Full Power aumenta sua força física, sua ofensiva de Ki e sua velocidade. Com a prática, manter a técnica gasta menos energia.",
+            "As linhagens possíveis são Hermano e Gray. A sua é revelada quando o combate mostrar do que você é feito."
+          ]
+        },
+        {
+          "titulo": "Kanassa-Jin",
+          "raca": "Kanassa",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Combat/VisaoDoInvisivel.cs",
+            "Core/Races/Filhos.cs",
+            "Core/Races/Ascensao.cs"
+          ],
+          "textos": [
+            "Seu berço é Namek. Sem variação de linhagem. Você pode pôr um ovo pra ter um filho por conta própria.",
+            "Você enxerga a lâmina de ar do Kiai. A Ascensão aumenta seu poder aos poucos, sem gastar Ki pra manter o efeito."
+          ]
+        },
+        {
+          "titulo": "Yardrat",
+          "raca": "Yardrat",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/World/Yardrat.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json",
+            "Core/Combat/Regeneracao.cs"
+          ],
+          "textos": [
+            "Seu berço é Namek. O planeta Yardrat fica escondido na navegação. Sem variação de linhagem. Membros perdidos voltam a crescer.",
+            "Com Instant Transmission, escolha alguém pelo Sense e fique parado pra se concentrar. Light Buster te leva às costas do alvo pra golpear."
+          ]
+        },
+        {
+          "titulo": "Kai",
+          "raca": "Kai",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Core/World/Vacuo.cs",
+            "Core/Skills/KaiKai.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Core/Combat/Body.cs",
+            "Core/Combat/Regeneracao.cs",
+            "Core/Combat/CombatState.cs",
+            "Server/GameServer.Tecnicas.G4.cs"
+          ],
+          "textos": [
+            "Procure o Kai no Outro Mundo. Seu berço é o Paraíso. Você respira no espaço e refaz membros, mas morre se o núcleo for destruído.",
+            "Kai Kai leva você a um planeta conhecido. Com Revive, você dá a própria vida por alguém ao seu lado que não morreu de velhice.",
+            "As linhagens possíveis são Golden Apple e Normal. A sua é revelada quando o combate mostrar do que você é feito."
+          ]
+        },
+        {
+          "titulo": "Demon",
+          "raca": "Demon",
+          "fontes": [
+            "Client/CreationScreen.cs",
+            "Assets/Data/races.json",
+            "Core/Races/Berco.cs",
+            "Core/World/Vacuo.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Assets/Data/skills.json",
+            "Assets/Data/skilltrees.json"
+          ],
+          "textos": [
+            "Seu berço é o Inferno. Sem variação de linhagem. Você respira no espaço. Com Devil Bringer, quem está ao seu lado viaja com você.",
+            "Ao lado de alguém vivo e nocauteado, use Life Suck pra tirar energia sem matar. Cuidado com Soul Absorb. A vítima morre."
+          ]
+        },
+        {
+          "titulo": "Half-Saiyan",
+          "raca": "Halfbreed",
+          "fontes": [
+            "Core/Races/Filhos.cs",
+            "Core/Races/CharacterDraft.cs",
+            "Client/CreationScreen.cs",
+            "Core/Stats/Fighter.Training.cs",
+            "Core/Skills/SkillCatalog.cs",
+            "Core/Races/Passivas.cs",
+            "Core/Races/SkillsRaciais.cs"
+          ],
+          "textos": [
+            "Você só nasce como filho, com sangue Humano e Saiyajin. Na criação do filho, escolha entre New Generation, Future Lineage e Prodigial.",
+            "Você tem Zenkai e a árvore racial dos Saiyajins. Com Prodigy, já começa a usar formas mortais novas com parte da maestria.",
+            "Hidden Talent fortalece as técnicas que você domina. Com Immeasurable Potential, dá pra levar a carga de Ki ainda mais alto."
+          ]
+        },
+        {
+          "titulo": "Android",
+          "raca": "Android",
+          "fontes": [
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Core/Races/Passivas.cs",
+            "Core/Races/Filhos.cs",
+            "Core/Stats/Nutricao.cs",
+            "Server/GameServer.KitsDeAndroide.cs"
+          ],
+          "textos": [
+            "No Android Lab, Humanos convertem o corpo e perdem as habilidades raciais humanas. Melhorias liberam potencial oculto.",
+            "O Androide de Absorção usa coletores de energia e não tem filhos. O de Energia Infinita pode ter filhos e tem Ki e vigor inesgotáveis."
+          ]
+        },
+        {
+          "titulo": "Bio-Android",
+          "raca": "BioAndroid",
+          "fontes": [
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Core/Items/TechDeBolso.cs",
+            "Core/Races/SkillsRaciais.cs",
+            "Core/Races/BioAndroids.cs",
+            "Core/Races/SangueDoBio.cs",
+            "Server/GameServer.Combat.cs",
+            "Server/GameServer.Absorcao.cs",
+            "Core/World/Vacuo.cs",
+            "Core/Stats/Nutricao.cs",
+            "Server/GameServer.BioMajin.cs",
+            "Server/GameServer.AbsorcaoMajin.cs"
+          ],
+          "textos": [
+            "Você vem de um Bio-Android Lab, com DNA colhido de nocauteados. Escolha onde fica o núcleo e quais habilidades raciais herdar.",
+            "Você herda a melhor regeneração dos doadores. O DNA pode dar vigor infinito e fôlego no espaço. Sem doadores, você se cura como um Humano.",
+            "Enterre-se pra sair da forma de larva. Pra absorver, fique parado junto ao alvo nocauteado. Ao concluir, ele morre sem deixar corpo.",
+            "Com DNA Majin, Absorver como Majin prende outro jogador dentro de você. Ele pode escapar se derrotar sua cópia."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "morte",
+      "titulo": "Morte e o Outro Mundo",
+      "resumo": "O que acontece ao morrer, como se volta e os serviços do Outro Mundo.",
+      "partes": [
+        {
+          "titulo": "A chegada à mesa do Enma",
+          "fontes": [
+            "Core/World/Alem.cs",
+            "Core/World/Cadaver.cs",
+            "Server/GameServer.Alem.cs",
+            "Server/GameServer.Absorcao.cs"
+          ],
+          "textos": [
+            "Em geral, seu corpo fica no chão quando você morre. Outros podem carregá-lo ou enterrá-lo. Sua alma chega de auréola ao Outro Mundo.",
+            "Com karma neutro ou positivo, você fica livre. Com karma negativo, o Enma te manda pro Inferno antes de oferecer a volta.",
+            "Quanto pior o karma, mais longa a pena. Cumprir a pena deixa seu karma neutro. Reviver antes disso adia o resto pra próxima morte."
+          ]
+        },
+        {
+          "titulo": "Treino no Outro Mundo",
+          "fontes": [
+            "Core/Stats/TreinoEMeditacao.cs",
+            "Core/Stats/Nutricao.cs",
+            "Core/Races/Envelhecimento.cs",
+            "Core/World/Alem.cs"
+          ],
+          "textos": [
+            "Mesmo de auréola, você pode treinar. Seu vigor ainda pode acabar, mas você dispensa comida e gasta menos Ki.",
+            "A velhice deixa de te enfraquecer. Se morrer de novo no Outro Mundo, você volta à mesa do Enma e logo acorda."
+          ]
+        },
+        {
+          "titulo": "Como juntar zeni pra voltar",
+          "fontes": [
+            "Core/World/ServicosDoAlem.cs",
+            "Client/MenuJogo.ServicoDoAlem.cs",
+            "Client/PainelDeQuests.cs",
+            "Server/GameServer.Quests.cs"
+          ],
+          "textos": [
+            "Peça entregas ao Oni da recepção, ao lado do Enma, pra ganhar zeni. A Princesa Serpente paga se você meditar no palácio dela.",
+            "Faça uma entrega ao Sr. Kaioh pra liberar o treino no planeta dele. Entregue o recado ao Oni do Inferno pra poder caçar os fujões.",
+            "O painel de quests mostra a tarefa em andamento e o prazo. Na aba World, você vê o pagamento e pode desistir do serviço."
+          ]
+        },
+        {
+          "titulo": "Voltar à vida",
+          "fontes": [
+            "Core/World/Alem.cs",
+            "Server/GameServer.Alem.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Core/Magic/Desejos.cs",
+            "Core/Magic/Esferas.cs",
+            "Server/GameServer.Tecnicas.G4.cs"
+          ],
+          "textos": [
+            "Esperar não traz você de volta. Junte zeni e fale com o Enma na mesa dele ou peça ajuda a quem reuniu as Esferas do Dragão.",
+            "Quem usa Ressuscitar precisa estar vivo e ao seu lado. Ao trazer você de volta, essa pessoa morre, mesmo que seja a primeira vez.",
+            "Se você morreu de velhice, nem o Enma nem um desejo podem te trazer de volta."
+          ]
+        },
+        {
+          "titulo": "Visitar os vivos ou reencarnar",
+          "fontes": [
+            "Server/GameServer.PasseEReencarnacao.cs",
+            "Server/GameServer.Alem.cs",
+            "Core/Tech/Interacoes.cs"
+          ],
+          "textos": [
+            "O passe do Enma permite visitar um planeta de auréola. Você continua morto e volta ao Outro Mundo quando o passe vence.",
+            "Reencarnar apaga seu personagem pra sempre. O próximo que você criar na conta herda parte do poder dele e o potencial guardado."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "karma",
+      "titulo": "Karma, reputação e a Patrulha",
+      "resumo": "Como o que você faz com os outros volta pra você.",
+      "partes": [
+        {
+          "titulo": "O que muda seu karma",
+          "fontes": [
+            "Core/Social/Karma.cs",
+            "Server/GameServer.Karma.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Server/GameServer.Invasao.cs",
+            "Core/Npc/VilaoAvulso.cs",
+            "Core/Ranks/Ranks.cs"
+          ],
+          "textos": [
+            "Confira sua faixa de karma em Stats. Matar um inocente reduz seu karma. Nocautear outro jogador ou matar bichos não muda nada.",
+            "Matar um jogador de karma negativo ou marcado como vilão aumenta seu karma. Derrotar um chefe de saga ou vilão avulso também.",
+            "Alguns cargos exigem certo karma. Turtle Hermit pede karma positivo. Crane Hermit aceita karma neutro ou negativo."
+          ]
+        },
+        {
+          "titulo": "O fim do combate",
+          "fontes": [
+            "Server/GameServer.Convivio.cs"
+          ],
+          "textos": [
+            "Se você matar o adversário e não estiver lutando com mais ninguém, a marca de combate some e a recuperação pode começar na hora.",
+            "Nocautear outro jogador não tira a marca. Se o seu companheiro ou clone der o golpe final, você também continua em combate."
+          ]
+        },
+        {
+          "titulo": "Reputação e conquista",
+          "fontes": [
+            "Core/Social/Reputacao.cs",
+            "Server/GameServer.Invasao.cs",
+            "Core/Social/Conquista.cs",
+            "Server/GameServer.Conquista.cs",
+            "Server/GameServer.Sagas.cs"
+          ],
+          "textos": [
+            "Sua reputação muda de planeta pra planeta. Derrotar o chefe que ameaça um mundo faz de você um herói por lá.",
+            "Pra conquistar um planeta, finque a bandeira e vença as ondas de defensores. Num mundo sem povo, espere a bandeira se firmar.",
+            "Volte à bandeira pra recolher o tributo em zeni. Se passar muito tempo longe, você pode perder o domínio."
+          ]
+        },
+        {
+          "titulo": "A Patrulha Galáctica",
+          "fontes": [
+            "Core/Npc/PatrulhaGalactica.cs",
+            "Server/GameServer.PatrulhaGalactica.cs",
+            "Server/GameServer.Invasao.cs"
+          ],
+          "textos": [
+            "Você pode virar procurado se matar habitantes, destruir planetas ou derrubar patrulheiros.",
+            "Em berserk, matar um habitante não custa karma nem reputação. A Patrulha ainda registra o crime.",
+            "A Patrulha caça quem é procurado. Se um patrulheiro te nocautear, você vai pro planeta prisão."
+          ]
+        },
+        {
+          "titulo": "Alistamento e notícias",
+          "fontes": [
+            "Client/MenuJogo.Cargos.cs",
+            "Client/MenuJogo.Patrulha.cs",
+            "Client/JornalGalactico.cs"
+          ],
+          "textos": [
+            "Quer entrar na Patrulha? Veja os requisitos na aba Cargos. Quem já faz parte pode localizar o planeta da missão na carta estelar.",
+            "Quando sair o Jornal Galáctico, escolha Ler no aviso do canto inferior direito pra abrir a edição do dia."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cargos",
+      "titulo": "Cargos",
+      "resumo": "Os cargos do universo, como se chega a um e os deveres de quem senta.",
+      "partes": [
+        {
+          "titulo": "Como encontrar uma vaga",
+          "fontes": [
+            "Core/Ranks/Ranks.cs",
+            "Client/MenuJogo.Cargos.cs",
+            "Core/Ranks/DadivaDeCargo.cs"
+          ],
+          "textos": [
+            "Na aba Cargos, cada cartão mostra quem ocupa o posto, o que ele dá e o que exige. Procure Reivindicar nas vagas que você pode disputar.",
+            "O cargo pode dar estilos e técnicas. O Kaio do Leste ensina Buster Shell e Autodestruição. O Kaio do Oeste ensina Buster Barrage."
+          ]
+        },
+        {
+          "titulo": "A prova do Espírito",
+          "fontes": [
+            "Core/Ranks/ProvaDoCargo.cs",
+            "Server/GameServer.ProvaDoCargo.cs"
+          ],
+          "textos": [
+            "Na prova, o Espírito do Cargo copia seus atributos e tem mais poder expresso que você. O golpe que o derruba precisa ser seu.",
+            "Fique por perto até o fim da luta. Se fugir ou perder, vai ter que esperar pra tentar de novo, mesmo que saia e entre no jogo."
+          ]
+        },
+        {
+          "titulo": "Sucessão, nomeação e duelo",
+          "fontes": [
+            "Core/Ranks/Ranks.cs",
+            "Core/Ranks/PortasDeCargo.cs"
+          ],
+          "textos": [
+            "O Saiyajin que matar o Rei de Vegeta toma o trono. Se outra raça matar o rei, o herdeiro nomeado pode assumir.",
+            "Um Frost Demon pode virar Frost Demon Lord pela prova ou matando o atual ocupante.",
+            "Os Anciãos de Namek podem fazer a prova ou receber a nomeação do Grande Ancião. O Deus da Destruição disputa o título em duelo."
+          ]
+        },
+        {
+          "titulo": "Como cumprir os deveres",
+          "fontes": [
+            "Core/Ranks/MissoesDeCargo.cs",
+            "Server/GameServer.CargoMissoes.cs",
+            "Server/GameServer.Quests.cs",
+            "Client/PainelDeQuests.cs"
+          ],
+          "textos": [
+            "O painel de quests mostra a tarefa ativa do seu cargo, o prazo e as falhas. Confira o objetivo antes de sair em missão.",
+            "Nos deveres de serviço, mestres precisam ficar perto de vivos treinando. Nos cargos do Outro Mundo, procure almas mortas.",
+            "Outros deveres incluem libertar seu planeta ou caçar vilões. Restaurar planetas destruídos é tarefa de Kaioshin."
+          ]
+        },
+        {
+          "titulo": "Subir de cargo ou perder o posto",
+          "fontes": [
+            "Core/Ranks/MissoesDeCargo.cs",
+            "Core/Ranks/AbandonoDeCargo.cs",
+            "Core/Ranks/Ranks.cs"
+          ],
+          "textos": [
+            "Cumprir deveres dá renome e pode abrir caminho pra um cargo mais alto. Falhas repetidas tiram seu cargo.",
+            "Ficar muito tempo sem entrar com o servidor no ar libera sua vaga. A exceção é o Anjo, o único cargo que depende de um administrador."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "esferas",
+      "titulo": "Esferas do Dragão e desejos",
+      "resumo": "Juntar, invocar e o que se pode pedir.",
+      "partes": [
+        {
+          "titulo": "Como achar e invocar",
+          "fontes": [
+            "Core/Magic/Esferas.cs",
+            "Core/Magic/EsferaNaMochila.cs",
+            "Client/MenuJogo.Mundo.cs",
+            "Server/GameServer.Esferas.cs",
+            "Core/Verbos/RequisitosDosVerbos.cs"
+          ],
+          "textos": [
+            "Com o Dragon Radar na mochila, use Radar na aba World pra achar esferas ativas do planeta. Elas não ocupam espaço na mochila.",
+            "Reúna o conjunto no planeta de origem, na mochila ou no chão ao seu alcance. Você precisa estar vivo e de pé pra usar INVOCAR.",
+            "Depois dos pedidos, as esferas se espalham e viram pedra. Espere até elas voltarem a brilhar."
+          ]
+        },
+        {
+          "titulo": "Shenlong, Porunga e a Estátua do Dragão",
+          "fontes": [
+            "Core/Magic/ConfigDaEstatua.cs",
+            "Core/Skills/AcendedoresDoPort.cs",
+            "Core/Races/Linguas.cs",
+            "Server/GameServer.Esferas.cs",
+            "Server/GameServer.EsferasPorJogador.cs"
+          ],
+          "textos": [
+            "Na Terra você chama o Shenlong. Em Namek, aprenda bem a língua dos Namekuseijins pra falar com Porunga.",
+            "Só um Namekuseijin do Clã do Dragão ergue a Estátua. Na Terra, precisa ser o Guardião da Terra. Em outro mundo, precisa tê-lo conquistado.",
+            "Quem ergue a Estátua escolhe quais desejos o dragão oferece. Se o servidor usar esferas individuais, cada jogador vê as suas."
+          ]
+        },
+        {
+          "titulo": "Escolha seu desejo",
+          "fontes": [
+            "Core/Magic/Desejos.cs",
+            "Server/GameServer.Desejos.cs"
+          ],
+          "textos": [
+            "Riqueza dá zeni. Resetar as skills faz você esquecer as habilidades compradas e devolve os marcos gastos nelas.",
+            "Poder libera seu potencial, mas o criador das Esferas não pode pedir isso.",
+            "O Mais Forte do Universo dá poder por tempo limitado. Quando o prazo acaba, quem recebeu o poder morre e não pode voltar à vida.",
+            "Alguns pedidos aparecem na lista e ainda não funcionam, como Imortalidade. Escolher um deles não gasta seu desejo."
+          ]
+        },
+        {
+          "titulo": "O preço das Esferas Negras",
+          "fontes": [
+            "Core/Magic/EsferasNegras.cs",
+            "Server/GameServer.EsferasNegras.cs",
+            "Server/GameServer.Esferas.cs",
+            "Core/Magic/Desejos.cs",
+            "Server/GameServer.Desejos.cs"
+          ],
+          "textos": [
+            "Você pode levar as Esferas Negras pelo espaço, mas precisa pousar pra invocar. Só elas oferecem o desejo de aprender a Dança da Fusão.",
+            "Escolha bem onde pousar. Assim que o dragão atende o pedido, o planeta onde você fez o desejo começa a se partir."
+          ]
+        },
+        {
+          "titulo": "Como reivindicar as Super Esferas",
+          "fontes": [
+            "Core/Magic/SuperEsferas.cs",
+            "Core/Items/Inventario.cs",
+            "Client/MenuJogo.Mundo.cs",
+            "Server/GameServer.SuperEsferas.cs",
+            "Server/GameServer.SuperShenron.cs",
+            "Core/Magic/Desejos.cs"
+          ],
+          "textos": [
+            "Leve o Super Radar pra ver as Super Esferas na carta estelar. Aproxime-se de cada uma no espaço e fique parado pra reivindicá-la.",
+            "Com todas em seu nome, use a Língua dos Deuses pra chamar o Super Shenlong. Ele pode até restaurar todos os planetas destruídos."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sagas",
+      "titulo": "Sagas, vilões e torneios",
+      "resumo": "O mundo que acorda conforme o servidor fica forte.",
+      "partes": [
+        {
+          "titulo": "Quando uma saga começa",
+          "fontes": [
+            "Core/Npc/Sagas.cs",
+            "Assets/Data/npcs.json"
+          ],
+          "textos": [
+            "As sagas seguem uma ordem. Quando a anterior termina, a próxima pode começar assim que alguém atingir o poder base necessário.",
+            "Algumas sagas só levam em conta jogadores de certa raça ou em certo planeta. Transformar-se não adianta pra atingir esse marco."
+          ]
+        },
+        {
+          "titulo": "O planeta em perigo",
+          "fontes": [
+            "Core/Npc/Sagas.cs",
+            "Assets/Data/npcs.json",
+            "Server/GameServer.ViloesSoltos.cs"
+          ],
+          "textos": [
+            "O aviso de chegada dá tempo de reunir ajuda. Derrubem todos os chefes da saga pra salvar o planeta ameaçado.",
+            "Um chefe que vence e destrói o planeta pode continuar solto e atacar outros mundos habitados."
+          ]
+        },
+        {
+          "titulo": "Vilões fora da saga",
+          "fontes": [
+            "Core/Npc/VilaoAvulso.cs",
+            "Server/GameServer.Viloes.cs",
+            "Server/GameServer.ViloesDoInferno.cs",
+            "Server/GameServer.TechDeBolso.cs"
+          ],
+          "textos": [
+            "Vilões avulsos e invasores atacam moradores e casas. Se você os atacar, eles revidam. Quando a cidade cai, passam a atacar bases e jogadores.",
+            "Chefes derrotados podem voltar no Inferno. Fique de olho no aviso do Outro Mundo e vença antes do fim do prazo pra ganhar o prêmio.",
+            "A Agulha de Masmorra gira sem apontar um destino. Não há masmorras pra explorar."
+          ]
+        },
+        {
+          "titulo": "Como entrar no torneio",
+          "fontes": [
+            "Client/VerbosDoJogo.cs",
+            "Server/GameServer.Torneio.cs"
+          ],
+          "textos": [
+            "O Torneio de Artes Marciais aceita vivos na Terra. Pra lutar no Torneio do Outro Mundo, esteja lá, morto e livre de pena.",
+            "Aceite o convite no canto da tela ou use Participar do torneio na aba Other. Lá você também pode abrir o chaveamento ou assistir às lutas.",
+            "Se desistir depois que o chaveamento sair, você perde sua luta por ausência."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "espaco",
+      "titulo": "Planetas e viagem",
+      "resumo": "Decolar, o espaço, o vácuo, naves e outros mundos.",
+      "partes": [
+        {
+          "titulo": "Como sair do planeta",
+          "fontes": [
+            "Core/World/Voo.cs",
+            "Server/GameServer.Voo.cs",
+            "Server/GameServer.Espaco.cs",
+            "Client/Teclas.cs",
+            "Server/GameServer.EsferasNaMochila.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Quando já souber voar, segure {0} no ar até romper a atmosfera. Se não conseguir, o aviso diz se faltou Ki ou poder expresso.",
+              "teclas": [
+                "subir"
+              ]
+            },
+            "Largue as Esferas do Dragão comuns antes de decolar. Elas ficam no planeta. No espaço, você só se move voando ou pilotando uma nave."
+          ]
+        },
+        {
+          "titulo": "Como respirar no vácuo",
+          "fontes": [
+            "Core/World/Vacuo.cs",
+            "Server/GameServer.Vacuo.cs",
+            "Core/Items/Inventario.cs"
+          ],
+          "textos": [
+            "Frost Demon, Alien, Majin, Kai e Demon respiram no espaço. Um Bio-Androide pode herdar essa capacidade pelo DNA.",
+            "Se você não respira no espaço, leve Roupa Espacial ou Respirador na mochila. Sem proteção, você pode morrer sufocado.",
+            "Pilotar uma nave ou ficar dentro de uma nave grande também protege do vácuo. Confira a mochila antes de sair."
+          ]
+        },
+        {
+          "titulo": "Ao leme da nave",
+          "fontes": [
+            "Core/Tech/Naves.cs",
+            "Core/Tech/Interacoes.cs",
+            "Server/GameServer.Voo.cs",
+            "Client/Teclas.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Ao leme da nave pousada, use {0} pra decolar. Você pode melhorar a velocidade da nave e ampliar o tanque com zeni ou recursos.",
+              "teclas": [
+                "subir"
+              ]
+            },
+            "Ampliar o tanque não enche a parte nova. Leve recursos pra usar Abastecer mesmo se a nave parar no meio da viagem."
+          ]
+        },
+        {
+          "titulo": "Onde estou e pra onde vou",
+          "fontes": [
+            "Core/World/Espaco.cs",
+            "Server/GameServer.Espaco.cs",
+            "Client/MenuJogo.cs",
+            "Client/MenuJogo.Nav.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/MenuJogo.Mundo.cs"
+          ],
+          "textos": [
+            "Veja seu planeta ou zona em Lugar, na aba Stats. A aba World mostra a lua e o clima. Se perder seu planeta natal, escolha um Refúgio por ali.",
+            "Com um Nav System na mochila, abra a carta estelar na aba Nav. Os planetas orbitam estrelas e você pode voar de um sistema a outro."
+          ]
+        },
+        {
+          "titulo": "Atalhos pelo universo",
+          "fontes": [
+            "Core/Skills/KaiKai.cs",
+            "Core/World/Yardrat.cs",
+            "Core/Tech/Interacoes.cs",
+            "Server/GameServer.Transmissao.cs",
+            "Core/Skills/TransmissaoEmNiveis.cs"
+          ],
+          "textos": [
+            "Com Kai Kai, escolha um planeta conhecido na lista pra ir até lá na hora.",
+            "Yardrat não aparece na carta estelar. Leia os nomes dos planetas durante o voo e procure o mestre de lá pra aprender Instant Transmission.",
+            "Com Instant Transmission, escolha uma presença no Sense pra ir até ela. O alcance depende do seu domínio da técnica."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "itens",
+      "titulo": "Mochila, equipamento e tecnologia",
+      "resumo": "Itens, saque, banco, mineração, estudo e construção.",
+      "partes": [
+        {
+          "titulo": "O que você tem e o que está usando",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Client/TelaDeInventario.cs",
+            "Client/MenuJogo.Equip.cs",
+            "Core/Items/Inventario.cs",
+            "Core/Items/ArmaduraDeTech.cs",
+            "Core/Stats/Fighter.Statify.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Abra a mochila com {0}, selecione um item e role a lista de ações com a roda do mouse. Na aba Equip, ligue o scouter ou coloque e tire os pesos.",
+              "teclas": [
+                "ui_mochila"
+              ]
+            },
+            "A Roupa Espacial protege só de estar na mochila. Já a armadura de tecnologia precisa ser vestida pra aumentar sua Defesa Física.",
+            "A armadura ajuda mais no começo. Conforme seu poder base sobe, essa proteção diminui até desaparecer."
+          ]
+        },
+        {
+          "titulo": "O que pode ser saqueado",
+          "fontes": [
+            "Client/Teclas.cs",
+            "Core/Items/Saque.cs",
+            "Server/GameServer.Saque.cs",
+            "Client/TelaDeInventario.cs",
+            "Core/World/Cadaver.cs"
+          ],
+          "textos": [
+            {
+              "texto": "De pé ao lado de alguém nocauteado, aperte {0} pra ver o que dá pra levar. Clique num item da lista de saque pra pegá-lo.",
+              "teclas": [
+                "ui_interagir"
+              ]
+            },
+            "O saque inclui zeni do bolso, recursos, itens, roupas e armadura. O scouter ligado e os pesos em uso ficam com o dono.",
+            "Dá pra enterrar ou carregar o corpo de um jogador, mas não saquear. Se encontrar uma carcaça de animal, procure carne nela."
+          ]
+        },
+        {
+          "titulo": "Como guardar seu zeni",
+          "fontes": [
+            "Core/Tech/Interacoes.cs",
+            "Server/GameServer.Banco.cs",
+            "Client/MenuJogo.Stats.cs",
+            "Client/VerbosDoJogo.cs",
+            "Client/Teclas.cs"
+          ],
+          "textos": [
+            "O banco só guarda zeni. O dinheiro depositado fica a salvo mesmo que você seja saqueado ou morra.",
+            {
+              "texto": "Perto do banco, aperte {0} pra ver o saldo, depositar tudo ou sacar tudo. Na aba Stats, confira o zeni que ficou no bolso.",
+              "teclas": [
+                "ui_interagir"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Mineração e construção",
+          "fontes": [
+            "Core/Economia/Recursos.cs",
+            "Client/VerbosDoJogo.cs",
+            "Core/Items/Inventario.cs",
+            "Client/Teclas.cs",
+            "Client/MenuJogo.Tech.cs",
+            "Client/MenuJogo.Stats.cs"
+          ],
+          "textos": [
+            "Use Minerar a céu aberto ou numa caverna. Dá pra começar com as mãos. Levar uma Pá acelera o trabalho e a Furadeira Manual rende mais ainda.",
+            "Veja seus recursos em Stats. Eles substituem o zeni nas compras de construção e tecnologia. A aba Tech mostra o que dá pra fabricar.",
+            {
+              "texto": "Use {0} pra construir pisos, paredes e portas. Ao lado de uma máquina que precisa ficar presa ao chão, use Bolt na aba Other pra fixá-la.",
+              "teclas": [
+                "ui_construir"
+              ]
+            }
+          ]
+        },
+        {
+          "titulo": "Como estudar tecnologia",
+          "fontes": [
+            "Client/VerbosDoJogo.cs",
+            "Server/GameServer.Estudo.cs",
+            "Server/GameServer.Tech.cs",
+            "Client/TelaDeMeditacao.cs",
+            "Core/Stats/Fighter.cs",
+            "Core/Stats/Fighter.Tech.cs"
+          ],
+          "textos": [
+            "Use Study perto de uma Research Station fixada ao chão. A inteligência da sua raça influencia quanto você aprende.",
+            "Acertar um minijogo da bancada acelera o estudo por um tempo. Errar tira o bônus mais antigo que ainda estiver valendo.",
+            "Longe da bancada, escolha Meditar estudando na tela de meditação. Você aprende mais devagar e os minijogos não aparecem."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gente",
+      "titulo": "Amigos, aliados, fusão e filhos",
+      "resumo": "Os laços com outros jogadores e personagens, e as línguas.",
+      "partes": [
+        {
+          "titulo": "Companheiros de cápsula",
+          "fontes": [
+            "Core/Tech/Companheiros.cs",
+            "Server/GameServer.Companheiros.cs"
+          ],
+          "textos": [
+            "Use uma Pee-Kay Ball diante de um NPC nocauteado pra capturá-lo. Chefes de saga e lutadores de torneio ficam de fora.",
+            "Dê ordens pela cápsula na mochila. A inteligência limita as ordens. Lutar rende experiência e melhorias. Com pesos, aproxime-se e escolha Treinar.",
+            "Cuidado com a ordem de matar. Mesmo com seus golpes no modo não letal, o companheiro tenta matar o alvo marcado."
+          ]
+        },
+        {
+          "titulo": "Recrutar ou tornar rival",
+          "fontes": [
+            "Core/Npc/Amizade.cs",
+            "Core/Npc/Aliados.cs",
+            "Client/MenuJogo.Allies.cs",
+            "Server/GameServer.Rival.cs",
+            "Client/Teclas.cs"
+          ],
+          "textos": [
+            {
+              "texto": "Perto de um habitante comum, use {0} e escolha Dar presente ou Treinar pra ganhar amizade. Atacar pra valer desfaz a amizade.",
+              "teclas": [
+                "ui_interagir"
+              ]
+            },
+            "Com a amizade cheia, escolha Recrutar ou Tornar rival. Dê ordens ao aliado recrutado na aba Allies. Se ele morrer, é pra sempre.",
+            "Com pesos, o rival e os aliados mais fortes reduzem o poder pra treinar com você. Em Allies, use Seguir pra viajar junto ou Ajudar no alvo pra ele lutar sem matar."
+          ]
+        },
+        {
+          "titulo": "Quem é seu amigo",
+          "fontes": [
+            "Client/MenuJogo.Gente.cs",
+            "Core/Social/Convivio.cs",
+            "Core/Combat/RaivaEmDegraus.cs",
+            "Core/Social/Fusao.cs"
+          ],
+          "textos": [
+            "Na aba People, o convívio libera opções de relacionamento com outros jogadores. Escolha como você vê cada pessoa.",
+            "Ver um amigo declarado cair pode despertar sua raiva. Se vocês se declararem rivais amigos, a fusão por dança ou Potara ganha poder."
+          ]
+        },
+        {
+          "titulo": "Como fazer a Dança da Fusão",
+          "fontes": [
+            "Core/Ranks/Ranks.cs",
+            "Core/Ranks/DadivaDeCargo.cs",
+            "Core/Skills/EnsinoDeSkill.cs",
+            "Assets/Data/skills.json",
+            "Core/Social/Fusao.cs",
+            "Client/Habilidades.cs",
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Server/GameServer.Fusao.cs"
+          ],
+          "textos": [
+            "Quem ocupa o cargo Geti Star King/Queen recebe Fusion Dance e pode ensiná-la. Quem aprende com outra pessoa não pode repassar a técnica.",
+            "Vocês precisam saber a dança e ser da mesma raça. Meio-Saiyajin conta como Saiyajin. Usem Igualar ao alvo pra aproximar os poderes.",
+            "Fique de frente pro parceiro e convide pra dança. Acertem a sequência de teclas. Errar um passo deixa a fusão fraca."
+          ]
+        },
+        {
+          "titulo": "Potara e fusão Namekuseijin",
+          "fontes": [
+            "Core/Items/Inventario.cs",
+            "Core/Social/Fusao.cs",
+            "Server/GameServer.Fusao.cs",
+            "Core/Verbos/RequisitosDosVerbos.cs"
+          ],
+          "textos": [
+            "O Kaioshin pode dar Brincos Potara. Marque a pessoa e jogue um brinco pra ela. Se aceitar, a fusão acontece sem dança, entre quaisquer raças.",
+            "Na dança ou com Potara, quem convida pode passar o controle do corpo. Vocês se separam por nocaute ou se a energia de fusão acabar.",
+            "A fusão entre Namekuseijins por absorção é permanente. Quem convida absorve quem aceita. Aceitar apaga seu personagem pra sempre."
+          ]
+        },
+        {
+          "titulo": "Como ter filhos",
+          "fontes": [
+            "Core/Races/Filhos.cs",
+            "Server/GameServer.Filhos.cs",
+            "Core/Verbos/RequisitosDosVerbos.cs",
+            "Client/MenuJogo.Gente.cs"
+          ],
+          "textos": [
+            "Adultos de sexos opostos devem declarar amor mútuo em People. Fiquem lado a lado e usem Ter um filho na aba Other. O par precisa aceitar.",
+            "O par deve ser da mesma raça ou misturar sangue Humano e Saiyajin. Androide de Energia Infinita conta como Humano. A idade mínima é a mesma.",
+            "Raças que põem ovos podem usar Pôr um ovo sem par. Na criação, outro jogador pode aceitar ser seu filho e herdar parte do poder da família."
+          ]
+        },
+        {
+          "titulo": "Como entender outras línguas",
+          "fontes": [
+            "Core/Races/Linguas.cs",
+            "Client/Chat.cs",
+            "Server/GameServer.Linguas.cs"
+          ],
+          "textos": [
+            "Se a fala sair embaralhada, escute mais conversas nessa língua. Pra todo mundo te entender, escolha Galáctica no botão de língua do chat.",
+            "Ensine sua língua nativa a outro jogador pra acelerar o aprendizado dele. A Língua dos Deuses é mais demorada de aprender.",
+            "Ao falar com um habitante, escolha Aprender a língua. Seu karma e sua reputação com o povo dele influenciam a resposta."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idade",
+      "titulo": "Idade e velhice",
+      "resumo": "Crescer, envelhecer e o fim da vida.",
+      "partes": [
+        {
+          "titulo": "Como o tempo passa",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Core/Races/Envelhecimento.cs",
+            "Server/GameServer.Calendario.cs"
+          ],
+          "textos": [
+            "A linha Idade da aba Stats mostra sua fase da vida. O tempo passa mesmo fora do jogo. Ficar na Sala do Tempo acelera o envelhecimento.",
+            "Uma criança ganha força à medida que cresce. A idade do auge depende da raça. O Majin não envelhece."
+          ]
+        },
+        {
+          "titulo": "Depois do auge",
+          "fontes": [
+            "Client/MenuJogo.Stats.cs",
+            "Core/Races/Envelhecimento.cs",
+            "Server/GameServer.Calendario.cs"
+          ],
+          "textos": [
+            "Quando aparecer Velhice em Stats, o treino já rende menos poder. Em compensação, tudo que usa Ki passa a custar menos.",
+            "Seu poder diminui aos poucos. A linha Fim da vida mostra quanto ainda resta e o risco de morrer de velhice enquanto joga.",
+            "Enquanto estiver morto, a velhice não reduz seu poder nem atrasa seus ganhos no treino."
+          ]
+        },
+        {
+          "titulo": "Como mudar a idade",
+          "fontes": [
+            "Core/Magic/Desejos.cs",
+            "Core/Skills/Tecnicas.Portadas.cs",
+            "Server/GameServer.Tecnicas.G2.cs",
+            "Server/GameServer.Tecnicas.G11.cs"
+          ],
+          "textos": [
+            "Peça Juventude pra você ou use Rejuvenescer outro pra ajudar alguém em vida. Nenhum desejo desfaz a morte por velhice.",
+            "O Estirão envelhece o Saibaman em troca de energia. Com Time Store, o Kanassa fica com a idade que tinha ao aprender a técnica."
+          ]
+        }
+      ]
+    }
+  ]
+}

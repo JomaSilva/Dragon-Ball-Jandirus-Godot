@@ -267,7 +267,8 @@ public sealed partial class GameServer
 	/// o Tspeed volta exato ao de antes): nada a consertar.
 	/// ==========================================================================================================
 	///
-	/// A ESCOLHA VIROU ARGUMENTO (`Expand_Body:2`), como todo `input()` deste port; sem argumento lista.
+	/// A ESCOLHA VIROU ARGUMENTO (`Expand_Body:2`), como todo `input()` deste port; sem argumento lista os graus no chat e abre a
+	/// janela de escolha (2026-12-07, o pedido 312 -- antes mandava digitar).
 	/// O grau 0 relaxa. O slot e o `sBUFF` (`:15`): nao convive com os seis buffs de corpo do G1 nem
 	/// com as laminas (`if(KiBladeOn)`, `:120`). O 4o grau pede a Estrela Makyo (`HellStar`, `:131`),
 	/// que este port nao tem -- e recusado dizendo isso, e nao inventado.
@@ -293,10 +294,17 @@ public sealed partial class GameServer
 
 		if (arg.Length == 0)
 		{
-			Avisar(pl, $"grau atual: {atual}. Use Expand_Body:<grau> --");
+			Avisar(pl, $"grau atual: {atual}.");
+			List<OpcaoDeTecnica> graus = [];
 			for (int g = 1; g <= 3; g++)
-				Avisar(pl, $"  {g}: custa {CustoDoGrauG11(f, g):0.#} de Ki (+{PoderDoGrauG11[g]:0.##} de ofensiva fisica)");
+			{
+				string conta = string.Format("custa {0:0.#} de Ki (+{1:0.##} de ofensiva fisica)", CustoDoGrauG11(f, g), PoderDoGrauG11[g]);
+				Avisar(pl, $"  {g}: {conta}");
+				graus.Add(OpcaoDeTecnica.Simples(string.Format("Grau {0}", g), conta, "Expand_Body:" + g));
+			}
 			Avisar(pl, "  0: relaxa o corpo. O 4o grau pede a Estrela Makyo, que nao existe neste mundo.");
+			graus.Add(OpcaoDeTecnica.Simples("Relaxar", "", "Expand_Body:0"));
+			MandarEscolhaDeTecnica(pl, new EscolhaDeTecnica("Expand_Body", "Expansao do Corpo", string.Format("Escolha o grau (agora: {0}).", atual), false, graus));
 			return;
 		}
 
@@ -499,13 +507,12 @@ public sealed partial class GameServer
 	private static readonly string[] DestinosDoDevilBringerG11 = [.. DestinosDoKaiKaiG11.Where(d => d != "Heaven")];
 
 	/// <summary>
-	/// O DEVIL BRINGER -- o salto de planeta com carona do demonio (`demon.dm:174-201`), sobre o <see cref="SaltarDePlaneta"/> que o
-	/// RiftTeleport e o Atalho Sagrado tambem usam: a porta (`:176` muda, `:177` fala: "You need full ki and total concentration"),
-	/// o preco `usr.Ki = 0` (`:181`), a carona `for(var/mob/V in oview(1))` (`:185-194`) e a chegada no spawn (o `GotoPlanet` do DM
-	/// cai no spawn do planeta tambem). O som (`demonteleport.wav`) vai como efeito pro cliente pelo id do verb.
-	///
-	/// ERA TAMBEM O CORPO DO KAI KAI (`kai.dm:112-139` e copia deste), ate o Kai Kai ganhar a tela dos planetas conhecidos e o clarao
-	/// do Instant Transmission (2026-10-23, `GameServer.KaiKai.cs`). O Devil Bringer nao foi pedido e fica como era.
+	/// O DEVIL BRINGER -- o salto de planeta com carona do demonio (`demon.dm:174-201`). No DM o corpo do Kai Kai (`kai.dm:112-139`) e
+	/// copia deste; aqui, desde 2026-12-07 (o pedido 312), e o contrario: o Devil Bringer E o funil do Kai Kai
+	/// (<see cref="SaltarPelaTela"/>), com a tela propria (`KaiKai.TelaDevilBringer`), os onze destinos sem o Ceu
+	/// (<see cref="DestinosDoDevilBringerG11"/>) e o emote proprio -- o preco, a concentracao com o clarao do Instant Transmission, os
+	/// mundos gerados do livro de batismo e a chegada no berco sao os do Kai Kai. O dono: "esse poder do demonic deveria ser igual ao kai
+	/// kai q ja funciona perfeitamente no game". O som do DM (`demonteleport.wav`) nunca tocou no port; o clarao do IT o substitui.
 	/// </summary>
 	private void DevilBringerG11(ServerPlayer pl, string destino)
 	{
@@ -516,21 +523,7 @@ public sealed partial class GameServer
 			Avisar(pl, "um poder demoniaco como este nao entra no Ceu.");
 			return;
 		}
-
-		// O "parece estar se concentrando..." (`:180`) e o rasgo sao um emote so: no DM havia um `sleep` entre os dois, e sem ele as
-		// duas frases sairiam no mesmo instante de qualquer jeito.
-		if (!SaltarDePlaneta(pl, destino, DestinosDoDevilBringerG11, "o poder demoniaco", "Devil_Bringer",
-							 kiCheio: true, comCarona: true,
-							 emote: "parece estar se concentrando... rasga um buraco na realidade e some!",
-							 fraseDaCarona: "te leva junto no teleporte.", pontoDeChegada: null,
-							 out string escolhido, out int levou))
-			return;
-
-		MandarEfeito(pl, "devilbringer", RecargaDoSaltoMs);
-		Avisar(pl, levou == 0
-			? $"voce reaparece em {escolhido}, sem uma gota de energia."
-			: $"voce reaparece em {escolhido} com {levou} pessoa{(levou == 1 ? "" : "s")} a tiracolo, sem uma gota de energia.");
-		GD.Print($"[G11] {pl.Name} usou Devil_Bringer ate {escolhido} (+{levou} de carona)");
+		SaltarPelaTela(pl, destino, SaltoDoDevilBringer);
 	}
 
 	// =====================================================================
@@ -859,15 +852,18 @@ public sealed partial class GameServer
 	/// mesmo molde: diz ONDE a pessoa esta, COMO esta e QUEM esta em volta dela.
 	///
 	/// AS TRES RECUSAS SAO AS DA TELEPATIA (`:9`): quem esconde o poder, Android e `expressedBP <= 5`
-	/// -- "You can't find their energy!" (o `AchoAEnergiaG4`). Observar a si mesmo, ou mandar sem
-	/// nome, solta (`:4-8`: `M == usr` reseta a perspectiva). O `observingnow` e o campo que o
+	/// -- "You can't find their energy!" (o `AchoAEnergiaG4`). Observar a si mesmo, ou apertar de novo
+	/// sem nome, solta (`:4-8`: `M == usr` reseta a perspectiva); sem nome e sem projecao, lista no chat
+	/// e abre a janela de escolha, que manda `Observe:#id` (2026-12-07, o pedido 312 -- antes mandava
+	/// digitar; o proprio `#id` conta como o proprio nome). O `observingnow` e o campo que o
 	/// `Advanced_Ki_Awareness` le pra render mais exp (`Mind.dm:461-462`) -- e desde o lote G13 o
 	/// motor de niveis AVALIA essa condicao (`RegraDeNivel.Estado.Observando`): projetar a mente
 	/// treina Percepcao de Ki a 3 por tique em vez de 1.
 	/// </summary>
 	private void ObservarG11(ServerPlayer pl, string arg)
 	{
-		if (arg.Length == 0 || string.Equals(arg, pl.Name, StringComparison.OrdinalIgnoreCase))
+		int? id = IdDoPedido(arg);
+		if (arg.Length == 0 || string.Equals(arg, pl.Name, StringComparison.OrdinalIgnoreCase) || id == pl.Id)
 		{
 			if (pl.Ficha.observingnow > 0)
 			{
@@ -875,18 +871,28 @@ public sealed partial class GameServer
 				Avisar(pl, "voce volta a olhar pelos proprios olhos.");
 				return;
 			}
-			var nomes = new List<string>();
+			var achados = new List<ServerPlayer>();
 			foreach (ServerPlayer o in _players.Values)
-				if (o != pl && EhPessoa(o) && AchoAEnergia(pl, o)) nomes.Add(o.Name);
-			Avisar(pl, nomes.Count == 0
-				? "nao ha nenhuma energia que de pra seguir agora."
-				: $"energias que voce consegue seguir: {string.Join(", ", nomes)}. Use Observe:<nome>.");
+				if (o != pl && EhPessoa(o) && AchoAEnergia(pl, o)) achados.Add(o);
+			if (achados.Count == 0)
+			{
+				Avisar(pl, "nao ha nenhuma energia que de pra seguir agora.");
+				return;
+			}
+			Avisar(pl, $"energias que voce consegue seguir: {string.Join(", ", achados.Select(o => o.Name))}.");
+			var janela = new EscolhaDeTecnica("Observe", "Observar", "Escolha de quem seguir a energia.", false,
+				[.. achados.Select(o => OpcaoDeTecnica.Simples(o.Name, "", "Observe:#" + o.Id, rotuloCru: true))]);
+			MandarEscolhaDeTecnica(pl, janela);
 			return;
 		}
 
+		// (2026-12-07, o pedido 312) `#id` e o botao da janela, com os MESMOS crivos do nome (pessoa, mesmo ip, energia)
 		ServerPlayer? alvo = null;
 		foreach (ServerPlayer o in _players.Values)
-			if (EhPessoa(o) && string.Equals(o.Name, arg, StringComparison.OrdinalIgnoreCase)) { alvo = o; break; }
+			if (EhPessoa(o) && (id is { } quem ? o.Id == quem : string.Equals(o.Name, arg, StringComparison.OrdinalIgnoreCase))) { alvo = o; break; }
+		// ...e pelo `#id` quem nao existe e quem nao se acha recebem a MESMA recusa (como na Telepathy): um cliente mexido nao varre ids
+		// pra contar quem esta escondido
+		if (id != null && (alvo == null || !AchoAEnergia(pl, alvo))) { Avisar(pl, "voce nao consegue achar a energia dessa pessoa!"); return; }
 		if (alvo == null) { Avisar(pl, $"nao ha ninguem chamado '{arg}' no mundo agora."); return; }
 		if (RecusaPeloMesmoIp(pl, alvo)) return;   // (2026-11-01, o pedido 212) -- ver `GameServer.MesmoIp.cs`
 		if (!AchoAEnergia(pl, alvo)) { Avisar(pl, "voce nao consegue achar a energia dessa pessoa!"); return; }   // (2026-10-18) e o ki divino
@@ -897,15 +903,19 @@ public sealed partial class GameServer
 		string condicao = f.dead ? "MORTO" : f.KO ? "caido" : f.IsInFight ? "em combate" : f.med ? "meditando" : f.train ? "treinando" : "de pe";
 
 		Avisar(pl, $"-- voce projeta a mente ate {alvo.Name} --");
-		Avisar(pl, $"  esta em {alvo.Zone.Name}, tile ({alvo.Pos.X / ZoneCollision.TileSize:0}, {alvo.Pos.Y / ZoneCollision.TileSize:0}), "
-				 + $"{Ceu.NomeDaHora(ceu.Hora)}{(alvo.Voando ? ", voando" : "")}.");
+		// (2026-12-09, o pedido 358) *"tira o poente no espaco"*: no Espaco nao ha ceu -- o relogio de la e o `SemCeu`, o crepusculo parado
+		// que o `NomeDaHora` chama de "poente" -- e a linha diz so o lugar (e o voo). Nos planetas a hora continua; os interiores (tambem
+		// `SemCeu`) ficam como estavam: o dono so falou do espaco.
+		string hora = Espaco.EhEspaco(alvo.Zone) ? "" : $", {Ceu.NomeDaHora(ceu.Hora)}";
+		Avisar(pl, $"  esta em {alvo.Zone.Name}, tile ({alvo.Pos.X / ZoneCollision.TileSize:0}, {alvo.Pos.Y / ZoneCollision.TileSize:0})"
+				 + $"{hora}{(alvo.Voando ? ", voando" : "")}.");
 		Avisar(pl, $"  condicao: {condicao}; vida {f.HP:0}%, Ki {(f.MaxKi > 0 ? f.Ki / f.MaxKi * 100 : 0):0}%.");
 
 		var perto = new List<string>();
 		foreach (ServerPlayer o in ZoneList(alvo.Zone.Hash))
 			if (o != alvo && !EhCadaver(o) && Vec2.Distance(o.Pos, alvo.Pos) <= RaioDaVista) perto.Add(o.Name);
 		Avisar(pl, perto.Count == 0 ? "  nao ha ninguem em volta." : $"  em volta: {string.Join(", ", perto)}.");
-		Avisar(pl, "  (Observe sem nome solta a projecao.)");
+		Avisar(pl, "  (aperte Observar de novo pra soltar a projecao.)");
 	}
 
 	// =====================================================================

@@ -25,6 +25,14 @@ namespace Jandirus.Server;
 ///       byte; entrar pelo verbo do botao poe o nome na lista sem Espirito nenhum; outro jogador que entra/sai chega a aba de quem esta no
 ///       jogo; e a lista grande e cortada com o total (nenhum nome chega vazio). (2026-12-06, a revisao) K10i/K10h: o personagem apagado
 ///       que nao era membro some calado, e o que era some da aba de quem esta no jogo; K10j: o corpo sem conexao nao monta o pacote.
+///   FC. (2026-12-08, o pedido 313e) A COINCIDENCIA DO FORAGIDO -- o dono: *"quando tem missao de ir atras de um fugitivo o jogo sem querer
+///       colocar ele em um planeta q ja tem jogador"*. FC1: com o dado forcado a missao cai no mundo gerado SEM civilizacao de um jogador
+///       isolado, e o foragido nasce la quando o membro chega (o isolado le o aviso de vilao); FC2: nunca num planeta sem jogador VIVO (o
+///       morto e o corpo sem ninguem na tela nao contam) nem no do membro; FC3: sem o dado, o sorteio de sempre; FC4: a chance e de 10%;
+///       FC5: so onde o foragido pode nascer (o chao do vilao); FC6: o sorteio e por igual entre os PLANETAS com jogador (dois jogadores no
+///       mesmo planeta contam uma vez); FC7: so planeta da carta (o jogador vivo no Ceu nao conta); FC8: so planeta vivo (Arconia
+///       destruida, no palco de mortes da bancada, nao conta). Desde o 313e as K1 a K10 rodam com a coincidencia DESLIGADA (o dado fixo em 1,
+///       no comeco): a K2 pede `RecebeVilao` no planeta do foragido.
 /// ===============================================================================================================================
 /// </summary>
 public sealed partial class GameServer
@@ -56,6 +64,7 @@ public sealed partial class GameServer
 		EscutaDaMissao = [];
 		PatrulhaVeCorpoSemTelaDeTeste = true;
 		SorteioDaMissaoDeTeste = 1;
+		SorteioDaCoincidenciaDeTeste = 1.0;   // (2026-12-08, o pedido 313e) a coincidencia do foragido DESLIGADA nas K1 a K10 (a FC liga a dela)
 		try
 		{
 			MoveToZone(pl.Id, terra, PontoDeNascimento(terra) + new Vec2(30 * T, 18 * T));
@@ -115,6 +124,111 @@ public sealed partial class GameServer
 				  + "vem outra missao", Ouviu("MISSÃO CUMPRIDA") && pl.Ficha.Zeni >= zeni + PatrulhaGalactica.ZeniDaMissao
 					 && pl.Karma >= karma + PatrulhaGalactica.KarmaDaMissao && depois != null && depois != m,
 				  $"zeni {zeni:N0} -> {pl.Ficha.Zeni:N0}, karma {karma} -> {pl.Karma}; {Ultimos()}");
+
+			// ============================ K4b. (2026-12-09, o pedido 344) o foragido nocauteado fica no chao, e o Majin o absorve sem custo
+			// O dono: *"permita q viloes desmaiem e nao sumam na hora ... o mesmo pra fugitivos da patrulha, absorver eles n tira karma nem
+			// reputacao"*. O tique dos viloes (sem nascimentos) passa e o foragido derrotado continua caido; um Majin do lado o devora.
+			bool viloesLigados = VilaoAvulso.Ligado;
+			VilaoAvulso.Ligado = false;
+			try { TickDosViloes(); }
+			finally { VilaoAvulso.Ligado = viloesLigados; }
+			bool foragidoNoChao = foragido != null && _players.ContainsKey(foragido.Id) && foragido.Ficha.KO && !foragido.Ficha.dead;
+			bool foragidoDevorado = false;
+			double emprestadoK4b = 0, repK4b = 0, repK4bDepois = 0;
+			int karmaK4b = 0, karmaK4bDepois = 0;
+			if (foragidoNoChao)
+			{
+				var majinPg = new ServerPlayer
+				{
+					Id = _nextId++, Peer = pl.Peer, Name = "bancada: o Majin da Patrulha", Race = "Majin", Genero = "Male", Idade = 25,
+					Zone = foragido!.Zone, Pos = foragido.Pos + new Vec2(T * 0.9f, 0), Conta = "bancada_cargopg_majin", Slot = -1,
+					Ficha = new Jandirus.Core.Stats.Fighter { Race = "Majin", BP = Math.Max(1_000_000, foragido.Ficha.BP) },
+					Livro = new Jandirus.Core.Skills.SkillBook(),
+				};
+				majinPg.Ficha.Class = "Normal";
+				PorNoMundo(majinPg);
+				try
+				{
+					majinPg.Altitude = foragido.Altitude;
+					majinPg.Ficha.Ki = majinPg.Ficha.MaxKi;
+					majinPg.Ficha.Tick(agoraMs: NowMs());
+					majinPg.Livro.Dar(Jandirus.Core.Combat.AbsorcaoMajin.Skill);
+					majinPg.AlvoId = foragido.Id;
+					foragido.UltimoAgressor = majinPg.Id;
+					foragido.RancorAte = NowMs() + 60_000;
+					karmaK4b = majinPg.Karma;
+					repK4b = ReputacaoDe(majinPg.Conta).Values.Sum();
+					EscutaDeAvisos.Clear();
+					_prontoAbsorver.Remove(majinPg.Id);
+					UsarHabilidade(majinPg, "absorver");
+					TirarOsNpcsMortos();
+					foragidoDevorado = foragido.Ficha.dead && foragido.SumiuAbsorvido;
+					emprestadoK4b = majinPg.Ficha.majin_absorb_bp;
+					karmaK4bDepois = majinPg.Karma;
+					repK4bDepois = ReputacaoDe(majinPg.Conta).Values.Sum();
+				}
+				finally
+				{
+					CuspirTodosDoMajin(majinPg.Id, "");
+					_prontoAbsorver.Remove(majinPg.Id);
+					majinPg.Peer = null;
+					RemoverNpc(majinPg);
+					foreach (Dictionary<string, double> livroK4b in _reputacao.Values) livroK4b.Remove(majinPg.Conta);
+					_nomesDaReputacao.Remove(majinPg.Conta);
+					SalvarReputacao();
+				}
+			}
+			Checa("(o pedido 344) K4b. **O FORAGIDO NOCAUTEADO FICA NO CHAO, E O MAJIN O ABSORVE SEM PERDER KARMA NEM REPUTACAO** (o dono: *\"o "
+				  + "mesmo pra fugitivos da patrulha, absorver eles n tira karma nem reputacao\"*): o tique dos viloes passa e ele continua caido; um "
+				  + "Majin do lado o devora, e o karma e a reputacao dele ficam onde estavam",
+				  foragidoNoChao && foragidoDevorado && emprestadoK4b > 0 && karmaK4bDepois == karmaK4b && repK4bDepois == repK4b,
+				  $"no chao {foragidoNoChao}; devorado {foragidoDevorado}; emprestado {emprestadoK4b:0}; karma {karmaK4b} -> {karmaK4bDepois}; "
+				  + $"reputacao {repK4b:0} -> {repK4bDepois:0}; {Ultimos()}");
+
+			// ============================ K4c. (2026-12-09, o pedido 344) so a primeira queda cumpre a missao
+			// Agora o derrotado fica no chao, e outro pode derruba-lo de novo: a missao e de quem o derrubou PRIMEIRO. Um foragido novo,
+			// derrubado por um NPC qualquer; o membro chega depois e acaba com ele -- nao cumpre a missao (nem paga zeni ou karma).
+			VilaoAvulso.Ligado = false;
+			try { TickDosViloes(); }
+			finally { VilaoAvulso.Ligado = viloesLigados; }
+			var missaoK4c = new MissaoDaPatrulha { Tipo = MissaoForagido, Ate = NowMs() + 3_600_000 };
+			missaoK4c.PorZona(pl.Zone);
+			if (FichaOuNulo(pl) is { } fichaK4c) fichaK4c.Missao = missaoK4c;
+			TickDaPatrulha();
+			ServerPlayer? foragidoK4c = _players.GetValueOrDefault(missaoK4c.Npc);
+			var primeiroK4c = new ServerPlayer
+			{
+				Id = _nextId++, Peer = null, Name = "bancada: quem derruba o foragido primeiro", Race = "Human", Genero = "Male", Idade = 25,
+				Zone = pl.Zone, Pos = pl.Pos + new Vec2(3 * T, 0), Conta = "", Slot = -1,
+				Ficha = new Jandirus.Core.Stats.Fighter { Race = "Human", BP = 5000 },
+				Livro = new Jandirus.Core.Skills.SkillBook(),
+			};
+			primeiroK4c.Ficha.Class = "Normal";
+			PorNoMundo(primeiroK4c);
+			forjados.Add(primeiroK4c);
+			double zeniK4c = pl.Ficha.Zeni;
+			int karmaK4c = pl.Karma;
+			EscutaDeAvisos.Clear();
+			bool derrubadoPorOutro = false;
+			if (foragidoK4c != null)
+			{
+				Nocautear(foragidoK4c);
+				AoPerderALuta(foragidoK4c, primeiroK4c, morreu: false);
+				derrubadoPorOutro = _viloes.Find(x4c => x4c.Npc == foragidoK4c.Id) is { Derrotado: true } eventoK4c
+									&& eventoK4c.PrimeiroAlgoz == primeiroK4c.Id;
+				AoPerderALuta(foragidoK4c, pl, morreu: true);
+			}
+			Checa("(o pedido 344) K4c. **SO A PRIMEIRA QUEDA CUMPRE A MISSAO**: o foragido novo e derrubado por outro (um NPC); o membro chega "
+				  + "depois e acaba com ele -- a missao continua aberta, sem o zeni e o karma da Patrulha",
+				  foragidoK4c != null && derrubadoPorOutro && !Ouviu("MISSÃO CUMPRIDA") && FichaOuNulo(pl)?.Missao == missaoK4c
+				  && pl.Ficha.Zeni == zeniK4c && pl.Karma == karmaK4c,
+				  $"nasceu {foragidoK4c != null}; derrubado por outro {derrubadoPorOutro}; a mesma missao {FichaOuNulo(pl)?.Missao == missaoK4c}; "
+				  + $"zeni {zeniK4c:N0} -> {pl.Ficha.Zeni:N0}; karma {karmaK4c} -> {pl.Karma}; {Ultimos()}");
+			if (foragidoK4c != null)
+			{
+				_viloes.RemoveAll(x4c => x4c.Npc == foragidoK4c.Id);
+				RemoverNpc(foragidoK4c);
+			}
 
 			// ============================ K5. o procurado localizado
 			var foragidoJogador = new ServerPlayer
@@ -234,6 +348,9 @@ public sealed partial class GameServer
 
 			// ============================ K10. (2026-12-05, o pedido 290) a Patrulha na aba Cargos
 			FamiliaDaPatrulhaNaAba(pl, Checa, forjados);
+
+			// ============================ FC. (2026-12-08, o pedido 313e) a coincidencia do foragido
+			FamiliaDaCoincidenciaDoForagido(pl, Checa);
 		}
 		catch (Exception e)
 		{
@@ -254,6 +371,7 @@ public sealed partial class GameServer
 			AdiantoDoRelogioDeTeste = adiantoAntes;
 			PatrulhaVeCorpoSemTelaDeTeste = false;
 			SorteioDaMissaoDeTeste = null;
+			SorteioDaCoincidenciaDeTeste = null;
 			EscutaDeAvisos = null;
 			EscutaDaMissao = null;
 		}
@@ -510,6 +628,228 @@ public sealed partial class GameServer
 			PatrulhaForaDoPacoteDeTeste = false;
 			PatrulhaNaoAvisaAAbaDeTeste = false;
 			CargosPraCorpoSemConexaoDeTeste = false;
+		}
+	}
+
+	// =====================================================================
+	// FC -- A COINCIDENCIA DO FORAGIDO (2026-12-08, o pedido 313e)
+	// =====================================================================
+	/// <summary>
+	/// A familia FC (dentro do `try` da bancada, depois da K10). O dono: *"Quando me referi a coincidendia do fugitivo da patrulha e quando
+	/// tem missao de ir atras de um fugitivo o jogo sem querer colocar ele em um planeta q ja tem jogador"*. O palco: o membro (o host) na
+	/// Terra; o "Isolado", vivo, no mundo GERADO SEM CIVILIZACAO da familia 10 da `--vilaoteste` (`MundoSemCivilizacaoDeTeste`, nascido pelo
+	/// `ZonaGeradaPronta`); em Arconia (viva, com chao e sem povo) o "Defunto", MORTO, e o "Habitante", vivo e SEM ninguem na tela; na
+	/// FC6, o "Viajante", vivo, em Namek, e o "Vizinho", outro jogador no mundo do Isolado; na FC7, o "Visitante", vivo, no Ceu (o Outro
+	/// Mundo); e, na FC8, o "Sobrevivente", vivo, em Arconia DESTRUIDA dentro do palco de mortes da bancada (`PalcoDeMortesDeBancada`, que
+	/// a devolve viva). Os jogadores sao corpos forjados com o `Peer` do host emprestado (e o que faz deles jogador pro `EhJogador`), como os
+	/// da `--vilaoteste`; o Habitante nao tem `Peer`. As duas moedas fixam o dado (`SorteioDaCoincidenciaDeTeste`) e o indice
+	/// (`SorteioDaMissaoDeTeste`), e cada missao sai pelo verbo de producao (`patrulha_missao`). Tudo volta no `finally`; o host sai daqui
+	/// membro, na Terra.
+	/// </summary>
+	private void FamiliaDaCoincidenciaDoForagido(ServerPlayer pl, Action<string, bool, string> checa)
+	{
+		const int T = ZoneCollision.TileSize;
+		ZoneKey terra = ZoneKey.Premade("Earth"), arconia = ZoneKey.Premade("Arconia"), namek = ZoneKey.Premade("Namek");
+		Vec2 naTerra = PontoDeNascimento(terra) + new Vec2(30 * T, 18 * T);
+		int? indiceAntes = SorteioDaMissaoDeTeste;
+		double? dadoAntes = SorteioDaCoincidenciaDeTeste;
+		List<(int Para, string Autor, string Texto)>? entregasAntes = EscutaDeEntregas;
+		var entregas = new List<(int Para, string Autor, string Texto)>();
+		var forjadosFC = new List<ServerPlayer>();
+		ZoneKey? deserto = null;
+		Habitat? chaoDoDeserto = null;
+		ServerPlayer? foragido = null;
+
+		// um "outro jogador": o `Peer` do host emprestado (sem ele, o corpo que ninguem ve -- o `EhJogador` nao o conta), vivo ou morto, no
+		// ponto de chegada do planeta
+		ServerPlayer Forjado(string nome, ZoneKey onde, bool morto, bool comTela = true)
+		{
+			var corpo = new ServerPlayer
+			{
+				Id = _nextId++, Peer = comTela ? pl.Peer : null, Name = nome, Race = "Human", Genero = "Male", Idade = 25,
+				Zone = onde, Pos = PontoDeNascimento(onde), LastInputMs = NowMs(), Conta = "bancada_cargopg_" + nome.ToLowerInvariant(), Slot = 0,
+				Ficha = new Jandirus.Core.Stats.Fighter { Name = nome, Race = "Human", BP = 5_000, Idade = 25, maxstamina = 100, stamina = 100 },
+				Livro = new Jandirus.Core.Skills.SkillBook(),
+			};
+			corpo.Ficha.Class = "Normal";
+			PorNoMundo(corpo);
+			corpo.Ficha.dead = morto;
+			forjadosFC.Add(corpo);
+			return corpo;
+		}
+		// UMA MISSAO NOVA pelo verbo de producao, com o dado e o indice fixos: o planeta dela (nulo = nao veio missao de foragido)
+		ZoneKey? UmaMissao(double dado, int indice)
+		{
+			SorteioDaCoincidenciaDeTeste = dado;
+			SorteioDaMissaoDeTeste = indice;
+			if (FichaOuNulo(pl) is { } ficha) ficha.Missao = null;
+			Verbo(pl, VerboMissao, "");
+			return FichaOuNulo(pl)?.Missao is { Tipo: MissaoForagido } mf ? (ZoneKey?)mf.Zona : null;
+		}
+		// A VARREDURA: os indices 0 a quantos-1 com o mesmo dado. O indice e preso no fim da lista da coincidencia; no da lista de sempre nao
+		// -- por isso, com o dado que pode cair nela, nunca mais indices do que ela tem
+		List<ZoneKey?> Sortear(double dado, int quantos) => Enumerable.Range(0, quantos).Select(ix => UmaMissao(dado, ix)).ToList();
+		static bool Em(ZoneKey? z, ZoneKey alvo) => z is { } x && x.Equals(alvo);
+		static string Nomes(List<ZoneKey?> zs) => string.Join(", ", zs.Select(z => z?.Name ?? "nenhuma"));
+		void TirarOForagido()
+		{
+			if (foragido is not { } corpo) return;
+			_viloes.RemoveAll(ev => ev.Npc == corpo.Id);
+			RemoverNpc(corpo);
+			foragido = null;
+		}
+
+		EscutaDeEntregas = entregas;
+		try
+		{
+			pl.Ficha.BP = PatrulhaGalactica.BpParaEntrar + 1000;
+			pl.Karma = Math.Max(pl.Karma, 10);
+			if (FichaOuNulo(pl) is { } limpa) { ZerarOsCrimes(limpa); limpa.PresoAte = 0; }
+			_cacadas.Remove(pl.Id);
+			if (!MembroDaPatrulha(pl)) Verbo(pl, VerboEntrar, "");
+			MoveToZone(pl.Id, terra, naTerra);
+
+			// ---- FC0. o palco
+			PlanetaNoEspaco? ermo = MundoSemCivilizacaoDeTeste();
+			deserto = ermo is { } me ? ZonaGeradaPronta(me) : null;
+			ServerPlayer? isolado = deserto is { } d0 ? Forjado("Isolado", d0, false) : null;
+			ServerPlayer defunto = Forjado("Defunto", arconia, true), habitante = Forjado("Habitante", arconia, false, comTela: false);
+			List<ZoneKey> deSempre = Espaco.PreFeitos().Select(p => Espaco.ZonaDe(p)).Where(z => !z.Equals(terra) && RecebeVilao(z)).ToList();
+			bool palco = deserto is { } d1 && isolado != null && !Civilizacao.Tem(d1) && !RecebeVilao(d1) && HabitatDaZona(d1) is { Vagas: > 0 }
+				&& EhJogador(isolado) && !isolado.Ficha.dead && isolado.Zone.Equals(d1)
+				&& EhJogador(defunto) && defunto.Ficha.dead && defunto.Zone.Equals(arconia)
+				&& !EhJogador(habitante) && !habitante.Ficha.dead && habitante.Zone.Equals(arconia)
+				&& !RecebeVilao(arconia) && !ZonaMorta(arconia) && HabitatDaZona(arconia) is { Vagas: > 0 }
+				&& MembroDaPatrulha(pl) && pl.Zone.Equals(terra) && HabitatDaZona(terra) is { Vagas: > 0 }
+				&& deSempre.Count >= 3 && _soltos.Find(s => !s.Sumido) == null;
+			checa("(montagem) (o pedido 313e) FC0. O PALCO DA COINCIDENCIA -- o membro na Terra, o Isolado vivo num mundo gerado SEM civilizacao "
+				  + "(fora do sorteio de sempre, com chao pro vilao), em Arconia (com chao) o Defunto morto e o Habitante vivo sem ninguem na tela, e "
+				  + "nenhum vilao solto de pe", palco,
+				  $"mundo {ermo?.Nome ?? "nenhum na seed de fabrica"} -> {deserto?.Name ?? "nao nasceu"}, vagas "
+				  + $"{(deserto is { } d2 ? HabitatDaZona(d2)?.Vagas : null)}; Arconia {HabitatDaZona(arconia)?.Vagas} vagas; "
+				  + $"membro={MembroDaPatrulha(pl)} em {pl.Zone.Name}; {deSempre.Count} na lista de sempre");
+			if (!palco || deserto is not { } zd || isolado == null) return;
+
+			// ---- FC1. o dado forcado em 0 (a coincidencia sempre), com um indice pra cada lugar da lista dela (e nunca menos que os da lista
+			// de sempre): algum leva ao mundo do Isolado
+			int varridos = Math.Max(deSempre.Count, PlanetasComJogador(terra).Count);
+			List<ZoneKey?> forcado = Sortear(0.0, varridos);
+			int iDoDeserto = forcado.FindIndex(z => Em(z, zd));
+			ZoneKey? missaoNoDeserto = iDoDeserto >= 0 ? UmaMissao(0.0, iDoDeserto) : null;
+			if (Em(missaoNoDeserto, zd))
+			{
+				MoveToZone(pl.Id, zd, PontoDeNascimento(zd));
+				entregas.Clear();
+				EscutaDeAvisos?.Clear();
+				TickDaPatrulha();   // o segundo do cargo: o membro pisou no planeta da missao
+				foragido = FichaOuNulo(pl)?.Missao is { Npc: > 0 } mn ? _players.GetValueOrDefault(mn.Npc) : null;
+			}
+			string nomeDoForagido = foragido?.Name ?? "nenhum";
+			bool membroAvisado = foragido != null
+				&& (EscutaDeAvisos?.Exists(a => a.Contains($"o foragido {nomeDoForagido}", StringComparison.Ordinal)) ?? false);
+			bool isoladoAvisado = foragido != null
+				&& entregas.Exists(x => x.Para == isolado.Id && x.Texto.Contains($"UM VILÃO APARECEU: {nomeDoForagido}", StringComparison.Ordinal));
+			checa("(o pedido 313e) FC1. **A COINCIDENCIA DO DONO** -- com o dado forcado, a missao de foragido cai no mundo sem civilizacao do "
+				  + "jogador isolado, e quando o membro chega o foragido nasce la (o membro sabe pra que lado, e o Isolado le o aviso de vilao)",
+				  iDoDeserto >= 0 && Em(missaoNoDeserto, zd) && foragido != null && foragido.Zone.Equals(zd) && membroAvisado && isoladoAvisado,
+				  $"sorteios {Nomes(forcado)}; foragido {nomeDoForagido} em {foragido?.Zone.Name ?? "-"}; membro avisado={membroAvisado}, "
+				  + $"isolado avisado={isoladoAvisado}");
+			TirarOForagido();
+			MoveToZone(pl.Id, terra, naTerra);
+
+			// ---- FC2. so onde ha jogador VIVO, e nunca o planeta do membro: em Arconia (com chao) o Defunto, morto, e o Habitante, que nao e
+			// jogador; na Terra (com chao) o membro
+			checa("(o pedido 313e) FC2. **SO ONDE HA JOGADOR VIVO, E NUNCA O PLANETA DO MEMBRO** -- com o dado forcado, nenhum sorteio cai em "
+				  + "Arconia (la so o Defunto, MORTO, e o Habitante, que nao e jogador) nem na Terra (o planeta do membro), e todos sao missao de "
+				  + "foragido",
+				  iDoDeserto >= 0 && forcado.TrueForAll(z => z is { } fz && !fz.Equals(arconia) && !fz.Equals(terra)), $"sorteios {Nomes(forcado)}");
+
+			// ---- FC3. sem a coincidencia (o dado em 1), o sorteio de sempre, indice por indice -- com a lista da coincidencia CHEIA (o mundo do
+			// Isolado): senao o dado nem seria lido
+			int naLista = PlanetasComJogador(terra).Count;
+			List<ZoneKey?> desligado = Sortear(1.0, deSempre.Count);
+			checa("(o pedido 313e) FC3. **SEM A COINCIDENCIA, O SORTEIO DE SEMPRE** -- com o dado em 1 e um jogador vivo no mundo do Isolado, "
+				  + "cada indice da o mesmo planeta de antes (os pre-feitos com povo, menos o do membro)",
+				  naLista > 0 && desligado.Count == deSempre.Count && Enumerable.Range(0, deSempre.Count).All(k => Em(desligado[k], deSempre[k])),
+				  $"lista da coincidencia com {naLista}; sorteios {Nomes(desligado)}");
+
+			// ---- FC4. a chance e de 10%: o dado logo abaixo cai na coincidencia (no indice do mundo do Isolado na lista dela), e o dado em
+			// 0,10 nao (no indice 0, que a lista de sempre tem)
+			int iDaLista = Math.Max(0, PlanetasComJogador(terra).FindIndex(z => z.Equals(zd)));
+			ZoneKey? abaixo = UmaMissao(0.0999, iDaLista), naConta = UmaMissao(0.10, 0);
+			checa("(o pedido 313e) FC4. **A CHANCE E DE 10 POR CENTO** -- o dado em 0,0999 leva a missao ao mundo do Isolado, e o dado em 0,10 a "
+				  + "deixa na lista de sempre", Em(abaixo, zd) && naConta is { } nc && deSempre.Contains(nc),
+				  $"0,0999 -> {abaixo?.Name ?? "nenhuma"}; 0,10 -> {naConta?.Name ?? "nenhuma"}");
+
+			// ---- FC5. so onde o foragido pode nascer: o mundo do Isolado SEM VAGA (o habitat levantado sem regiao nenhuma) sai da lista
+			chaoDoDeserto = HabitatDaZona(zd);
+			if (MapaDaZonaOuCatalogo(zd) is { } mapaDoDeserto)
+				_habitats[zd.Hash] = Habitat.Levantar(mapaDoDeserto, 0, 0, new Espalhamento { MinimoDeVagasPorRegiao = int.MaxValue }, 0);
+			bool semVaga = HabitatDaZona(zd) is { Vagas: 0 } && Espaco.EhPlaneta(zd) && !ZonaMorta(zd) && EhJogador(isolado)
+				&& !isolado.Ficha.dead && isolado.Zone.Equals(zd);
+			checa("(montagem) (o pedido 313e) FC5a. O MUNDO DO ISOLADO SEM VAGA PRO VILAO -- o habitat dele levantado sem regiao nenhuma, com o "
+				  + "Isolado vivo la", semVaga, $"vagas {HabitatDaZona(zd)?.Vagas}; isolado vivo={!isolado.Ficha.dead} em {isolado.Zone.Name}");
+			List<ZoneKey?> semChao = Sortear(0.0, deSempre.Count);
+			checa("(o pedido 313e) FC5. **SO ONDE O FORAGIDO PODE NASCER** -- com o dado forcado e o mundo do Isolado sem vaga pro vilao, nenhum "
+				  + "sorteio cai nele (e todos sao missao de foragido)", semVaga && semChao.TrueForAll(z => z is { } sz && !sz.Equals(zd)),
+				  $"sorteios {Nomes(semChao)}");
+			if (chaoDoDeserto != null) _habitats[zd.Hash] = chaoDoDeserto;
+			chaoDoDeserto = null;
+
+			// ---- FC6. por igual entre os PLANETAS com jogador, e nao entre os jogadores: com o Viajante em Namek e o Vizinho junto do Isolado,
+			// um indice pra cada lugar da lista, e cada um da um planeta diferente -- os dois
+			ServerPlayer viajante = Forjado("Viajante", namek, false), vizinho = Forjado("Vizinho", zd, false);
+			int nDaLista = PlanetasComJogador(terra).Count;
+			List<ZoneKey?> cobertura = Sortear(0.0, nDaLista);
+			checa("(o pedido 313e) FC6. **O SORTEIO E POR IGUAL ENTRE OS PLANETAS COM JOGADOR** -- com o Viajante vivo em Namek e o Vizinho no mundo "
+				  + "do Isolado (dois jogadores la), cada indice da lista da um planeta diferente, e eles sao o mundo do Isolado e Namek",
+				  EhJogador(viajante) && !viajante.Ficha.dead && viajante.Zone.Equals(namek) && EhJogador(vizinho) && !vizinho.Ficha.dead
+					 && vizinho.Zone.Equals(zd) && HabitatDaZona(namek) is { Vagas: > 0 } && nDaLista >= 2 && cobertura.Distinct().Count() == nDaLista
+					 && cobertura.Exists(z => Em(z, zd)) && cobertura.Exists(z => Em(z, namek)),
+				  $"{nDaLista} na lista; sorteios {Nomes(cobertura)}");
+
+			// ---- FC7. so planeta da carta: o Visitante, vivo, no Ceu (o Outro Mundo, que tem chao pro vilao) -- com o dado forcado e um
+			// indice pra cada lugar da lista (e nunca menos que os da lista de sempre), nenhum sorteio cai la
+			ZoneKey ceu = ZoneKey.Premade(Alem.ZonaDoCeu);
+			ServerPlayer visitante = Forjado("Visitante", ceu, false);
+			List<ZoneKey?> semAlem = Sortear(0.0, Math.Max(deSempre.Count, PlanetasComJogador(terra).Count));
+			checa("(o pedido 313e) FC7. **SO PLANETA DA CARTA** -- com o dado forcado e o Visitante vivo no Ceu (o Outro Mundo, com chao pro "
+				  + "vilao), nenhum sorteio cai no Ceu (e todos sao missao de foragido)",
+				  iDoDeserto >= 0 && EhJogador(visitante) && !visitante.Ficha.dead && visitante.Zone.Equals(ceu) && Alem.EhOAlem(ceu)
+					 && !ZonaMorta(ceu) && HabitatDaZona(ceu) is { Vagas: > 0 } && semAlem.TrueForAll(z => z is { } az && !az.Equals(ceu)),
+				  $"vagas no Ceu {HabitatDaZona(ceu)?.Vagas}; sorteios {Nomes(semAlem)}");
+
+			// ---- FC8. so planeta VIVO: Arconia DESTRUIDA no palco de mortes da bancada (que a devolve viva no fim do `using`), com o
+			// Sobrevivente vivo la -- com o dado forcado e um indice pra cada lugar da lista, nenhum sorteio cai nela. Arconia e nao Namek:
+			// ela nao esta na lista de sempre (sem povo), entao a morte dela nao a encolhe -- com o jogo de antes (o mutante 1) a varredura
+			// cai na lista de sempre, e um indice a mais estouraria
+			ServerPlayer sobrevivente = Forjado("Sobrevivente", arconia, false);
+			using (PalcoDeMortesDeBancada())
+			{
+				_mortos.Por(new EstadoDaMorte { Chave = ChaveDePlaneta.Da(arconia)!.Value.Texto, Nome = "Arconia", Fase = FaseDaMorte.Destruido });
+				List<ZoneKey?> semMorta = Sortear(0.0, Math.Max(deSempre.Count, PlanetasComJogador(terra).Count));
+				checa("(o pedido 313e) FC8. **SO PLANETA VIVO** -- com o dado forcado e Arconia destruida (com o Sobrevivente vivo la), nenhum "
+					  + "sorteio cai nela (e todos sao missao de foragido)",
+					  iDoDeserto >= 0 && ZonaMorta(arconia) && Espaco.EhPlaneta(arconia) && HabitatDaZona(arconia) is { Vagas: > 0 }
+						 && EhJogador(sobrevivente) && !sobrevivente.Ficha.dead && sobrevivente.Zone.Equals(arconia)
+						 && semMorta.TrueForAll(z => z is { } mz && !mz.Equals(arconia)),
+					  $"Arconia destruida={ZonaMorta(arconia)}; sorteios {Nomes(semMorta)}");
+			}
+		}
+		finally
+		{
+			TirarOForagido();
+			if (chaoDoDeserto != null && deserto is { } dv) _habitats[dv.Hash] = chaoDoDeserto;
+			foreach (ServerPlayer forjado in forjadosFC)
+			{
+				forjado.Peer = null;   // o `Peer` emprestado volta antes de o corpo sair: `RemoverNpc` recusa corpo com dono
+				RemoverNpc(forjado);
+			}
+			if (FichaOuNulo(pl) is { } fim) fim.Missao = null;
+			if (!pl.Zone.Equals(terra)) MoveToZone(pl.Id, terra, naTerra);
+			SorteioDaMissaoDeTeste = indiceAntes;
+			SorteioDaCoincidenciaDeTeste = dadoAntes;
+			EscutaDeEntregas = entregasAntes;
 		}
 	}
 

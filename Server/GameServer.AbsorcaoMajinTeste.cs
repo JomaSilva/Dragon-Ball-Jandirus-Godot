@@ -64,6 +64,7 @@ public partial class GameServer
 			NaoHaAtalhoPraFora();
 			SobreAAguaCaiNaMargem();
 			ONpcDevoradoFicaAoSair();
+			AEscapadaEADigestao();
 		}
 		catch (Exception e)
 		{
@@ -146,10 +147,14 @@ public partial class GameServer
 	/// <summary>Derruba um corpo saudavel pelo nocaute de producao, por tempo de sobra.</summary>
 	private static void DerrubarMj(ServerPlayer pl) => pl.Combate.Nocautear(600);
 
-	/// <summary>Aperta o botao, depois de vencer a recarga de 2 s (a bancada nao espera o relogio).</summary>
+	/// <summary>
+	/// Aperta o botao, depois de vencer a recarga de 2 s (a bancada nao espera o relogio) -- (2026-12-09) e a digestao do NPC (o pedido
+	/// 343): as familias daqui medem outra coisa, e quem mede a digestao e a 16, pelo aperto dela.
+	/// </summary>
 	private void ApertarAbsorver(ServerPlayer majin)
 	{
 		_prontoAbsorver.Remove(majin.Id);
+		majin.Ficha.majin_digestao_ate = 0;   // (2026-12-09, o pedido 343) nem a digestao do NPC
 		UsarHabilidade(majin, "absorver");
 	}
 
@@ -1022,6 +1027,211 @@ public partial class GameServer
 		{
 			SairCospeOsDevoradosDeTeste = LoginSemDevoradosDeTeste = DevoradosSoNaSessaoDeTeste = ListaDoMajinCaladaNoLoginDeTeste = false;
 			EscutaDaListaDoMajin = null;
+			try { if (Directory.Exists(pasta)) Directory.Delete(pasta, recursive: true); }
+			catch (IOException) { }
+		}
+	}
+
+	// =====================================================================
+	// 16. O TETO DE 3X E A DIGESTAO DO NPC (2026-12-09, o pedido 343)
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-09, o pedido 343) O TETO E A DIGESTAO, pelo verb de producao (`UsarHabilidade`). O dono: *"se o npc ou jogador for mt mais
+	/// forte (acima de 3x o bp base) vc n consegue absorver ele, o jogo diz q ele escapa automaticamente de vc ao tentar absorver"* e *"se o
+	/// npc for 1x a 3x seu bp base e vc absorver ele, o cooldown e de 1 hora pra absorver outro npc ... se ele for mais fraco vai caindo de
+	/// forma linear ate o cooldown de 2 minutos q seria o piso, absorver player n tem cooldown"*. A espera anda pelo relogio de teste (o
+	/// `AdiantoDoRelogioDeTeste`, devolvido no fim) e vai pro disco como na familia 15; a dica do botao e a do cliente de verdade
+	/// (`Habilidades.Montar`, com a posse de teste), e o menu volta como estava.
+	/// </summary>
+	private void AEscapadaEADigestao()
+	{
+		GD.Print("[majin] --- 16. o teto de 3x e a digestao do NPC (o pedido 343) ---");
+		const double BpDoMajin = 1_000_000;
+		const int T = ZoneCollision.TileSize;
+		long andou = 0;   // o que a familia adiantou no relogio de teste: volta no fim
+		string pasta = Path.Combine(Path.GetTempPath(), "jandirus_majindigestao_" + Guid.NewGuid().ToString("N"));
+		List<Jandirus.Client.Verbo> verbosAntes = [.. Jandirus.Client.Verbos.Todos];
+		Jandirus.Core.Verbos.IPosse? posseAntes = Jandirus.Client.PosseDoCliente.DeTeste;
+		Vec2[] lados = [new(T, 0), new(-T, 0), new(0, T), new(0, -T), new(T, T), new(-T, T), new(T, -T), new(-T, -T)];
+		var caidos = new List<ServerPlayer>();
+
+		// UM CAIDO NOVO ao lado deste Majin, com o alvo marcado nele -- os caidos de antes se levantam: so o novo e alvo
+		ServerPlayer Caido(ServerPlayer m, string nome, double bp, bool pessoa)
+		{
+			foreach (ServerPlayer c in caidos)
+				if (c.Ficha.KO && !c.Ficha.dead) c.Combate?.Levantar();
+			ServerPlayer novo = ForjarMj($"bancada: {nome} (digestao)", m.Pos + lados[caidos.Count % lados.Length], bp, pessoa: pessoa);
+			caidos.Add(novo);
+			DerrubarMj(novo);
+			m.AlvoId = novo.Id;
+			return novo;
+		}
+		// O APERTO vence so a recarga de 2 s: a digestao e o que esta familia mede
+		List<string> Apertar(ServerPlayer m)
+		{
+			_prontoAbsorver.Remove(m.Id);
+			return Ouvir(() => UsarHabilidade(m, "absorver"));
+		}
+		// DEVORADO: morto e fora de qualquer interior (a regua da familia 11)
+		bool Devorado(ServerPlayer npc) => npc.Ficha.dead && !DentroDeUmMajin(npc);
+		// A DICA DO BOTAO como o cliente a monta pra esta posse (a raca e as tecnicas)
+		string Dica(string raca, string chave, params string[] tecnicas)
+		{
+			var posse = new Jandirus.Core.Verbos.PosseEscrita { Raca = raca };
+			foreach (string tecnica in tecnicas) posse.Tecnicas.Add(tecnica);
+			Jandirus.Client.PosseDoCliente.DeTeste = posse;
+			Jandirus.Client.Habilidades.Montar(raca);
+			return Jandirus.Client.Verbos.Todos.FirstOrDefault(v => v.Chave == chave)?.Descricao ?? "";
+		}
+		string Comeco(string s) => s[..Math.Min(48, s.Length)].Replace("\n", " ");
+
+		try
+		{
+			// ---- 16a. o teto e MAIS de 3x: exatamente 3x ainda se absorve
+			AfirmarMj("16a. (o pedido 343) **O TETO E MAIS DE 3X O PODER BASE**: 3 milhoes contra 1 milhao ainda se absorve; um a mais escapa",
+					  !AbsorcaoMajin.Escapa(3 * BpDoMajin, BpDoMajin) && AbsorcaoMajin.Escapa(3 * BpDoMajin + 1, BpDoMajin),
+					  $"3x escapa {AbsorcaoMajin.Escapa(3 * BpDoMajin, BpDoMajin)}; 3x+1 escapa {AbsorcaoMajin.Escapa(3 * BpDoMajin + 1, BpDoMajin)}");
+
+			// ---- 16b. a curva: 1 hora de 1x pra cima; abaixo, 60 min x a razao, com o piso de 2 min
+			(double Npc, long Ms)[] curva = [(1_000_000, 3_600_000), (3_000_000, 3_600_000), (500_000, 1_800_000), (50_000, 180_000), (10_000, 120_000)];
+			AfirmarMj("16b. (o pedido 343) **A DIGESTAO VAI DE 2 MINUTOS A 1 HORA**: 1x e 3x o poder base, 1 hora; 0,5x, 30 min; 0,05x, 3 min; "
+					  + "0,01x, o piso de 2 min",
+					  curva.All(c => AbsorcaoMajin.DigestaoDoNpcMs(c.Npc, BpDoMajin) == c.Ms),
+					  string.Join(", ", curva.Select(c => $"{c.Npc:0} -> {AbsorcaoMajin.DigestaoDoNpcMs(c.Npc, BpDoMajin)} ms")));
+
+			ServerPlayer majin = ForjarMj("bancada: o Majin (digestao)", PracaDoMajin(), BpDoMajin, majin: true);
+
+			// ---- 16c. o NPC com mais de 3x escapa: fica caido e vivo, nada entra no Majin e a digestao nao arma
+			double emprestadoAntes = majin.Ficha.majin_absorb_bp;
+			ServerPlayer forteNpc = Caido(majin, "o NPC forte demais", 3.5 * BpDoMajin, pessoa: false);
+			List<string> falas = Apertar(majin);
+			AfirmarMj("16c. (o pedido 343) **O NPC COM MAIS DE 3X O PODER BASE ESCAPA SOZINHO**: 3,5 milhoes contra 1 milhao -- ele continua "
+					  + "caido e vivo, nada entra no Majin, a digestao nao arma e o Majin le que ele escapou",
+					  forteNpc.Ficha.KO && !forteNpc.Ficha.dead && !DentroDeUmMajin(forteNpc) && majin.Ficha.majin_absorb_bp == emprestadoAntes
+					  && majin.Ficha.majin_digestao_ate == 0 && Disse(falas, "escapa sozinho"),
+					  $"KO {forteNpc.Ficha.KO}; morto {forteNpc.Ficha.dead}; emprestado {majin.Ficha.majin_absorb_bp:0}; "
+					  + $"digestao {majin.Ficha.majin_digestao_ate}; {Ultimos(falas)}");
+
+			// ---- 16d. o JOGADOR com mais de 3x tambem escapa -- e ele le que escapou
+			ServerPlayer fortePessoa = Caido(majin, "o jogador forte demais", 3.5 * BpDoMajin, pessoa: true);
+			falas = Apertar(majin);
+			AfirmarMj("16d. (o pedido 343) **O JOGADOR COM MAIS DE 3X TAMBEM ESCAPA**: ele nao vai pro interior, continua caido e vivo, e os "
+					  + "dois leem a escapada (o Majin e a vitima)",
+					  !AbsorvidosPor(majin.Id).Any(r => r.Quem == fortePessoa.Id) && !DentroDeUmMajin(fortePessoa) && fortePessoa.Ficha.KO
+					  && !fortePessoa.Ficha.dead && Disse(falas, "forte demais pra ser absorvido") && Disse(falas, "tenta te absorver"),
+					  $"dentro {DentroDeUmMajin(fortePessoa)}; KO {fortePessoa.Ficha.KO}; {Ultimos(falas)}");
+
+			// ---- 16e. CONTRA-EXEMPLO do teto: o NPC com EXATAMENTE 3x e devorado -- e a digestao arma em 1 hora
+			emprestadoAntes = majin.Ficha.majin_absorb_bp;
+			ServerPlayer noTeto = Caido(majin, "o NPC no teto", 3 * BpDoMajin, pessoa: false);
+			long antesDoBanquete = NowMs();
+			falas = Apertar(majin);
+			long digestao = majin.Ficha.majin_digestao_ate;
+			AfirmarMj("16e. (o pedido 343) CONTRA-EXEMPLO: o NPC com EXATAMENTE 3x o poder base e devorado (o bonus de sempre entra no Majin) "
+					  + "-- e a digestao arma em 1 hora (de 1x pra cima, o teto da espera)",
+					  Devorado(noTeto) && Math.Abs(majin.Ficha.majin_absorb_bp - emprestadoAntes - AbsorcaoMajin.BonusDeBpDeNpc(3 * BpDoMajin)) < 0.5
+					  && Math.Abs(digestao - (antesDoBanquete + AbsorcaoMajin.DigestaoMaximaMs)) <= 2000,
+					  $"devorado {Devorado(noTeto)}; emprestado {emprestadoAntes:0} -> {majin.Ficha.majin_absorb_bp:0}; "
+					  + $"digestao em {(digestao - antesDoBanquete) / 1000} s; {Ultimos(falas)}");
+
+			// ---- 16f. DIGERINDO, outro NPC espera: o fraco de 10 mil fica caido e vivo, e o Majin le quantos minutos faltam
+			emprestadoAntes = majin.Ficha.majin_absorb_bp;
+			ServerPlayer naFila = Caido(majin, "o NPC na fila", 10_000, pessoa: false);
+			falas = Apertar(majin);
+			AfirmarMj("16f. (o pedido 343) **DIGERINDO, O OUTRO NPC ESPERA**: com a hora de digestao armada, o NPC de 10 mil continua caido e "
+					  + "vivo, nada entra e a digestao nao muda -- e o Majin le que ainda digere, com os 60 min que faltam",
+					  naFila.Ficha.KO && !naFila.Ficha.dead && majin.Ficha.majin_absorb_bp == emprestadoAntes
+					  && majin.Ficha.majin_digestao_ate == digestao && Disse(falas, "digerindo") && Disse(falas, "mais 60 min"),
+					  $"KO {naFila.Ficha.KO}; morto {naFila.Ficha.dead}; digestao {majin.Ficha.majin_digestao_ate - digestao:+0;-0;0} ms; "
+					  + Ultimos(falas));
+
+			// ---- 16g. ...e o JOGADOR nao espera: selado na hora, com a digestao do NPC intacta
+			ServerPlayer gente = Caido(majin, "o jogador que nao espera", 400_000, pessoa: true);
+			falas = Apertar(majin);
+			bool selou = AbsorvidosPor(majin.Id).Any(r => r.Quem == gente.Id) && DentroDeUmMajin(gente);
+			AfirmarMj("16g. (o pedido 343) **ABSORVER UM JOGADOR NAO ESPERA A DIGESTAO**: com a hora armada, o jogador de 400 mil e selado na "
+					  + "hora -- e a digestao do NPC continua a mesma",
+					  selou && majin.Ficha.majin_digestao_ate == digestao,
+					  $"selado {selou}; digestao {majin.Ficha.majin_digestao_ate - digestao:+0;-0;0} ms; {Ultimos(falas)}");
+			CuspirTodosDoMajin(majin.Id, "");
+
+			// ---- 16h. a espera ACABA: um segundo antes do fim ainda falta 1 min; passado o fim, o NPC e devorado
+			long ateQuaseOFim = majin.Ficha.majin_digestao_ate - NowMs() - 1000;
+			AdiantoDoRelogioDeTeste += ateQuaseOFim;
+			andou += ateQuaseOFim;
+			ServerPlayer naHora = Caido(majin, "o NPC da hora certa", 10_000, pessoa: false);
+			falas = Apertar(majin);
+			bool esperou = naHora.Ficha.KO && !naHora.Ficha.dead && Disse(falas, "mais 1 min");
+			AdiantoDoRelogioDeTeste += 1001;
+			andou += 1001;
+			majin.AlvoId = naHora.Id;
+			List<string> passadoOFim = Apertar(majin);
+			AfirmarMj("16h. (o pedido 343) **A DIGESTAO ACABA NA HORA**: um segundo antes do fim o NPC de 10 mil ainda espera (\"mais 1 min\"); "
+					  + "passado o fim, ele e devorado",
+					  esperou && Devorado(naHora),
+					  $"esperou {esperou}; devorado {Devorado(naHora)}; {Ultimos(falas)} || {Ultimos(passadoOFim)}");
+
+			// ---- 16i. o NPC bem mais fraco arma o PISO: 10 mil contra 1 milhao e 0,01x -- 36 s pela reta, 2 min pelo piso
+			ServerPlayer majin2 = ForjarMj("bancada: o Majin do piso (digestao)", PracaDoMajin(), BpDoMajin, majin: true);
+			ServerPlayer miudo = Caido(majin2, "o NPC miudo", 10_000, pessoa: false);
+			long antesDoMiudo = NowMs();
+			falas = Apertar(majin2);
+			long piso = majin2.Ficha.majin_digestao_ate;
+			AfirmarMj("16i. (o pedido 343) **O NPC FRACO ARMA O PISO DE 2 MINUTOS**: 10 mil contra 1 milhao (0,01x) seria 36 s pela reta -- o "
+					  + "piso segura em 2 min",
+					  Devorado(miudo) && Math.Abs(piso - (antesDoMiudo + AbsorcaoMajin.DigestaoMinimaMs)) <= 2000,
+					  $"devorado {Devorado(miudo)}; digestao em {(piso - antesDoMiudo) / 1000} s; {Ultimos(falas)}");
+
+			// ---- 16j. a digestao VAI PRO DISCO: o que o `Persistir` grava (a ficha sem os buffs, como na familia 15) volta com ela
+			var loja = new AccountStore(pasta);
+			CharacterSave salvo = AccountStore.DeJogador(majin2, NowMs());
+			salvo.Ficha = FichaSemOsBuffs(majin2);
+			var conta = new AccountSave { Conta = majin2.Conta };
+			conta.Slots[0] = salvo;
+			loja.Gravar(conta);
+			long doDisco = loja.Carregar(majin2.Conta)?.Slots[0]?.Ficha.majin_digestao_ate ?? 0;
+			AfirmarMj("16j. (o pedido 343) **A DIGESTAO VAI PRO DISCO**: a ficha gravada e lida de novo traz a mesma hora -- sair e voltar nao "
+					  + "a apaga",
+					  doDisco == piso && doDisco > NowMs(), $"na ficha {piso}; do disco {doDisco}; agora {NowMs()}");
+
+			// ---- 16k. a DICA do botao diz o teto e a digestao -- a do Majin e a do selo do bio de sangue Majin -- e o ingles tambem
+			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
+			string dMajin = Dica("Majin", "hab:absorver", AbsorcaoMajin.Verbo);
+			string dSangue = Dica(Jandirus.Core.Races.BioAndroids.Raca, "hab:absorver_majin", AbsorcaoMajin.Verbo);
+			string enMajin = ingles.Traduzir(dMajin), enSangue = ingles.Traduzir(dSangue);
+			AfirmarMj("16k. (o pedido 343) **A DICA DO BOTAO DIZ O TETO E A DIGESTAO**: a do Majin (3x, 1 hora e o piso de 2 minutos) e a do selo "
+					  + "do bio de sangue Majin (3x, ate 1 hora) -- e as duas em ingles",
+					  dMajin.Contains("3x") && dMajin.Contains("1 hora") && dMajin.Contains("2 minutos") && dSangue.Contains("3x")
+					  && dSangue.Contains("1 hora") && enMajin.Contains("1 hour") && enSangue.Contains("1 hour"),
+					  $"Majin: {Comeco(dMajin)}... ({dMajin.Length}); sangue: {Comeco(dSangue)}... ({dSangue.Length}); ingles: "
+					  + $"{enMajin.Contains("1 hour")}/{enSangue.Contains("1 hour")}");
+
+			// ---- 16l. as frases novas tem ingles
+			string enEscapada = ingles.Traduzir(string.Format(AbsorcaoMajin.FraseDaEscapada, "Fulano"));
+			string enVitima = ingles.Traduzir(string.Format(AbsorcaoMajin.FraseDaEscapadaPraVitima, "Fulano"));
+			string enDigestao = ingles.Traduzir(string.Format(AbsorcaoMajin.FraseDaDigestao, 5));
+			AfirmarMj("16l. (o pedido 343) **AS FRASES DO TETO E DA DIGESTAO TEM INGLES**: a escapada (pro Majin e pra vitima) e a digestao",
+					  enEscapada.Contains("too strong") && enEscapada.Contains("Fulano") && enVitima.Contains("you escape on your own")
+					  && enDigestao.Contains("still digesting") && enDigestao.Contains("5 more min"),
+					  $"{enEscapada} | {enVitima} | {enDigestao}");
+
+			// ---- 16m. o MEIO-MAJIN que sabe o Buu Absorb le a dica do selo (o servidor o sela); o bio e quem nao sabe, a da execucao
+			string dMeio = Dica("Human", "hab:absorver", AbsorcaoMajin.Verbo);
+			string dBio = Dica(Jandirus.Core.Races.BioAndroids.Raca, "hab:absorver", AbsorcaoMajin.Verbo);
+			string dSem = Dica("Human", "hab:absorver");
+			AfirmarMj("16m. (o pedido 343) **O MEIO-MAJIN LE A DICA DO SELO**: o humano de sangue Majin que sabe o Buu Absorb e selado pelo "
+					  + "servidor (`SelaPeloAbsorver`) -- e le a dica do Majin, com o teto de 3x, e nao a da execucao do bio",
+					  dMeio == dMajin && dMeio.Contains("3x"), $"igual a do Majin {dMeio == dMajin}; comeca: {Comeco(dMeio)}");
+			AfirmarMj("16m. CONTRA-EXEMPLO: o bio (mesmo sabendo o Buu Absorb) e o humano sem a tecnica leem a dica da EXECUCAO",
+					  dBio.StartsWith("Uma EXECU", StringComparison.Ordinal) && dSem.StartsWith("Uma EXECU", StringComparison.Ordinal),
+					  $"bio: {Comeco(dBio)}; sem: {Comeco(dSem)}");
+		}
+		finally
+		{
+			AdiantoDoRelogioDeTeste -= andou;
+			Jandirus.Client.PosseDoCliente.DeTeste = posseAntes;
+			Jandirus.Client.Verbos.Limpar();
+			foreach (Jandirus.Client.Verbo v in verbosAntes) Jandirus.Client.Verbos.Registrar(v);
 			try { if (Directory.Exists(pasta)) Directory.Delete(pasta, recursive: true); }
 			catch (IOException) { }
 		}

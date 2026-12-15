@@ -71,8 +71,9 @@ public sealed class ConfigDaEstatua
 	/// do verbo (<see cref="Ler"/>, o `db_refazer` de uma janela aberta antes) -- senao a configuracao inteira seria recusada
 	/// (`PorQueNaoServe`) e o criador nunca mais refaria o set. Um id que nunca existiu continua recusado.
 	/// O "corpo_saiyajin": o dono, *"nem os sets feitos por jogadores poderiam ter essa opcao"* -- o corpo de Saiyajin e so do Super Shenron.
+	/// O "super_saiyajin" (2026-12-09, o pedido 357): o dono, *"tira os pedidos da esferas de poder liberar super saiyajins"* -- dragao nenhum.
 	/// </summary>
-	public static readonly HashSet<string> Aposentados = new(StringComparer.Ordinal) { "corpo_saiyajin" };
+	public static readonly HashSet<string> Aposentados = new(StringComparer.Ordinal) { "corpo_saiyajin", "super_saiyajin" };
 
 	/// <summary>Este desejo existe num dragao com <paramref name="pedidos"/> pedidos? O "Ressuscitar TODOS" e o "Matar" so ate dois.</summary>
 	public static bool CabeNosPedidos(DesejoDef d, int pedidos) => !(d.SoAteDoisPedidos && pedidos > 2);

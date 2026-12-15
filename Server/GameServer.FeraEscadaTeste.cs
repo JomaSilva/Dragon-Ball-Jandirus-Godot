@@ -18,6 +18,8 @@ namespace Jandirus.Server;
 /// forma (o plano dela fica, a forma espera a fera cair) -- e os outros dois lugares em que os numeros da fera se somavam aos de outra
 /// coisa: a Forma Gigante (o mesmo campo `giantFormbuff`) e a ficha gravada de quem sai do jogo de macaco, com as duas fichas velhas que o
 /// login cura. O ritual dos cinco Saiyajins sobre um macaco e da `--g11teste` (13i).
+/// (2026-12-10, o pedido 375) E o Lendario Primal na lua (a familia OZ375): o LSSJ1 dele abre o Dourado (20x), e a saida do Dourado
+/// dominado pousa no LSSJ4 (`primal_legendary4`), e nao no `ssj4`.
 ///
 /// O jogador entra pela porta (`ClienteCruDeTeste`): o C e a tecla sao os pacotes que o cliente manda.
 ///
@@ -76,6 +78,7 @@ public sealed partial class GameServer
 								 "primal_c_type", "primal_legendary");
 			AFraseDaRecusaTemIngles(mesa, cli, pl);
 			ODouradoEAEscada(mesa, cli, pl);
+			OLendarioPrimalNaLua(pl);
 			OCerebroEOAtalho(pl);
 			AFormaGiganteEAFera(pl);
 			OChefeDeRoteiroNaFera(pl);
@@ -180,6 +183,129 @@ public sealed partial class GameServer
 		AfirmarFe("F4d. **UM `AplicarForma` DE FORA NAO APAGA O DOURADO**: os 18x continuam no `ssjBuff`", lateral.Depois == lateral.Antes,
 				  $"antes {lateral.Antes} | depois {lateral.Depois}");
 		FeSairDaFera(pl);
+	}
+
+	// =====================================================================
+	// OZ375) (2026-12-10, o pedido 375) O LENDARIO PRIMAL NA LUA: O LSSJ1 ABRE O DOURADO, E A SAIDA DELE POUSA NO LSSJ4
+	// =====================================================================
+	/// <summary>
+	/// O PEDIDO 375. O dono: *"lendario primal n consegue virar legendary oozaru pq a forma lssj1 n conta como ssj pro golden/legendary
+	/// oozaru, conserte pf"*. A escada do Lendario Primal toma o lugar da Saiyajin e a maestria so cresce na forma em que o corpo esta, entao
+	/// o `ssj1` nunca enche nele: o portao do Dourado (100% no Super Saiyajin, `Oozaru.PodeDourado`) le agora a maior entre a do `ssj1` e a
+	/// do LSSJ1 (`Oozaru.MaestriaDoSsj`), e a saida do Dourado dominado pousa no SSJ4 da escada do corpo (`Oozaru.Ssj4DaEscada`).
+	///
+	/// A LUA ENTRA PELO `Apeshit` DE PRODUCAO -- a decisao que o `OlharParaALua` chama depois de conferir a fera, o rabo, o teto e a lua
+	/// cheia no ceu (como na `--formasteste`) -- e a saida pelo `DesfazerOozaru`. O controle e o Saiyajin Primal comum, da classe dos
+	/// outros 98% da linhagem (`Normal Primal Saiyan`): sem maestria no `ssj1` ele continua sem o Dourado, e a saida dele continua no
+	/// `ssj4`. Cada medida monta o corpo de novo, sem os dois SSJ4 liberados; o fim da familia o devolve a base, sem eles e com o BP de
+	/// sobra.
+	/// </summary>
+	private void OLendarioPrimalNaLua(ServerPlayer pl)
+	{
+		GD.Print("[feraescada] -- OZ375) (o pedido 375) o Lendario Primal na lua: o LSSJ1 abre o Dourado (20x), e a saida pousa no LSSJ4 --");
+		const string Lssj1 = "primal_legendary", Lssj4 = "primal_legendary4", CType = "primal_c_type", PrimalComum = "Normal Primal Saiyan";
+
+		void OzSemOsSsj4()
+		{
+			foreach (string id in new[] { "ssj4", Lssj4 })
+			{
+				pl.Forma.Liberadas.Remove(Catalogo.Rede(id));
+				pl.Forma.EstreiaVista.Remove(Catalogo.Rede(id));
+			}
+		}
+
+		// A LUA: o corpo na forma pedida, com 0% no `ssj1` (a escada do Lendario Primal nunca o enche) e a maestria pedida no LSSJ1
+		(string Estava, bool Rabo, FormaOozaru Fera, double Ssj, bool NaBase, List<string> Ditos) OzNaLua(string classe, string forma,
+			double lssj1, params string[] formas)
+		{
+			FeMontar(pl, classe, Oozaru.LinhagemPrimal, formas);
+			OzSemOsSsj4();
+			pl.Forma.Maestria.Por(Catalogo.IdSsj1, 0);
+			pl.Forma.Maestria.Por(Lssj1, lssj1);
+			// o rabo inteiro, que o `Apeshit` pede: o corpo da bancada nasce com ele; um save velho que o perdeu o refaz como o emissor
+			if (pl.Combate is { } cd && cd.Corpo.Achar("Rabo") is { Decepado: true } rabo) cd.Corpo.Regenerar(rabo);
+			FtEm(pl, forma);
+			string estava = pl.Forma.Atual;
+			bool comRabo = TemRaboInteiro(pl);
+			List<string> ditos = FeOuvir(() => Apeshit(pl));
+			var r = (Estava: estava, Rabo: comRabo, Fera: pl.Oozaru, Ssj: pl.Ficha.ssjBuff, NaBase: pl.Forma.NaBase, Ditos: ditos);
+			FeSairDaFera(pl);
+			return r;
+		}
+
+		var luaA = OzNaLua(Oozaru.ClasseLegendaryPrimal, Lssj1, 100, CType, Lssj1);
+		AfirmarFe("OZ375a. (375) **O LENDARIO PRIMAL NO LSSJ1 DOMINADO VIRA O DOURADO NA LUA**: com 100% no LSSJ1 e 0% no `ssj1`, o `Apeshit` "
+				  + "o poe no Oozaru Dourado a 20x (o Legendary Oozaru), com a escada de volta a base",
+				  luaA.Estava == Lssj1 && luaA.Rabo && luaA.Fera == FormaOozaru.Dourado
+				  && Math.Abs(luaA.Ssj - Oozaru.MultDouradoLegendary) < 1e-9 && luaA.NaBase,
+				  $"estava em {luaA.Estava}, rabo {luaA.Rabo} -> {luaA.Fera}, ssjBuff {luaA.Ssj:0.###}, escada na base {luaA.NaBase} | "
+				  + FtJuntos(luaA.Ditos));
+
+		var luaB = OzNaLua(Oozaru.ClasseLegendaryPrimal, Lssj1, 99, CType, Lssj1);
+		AfirmarFe("OZ375b. (375) ...com 99% no LSSJ1, nao: a lua nao o vira em nada, e a recusa diz a maestria que o portao le (99% de 100%)",
+				  luaB.Estava == Lssj1 && luaB.Rabo && luaB.Fera == FormaOozaru.Nao && FtDito(luaB.Ditos, "maestria 99% de 100%"),
+				  $"estava em {luaB.Estava}, rabo {luaB.Rabo} -> {luaB.Fera} | {FtJuntos(luaB.Ditos)}");
+
+		var luaC = OzNaLua(PrimalComum, Catalogo.IdSsj1, 0, Catalogo.IdSsj1);
+		AfirmarFe("OZ375c. (375) (controle) o Saiyajin Primal comum no `ssj1`, sem maestria nele nem no LSSJ1, continua recusado: 0% de 100%",
+				  luaC.Estava == Catalogo.IdSsj1 && luaC.Rabo && luaC.Fera == FormaOozaru.Nao && FtDito(luaC.Ditos, "maestria 0% de 100%"),
+				  $"estava em {luaC.Estava}, rabo {luaC.Rabo} -> {luaC.Fera} | {FtJuntos(luaC.Ditos)}");
+
+		// A SAIDA: o Dourado pelo `VirarFera` (o portao ja foi medido acima), a cena dele passada, e o `DesfazerOozaru` de producao. Com
+		// `fracaoDaPorta` > 0 o BP base vai pra essa fracao da porta do LSSJ4 deste corpo (o pedido 178: abaixo dela a saida volta a base).
+		(string Atual, bool NaBase, bool Lssj4Liberado, bool Ssj4Liberado, bool AnunciouOLssj4, string Detalhe) OzSair(string classe,
+			double dominio, bool comOLssj4, double fracaoDaPorta, params string[] formas)
+		{
+			FeMontar(pl, classe, Oozaru.LinhagemPrimal, formas);
+			OzSemOsSsj4();
+			if (comOLssj4) pl.Forma.Liberar(Lssj4);
+			pl.Forma.Maestria.Por(Oozaru.IdDourado, dominio);
+			string poder = "";
+			if (fracaoDaPorta > 0)
+			{
+				double porta = pl.Forma.PortaDeBp(Catalogo.Def(Lssj4)!);
+				pl.Ficha.BP = Math.Floor(porta * fracaoDaPorta);
+				pl.Ficha.Statify();
+				poder = $"BP base {pl.Ficha.BP:N0} de {porta:N0}; ";
+			}
+			VirarFera(pl, FormaOozaru.Dourado);
+			PassarACena(pl);
+			EscutaDeAnuncios = [];
+			DesfazerOozaru(pl, "bancada: a fera sai");
+			List<(int Quem, string De, string Para, DegrauDeCena Degrau)> anuncios = EscutaDeAnuncios ?? [];
+			EscutaDeAnuncios = null;
+			bool doLssj4 = anuncios.Any(x => x.Quem == pl.Id && x.Para == Lssj4 && x.Degrau == DegrauDeCena.Nenhuma);
+			string vistos = anuncios.Count == 0 ? "nenhum anuncio de forma" : string.Join(", ", anuncios.Select(x => $"{x.De} -> {x.Para} ({x.Degrau})"));
+			return (Atual: pl.Forma.Atual, NaBase: pl.Forma.NaBase, Lssj4Liberado: pl.Forma.Despertou(Lssj4),
+					Ssj4Liberado: pl.Forma.Despertou("ssj4"), AnunciouOLssj4: doLssj4, Detalhe: poder + vistos);
+		}
+
+		var saiu = OzSair(Oozaru.ClasseLegendaryPrimal, 100, false, 0, CType, Lssj1);
+		var saiuComum = OzSair(PrimalComum, 100, false, 0, Catalogo.IdSsj1, "ssj2");
+		AfirmarFe("OZ375d. (375) **A SAIDA DO DOURADO DOMINADO POUSA NO SSJ4 DA ESCADA DO CORPO**: o Lendario Primal no LSSJ4 "
+				  + "(`primal_legendary4`), e o Saiyajin Primal comum (o controle) no `ssj4` de sempre, que so a ele e liberado",
+				  saiu.Atual == Lssj4 && saiuComum.Atual == "ssj4" && saiuComum.Ssj4Liberado && !saiuComum.Lssj4Liberado,
+				  $"Lendario Primal em {saiu.Atual}; comum em {saiuComum.Atual} (ssj4 liberado {saiuComum.Ssj4Liberado}, "
+				  + $"LSSJ4 liberado {saiuComum.Lssj4Liberado})");
+		AfirmarFe("OZ375e. (375) ...o LSSJ4 fica liberado pro Lendario Primal, e o `ssj4` (de outra escada) nao",
+				  saiu.Lssj4Liberado && !saiu.Ssj4Liberado, $"LSSJ4 liberado {saiu.Lssj4Liberado}; ssj4 liberado {saiu.Ssj4Liberado}");
+		AfirmarFe("OZ375f. (375) ...e a zona ve o LSSJ4: o anuncio da forma vai da base pro `primal_legendary4`, sem cena",
+				  saiu.AnunciouOLssj4, saiu.Detalhe);
+
+		var jaLiberado = OzSair(Oozaru.ClasseLegendaryPrimal, 90, true, 0, CType, Lssj1);
+		AfirmarFe("OZ375g. (375) com o LSSJ4 ja liberado, a saida do Dourado a 90% (sem o `ssj4`) tambem pousa nele -- o `hasssj4` do DM",
+				  jaLiberado.Atual == Lssj4, $"pousou em {jaLiberado.Atual}");
+
+		var abaixo = OzSair(Oozaru.ClasseLegendaryPrimal, 100, false, 0.5, CType, Lssj1);
+		AfirmarFe("OZ375h. (375) com metade do BP que a porta do LSSJ4 pede, a saida volta a base com o LSSJ4 liberado pro C (o pedido 178), "
+				  + "e nao o `ssj4`", abaixo.NaBase && abaixo.Lssj4Liberado && !abaixo.Ssj4Liberado,
+				  $"{abaixo.Detalhe}; forma {abaixo.Atual}; LSSJ4 liberado {abaixo.Lssj4Liberado}; ssj4 liberado {abaixo.Ssj4Liberado}");
+
+		// o corpo volta como as familias seguintes o esperam: na base, sem os dois SSJ4 e com o BP de sobra
+		FtABase(pl);
+		OzSemOsSsj4();
+		pl.Ficha.BP = 1e13;
+		pl.Ficha.Statify();
 	}
 
 	// =====================================================================

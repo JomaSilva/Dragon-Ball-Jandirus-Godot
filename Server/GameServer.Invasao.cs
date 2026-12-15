@@ -679,6 +679,12 @@ public partial class GameServer
 	internal static bool RealezaComoPlebeDeTeste;
 
 	/// <summary>
+	/// (2026-12-10, o pedido 370) DEFEITO INJETADO (`--formasteste`, a secao 10 do karma): matar em berserk volta a custar karma e
+	/// reputacao -- lido pela propria linha do conserto, no `MorreuUmCorpoSemDono`. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool BerserkPagaKarmaDeTeste;
+
+	/// <summary>
 	/// A REALEZA DO PLANETA: quem no DM nao e "commoner" -- o Rei de Vegeta (`King`, `pop_role = "king"`, PlanetPopulation.dm:187-188), o
 	/// Principe (`make_saiyan_elite(..., "prince", ...)`, :372-376 e :433) e o Guru de Namek (`pop_role = "guru"`, :218). La o papel e campo
 	/// do mob; aqui o que um corpo e vem do molde de onde ele saiu.
@@ -714,6 +720,15 @@ public partial class GameServer
 			&& _players.TryGetValue(morto.UltimoAgressor, out ServerPlayer? k)
 			&& EhJogador(k) && !k.Ficha.dead ? k : null;
 
+		// (2026-12-10, o pedido 370) MATAR EM BERSERK NAO SUJA A ALMA NEM A FAMA -- o dono: *"faca com q caso vc mata npcs no estado de
+		// berserk (oozaru, lssj entre outras formas q podem perder o controle) vc n perca karma nem reputacao por isso"*. Berserk e o golpe
+		// dado com uma POSSE dirigindo o corpo do matador (`EmBerserk`, anotado no `AgressorEmBerserk` pelo funil do agressor, o
+		// `MarcarAgressao`; (2026-12-10, o pedido 379) o impacto do tiro de ki passa por ele, e (2026-12-11, o pedido 380) o do tiro de
+		// arma anota no proprio `Acertar`, como antes), e vale PELO ID: a anotacao de outro jogador nao livra quem bateu depois. So o
+		// karma e a reputacao saem da conta: a Patrulha Galactica anota o crime igual (`CrimeContraOPovo`),
+		// a invasao conta o defensor morto e a morte de JOGADOR continua cobrando (ela e do `AoPerderALuta`). Calado: nenhuma frase nova.
+		bool berserk = matador != null && morto.AgressorEmBerserk == matador.Id && !BerserkPagaKarmaDeTeste;
+
 		// --- 1. era um defensor de invasao?
 		foreach (Invasao inv in _invasoes.Values)
 		{
@@ -724,7 +739,8 @@ public partial class GameServer
 
 			if (inv.Nativa && inv.TemPovo && matador != null)
 			{
-				SomarReputacao(inv.Planeta, matador,
+				// (2026-12-10, o pedido 370) o defensor morto em berserk nao custa a fama (ver o `berserk`); o crime, logo abaixo, fica
+				if (!berserk) SomarReputacao(inv.Planeta, matador,
 					lider ? Conquista.RepPorMatarLider : Conquista.RepPorMatarDefensor, "matou-defensor");
 				// (2026-10-31, o pedido 198) o defensor NATIVO tambem e gente do planeta: a Patrulha Galactica anota.
 				CrimeContraOPovo(matador, inv.Planeta, lider);
@@ -739,14 +755,16 @@ public partial class GameServer
 		// A REALEZA DOI MAIS: `(C.pop_role == "commoner") ? REP_KILL_CITIZEN : REP_KILL_ROYAL` (PlanetReputation.dm:124). O motivo
 		// continua um so, como o "citizen-kill" de la: e o mesmo gancho, so o preco muda.
 		bool realeza = !RealezaComoPlebeDeTeste && EhRealeza(morto.Papel.Molde.Id);
-		SomarReputacao(planeta, matador, realeza ? Conquista.RepPorMatarRealeza : Conquista.RepPorMatarHabitante, "matou-habitante");
+		// (2026-12-10, o pedido 370) o habitante morto em berserk nao custa a fama (ver o `berserk` la em cima)
+		if (!berserk) SomarReputacao(planeta, matador, realeza ? Conquista.RepPorMatarRealeza : Conquista.RepPorMatarHabitante, "matou-habitante");
 
 		// E A ALMA PAGA JUNTO. No original as duas contas saem da MESMA linha
 		// (`lose_npc_kill_karma`, pendurado no `PlanetReputation.dm:113`) e sao coisas diferentes: a
 		// reputacao e o que ESTE planeta pensa de voce e some quando voce muda de mundo; o karma e o
 		// que a sua alma virou e te segue ate a mesa do Enma. Ver `GameServer.Karma.cs`. E o karma NAO separa
 		// a realeza: o `lose_npc_kill_karma` (SkyNPCs.dm:120-122) e o mesmo pra qualquer cidadao.
-		KarmaPorMatarHabitante(matador);
+		// (2026-12-10, o pedido 370) ...MENOS EM BERSERK: a alma tambem nao paga (a Patrulha, logo abaixo, anota igual)
+		if (!berserk) KarmaPorMatarHabitante(matador);
 
 		// (2026-10-31, o pedido 198) E A PATRULHA GALACTICA ANOTA: *"jogadores q matam muitos npcs de um planeta (...) vao ganhando niveis
 		// de procurado na galaxia"*. Ver `GameServer.PatrulhaGalactica.cs`.

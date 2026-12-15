@@ -19,6 +19,9 @@ namespace Jandirus.Client;
 ///       vegeta, o padrao sendo 1%)"*): o cartao "Ganhos ate a derrota do Vegeta" da aba Admin pergunta o numero sozinho e mostra o do servidor;
 ///   G2. ...com a aba aberta, o verb dela muda o numero, e o cartao se redesenha com o novo -- foto `ipecustos-5-aba-admin-ganho-da-saga`;
 ///   G3. ...e a resposta que chega com o menu FECHADO e e coberta pela lista das sagas antes de a aba abrir nao se perde: o cartao a mostra.
+///   N1. (2026-12-11, o pedido 369) o cartao "O proximo mundo" da Zona de Perigo (o fim da aba Admin) pergunta as quatro escolhas sozinho e
+///       as mostra;
+///   N2. ...e o "Mudar" do Planeta Vegeta troca a escolha no servidor, pelo fio -- foto `ipecustos-7-aba-admin-proximo-mundo`.
 /// No fim o `servidor.json` desta maquina volta ao que era.
 ///
 ///     Godot --path . --host --rede 12846 --horateste 0.5 --semfauna --diagipecustos --raca Human --conta bancada_ipecustos --nome Fotografo
@@ -172,6 +175,65 @@ public partial class RoboDoIpEDosCustos : Node
 					 "G3. ...E A RESPOSTA QUE CHEGA COM O MENU FECHADO NAO SE PERDE: o numero muda pra 3,5% com o menu fechado, a lista das sagas "
 					 + $"toma o lugar da resposta, e a aba aberta depois mostra os 3,5% [chegou {chegouFechado}; coberta {cobertaPelasSagas}; "
 					 + $"\"{LinhaDoServidor()}\" na aba: {guardouAResposta}]");
+			menu.Fechar();
+			await Quadros(3);
+
+			// ---------------------------------------------------------------- B1/B2: o BP inicial de raca e classe (2026-12-08, o pedido 323)
+			// O cartao pergunta o bit sozinho; o botao manda o verb com o contrario do que vale PELO FIO (o funil do admin no servidor), e o
+			// cartao se redesenha com o que o servidor tem. O arquivo do servidor volta no `finally`, e o bit com ele.
+			menu.Abrir();
+			menu.IrPara("Admin");
+			await Quadros(4);
+			string LinhaDoBit() => MenuJogo.LinhaDoBpInicial(Jandirus.Server.GameServer.BpInicialDeRacaEClasse);
+			bool bitAntes = Jandirus.Server.GameServer.BpInicialDeRacaEClasse;
+			bool perguntouSozinho = await Ate(() => Achar<Label>(menu, l => l.Text == LinhaDoBit()) != null, 5);
+			Button? botaoDoBit = Achar<Button>(menu, b => b.Text == (bitAntes ? "Desligar" : "Ligar"));
+			botaoDoBit?.EmitSignal(BaseButton.SignalName.Pressed);
+			bool trocouPeloBotao = botaoDoBit != null && await Ate(() => Jandirus.Server.GameServer.BpInicialDeRacaEClasse != bitAntes
+																		  && Achar<Label>(menu, l => l.Text == LinhaDoBit()) != null, 5);
+			Control? cartaoDoBit = Achar<Label>(menu, l => l.Text.Contains("BP inicial de raça e classe", StringComparison.OrdinalIgnoreCase));
+			if (cartaoDoBit != null && Ancestral<ScrollContainer>(cartaoDoBit) is { } rolDoBit)
+			{
+				Control fundoDoBit = Ancestral<PanelContainer>(cartaoDoBit) is { } painelDoBit && UltimoControle(painelDoBit) is { } ultimoDoBit
+					? ultimoDoBit : cartaoDoBit;
+				rolDoBit.EnsureControlVisible(fundoDoBit);
+				await Quadros(4);
+			}
+			Fotografar("ipecustos-6-aba-admin-bp-inicial");
+			Conferir(perguntouSozinho, "B1. (o pedido 323) O CARTAO \"BP INICIAL DE RACA E CLASSE\" DA ABA ADMIN PERGUNTA SOZINHO e mostra o que o "
+					 + $"servidor tem [ligado {bitAntes}]");
+			Conferir(trocouPeloBotao, "B2. (o pedido 323) ...E O BOTAO TROCA O BIT NO SERVIDOR (pelo fio, o funil do admin) e o cartao se redesenha com "
+					 + $"o novo [botao {botaoDoBit != null}; ligado agora {Jandirus.Server.GameServer.BpInicialDeRacaEClasse}; \"{LinhaDoBit()}\"]");
+			menu.Fechar();
+			await Quadros(3);
+
+			// ---------------------------------------------------------------- N1/N2: o proximo mundo (2026-12-11, o pedido 369)
+			// O cartao "O proximo mundo" da Zona de Perigo (o fim da aba Admin, antes do "Preparar limpeza") pergunta as quatro escolhas
+			// sozinho; o "Mudar" do Planeta Vegeta manda o verb com o valor seguinte PELO FIO (o funil do admin), e o cartao se redesenha com
+			// o que o servidor tem. O arquivo do servidor volta no `finally`, e as escolhas com ele.
+			menu.Abrir();
+			menu.IrPara("Admin");
+			await Quadros(4);
+			string LinhaDoMundo(int i) => Jandirus.Server.GameServer.FraseDoProximoMundo(Jandirus.Server.GameServer.ChavesDoProximoMundo[i],
+				Jandirus.Server.GameServer.EscolhasDoProximoMundo[i]);
+			bool AsQuatro() => Enumerable.Range(0, 4).All(i => Achar<Label>(menu, l => l.Text == LinhaDoMundo(i)) != null);
+			string vegetaAntes = Jandirus.Server.GameServer.EscolhasDoProximoMundo[3];
+			bool perguntouOMundo = await Ate(AsQuatro, 5);
+			Label? linhaDoVegeta = Achar<Label>(menu, l => l.Text == LinhaDoMundo(3));
+			Button? mudar = linhaDoVegeta?.GetParent() is { } fileira ? Achar<Button>(fileira, b => b.Text == "Mudar") : null;
+			mudar?.EmitSignal(BaseButton.SignalName.Pressed);
+			bool mudouPeloBotao = mudar != null && await Ate(() => Jandirus.Server.GameServer.EscolhasDoProximoMundo[3] != vegetaAntes && AsQuatro(), 5);
+			if (Achar<Label>(menu, l => l.Text == LinhaDoMundo(3)) is { } novaDoVegeta && Ancestral<ScrollContainer>(novaDoVegeta) is { } rolDoMundo)
+			{
+				rolDoMundo.EnsureControlVisible(novaDoVegeta);
+				await Quadros(4);
+			}
+			Fotografar("ipecustos-7-aba-admin-proximo-mundo");
+			Conferir(perguntouOMundo, "N1. (o pedido 369) O CARTAO \"O PROXIMO MUNDO\" DA ZONA DE PERIGO PERGUNTA SOZINHO e mostra as quatro "
+					 + $"escolhas que o servidor tem [{string.Join(" ", Jandirus.Server.GameServer.EscolhasDoProximoMundo)}]");
+			Conferir(mudouPeloBotao, "N2. (o pedido 369) ...E O MUDAR DO PLANETA VEGETA TROCA A ESCOLHA NO SERVIDOR (pelo fio, o funil do admin) e "
+					 + $"o cartao se redesenha com a nova [botao {mudar != null}; antes {vegetaAntes}; agora "
+					 + $"{Jandirus.Server.GameServer.EscolhasDoProximoMundo[3]}]");
 			menu.Fechar();
 			await Quadros(3);
 		}

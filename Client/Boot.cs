@@ -1157,6 +1157,9 @@ public partial class Boot : Node2D
 		// (2026-10-23) A TELA DO KAI KAI: os planetas conhecidos, aberta pela lista que o servidor manda ao verbo sem destino. Vive montada
 		// e invisivel. Ver `TelaDoKaiKai`.
 		AddChild(new TelaDoKaiKai { Name = "KaiKai" });
+		// (2026-12-07, o pedido 312) A JANELA DE ESCOLHA DE UMA SKILL: o que o aperto nu da Telepathy (e das outras) mandava digitar no
+		// chat, aberta pela escolha que o servidor manda. Vive montada e invisivel. Ver `TelaDeEscolha`.
+		AddChild(new TelaDeEscolha { Name = "Escolha" });
 		// (2026-10-27) A TELA DO ESTUDO: os minijogos da Research Station (o pedido 120), aberta pelo `S2C.Estudo`. Vive montada e
 		// invisivel. Ver `TelaDoEstudo`.
 		AddChild(new TelaDoEstudo { Name = "Estudo" });
@@ -1166,6 +1169,10 @@ public partial class Boot : Node2D
 		AddChild(new TelaDeTreino { Name = "Treino" });
 		// A SAIDA DA MEDITACAO PROFUNDA: a faixa do alto da tela, que so aparece dentro de uma mente.
 		AddChild(new SaidaDaMente { Name = "SaidaDaMente" });
+		// (2026-12-11, o pedido 373) O ANUNCIO DO ADMIN NO MEIO DA TELA: a frase vermelha, o video e o som do anuncio. Vive montado, com a
+		// raiz apagada, e quem o acende e a fala do servidor no tom `Fala.AnuncioDoAdmin`. ANTES dos robos, la embaixo: no mesmo quadro ele
+		// soma o tempo antes da vigia da `--diagadmin`. Ver `AnuncioNaTela` (no AvisoUrgenteNaTela.cs).
+		AddChild(new AnuncioNaTela { Name = "AnuncioNaTela" });
 		// A FAIXA DA MINERACAO: logo acima do chat, so enquanto o corpo minera (o verb "Minerar"). Ver `PainelDeMineracao`.
 		AddChild(new PainelDeMineracao { Name = "Mineracao" });
 		// (2026-10-18) A BARRA DO COMBUSTIVEL: o mesmo canto, ao leme de uma nave com tanque (ou observando uma). Ver `PainelDeCombustivel`.
@@ -1971,6 +1978,11 @@ public partial class Boot : Node2D
 		// corpo e o de quem esta perto) e o mundo gerado do livro; fotos e contra-exemplos. Ver RoboDoKaiKai.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagkaikai") >= 0)
 			AddChild(new RoboDoKaiKai { Name = "RoboDoKaiKai" });
+		// --diagtelepatia (2026-12-07, o pedido 312): a JANELA DE ESCOLHA -- as mentes da Telepathy, a caixa da mensagem, o ESC, os graus do
+		// Expand_Body, as frases do Magic_Words, o Observe, a idade do Restore_Youth e a janela direta; fotos e contra-exemplos. Ver
+		// RoboDaTelepatia.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagtelepatia") >= 0)
+			AddChild(new RoboDaTelepatia { Name = "RoboDaTelepatia" });
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagestrelanegra") >= 0)
 			AddChild(new RoboDaEstrelaNegra { Name = "RoboDaEstrelaNegra" });
 		// --diagestatua (2026-10-22): o menu de criacao do set de esferas, com fotos e o contra-exemplo da forca dividida. Ver RoboDaEstatua.
@@ -2377,6 +2389,13 @@ public partial class Boot : Node2D
 		// do rodizio. Ver RoboDeTrilha.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagtrilha") >= 0)
 			AddChild(new RoboDeTrilha { Name = "RoboDeTrilha" });
+
+		// --diagfimdecombate (2026-12-12, o pedido 367): QUEM MATOU SAI DO COMBATE, no cliente. Um MODO da RoboDeTrilha (o mesmo diario de
+		// trocas de faixa): soca um alvo de bancada ate a tag subir, mata-o e confere que o espelho da tag cai na hora e que a musica de
+		// luta para pelo pacote do servidor (`S2C.FimDoCombate`), e nao pelo relogio. Precisa de `--host` (o palco e o servidor deste
+		// processo, `GameServer.TrilhaPalco.cs`). `--fimdecombatesurdo` e a contraprova: o cliente ignora o pacote, e a bancada reprova.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagfimdecombate") >= 0)
+			AddChild(new RoboDeTrilha { Name = "RoboDeTrilha", ModoFimDoCombate = true });
 
 		// --diagceu: bancada do CEU E DA LUA. Confere que a hora vem do servidor, que cada planeta
 		// corre o proprio dia e que a fase da lua vira no ANOITECER (e nao no meio da noite). Anda

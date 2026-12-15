@@ -117,6 +117,10 @@ public static class Assentamento
 		// senao o fantasma fica vermelho no mundo inteiro por um instante depois de cada viagem.
 		if (mapa == null) return RecusaDeAssento.Pode;
 
+		// (2026-12-15, o pedido 393) Uma obra particular nao pode tomar o interior ou a entrada publica.
+		if (mapa.SoleiraDoBairro(cx, cy)) return RecusaDeAssento.LugarOcupado;
+		if (mapa.CasaDoBairro(cx, cy) && (!mapa.Aberta(cx, cy) || (!mapa.Aberta(cx, cy - 1) && Bairros.CasaEm(zona.Name ?? "", cx, cy)?.Porta == (cx, cy))))
+			return RecusaDeAssento.LugarOcupado;
 		if (mapa.ServeDeChao(cx, cy)) return RecusaDeAssento.Pode;
 
 		// A ORDEM AQUI E A DA FRASE, e nao a do `ServeDeChao`: o jogador precisa ouvir o motivo mais

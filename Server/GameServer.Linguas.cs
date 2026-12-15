@@ -47,12 +47,15 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// (2026-11-01, o pedido 221) A LINGUA DO HABITANTE: *"faça npcs de cada planeta falar na lingua nativa deles"*. O NPC que mora num planeta
-	/// (o `Cidadao`: o habitante, o Rei Vegeta, o Patriarca, o Kaioshin) fala no say a nativa da raca dele, e cada ouvinte a le pela maestria
+	/// (o `Cidadao`: o habitante, o Rei Vegeta, o Patriarca) fala no say a nativa da raca dele, e cada ouvinte a le pela maestria
 	/// DELE -- e aprende ouvindo, como com a fala de uma pessoa. Nulo pra quem nao e habitante: chefe de saga, vilao, lutador de torneio,
 	/// soldado e bicho continuam na Galactica, e as almas do Outro Mundo e do Inferno tambem (nao sao de planeta nenhum).
+	/// (2026-12-09, o pedido 354) ...E O KAIOSHIN NAO: *"os kaioshins vao ser os unicos npcs q todos entendem oq eles falam pois eles
+	/// normalmente se comunicam pela lingua galatica ja q eles sao deuses"* -- a nativa dele e a dos Deuses se aprendem PEDINDO, pelo menu E.
 	/// </summary>
 	private static string? LinguaDoHabitante(ServerPlayer a) =>
-		a.Peer == null && a.Papel is { Tipo: Jandirus.Core.Npc.TipoDeNpc.Cidadao, Molde.Alma: false } ? Linguas.Nativas(a.Ficha).First() : null;
+		a.Peer == null && a.Papel is { Tipo: Jandirus.Core.Npc.TipoDeNpc.Cidadao, Molde: { Alma: false, Id: not Linguas.MoldeDoKaioshin } }
+			? Linguas.Nativas(a.Ficha).First() : null;
 
 	/// <summary>As linguas que o botao do chat oferece, na ordem em que ele as alterna: a Galactica, as nativas, a dos Deuses e as aprendidas inteiras.</summary>
 	private static List<string> LinguasQueFala(Fighter f)
@@ -153,6 +156,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void MandarLinguas(ServerPlayer pl)
 	{
+		EscutaDoPacoteDasLinguas?.Add(pl.Id);   // (2026-12-09, o pedido 354) antes da porta do Peer: o corpo da bancada nao tem tela
 		if (pl.Peer == null) return;
 		List<string> fala = LinguasQueFala(pl.Ficha);
 		List<string> todas = [.. fala, .. pl.Ficha.Linguas.Keys.Where(l => !fala.Contains(l)).OrderBy(l => l, StringComparer.Ordinal)];
@@ -208,5 +212,155 @@ public sealed partial class GameServer
 		MandarLinguas(pl);
 		Avisar(pl, "o seu cargo abre todas as línguas do universo: agora você fala cada uma delas por inteiro.");
 		GD.Print($"[server] {pl.Name} fala todas as linguas pelo cargo '{CargoDe(pl.Conta)}' (+{novas.Count})");
+	}
+
+	// =====================================================================
+	// (2026-12-09, o pedido 354) O NPC QUE ENSINA A LINGUA DELE -- o habitante (a nativa) e o Kaioshin (a nativa e a dos Deuses)
+	// =====================================================================
+	// O dono: *"e adicione uma opcoes em npcs ao qual eles possam assim como treinar spar com vc, ensinar a lingua natal deles assim como um
+	// player pode te ensinar [...] a chance do npc aceitar isso depende do karma e da reputacao naquele planeta"*. O botao, a chance e as
+	// falas moram em `Races.Linguas`; aqui ficam quem pede, quem ensina, a recusa do dia e a licao (a mesma do jogador: `Linguas.Ensinar`).
+
+	/// <summary>(`--linguasteste`) O DADO DO PEDIDO, de 0 a 1 (ensina quando fica abaixo da chance). Nulo em jogo: o `_rng`.</summary>
+	internal static double? DadoDaLinguaDoNpcDeTeste;
+
+	/// <summary>(`--linguasteste`) O DIA DO MUNDO da recusa e da comparacao. Nulo em jogo: o `DiaDoMundo` (24 minutos reais).</summary>
+	internal static long? DiaDaLinguaDeTeste;
+
+	/// <summary>(`--linguasteste`) Quem recebeu o pacote das linguas (`MandarLinguas`), antes da porta do Peer. Nulo em jogo.</summary>
+	internal static List<int>? EscutaDoPacoteDasLinguas;
+
+	/// <summary>
+	/// A RECUSA LEMBRADA ("assinatura|lingua" -> o dia do mundo do "nao"): no mesmo dia a mesma lingua nao se pede de novo a NPC nenhum --
+	/// sem isto, clicar ate o dado cair viraria a chance numa fila. So na memoria (um reinicio a esquece); a vaga reciclada a esquece
+	/// (`EsquecerAAssinaturaNoMundo`).
+	/// </summary>
+	private readonly Dictionary<string, long> _recusaDaLinguaDoNpc = new(StringComparer.Ordinal);
+
+	private static string ChaveDaRecusaDaLingua(string sig, string lingua) => $"{sig}|{lingua}";
+
+	/// <summary>A vaga perdeu (ou ganhou) um personagem: os "nao" que ele ouviu vao com ele (`GameServer.VagaReciclada.cs`).</summary>
+	private void EsquecerAsRecusasDaLingua(string sig)
+	{
+		foreach (string chave in _recusaDaLinguaDoNpc.Keys.Where(k => k.StartsWith(sig + "|", StringComparison.Ordinal)).ToList())
+			_recusaDaLinguaDoNpc.Remove(chave);
+	}
+
+	/// <summary>
+	/// O KAIOSHIN DE VERDADE: NPC do mundo do molde dos Kaioshins, vivo, sem posse e sem ser copia (a lembranca da mente tem `DonoDoClone`)
+	/// -- as mesmas exclusoes do `HabitanteDeAmizade`.
+	/// </summary>
+	private static bool EhOKaioshin(ServerPlayer o) =>
+		EhNpcDoMundo(o) && o.Papel?.Molde.Id == Linguas.MoldeDoKaioshin && o.DonoDoClone == 0 && o.CerebroDaPosse == null && !o.Ficha.dead;
+
+	/// <summary>O Kaioshin que a tecla E deste jogador alcanca agora: o mais perto, de pe, na caixa de dois tiles por eixo (como o habitante).</summary>
+	private ServerPlayer? KaioshinDaConversa(ServerPlayer pl)
+	{
+		ServerPlayer? melhor = null;
+		float perto = float.MaxValue;
+		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
+		{
+			if (o == pl || o.Ficha.KO || !AoAlcanceDaTeclaE(pl, o) || !EhOKaioshin(o)) continue;
+			float d = (o.Pos - pl.Pos).LengthSquared;
+			if (d >= perto) continue;
+			perto = d;
+			melhor = o;
+		}
+		return melhor;
+	}
+
+	/// <summary>
+	/// QUEM O CLIQUE DO "APRENDER A LINGUA" ACHA. Decide o menu que o apontador mostrou a este corpo: o do habitante (ou do amigo) e
+	/// respondido pelo habitante (`HabitanteDoClique`, com a folga), mesmo com um Kaioshin colado; o do Kaioshin, pelo Kaioshin ao alcance
+	/// ou -- o menu ja estava aberto e ele deu um passo -- pelo corpo apontado, ainda dentro da `Amizade.FolgaDoMenuAberto` (o molde do
+	/// `RivalDoClique`). Sem apontador deste corpo: o Kaioshin ao alcance e, senao, o habitante.
+	/// </summary>
+	private ServerPlayer? NpcQueEnsinaDoClique(ServerPlayer pl)
+	{
+		bool apontou = _divinoApontado.TryGetValue(pl.Id, out (ServerPlayer Quem, int Corpo, string Tipo) visto) && ReferenceEquals(visto.Quem, pl);
+		if (apontou && visto.Tipo is Jandirus.Core.Npc.Amizade.TipoDoHabitante or Jandirus.Core.Npc.Amizade.TipoDoAmigo) return HabitanteDoClique(pl);
+		if (KaioshinDaConversa(pl) is { } perto) return perto;
+		if (!apontou || visto.Tipo != Linguas.TipoDoKaioshin) return HabitanteDoClique(pl);
+		if (!_players.TryGetValue(visto.Corpo, out ServerPlayer? kai) || kai.Ficha.KO || !EhOKaioshin(kai)) return null;
+		float folga = Jandirus.Core.Tech.Interacoes.Alcance + Jandirus.Core.Npc.Amizade.FolgaDoMenuAberto;
+		return kai.Zone.Hash == pl.Zone.Hash && Math.Abs(kai.Pos.X - pl.Pos.X) <= folga && Math.Abs(kai.Pos.Y - pl.Pos.Y) <= folga ? kai : null;
+	}
+
+	/// <summary>
+	/// AS LINGUAS QUE ESTE NPC ENSINA A ESTE JOGADOR: a nativa dele (as duas, no meio-Saiyajin) e, no Kaioshin, a dos Deuses -- so as que o
+	/// jogador ainda nao sabe inteiras e em que nunca foi ensinado (a licao e uma por lingua: a de um jogador e a de um NPC sao a mesma).
+	/// </summary>
+	private static List<string> LinguasQueONpcEnsina(ServerPlayer npc, ServerPlayer pl)
+	{
+		IEnumerable<string> sabe = Linguas.Nativas(npc.Ficha);
+		if (EhOKaioshin(npc)) sabe = sabe.Append(Linguas.DosDeuses);
+		return [.. sabe.Where(l => Linguas.Maestria(pl.Ficha, l) < 1 && !pl.Ficha.LinguasEnsinadas.Contains(l))];
+	}
+
+	/// <summary>
+	/// "APRENDER A LINGUA" (a tecla E do habitante e do Kaioshin, `Forma.Lista`): sem argumento, a pergunta -- o servidor responde as linguas
+	/// que aquele NPC ensina a este jogador (`S2C.Escolhas`); com ela, o pedido. O NPC ocupado ou em luta nao ensina (a guarda do "Treinar").
+	/// A chance e do karma do corpo e da reputacao da conta com o povo do planeta em que o NPC NASCEU (`Linguas.ChanceDeEnsinar`); o "nao"
+	/// vale ate o fim do dia do mundo. A fala do NPC sai pelo `Falar` (o habitante na nativa dele, o Kaioshin na Galactica) e a narracao do
+	/// resultado pelo `Avisar` -- nenhuma diz numero, karma ou reputacao. A licao e a de um jogador (`Linguas.Ensinar`: +10% e 2x pra sempre).
+	/// </summary>
+	private void PedirALinguaAoNpc(ServerPlayer pl, string arg)
+	{
+		string? recusa = PorQueNaoConversa(pl);
+		ServerPlayer? npc = recusa == null ? NpcQueEnsinaDoClique(pl) : null;
+		// O NPC OCUPADO OU EM LUTA nao para pra dar aula: a mesma guarda do "Treinar" (`PedirOTreinoDeAmizade`), e nenhuma recusa se grava
+		if (npc != null && (TreinoDeAmizadeDe(npc) != null || npc.Rotina is { Afazer: Jandirus.Core.Ai.Afazer.Sparring } || PresaDoNpc(npc) != null))
+		{
+			Falar(npc, Protocol.Fala.Diz, "Agora não, estou ocupado.");
+			recusa = $"{npc.Name} está ocupado agora.";
+			npc = null;
+		}
+		if (npc == null)
+		{
+			Avisar(pl, recusa ?? Linguas.FraseSemNpcAoLado);
+			if (arg.Length == 0) MandarEscolhas(pl, Linguas.VerboPedirAoNpc, []);   // a pagina do menu nao fica "consultando..." pra sempre
+			return;
+		}
+		List<string> ensina = LinguasQueONpcEnsina(npc, pl);
+		if (arg.Length == 0)
+		{
+			MandarEscolhas(pl, Linguas.VerboPedirAoNpc, ensina.Select(Linguas.Rotulo));
+			if (ensina.Count == 0) Avisar(pl, string.Format(Linguas.FraseJaSabe, npc.Name));
+			return;
+		}
+		string? lingua = ensina.Find(l => Linguas.Rotulo(l) == arg);
+		if (lingua == null) { Avisar(pl, string.Format(Linguas.FraseNaoTemEssa, npc.Name)); return; }
+
+		// UMA RECUSA POR DIA (por personagem e por lingua, a qualquer NPC): o mesmo pedido no mesmo dia nem rola o dado
+		long hoje = DiaDaLinguaDeTeste ?? DiaDoMundo;
+		string chave = ChaveDaRecusaDaLingua(pl.Assinatura, lingua);
+		if (_recusaDaLinguaDoNpc.TryGetValue(chave, out long dia) && dia == hoje)
+		{
+			Falar(npc, Protocol.Fala.Diz, Sortear(Linguas.FalasDeOutroDia));
+			Avisar(pl, string.Format(Linguas.NarracaoDeOutroDia, npc.Name, Linguas.NomeDe(lingua)));
+			return;
+		}
+
+		// O POVO DO NPC: o planeta em que ele nasceu (o berco, a chave do Patriarca e do recrutamento); sem berco, o lugar onde ele esta
+		string povo = string.IsNullOrEmpty(npc.Berco.Natal) ? npc.Zone.Name ?? "" : npc.Berco.Natal;
+		double chance = Linguas.ChanceDeEnsinar(lingua, pl.Karma, ReputacaoDe(povo, pl.Conta));
+		double dado = DadoDaLinguaDoNpcDeTeste ?? _rng.NextDouble();
+		bool dosDeuses = lingua == Linguas.DosDeuses;
+		if (dado >= chance)
+		{
+			_recusaDaLinguaDoNpc[chave] = hoje;
+			Falar(npc, Protocol.Fala.Diz, Sortear(dosDeuses ? Linguas.FalasDaPurezaQueFalta : Linguas.FalasDaRecusa));
+			Avisar(pl, string.Format(Linguas.NarracaoDaRecusa, npc.Name, Linguas.NomeDe(lingua)));
+			GD.Print($"[server] lingua: {npc.Name} recusou ensinar {lingua} a {pl.Name} (chance {chance:0.##}, dado {dado:0.##}, povo {povo})");
+			return;
+		}
+
+		// O SIM: a fala dele, a licao (a mesma do jogador: +10% e 2x, uma por lingua) e a narracao
+		Falar(npc, Protocol.Fala.Diz, Sortear(dosDeuses ? Linguas.FalasDoEnsinoDosDeuses : Linguas.FalasDoEnsino));
+		Linguas.Ensinar(pl.Ficha, lingua);
+		Avisar(pl, string.Format(Linguas.NarracaoDoEnsino, npc.Name, Linguas.NomeDe(lingua)));
+		if (dosDeuses) ConferirALingua(pl);   // a licao que COMPLETA a dos Deuses liga a marca do Super Shenron na hora (o pedido 306)
+		MandarLinguas(pl);   // o cartao da aba Stats mostra a licao na hora
+		GD.Print($"[server] lingua: {npc.Name} ensinou {lingua} a {pl.Name} (chance {chance:0.##}, dado {dado:0.##}, povo {povo})");
 	}
 }

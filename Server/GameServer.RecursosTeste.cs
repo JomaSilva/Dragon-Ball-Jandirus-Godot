@@ -527,8 +527,9 @@ public partial class GameServer
 		DesejoDeDinheiro(pl, new SetDeEsferas { NomeDoDragao = "SHENRON" });
 		bool calado = _carteirasMandadas == antes && !CarteiraEmDia(pl);
 		VigiarAsCarteiras();
+		// (2026-12-09, o pedido 359) o set logo acima e um Shenron de 1 pedido (id 0, `Desejos` 1): a riqueza inteira das esferas comuns
 		AfirmarRc("o desejo de RIQUEZA ao dragao (que soma o zeni CALADO) e contado ao cliente pela vigia",
-				  pl.Ficha.Zeni == 5000 + Desejos.ZeniDoDesejo && calado && _carteirasMandadas == antes + 1 && CarteiraEmDia(pl),
+				  pl.Ficha.Zeni == 5000 + 3_000_000 && calado && _carteirasMandadas == antes + 1 && CarteiraEmDia(pl),
 				  $"zeni {pl.Ficha.Zeni:0}, pacotes +{_carteirasMandadas - antes}");
 
 		// ---- os recursos tambem (quem escrever neles por fora do contrato)

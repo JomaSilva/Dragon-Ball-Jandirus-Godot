@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dmqc4bjdbjyuy"
+path="res://.godot/imported/ALERTA DE RESENHA.mp3-e1f4417b2312e5948e6b1c543123dbab.mp3str"
+
+[deps]
+
+source_file="res://Assets/Sounds/Anuncio/ALERTA DE RESENHA.mp3"
+dest_files=["res://.godot/imported/ALERTA DE RESENHA.mp3-e1f4417b2312e5948e6b1c543123dbab.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

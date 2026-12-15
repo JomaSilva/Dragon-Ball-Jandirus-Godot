@@ -49,6 +49,10 @@ public static class AcoesDoDragao
 
 	public const string AceitarGuarda = "guarda_aceitar";
 	public const string RecusarGuarda = "guarda_recusar";
+	/// <summary>(2026-12-08, o pedido 324) DAR as Super Esferas de vez a quem esta ao lado, e as duas respostas de quem recebe.</summary>
+	public const string Doar = "doar";
+	public const string AceitarDoacao = "doacao_aceitar";
+	public const string RecusarDoacao = "doacao_recusar";
 
 	/// <summary>O porta-voz dizendo o pedido de quem emprestou.</summary>
 	public const string Pronunciar = "pronunciar";

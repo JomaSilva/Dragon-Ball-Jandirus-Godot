@@ -173,6 +173,7 @@ public partial class RoboDaLingua : Node
 		}
 		Checa("nenhum texto em portugues nas abas do menu P", sobrasDasAbas.Count == 0, Resumo(sobrasDasAbas));
 		await AFichaDaSkill(menu);
+		await OGuiaEmIngles(menu); // (2026-12-14, o pedido 376)
 		menu.Fechar();
 		await Quadros(3);
 

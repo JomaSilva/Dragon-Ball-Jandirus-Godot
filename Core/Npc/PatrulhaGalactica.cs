@@ -52,6 +52,12 @@ public static class PatrulhaGalactica
 
 	public static double Recompensa(int nivel) => Recompensas[Math.Clamp(nivel, 0, NivelMaximo)];
 	public static double MinutosDaPena(int nivel) => MinutosDePena[Math.Clamp(nivel, 0, NivelMaximo)];
+
+	/// <summary>
+	/// (2026-12-09, o pedido 338) O TETO DA PENA QUE O ADMIN POE (`admin_pena_do_preso`), em minutos contados de agora: um ano. Escolha
+	/// minha, a confirmar -- o dono pediu a pena "na unidade de minutos" e nao disse teto; o teto so guarda a conta dos milissegundos.
+	/// </summary>
+	public const double MinutosDaPenaDoAdmin = 525_600;
 	public static int QuantosPatrulheiros(int nivel) => Patrulheiros[Math.Clamp(nivel, 0, NivelMaximo)];
 	public static double Forca(int nivel) => ForcaDoPatrulheiro[Math.Clamp(nivel, 0, NivelMaximo)];
 
@@ -61,8 +67,16 @@ public static class PatrulhaGalactica
 	/// <summary>...e ao planeta pre-feito em que nunca o viu.</summary>
 	public const double SegundosNoPlanetaNovo = 60;
 
-	/// <summary>O folego entre um esquadrao derrotado e o proximo.</summary>
+	/// <summary>O folego entre um esquadrao derrotado e o proximo no nivel maximo (abaixo dele, ver <see cref="SegundosEntreOndas"/>).</summary>
 	public const double SegundosEntreEsquadroes = 120;
+
+	/// <summary>
+	/// (2026-12-09, o pedido 346) A ONDA DE CADA PERSONAGEM: depois que um esquadrao pousa (ou cai), o proximo so vem quando ela vence, e
+	/// quanto mais procurado, mais seguido -- 10 min no nivel 1, 8, 6, 4, e os 2 min de <see cref="SegundosEntreEsquadroes"/> no maximo.
+	/// Ela fica na ficha (`FichaDaPatrulha.ProximaOndaEm`): sair do planeta e voltar nao chama outra nave antes da hora (*"sair de um
+	/// planeta como namek e voltar sempre inciava uma nova wave da patrulha e a galera tava abusando disso"*).
+	/// </summary>
+	public static double SegundosEntreOndas(int nivel) => SegundosEntreEsquadroes * (NivelMaximo + 1 - Math.Clamp(nivel, 1, NivelMaximo));
 
 	/// <summary>A parte da recompensa de quem DENUNCIA (*"ganhar uma parte da recompensa (25%)"*) -- e de quem ENTREGA o corpo desmaiado (100%).</summary>
 	public const double ParteDaDenuncia = 0.25, ParteDaEntrega = 1.0;

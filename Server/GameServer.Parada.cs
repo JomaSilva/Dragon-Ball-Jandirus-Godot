@@ -100,7 +100,8 @@ public partial class GameServer
 
 	/// <summary>
 	/// A PARADA ESTA DERRUBANDO OS JOGADORES. Quem le e o que a parada PERDOA em quem ela derruba: hoje, a
-	/// recarga da fusao que ela mesma desfaz (`CobrarARecargaDeFusao`, em `GameServer.Fusao.cs`).
+	/// recarga da fusao que ela mesma desfaz (`CobrarARecargaDeFusao`, em `GameServer.Fusao.cs`) -- e (2026-12-09, os pedidos 351 e
+	/// 358) a linha da porta de cada um que ela derruba (`AnunciarAPorta`, em `GameServer.PortaDoLogin.cs`): a parada e calada.
 	/// </summary>
 	private bool _paradaEmCurso;
 

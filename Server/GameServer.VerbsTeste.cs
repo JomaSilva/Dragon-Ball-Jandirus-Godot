@@ -730,8 +730,9 @@ public sealed partial class GameServer
 			try
 			{
 				Ouvir(() => AbsorverAteOFimBio(novato));   // (2026-10-17) a execucao leva 5 s: o relogio anda ate ela se consumar
-				Checa("(defeito injetado: sem o portao) a prova de cima REPROVA -- o humano CONSOME a vitima, que era o que qualquer cliente mexido fazia",
-					  v1.Ficha.dead && novato.Ficha.AbsorbBP > bpAntes, $"morta {v1.Ficha.dead}, AbsorbBP {novato.Ficha.AbsorbBP:0}");
+				Checa("(defeito injetado: sem o portao) a prova de cima REPROVA -- o humano CONSOME a vitima (ela seca e some), que era o "
+					  + "que qualquer cliente mexido fazia",
+					  v1.Ficha.dead && v1.SumiuAbsorvido, $"morta {v1.Ficha.dead}, sumiu {v1.SumiuAbsorvido}");   // (o pedido 343) sem poder
 			}
 			finally { AbsorcaoSemPortaoDeTeste = false; }
 			novato.Ficha.AbsorbBP = bpAntes;
@@ -744,10 +745,12 @@ public sealed partial class GameServer
 			ServerPlayer v2 = Vitima("VitimaDoBio");
 			bio.Pos = palco;
 			bio.AlvoId = v2.Id;
+			double absorvidoDoBio = bio.Ficha.AbsorbBP;
 			Ouvir(() => AbsorverAteOFimBio(bio));
-			Checa("...e o BIO-ANDROIDE continua absorvendo: ao fim dos 5 s da execucao a vitima morre e o poder dela entra nele",
-				  v2.Ficha.dead && bio.Ficha.AbsorbBP > 0,
-				  $"morta {v2.Ficha.dead}, AbsorbBP {bio.Ficha.AbsorbBP:0}");
+			Checa("...e o BIO-ANDROIDE continua absorvendo: ao fim dos 5 s da execucao a vitima morre e some -- e nenhum poder entra "
+				  + "nele (o pedido 343)",
+				  v2.Ficha.dead && v2.SumiuAbsorvido && bio.Ficha.AbsorbBP == absorvidoDoBio,
+				  $"morta {v2.Ficha.dead}, sumiu {v2.SumiuAbsorvido}, AbsorbBP {absorvidoDoBio:0} -> {bio.Ficha.AbsorbBP:0}");
 			bio.Pos = estacionamento;
 			bio.AlvoId = 0;
 			v2.Pos = estacionamento + new Vec2(23 * T, 0);

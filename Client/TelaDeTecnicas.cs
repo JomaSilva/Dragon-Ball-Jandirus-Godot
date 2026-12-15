@@ -463,7 +463,8 @@ public partial class TelaDeTecnicas : CanvasLayer
 	/// A COR DO SEU KI -- `Blast_Color()` (`CharacterCreation.dm:152-164`), que no DM ficava escondido no
 	/// menu de Settings ("Aura and Blast Color"). O seletor TINGE a previa e as miniaturas ao vivo;
 	/// "Aplicar" manda `ca_cor R,G,B` e a cor que vale e a que volta no `PeerLook`. "Sortear" e o
-	/// `rand(0,255)` por canal da criacao. A aura e OUTRA cor, sorteada, e nao muda aqui (decisao do dono).
+	/// `rand(0,255)` por canal da criacao. (2026-12-11, o pedido 363) A AURA VEM JUNTO: ela segue a cor do ki (o dono: "Aura segue
+	/// o ki"), entao "Aplicar" e "Sortear" trocam as duas. O rotulo e a nota desta tela continuam falando so do ki.
 	/// </summary>
 	private void DesenharCorDoKi()
 	{

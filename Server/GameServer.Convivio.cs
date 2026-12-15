@@ -524,6 +524,10 @@ public partial class GameServer
 		// deixou de existir no instante seguinte.
 		// ==============================================================================
 		FusaoAoCair(vitima, morreu ? "o corpo fundido tombou" : "o corpo fundido foi derrubado");
+		// (2026-12-12, o pedido 367) QUEM MATOU SAI DO COMBATE -- so na morte, e no bicho nocauteado (o `BichoCaiu` o abate logo abaixo,
+		// sem voltar a este funil). Aqui: depois dos cortes da mente e dos treinos, antes do do bicho e do do mesmo IP (abater um bicho e
+		// matar alguem do mesmo IP tambem tiram). Ver `SairDoCombateAoMatar`.
+		if (morreu || EhAnimal(vitima)) SairDoCombateAoMatar(algoz, vitima);
 
 		// COM BICHO NO MEIO A DERROTA ACABA AQUI (2026-10-10): apanhar de um lobo nao da Zenkai nem acende o
 		// luto de quem viu, e abater um bicho nao e matar ninguem -- sem karma, sem convivio, sem sucessao. A fusao
@@ -564,6 +568,91 @@ public partial class GameServer
 		// suja a alma, matar um assassino a limpa -- e e este eixo que decide nove dos cargos
 		// reivindicaveis. So a MORTE conta, pelo mesmo motivo da sucessao. Ver `GameServer.Karma.cs`.
 		if (morreu) KarmaPorMatarJogador(vitima, algoz);
+	}
+
+	// =====================================================================
+	// (2026-12-12, o pedido 367) QUEM MATOU SAI DO COMBATE
+	// =====================================================================
+	/// <summary>
+	/// (2026-12-12, o pedido 367) Quem matou e saiu do combate neste quadro: o `S2C.FimDoCombate` dele sai no tique SEGUINTE, na primeira
+	/// linha do `TickCombate` (`MandarOsFinsDeCombate`) -- o porque esta no <see cref="SairDoCombateAoMatar"/>. Conjunto: quem mata dois
+	/// no mesmo quadro (uma explosao) recebe um aviso so.
+	/// </summary>
+	private readonly HashSet<ServerPlayer> _fimDoCombateAMandar = [];
+
+	/// <summary>
+	/// ============================ (2026-12-12, o pedido 367) QUEM MATOU SAI DO COMBATE ============================
+	/// O dono: *"ao matar um vilao ou npc ou jogador q vc estava em combate, vc automaticamente deveria sair do modo de combate e poder
+	/// se regenerar etc, pq atualmente mesmo se vc mata um vilao vc ainda fica combat tagged por um tempo e isso as vezes e chato"*.
+	/// Chamado pelo funil da derrota (`AoPerderALuta`) na MORTE da vitima, e no bicho nocauteado (o `BichoCaiu` o abate ali mesmo, sem
+	/// voltar ao funil). As regras, ao pe da letra (leituras minhas, a confirmar com o dono):
+	///   (a) so quem mata e JOGADOR (`EhJogador`) -- o "vc" do pedido: o NPC que mata segue com a tag, e o abate do companheiro ou do
+	///       clone nao tira a tag do dono (quem matou foi o NPC);
+	///   (b) so com a tag ligada -- "q vc estava em combate";
+	///   (c) NAO tira se OUTRO corpo de pe da mesma zona trocou golpe com ele, num sentido ou no outro, dentro da janela da troca (10 s,
+	///       <see cref="AindaBrigaComOutro"/>): quem ainda briga continua brigando;
+	///   (d) so a morte: o nocaute e a derrota nao letal de gente nao tiram.
+	/// Os tres relogios caem pelo `CombatState.SairDoCombate` (a cura passiva volta a valer na hora), e o cliente de quem matou e avisado
+	/// pelo `S2C.FimDoCombate`: o espelho da tag (`World._lutaAte`) cai e a musica de luta para.
+	///
+	/// O AVISO SAI NO TIQUE SEGUINTE, E NAO DAQUI. Este funil roda no `ResolverDesfecho`, ANTES do `AnunciarGolpe` -- e o `S2C.Hit`
+	/// cheio do golpe fatal, que sai depois pelo `ChannelReliable` + `ReliableOrdered`, rearma o espelho do cliente ao chegar. Mandado
+	/// daqui o aviso chegaria antes do golpe, e o golpe o desfaria; enfileirado, ele sai pelo MESMO canal e a MESMA entrega no tique
+	/// seguinte e chega depois de todo `S2C.Hit` do quadro -- inclusive o do golpe original que o contra-ataque fatal ainda anuncia, com o
+	/// morto de atacante. A ordem e do canal, e nao uma regra do cliente: ele continua um espelho. (A explosao, o Hakai e o G12 nao
+	/// mandam Hit nenhum, e a absorcao manda o dela antes do abate: a fila serve a todos sem caso especial.)
+	/// ==============================================================================================================
+	/// </summary>
+	private void SairDoCombateAoMatar(ServerPlayer algoz, ServerPlayer morto)
+	{
+		if (!EhJogador(algoz)) return;                              // (a) so o jogador que mata
+		if (algoz.Combate is not { EmCombate: > 0 } c) return;      // (b) so com a tag ligada
+		if (AindaBrigaComOutro(algoz, morto)) return;               // (c) quem ainda briga com outro continua brigando
+		if (!MatarNaoTiraOCombateDeTeste)                           // o defeito injetado da `--tiquedamorte` (a 9d): falso em jogo
+			c.SairDoCombate();
+		_fimDoCombateAMandar.Add(algoz);                            // o aviso sai no tique seguinte (`MandarOsFinsDeCombate`)
+		GD.Print($"[server] {algoz.Name} matou {morto.Name}: saiu do combate (pedido 367)");
+	}
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) A REGRA (c): OUTRO corpo de pe da mesma zona trocou golpe com quem matou -- ele bateu nesse outro, ou o
+	/// outro bateu nele -- dentro da janela da troca (`AtacouHaPouco`, `GainKnobs.SegundosDaTroca` = 10 s). A memoria e a do ganho pela
+	/// luta (`_ultimoAtaque`), que guarda o soco, a explosao e o tiro de ki (pelo `MarcarAgressao`), e cuja poda so tira o que ja passou
+	/// da janela. O morto nao conta; o morto de pe do Outro Mundo conta (so o cadaver fica de fora: `EhCadaver`).
+	/// </summary>
+	private bool AindaBrigaComOutro(ServerPlayer algoz, ServerPlayer morto)
+	{
+		foreach ((int agressor, int vitima) in _ultimoAtaque.Keys)
+		{
+			if (agressor != algoz.Id && vitima != algoz.Id) continue;
+			int outro = agressor == algoz.Id ? vitima : agressor;
+			if (outro == morto.Id || !_players.TryGetValue(outro, out ServerPlayer? o) || EhCadaver(o) || o.Zone.Hash != algoz.Zone.Hash) continue;
+			if (AtacouHaPouco(o, algoz) || AtacouHaPouco(algoz, o)) return true;   // a troca com ele esta viva
+		}
+		return false;
+	}
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) OS AVISOS DOS ABATES DO QUADRO ANTERIOR, na primeira linha do `TickCombate` -- ja depois de todo
+	/// `S2C.Hit` deles. So pra quem continua fora do combate: um golpe novo nesse meio rearmou a tag, e o cliente ja a tem pelo `S2C.Hit`
+	/// desse golpe.
+	/// </summary>
+	private void MandarOsFinsDeCombate()
+	{
+		if (_fimDoCombateAMandar.Count == 0) return;
+		foreach (ServerPlayer pl in _fimDoCombateAMandar)
+			if (pl.Combate is { EmCombate: <= 0 }) MandarOFimDoCombate(pl);   // nada o rearmou desde o abate
+		_fimDoCombateAMandar.Clear();
+	}
+
+	/// <summary>
+	/// (2026-12-12, o pedido 367) O `S2C.FimDoCombate`, sem corpo, so pro `Peer` de quem matou: o canal e a entrega do `S2C.Hit` cheio
+	/// (`ChannelReliable` + `ReliableOrdered`), que e o que garante Hit -> FimDoCombate no cliente.
+	/// </summary>
+	private void MandarOFimDoCombate(ServerPlayer pl)
+	{
+		pl.Peer?.Send(Protocol.Begin(Protocol.S2C.FimDoCombate), Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+		FimDoCombateMandadosDeTeste?.Add(pl.Id);   // a anotacao da familia 9 da `--tiquedamorte`: nula em jogo
 	}
 
 	// =====================================================================

@@ -265,9 +265,10 @@ public sealed partial class GameServer
 			// ==============================================================================================
 			case "skill_escolha": VerboEscolhaDeSkill(pl, arg); break;
 
-			// ESQUECER UMA SKILL COMPRADA, com reembolso e encolhimento da arvore -- o modo FORGET da
-			// janela do DM (`attemptforget` -> `refund` -> `treeshrink`). Mesmo canal e mesmo argumento
-			// da escolha unica, pelo mesmo motivo. Ver `VerboEsquecerSkill`.
+			// ESQUECER UMA SKILL, com o encolhimento da arvore -- o modo FORGET da janela do DM (`attemptforget`
+			// -> `refund` -> `treeshrink`), SEM o reembolso desde 2026-12-09 (o pedido 357: os Marcos so voltam
+			// pelo desejo de resetar as skills). Mesmo canal e mesmo argumento da escolha unica, pelo mesmo
+			// motivo. Ver `VerboEsquecerSkill`.
 			case "skill_esquecer": VerboEsquecerSkill(pl, arg); break;
 
 			// ============================ A TECLA DE UMA FORMA -- `forma <id>` ============================

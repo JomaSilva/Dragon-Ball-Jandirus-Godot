@@ -117,7 +117,7 @@ public partial class GameServer
 	/// </summary>
 	private bool ChefeParadoNaCena(ServerPlayer npc) =>
 		!ChefeAgeNaCenaDeTeste && EmCena(npc) && npc.SupernovaDesde == 0
-		&& npc.Papel is { EhChefe: true } papel && EhMoldeDeChefeDeSaga(papel.Molde.Id);
+		&& npc.Papel is { EhChefe: true } papel && (EhBroly(npc) || EhMoldeDeChefeDeSaga(papel.Molde.Id));   // (2026-12-15, o pedido 394) a estreia imobiliza
 
 	/// <summary>Este molde e o de um chefe que alguma saga da cadeia poe no mundo (os `"chefes"` das sagas no `npcs.json`)?</summary>
 	private bool EhMoldeDeChefeDeSaga(string molde) =>

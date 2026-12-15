@@ -196,6 +196,42 @@ public sealed partial class GameServer
 				  + (recusa.Length > 0 ? recusa : falas.LastOrDefault() ?? "nada"));
 			Checa("(o pedido 302) Q5b. ...e com as sete na mochila nao sobra esfera na tela dele pra pegar (a oitava do print, o \"8/7\")",
 				  aindaNaTela == 0, $"{aindaNaTela} esfera(s) ainda no chao da tela dele");
+
+			// ---- Q12. (2026-12-09, o pedido 350) o host GASTA os pedidos da copia DELE: as copias do B e do C e o Porunga do servidor seguem
+			// acesos. O dono: *"parece q quando um jogador usa as esferas no modo local, todas de todos os jogadores viram pedra"*. A leitura do
+			// codigo nao achou caminho do desejo de um pras copias dos outros (o desejo escreve so o set da invocacao dele); esta e a MEDIDA:
+			// os pedidos pelo funil de producao (`PedirDesejo`, o do `db_desejar`), e a tela do B e a do C montadas pelo pacote de producao
+			// (`PacoteDasEsferas`), como o `MandarEsferas` as mandaria -- os cacadores nao tem `Peer`, entao o pacote deles e montado aqui.
+			SetDeEsferas? minha = CopiaDe(pl, porunga), deB = CopiaDe(cacadorB, porunga), deC = CopiaDe(cacadorC, porunga);
+			bool montou = minha != null && deB != null && deC != null && _invocacoes.ContainsKey(minha.Id) && SetAtivo(deB) && SetAtivo(deC);
+			Checa("(montagem) Q12: as tres copias acesas e o Porunga da copia do host de pe", montou,
+				  $"host {minha?.Id}, B {deB?.Id}, C {deC?.Id}; o dragao do host de pe: {minha != null && _invocacoes.ContainsKey(minha.Id)}");
+			if (montou)
+			{
+				static (double, int, bool, int) Foto(SetDeEsferas s) => (s.AtivoEm, s.Pedidos, s.Inerte, s.Ciclo);
+				var (fotoB, fotoC, fotoP) = (Foto(deB!), Foto(deC!), Foto(porunga));
+				int radarB = SinaisDoRadar(cacadorB).Count, radarC = SinaisDoRadar(cacadorC).Count;
+				for (int k = 0; k < minha!.Desejos && _invocacoes.ContainsKey(minha.Id); k++) PedirDesejo(pl, "nada");
+				for (int i = 0; i < 3; i++) TickDasEsferas();
+				MandarEsferas(namek);
+				Checa("(montagem) Q12: os pedidos do host foram gastos, o dragao dele sumiu e a copia dele virou pedra",
+					  !SetAtivo(minha) && minha.Pedidos == minha.Desejos && !_invocacoes.ContainsKey(minha.Id), $"pedidos {minha.Pedidos}/{minha.Desejos}");
+				string Tela(ServerPlayer quem, SetDeEsferas dele, int radarAntes, out bool acesa)
+				{
+					List<CoisaNoFio> pacote = LerOFioDasEsferas(PacoteDasEsferas(namek, quem).CopyData());
+					List<CoisaNoFio> esferas = EsferasDoPacote(pacote);
+					int radar = SinaisDoRadar(quem).Count;
+					acesa = SetAtivo(dele) && SeteDeUmSet(esferas) && esferas.TrueForAll(c => c.Id / 10 == dele.Id && !c.Apagada)
+							&& pacote.Where(c => c.Tipo == Protocol.CoisaDeEsfera.Estatua).All(c => !c.Apagada) && radar == radarAntes;
+					return $"{ResumoDaTela(esferas)}, {esferas.Count(c => c.Apagada)} apagada(s); radar {radarAntes} -> {radar}";
+				}
+				string telaB = Tela(cacadorB, deB!, radarB, out bool acesaB), telaC = Tela(cacadorC, deC!, radarC, out bool acesaC);
+				Checa("(o pedido 350) Q12. **O DESEJO DO HOST NAO VIRA PEDRA AS ESFERAS DOS OUTROS**: o set do B e o do C intocados, as sete "
+					  + "acesas na tela de cada um, a estatua acesa e o radar com os mesmos sinais",
+					  acesaB && acesaC && Foto(deB!) == fotoB && Foto(deC!) == fotoC, $"B: {telaB}; C: {telaC}");
+				Checa("(o pedido 350) Q12b. ...nem o Porunga do servidor: o set de onde as copias nascem segue aceso e intocado",
+					  SetAtivo(porunga) && Foto(porunga) == fotoP, $"acorda em {porunga.AtivoEm - TempoDoMundo:0} s; pedidos {porunga.Pedidos}");
+			}
 			foreach (int aberta in _invocacoes.Keys.ToList()) FecharAInvocacao(aberta, "");
 			foreach (Esfera e in _esferas.Where(x => x.Portador == pl.Id)) PorNoChao(e, casa, namek);
 

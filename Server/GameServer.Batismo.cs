@@ -40,7 +40,7 @@ public partial class GameServer
 	private HashSet<string> NomesConhecidos()
 	{
 		if (_nomesConhecidos != null) return _nomesConhecidos;
-		var nomes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Terra", Espaco.NomeDoEspaco };
+		var nomes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Terra", Espaco.NomeDoEspaco, Sistemas.NomeDeVampa };   // (2026-12-15, o pedido 394) Vampa
 		foreach (PlanetaNoEspaco p in Espaco.PreFeitos()) { nomes.Add(p.Nome); nomes.Add(p.Nome.Replace('_', ' ')); }
 		if (_catalogo != null)
 			foreach (ZoneEntry e in _catalogo.Todas) { nomes.Add(e.Zona); nomes.Add(e.Zona.Replace('_', ' ')); }

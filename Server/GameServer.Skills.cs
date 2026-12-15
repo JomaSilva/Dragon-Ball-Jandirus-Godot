@@ -45,7 +45,7 @@ public partial class GameServer
 	}
 
 	/// <summary>Monta o livro de skills de quem entrou, do save ou do zero.</summary>
-	private static void PrepararSkills(ServerPlayer pl, CharacterSave? save)
+	private void PrepararSkills(ServerPlayer pl, CharacterSave? save)   // (2026-12-09, o pedido 333) sem `static`: o Makyo sai pelo `_skills`
 	{
 		pl.Livro = new SkillBook();
 		if (save is { Skills.Count: > 0 }) pl.Livro.Carregar(save.Skills);
@@ -94,6 +94,25 @@ public partial class GameServer
 		// presente, e a copia ensinada nao custou nada (`EnsinoDeSkill.Esquecer`). A raca e a ficha ja vieram do save (`ParaJogador`).
 		pl.KaiKaiTirado = pl.Livro.Sabe(EnsinoDeSkill.KaiKai) && !EnsinoDeSkill.AlcancaOKaiKai(pl.Race, pl.Ficha);
 		if (pl.KaiKaiTirado) pl.Livro.Esquecer(EnsinoDeSkill.KaiKai);
+		// (2026-12-08, o pedido 327) ...e o Saiyan Kai que esta regra deixava sem o Kai Kai (antes do pedido ela nao conhecia a classe) o
+		// recebe de volta, UMA vez: a marca fica gravada, e quem o esquecer depois nao o ganha de novo. O dono: *"faca com quem ja pediu
+		// recupere oq perdeu"*. Como ele o tinha (comprado, ensinado) nao ficou gravado em lugar nenhum: volta dado, sem marco.
+		bool saiyanKai = string.Equals(pl.Ficha.Class, Jandirus.Core.Forms.Catalogo.ClasseRose, StringComparison.Ordinal);
+		pl.KaiKaiDevolvido = saiyanKai && !pl.Ficha.KaiKaiDoCorpoDevolvido && !pl.Livro.Sabe(EnsinoDeSkill.KaiKai);
+		if (pl.KaiKaiDevolvido) pl.Livro.Dar(EnsinoDeSkill.KaiKai);
+		if (saiyanKai) pl.Ficha.KaiKaiDoCorpoDevolvido = true;
+		// (2026-12-08, o pedido 333) ...e as skills do MAKYO saem do livro de quem nao e Makyo. O dono: *"nenhuma skill de makyo deveria ser
+		// ensinavel"* e *"quem aprendeu isso sem ser makyo faca perder"*. Ser Makyo e alcancar a arvore racial dele: a raca, ou o sangue do
+		// bio (`EnsinoDeSkill.AlcancaOMakyo`). Sem marco, como o Kai Kai do 125: fora da raca elas so chegavam por licao, heranca ou
+		// presente, e nenhuma dessas portas cobra.
+		pl.MakyoTiradas = [];
+		if (_skills != null && !EnsinoDeSkill.AlcancaOMakyo(Jandirus.Core.Races.SangueDoBio.RacaComSangue(pl.Race, pl.Ficha)))
+			foreach (string path in pl.Livro.Aprendidas.ToList())
+				if (_skills.Get(path) is { } doMakyo && EnsinoDeSkill.DoMakyo(doMakyo))
+				{
+					pl.Livro.Esquecer(path);
+					if (!pl.MakyoTiradas.Contains(doMakyo.Nome)) pl.MakyoTiradas.Add(doMakyo.Nome);
+				}
 
 		MigrarRazao(pl, save);
 	}
@@ -119,6 +138,17 @@ public partial class GameServer
 			Avisar(pl, "o Kai Kai saiu do seu livro: desde a 0.5.2 ele é só de quem é Kai ou já despertou o God Ki -- desperte o God Ki e um Kai "
 					 + "pode te ensinar de novo.");
 		pl.KaiKaiTirado = false;
+
+		// (2026-12-08, o pedido 327) o Kai Kai devolvido ao Saiyan Kai -- ver `PrepararSkills`
+		if (pl.KaiKaiDevolvido)
+			Avisar(pl, "o Kai Kai voltou pro seu livro: o corpo de Saiyajin não apaga o que um Kaioshin sabe.");
+		pl.KaiKaiDevolvido = false;
+
+		// (2026-12-08, o pedido 333) as skills do Makyo que o login tirou de quem nao e Makyo -- ver `PrepararSkills`
+		if (pl.MakyoTiradas.Count > 0)
+			Avisar(pl, $"as habilidades do Makyo ({string.Join(", ", pl.MakyoTiradas)}) saíram do seu livro: elas são só de quem é Makyo e "
+					 + "não se ensinam mais.");
+		pl.MakyoTiradas.Clear();
 
 		foreach ((SkillsFechadas.Fechada skill, int devolvidos) in pl.SkillsQueFecharam)
 			Avisar(pl, $"a habilidade {skill.Nome} ainda não existe neste jogo (falta {skill.Falta}) e saiu do seu livro. "
@@ -688,9 +718,10 @@ public partial class GameServer
 	}
 
 	/// <summary>
-	/// `skill_esquecer <typepath>`: ESQUECE UMA SKILL COMPRADA E RECEBE OS MARCOS DE VOLTA -- o
-	/// `attemptforget` da janela de arvores do DM (`SkillTreesWindow.dm`, modo FORGET), que chama o
-	/// `refund()` (`trees.dm:93-98`) e, por ele, o `treeshrink()`.
+	/// `skill_esquecer <typepath>`: ESQUECE UMA SKILL -- o `attemptforget` da janela de arvores do DM (`SkillTreesWindow.dm`, modo FORGET),
+	/// que chama o `refund()` (`trees.dm:93-98`) e, por ele, o `treeshrink()`. DESDE 2026-12-09 SEM O REEMBOLSO (o pedido 357; o dono:
+	/// *"faca com q n de pra rembolsar milestone das skills somente se usar as esferas pra resetar as skills"*): a skill sai e a arvore
+	/// encolhe como no DM, e os Marcos so voltam pelo desejo de resetar as skills (<see cref="ResetarAsSkills"/>).
 	///
 	/// A CASCATA E AVISADA UMA A UMA: no DM cada skill que a arvore encolhendo leva junto sai com
 	/// "You don't have enough skill in [tree] to maintain [skill]!" (`trees.dm:125`). Sem o aviso
@@ -734,21 +765,20 @@ public partial class GameServer
 			return;
 		}
 
-		// SO O QUE FOI COMPRADO DEVOLVE MARCO (dono, 2026-10-11) -- e so ele cai com a arvore que encolhe: a skill
-		// herdada pela absorcao Namekuseijin, a que um admin deu e a que um degrau concedeu se esquecem aqui como
-		// qualquer outra, sem pagar (`SkillBook.FoiComprada`). O predicado cobre o que o livro nao sabe: o kit do
-		// cargo num save de antes da lista, que a cascata levaria pagando e o tique dos cargos devolveria.
-		bool comprada = DevolveMarcoAoEsquecer(pl, path);
+		// (2026-12-09, o pedido 357) NADA DEVOLVE MARCO AQUI -- o dono: *"faca com q n de pra rembolsar milestone das skills somente se usar
+		// as esferas pra resetar as skills"*. A skill comprada se esquece como a dada: sai do livro, a arvore encolhe e o que ela sustentava
+		// cai junto (`SkillBook.EsquecerSemReembolso`), e os Marcos ficam gastos -- so o desejo de resetar as skills os devolve. A cascata
+		// leva so o que foi comprado (`SkillBook.FoiComprada`), menos o kit do cargo num save de antes da lista: o tique dos cargos o
+		// devolveria. O jogador le por que a comprada nao devolveu, e por onde os Marcos voltam.
+		bool comprada = OResetDevolve(pl, path);
 		int antes = pl.Livro.MarcosLivres;
-		List<string> cascata = pl.Livro.EsquecerEReembolsar(_skills, path, RacaComSangue(pl), pl.Class, p => SkillQueNinguemComprou(pl, p));
-		int voltaram = pl.Livro.MarcosLivres - antes;
+		List<string> cascata = pl.Livro.EsquecerSemReembolso(_skills, path, RacaComSangue(pl), pl.Class, p => SkillQueNinguemComprou(pl, p));
 		Avisar(pl, comprada
-			? $"voce esquece {s.Nome} ({voltaram} marco(s) de volta)."
-			: $"voce esquece {s.Nome}. Ela nao devolve marco: voce nao a comprou"
-			  + (voltaram > 0 ? $" ({voltaram} marco(s) de volta pelo que caiu junto)." : "."));
+			? $"você esquece {s.Nome}. Ela não devolve marco: os Marcos de uma skill só voltam pelo desejo de resetar as skills, nas Esferas do Dragão."
+			: $"você esquece {s.Nome}. Ela não devolve marco: você não a comprou.");
 		foreach (string p in cascata)
 			Avisar(pl, $"sem isso voce nao sustenta {_skills.Get(p)?.Nome ?? p}, e a esquece junto.");
-		GD.Print($"[server] {pl.Name} esqueceu '{s.Nome}' (+{pl.Livro.MarcosLivres - antes} marcos, cascata: {cascata.Count})");
+		GD.Print($"[server] {pl.Name} esqueceu '{s.Nome}' (sem reembolso: {pl.Livro.MarcosLivres - antes} marcos, cascata: {cascata.Count})");
 
 		// O QUE A COMPRA TINHA SOMADO VOLTA -- o `before_forget()` (`savant.BP -= storedBP`,
 		// Bodybuilding.dm:98), pra skill esquecida E pra cascata que a arvore levou junto.
@@ -762,6 +792,51 @@ public partial class GameServer
 
 		AplicarPoderes(pl);
 		AplicarEfeitos(pl);   // reaplica os buffs sem a skill, recalcula as arvores e manda o pacote
+	}
+
+	/// <summary>
+	/// (2026-12-09, o pedido 357) O RESET DAS SKILLS -- o efeito do desejo "Resetar as skills" (`DesejoDeResetarAsSkills`), a unica porta
+	/// por onde um Marco gasto volta desde que o `skill_esquecer` parou de devolver. Esquece TODA skill que este corpo comprou com Marcos
+	/// (<see cref="OResetLeva"/>) e devolve o custo de cada uma pelo `SkillBook.EsquecerEReembolsar`; o que a arvore que encolhe leva
+	/// junto e do mesmo conjunto, e tambem paga. FICA o que ninguem comprou -- a ensinada, a herdada pela absorcao, a dada por admin ou
+	/// degrau, a emprestada pela fusao, o kit do cargo -- e a que nao se esquece (as formas; a One Hundred e a One Training, que o dono
+	/// tirou do reembolso em 2026-10-25). O que cada compra somou a ficha volta (`GanhoNaCompra.Desfazer`), como no esquecer.
+	/// </summary>
+	internal (List<string> Esquecidas, int Voltaram) ResetarAsSkills(ServerPlayer pl)
+	{
+		var esquecidas = new List<string>();
+		if (_skills == null || pl.Livro == null) return (esquecidas, 0);
+		int antes = pl.Livro.MarcosLivres;
+		foreach (string path in OResetLeva(pl))
+		{
+			if (!pl.Livro.Sabe(path)) continue;   // a cascata de uma anterior ja a levou (e pagou por ela)
+			esquecidas.Add(path);
+			esquecidas.AddRange(pl.Livro.EsquecerEReembolsar(_skills, path, RacaComSangue(pl), pl.Class, p => SkillQueNinguemComprou(pl, p)));
+		}
+		foreach (string path in esquecidas)
+		{
+			Dictionary<string, double> devolveu = GanhoNaCompra.Desfazer(pl.Ficha, pl.Livro, path);
+			if (devolveu.Count > 0)
+				Avisar(pl, $"{_skills.Get(path)?.Nome ?? path} levou embora: " + string.Join(", ",
+					devolveu.Select(kv => $"{NomesLegiveis.Campo(kv.Key)} -{kv.Value:0.##}")) + ".");
+		}
+		AplicarPoderes(pl);
+		AplicarEfeitos(pl);   // reaplica os buffs sem as skills, recalcula as arvores e manda o pacote
+		return (esquecidas, pl.Livro.MarcosLivres - antes);
+	}
+
+	/// <summary>
+	/// (2026-12-09, o pedido 357) O QUE O RESET LEVA, em ordem: as compradas com Marcos que se esquecem -- a pergunta do
+	/// <see cref="OResetDevolve"/> (comprada, nao ensinada, fora do kit do cargo). Vazia = o desejo e recusado sem gastar o pedido.
+	/// </summary>
+	private List<string> OResetLeva(ServerPlayer pl)
+	{
+		var leva = new List<string>();
+		if (_skills == null || pl.Livro == null) return leva;
+		foreach (string p in pl.Livro.Aprendidas)
+			if (_skills.Get(p) is { Arvore: false, Esquecivel: true } && OResetDevolve(pl, p)) leva.Add(p);
+		leva.Sort(StringComparer.Ordinal);
+		return leva;
 	}
 
 	/// <summary>
@@ -869,9 +944,8 @@ public partial class GameServer
 		// A CAUDA: o estado das arvores -- o RESULTADO do `growbranches()`, e nao os contadores -- e os
 		// VERBS ATIVOS (skill + degrau + casa), a MESMA lista que o `SabeTecnica` aceita: o que o menu
 		// mostra e o que o servidor executa nunca podem ser duas listas. O porque esta em
-		// `Protocol.PorEstadoDeSkills`. E, no fim, AS QUE NAO DEVOLVEM MARCO ao ser esquecidas -- a mesma pergunta
-		// que o `skill_esquecer` faz (`DevolveMarcoAoEsquecer`), pra o botao da ficha nao prometer o que este
-		// servidor nao paga.
+		// `Protocol.PorEstadoDeSkills`. E, no fim, AS QUE NAO DEVOLVEM MARCO ao ser esquecidas (desde o pedido 357,
+		// todas -- `SkillsSemReembolso`), pra o botao da ficha nao prometer o que este servidor nao paga.
 		Protocol.PorEstadoDeSkills(w, pl.Livro, TecnicasDe(pl), SkillsSemReembolso(pl));
 		return w;
 	}

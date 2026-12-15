@@ -113,4 +113,35 @@ public static class AbsorcaoMajin
 		if (emRecarga) return "seu corpo ainda esta se fechando sobre a ultima.";
 		return "";
 	}
+
+	/// <summary>
+	/// (2026-12-09, o pedido 343) O TETO: quem tem MAIS de 3x o poder BASE do Majin (o `Fighter.BP` dos dois: sem formas, sem o emprestado)
+	/// escapa sozinho; exatamente 3x ainda se absorve. O dono: *"se o npc ou jogador for mt mais forte (acima de 3x o bp base) vc n consegue
+	/// absorver ele, o jogo diz q ele escapa automaticamente de vc ao tentar absorver"*. So na absorcao do Majin -- o pedido 348: *"So pro
+	/// Majin"*; o bio que bebe pra perfeicao nao tem teto.
+	/// </summary>
+	public const double RazaoQueEscapa = 3;
+
+	public static bool Escapa(double bpDaVitima, double bpDoMajin) => bpDaVitima > RazaoQueEscapa * Math.Max(bpDoMajin, 1);
+
+	/// <summary>
+	/// (2026-12-09, o pedido 343) A DIGESTAO DO NPC DEVORADO -- o dono: *"se o npc for 1x a 3x seu bp base e vc absorver ele, o cooldown e de
+	/// 1 hora pra absorver outro npc ... se ele for mais fraco vai caindo de forma linear ate o cooldown de 2 minutos q seria o piso, absorver
+	/// player n tem cooldown"*. De 1x pra cima, 1 hora; abaixo, 60 min x a razao (0,5x = 30 min, 0,1x = 6 min), com o piso de 2 minutos
+	/// (ESCOLHA: a reta sai do zero e o piso a corta perto de 0,033x). Os dois poderes sao os BASE, medidos antes do banquete.
+	/// </summary>
+	public const long DigestaoMaximaMs = 3_600_000, DigestaoMinimaMs = 120_000;
+
+	public static long DigestaoDoNpcMs(double bpDoNpc, double bpDoMajin)
+	{
+		double r = Math.Max(bpDoNpc, 0) / Math.Max(bpDoMajin, 1);
+		if (r >= 1) return DigestaoMaximaMs;
+		return Math.Max(DigestaoMinimaMs, (long)Math.Round(DigestaoMaximaMs * r));
+	}
+
+	/// <summary>(2026-12-09, o pedido 343) As frases do teto e da digestao: {0} e o nome visivel; na digestao, os minutos que faltam (pra cima).</summary>
+	public const string FraseDaEscapada = "{0} é forte demais pra ser absorvido (mais de 3x o seu poder base): ele escapa sozinho.";
+	public const string FraseDaEscapadaPraVitima = "{0} tenta te absorver, mas você é forte demais -- você escapa sozinho.";
+	public const string FraseDaDigestao =
+		"seu corpo ainda está digerindo o último NPC: mais {0} min até poder devorar outro (um jogador você absorve quando quiser).";
 }

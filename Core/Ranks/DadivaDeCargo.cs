@@ -264,8 +264,11 @@ public static class DadivaDeCargo
 		// (Ultra Ego / Ultra Instinto) e verbs do proprio titulo, e isso ja tem dono em
 		// `Core/Forms/Disciplinas.cs` (`RankQueEnsina`) e no `GameServer.Disciplinas.cs`. Duplicar
 		// aqui daria duas fontes pra mesma verdade.
+		// (2026-12-08, pedido 319) ...com UMA excecao, que e skill de livro: o Atalho Sagrado, o unico caminho pro God Realm. O dono:
+		// "Somente cargo anjo poderia abrir o god realm". O Arconian Guardian continua com ele, mas so pro lado de Arconia (a porta e
+		// do verbo, `AtalhoSagradoG8`).
 		["godofdestruction"] = [],
-		["angel"] = [],
+		["angel"] = ["/datum/skill/rank/Holy_Shortcut"],
 	};
 
 	/// <summary>
