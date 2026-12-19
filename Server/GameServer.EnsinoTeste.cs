@@ -89,6 +89,8 @@ public partial class GameServer
 				Livro = new SkillBook(),
 			};
 			novo.Ficha.Class = "Normal";
+			novo.Ficha.bpConquistado417 = 75_000;
+			novo.Ficha.atividade417 = 7200;
 			PorNoMundo(novo);
 			novo.Ficha.Ki = novo.Ficha.MaxKi;
 			return novo;

@@ -21,6 +21,192 @@ namespace Jandirus.Core.Stats;
 /// </summary>
 public sealed partial class Fighter
 {
+    // (2026-12-16, o pedido 407) So a etapa e seu tempo vao no save. O servidor habilita o relogio na ficha do jogador.
+    // Nao ha marca de data: desligar, trocar de corpo ou receber varios golpes no mesmo tique nao cria horas de treino.
+    public int etapaDeTreino = -1;
+    public double segundosDeTreino;
+    private bool _treinoDeJogador;
+    private bool _atividadeNoPasse;
+
+    private static int EtapaPeloBp(double bp) => bp switch
+    {
+        < Forms.Catalogo.PortaSsj1 => 0,
+        < Forms.Catalogo.PortaSsj2 => 1,
+        < Forms.Catalogo.PortaSsj3 => 2,
+        < Forms.Catalogo.PortaSsj4 => 3,
+        _ => 4,
+    };
+
+    private static double PortaDeTreino(int etapa) => etapa switch
+    {
+        -1 => 0,
+        0 => Forms.Catalogo.PortaSsj1,
+        1 => Forms.Catalogo.PortaSsj2,
+        2 => Forms.Catalogo.PortaSsj3,
+        _ => Forms.Catalogo.PortaSsj4,
+    };
+
+    private static double DuracaoDeTreino(int etapa) => etapa switch { 0 => 24 * 3600, >= 1 and <= 3 => 32 * 3600, _ => 0 };
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double SegundosAteLiberarTreino => Math.Max(0, DuracaoDeTreino(etapaDeTreino) - segundosDeTreino);
+
+    // (2026-12-16, o pedido 407) Uma vez no save antigo, reconhecer a parte ja vencida. Nascer acima de uma porta
+    // dispensa as etapas de baixo, sem inventar tempo na atual. Regredir ou saltar de faixa tambem troca o relogio.
+    public void IniciarRitmoDeTreino(bool nascimento = false)
+    {
+        if (_treinoDeJogador && !nascimento) return;
+        _treinoDeJogador = true;
+        bool antigo = !nascimento && etapaDeTreino == -1;
+        int etapa = EtapaPeloBp(BP);
+        if (nascimento || etapaDeTreino != etapa || !double.IsFinite(segundosDeTreino)) segundosDeTreino = 0;
+        etapaDeTreino = etapa;
+        segundosDeTreino = Math.Clamp(segundosDeTreino, 0, DuracaoDeTreino(etapa));
+        if (antigo && etapa < 4) CreditarSalaOuLegado(BP, PortaDeTreino(etapa - 1));
+    }
+
+    private void AcompanharEtapa()
+    {
+        int atual = EtapaPeloBp(BP);
+        if (atual == etapaDeTreino) return;
+        etapaDeTreino = atual;
+        segundosDeTreino = 0;
+    }
+
+    // (2026-12-16, o pedido 407) Cada fracao da etapa treinada na Sala abate a mesma fracao do minimo fora.
+    // Creditar so o que entrou, sem recontar o BP ao sair e entrar outra vez.
+    private void CreditarSalaOuLegado(double depois, double antes)
+    {
+        int etapa = EtapaPeloBp(depois);
+        double inicio = PortaDeTreino(etapa - 1);
+        if (etapa != etapaDeTreino) { etapaDeTreino = etapa; segundosDeTreino = 0; }
+        if (etapa >= 4) return;
+        double parte = (depois - Math.Max(antes, inicio)) / (PortaDeTreino(etapa) - inicio);
+        segundosDeTreino = Math.Min(DuracaoDeTreino(etapa), segundosDeTreino + Math.Clamp(parte, 0, 1) * DuracaoDeTreino(etapa));
+    }
+
+    public void ContarTreino(double segundos)
+    {
+        if (!_treinoDeJogador || zoneMasteryMult > 1 || NeoTuffle || tuffle_bp_roubado > 0 || !(segundos > 0)) return;
+        AcompanharEtapa();
+        segundosDeTreino = Math.Min(DuracaoDeTreino(etapaDeTreino), Math.Round(segundosDeTreino + segundos, 6));
+    }
+
+    // (2026-12-16, o pedido 407) Chamada uma vez por ficha a 5 Hz. A troca inclui as pausas curtas de recuperacao.
+    public void PassoDoTreino(double segundos, bool emTroca)
+    {
+        bool treinou = _atividadeNoPasse || emTroca;
+        _atividadeNoPasse = false;
+        if (treinou) ContarTreino(segundos);
+    }
+
+    // (2026-12-16, o pedido 407) Nao mexe em BP existente nem no corte antes do Vegeta. Mesmo com o tempo completo
+    // um unico pagamento nao compra duas etapas. As portas sao de BP base, independentes da forma e da supressao.
+    private double LimitarAoTempoDeTreino(double ganho)
+    {
+        // (2026-12-16, o pedido 409) O tempo minimo corre desde o nascimento, inclusive com o corte da saga.
+        if (!(CorteDaSaga.Ligado || CorteDaSaga.DepoisDeVegeta) || ganho <= 0) return ganho;
+        AcompanharEtapa();
+        int limite = etapaDeTreino + (SegundosAteLiberarTreino > 0 ? 0 : 1);
+        if (limite >= 4) return ganho;
+        return Math.Min(ganho, Math.Max(0, PortaDeTreino(limite) - 1 - BP));
+    }
+
+    private double AplicarRitmoDeTreino(double ganho, bool ativo)
+    {
+        if (!_treinoDeJogador) return ganho;
+        AcompanharEtapa();
+        if (zoneMasteryMult > 1)
+        {
+            CreditarSalaOuLegado(BP + ganho, BP);
+            return ganho;
+        }
+        _atividadeNoPasse |= ativo;
+        // (2026-12-16, o pedido 409) Manter o percentual do administrador antes do Vegeta, respeitando a porta.
+        if (!CorteDaSaga.DepoisDeVegeta) return LimitarAoTempoDeTreino(ganho);
+        double fator = FatorDoPerfil407(Math.Min(etapaDeTreino, 3));
+        // (2026-12-16, o pedido 416) Reduzir o treino externo de todos os perfis ate 5 bilhoes, sem mudar o tempo minimo.
+        fator *= etapaDeTreino switch { 0 => 0.51, 1 => 0.58, 2 => 0.64, 3 => 0.65, _ => 1d };
+        double ajustado = Math.Min(ganho * fator, Math.Max(0, relBPmax - BP));
+        return LimitarAoTempoDeTreino(ajustado);
+    }
+
+    // (2026-12-16, o pedido 407) Fatores de treino por etapa do ensaio ep02 do pedido 405.
+    // O perfil e do corpo. Transformar ou suprimir o poder nao muda a linha da tabela.
+    private double FatorDoPerfil407(int etapa)
+    {
+        // VirarAndroide conserva a classe humana. A raca na ficha so muda de Human para Android ao relogar.
+        string raca = Race;
+        if (raca == "Human" && (AndroideAbsorcao || AndroideInfinito)) raca = "Android";
+        if (raca == "Android" && AndroideAbsorcao == AndroideInfinito) return 1;
+
+        // No Bio do tanque a amostra humana representa o corpo sem sangue Saiyajin, inclusive no save antigo.
+        if (Races.BioAndroids.EhBio(raca)) raca = Races.BioAndroids.Raca;
+        var (primeira, segunda, terceira, quarta) = (raca, Class) switch
+        {
+            ("Alien", "None") => (0.2892033733031071, 9.054251234734853, 13.810055671018835, 27.28637600831066),
+            ("Android", "Ancient Hermit") when AndroideAbsorcao => (0.06438535695541579, 3.2850164256384518, 2.541623897560502, 2.691130383986087),
+            ("Android", "Normal") when AndroideAbsorcao => (0.06394950508831465, 3.2622141228029937, 2.5365084454799263, 2.685718875799238),
+            ("Android", "Peak Human") when AndroideAbsorcao => (0.048135594231579544, 2.551437885298746, 1.9255441803319362, 2.0388122443059333),
+            ("Android", "Triclops Descendant") when AndroideAbsorcao => (0.10018237342564545, 4.9725267074134925, 3.7952284200327386, 4.018481422569809),
+            ("Android", "Ancient Hermit") when AndroideInfinito => (1.0, 3.018678878227099, 2.3899619088785933, 2.5305474009946987),
+            ("Android", "Normal") when AndroideInfinito => (1.0, 3.3241291150908854, 2.6344656979698295, 2.789433121042609),
+            ("Android", "Peak Human") when AndroideInfinito => (1.0, 2.0099743492687003, 1.5753168634199277, 1.6679830738496815),
+            ("Android", "Triclops Descendant") when AndroideInfinito => (1.0, 3.62969534350375, 2.860163341439225, 3.0284102494187874),
+            ("Arlian", "None") => (0.1643783593874556, 6.398752505056399, 7.40290852040935, 7.838391881761991),
+            (Races.BioAndroids.Raca, "" or "None") when bio_lab_born && !Races.SangueDoBio.TemSaiyajin(this) =>
+                (0.11012196683901425, 3.732005101012806, 5.577521569122444, 11.020258309708934),
+            (Races.BioAndroids.Raca, "" or "None") when bio_lab_born && Races.SangueDoBio.TemSaiyajin(this) =>
+                (0.12643751069987064, 2.1044082741680437, 2.595065492019474, 2.7477159599103294),
+            ("Demigod", "Demigod") => (0.08751806699588148, 2.197286814127961, 1.2239186682895715, 1.2959107472296212),
+            ("Demigod", "Genie") => (0.04507899677504206, 0.8747062298175885, 0.6862063154934733, 0.7267747130201866),
+            ("Demigod", "Ogre") => (0.042337184992809494, 1.005723543634808, 0.6341820094282291, 0.6714868335167475),
+            ("Demon", "None") => (0.011631332113806115, 1.2793105633235955, 1.4776301440891926, 1.5645504350525854),
+            ("Frost Demon", "Frost Demon") => (0.020830095538520034, 3.7757223087737204, 8.140092912907631, 16.083487634682836),
+            ("Frost Demon", "Mutant Frost Demon") => (1.0, 2.823796425204613, 4.772620205406374, 9.429919331385353),
+            ("Gray", "Gray") => (0.11834271487151049, 2.073696183745434, 2.0516211745022375, 2.1723068240826966),
+            ("Gray", "Hermano") => (0.11366914199778952, 1.9926348366381519, 1.9449399916428272, 2.0593477495771744),
+            (Races.Filhos.MeioSaiyajin, "Future Lineage") => (0.028272632154315667, 0.34198967994560214, 0.6369745106033694, 0.6744425257174205),
+            (Races.Filhos.MeioSaiyajin, "New Generation") => (0.060913266740146334, 0.7240698382354416, 1.2725132517710493, 1.3473651954154635),
+            (Races.Filhos.MeioSaiyajin, "Prodigial") => (0.1365761222741858, 1.6956018139946538, 2.239525084688603, 2.371261545384279),
+            ("Heran", "Epsilon") => (0.012181553962089642, 1.8348843579580647, 3.9784526954745827, 7.860772006151409),
+            ("Heran", "Low-Class") => (0.018231318911724564, 1.2964416374104946, 2.8558420079380094, 5.6426720042342),
+            ("Heran", "Omega") => (0.007505285095137509, 1.4410438655451032, 3.1160568856396993, 6.156815499822892),
+            ("Human", "Ancient Hermit") => (0.19942816680316244, 6.500946063915275, 9.535921481366492, 18.841383838900366),
+            ("Human", "Normal") => (0.16535337690175056, 5.432297722923706, 8.196573832339157, 16.195079198290113),
+            ("Human", "Peak Human") => (0.12645194250870223, 4.2856040084989395, 6.229383482658127, 12.308221049165565),
+            ("Human", "Triclops Descendant") => (0.19534482685339577, 6.360930756403546, 9.411617064240307, 18.595814419882586),
+            ("Kai", "Golden Apple") => (0.06836853430814556, 5.14055924188482, 2.562560866826908, 2.71329711690227),
+            ("Kai", "Normal") => (0.20356290617467382, 5.513820843360946, 2.635634257471951, 2.785916095216074),
+            ("Kanassa", "None") => (0.04184612132526942, 0.7813831541009357, 0.7725573388596206, 0.817903534369917),
+            ("Majin", "Corrupted Majin") => (0.0009523428828474426, 1.8052253526594395, 3.89088077517567, 7.687737124288449),
+            ("Majin", "Majin") => (0.017526736159930275, 3.669806930651218, 7.909682588707306, 15.628235373147009),
+            ("Makyo", "None") => (0.03166975816454131, 2.034961856330298, 2.364186734850953, 2.503254867232526),
+            ("Meta", "None") => (0.03885447867916002, 1.9534653156920925, 2.2777068723711387, 2.411688428196766),
+            ("Namekian", "Demon clan") => (0.13143159331479087, 4.403679712910226, 6.533739872763618, 12.909586464823038),
+            ("Namekian", "Dragon clan") => (0.1895075531866137, 6.212381708489827, 9.121514807424887, 18.022596235305244),
+            ("Namekian", "Warrior clan") => (0.06629485831202885, 2.246065283426301, 4.085203650303635, 8.071686860326068),
+            ("Saibaman", "None") => (0.06762087515298508, 3.5271157288566886, 4.089973421611635, 4.33056419294674),
+            ("Saiyan", "Elite") => (0.04538683591840641, 0.5656885286340347, 1.0221421463853646, 1.082267521445965),
+            ("Saiyan", "Legendary") => (0.023908015397517052, 0.04959483064372636, 0.07818016446445997, 0.16555812316347582),
+            ("Saiyan", "Legendary Primal Saiyan") => (0.017353398155917084, 0.3645523155704803, 0.4062717209716314, 0.43017051333800255),
+            ("Saiyan", "Low-Class") => (0.030626698200966394, 1.302355671158356, 2.40399427513143, 2.5454117654684123),
+            ("Saiyan", "Normal") => (0.04213745399715937, 0.533856106305254, 0.9810665783409978, 1.0387776754521152),
+            ("Saiyan", "Normal Primal Saiyan") => (0.047528520011635475, 0.5881155015419718, 1.0562009307202638, 1.11833010587746),
+            ("Saiyan", Forms.Catalogo.ClasseRose) when SaiyanLineage != "Primal Saiyan" =>
+                (0.037495180259538824, 0.4599643595861107, 0.8497722290487562, 0.8997588817986443),
+            ("Saiyan", Forms.Catalogo.ClasseRose) when SaiyanLineage == "Primal Saiyan" =>
+                (0.05376825766076533, 0.6479563861456827, 1.1539196006530756, 1.2217984442319225),
+            ("Shapeshifter", "None") => (0.046782769138046985, 2.9503565527775404, 3.4182642427940073, 3.6193421540602144),
+            ("Tsujin", "None") => (0.35430737252548467, 8.49643301045219, 4.666152760453673, 4.940641368899189),
+            ("Yardrat", "None") => (0.22805253616317814, 6.4911218989482045, 3.9358914299948857, 4.167422275455734),
+            // Fora dos perfis medidos, preservar a taxa anterior.
+            _ => (1.0, 1.0, 1.0, 1.0),
+        };
+        double perfil = etapa switch { 0 => primeira, 1 => segunda, 2 => terceira, 3 => quarta, _ => 1 };
+        return perfil * CorrecaoDeTreino417(raca, Class, etapaDeTreino, bio_lab_born && Races.SangueDoBio.TemSaiyajin(this));
+    }
+
     // =====================================================================
     // MARCOS
     // =====================================================================
@@ -79,26 +265,32 @@ public sealed partial class Fighter
     // =====================================================================
     // TREINO
     // =====================================================================
+    // (2026-12-15, o pedido 399) A trava pode desligar a camara entre a queda e o pagamento do treino.
+    // Guardar tambem o peso efetivo e o veto por excesso, que dependem da gravidade sentida na hora.
+    public readonly record struct CargaDeTreino(double Fator, double Peso, double Restricao, bool Excessiva);
+    public CargaDeTreino CargaAtualDoTreino() => new(FatorDaGravidade(), weight, BPrestriction, DemaisPraTreinar());
+
     /// <summary>
     /// Treinar (o verbo Train). O `mult` vem do laco: treinar bem, virando pra outra direcao
     /// a cada golpe, rende mais que socar o mesmo lado.
     /// </summary>
-    public void TrainGain(Random rng, double mult = 1)
+    public void TrainGain(Random rng, double mult = 1, CargaDeTreino? cargaDaLuta = null)
     {
-        if (DemaisPraTreinar()) return;   // (2026-10-23) peso acima de 8x o limite do corpo (2026-10-27: ou a gravidade acima de 4x a maestria): o T nao rende nada
+        var carga = cargaDaLuta ?? CargaAtualDoTreino();
+        if (carga.Excessiva) return;   // (2026-10-23) peso acima de 8x o limite do corpo (2026-10-27: ou a gravidade acima de 4x a maestria): o T nao rende nada
         if (mult == 0) mult = 1;
         mult *= GainKnobs.GlobalTrainGain * zoneGainMult * racialGanhoDeTreino;   // (v0.4.0) o Persistence -- `Fighter.racialGanhoDeTreino`
 
         // (2026-10-16) O LUGAR MULTIPLICA A ATIVIDADE: a gravidade efetiva na parcela da atividade, que ja levava o peso e a zona. E
         // o numero do painel -- ver `FatorDaGravidade`.
-        double lugar = FatorDaGravidade();
+        double lugar = carga.Fator;
 
         if (BP < relBPmax)
         {
             // empurraozinho pra quem esta comecando do zero absoluto
             if (BP < 10 && (KiUnlockPercent == 1 || DmMath.Prob(rng, 25)) && DmMath.Prob(rng, 10)) BP += 1;
 
-            double amount = BpGainBase() * GainKnobs.BPTick * TrainMod * Egains * weight * (1.0 / 9) * mult * lugar;
+            double amount = BpGainBase() * GainKnobs.BPTick * TrainMod * Egains * carga.Peso * (1.0 / 9) * mult * lugar;
 
             // (2026-12-10, o pedido 364) O ACUMULADOR ESCONDIDO DO DM SAIU DAQUI (o `tmp_activ_gains`, que o passe de T enchia e o golpe
             // seguinte pagava ate 25x): era ele o "aquecimento" que os jogadores sentiam. O de verdade e o `AquecimentoDoTreino`, no fim do arquivo.
@@ -107,9 +299,9 @@ public sealed partial class Fighter
             BP += GanhoDeAtividade(CapCheck(amount));
         }
 
-        if (DmMath.Prob(rng, 10)) maxstamina += 0.01 * weight;
+        if (DmMath.Prob(rng, 10)) maxstamina += 0.01 * carga.Peso;
         if (baseKi <= baseKiMax)
-            baseKi += KiCapCheck(0.001 * TrainMod * BPrestriction * KiMod * baseKiMax / Math.Max(baseKi, 1e-9));
+            baseKi += KiCapCheck(0.001 * TrainMod * carga.Restricao * KiMod * baseKiMax / Math.Max(baseKi, 1e-9));
     }
 
     /// <summary>Meditar. Rende menos por tick que treinar, mas nao custa folego.</summary>
@@ -144,7 +336,7 @@ public sealed partial class Fighter
     /// ela nao e um golpe, e com a maestria de gravidade e o folego de cada golpe a luta em gravidade acostumaria o corpo duas vezes mais depressa.
     /// (2026-12-06, o pedido 296) A reserva da luta contra NPC paga do mesmo jeito.
     /// </summary>
-    public void AttackGain(Random rng, double mult = 1, bool soOBp = false)
+    public void AttackGain(Random rng, double mult = 1, bool soOBp = false, bool recebido = false)
     {
         if (DemaisPraTreinar()) return;   // (2026-10-23) ...nem a luta
         if (mult == 0) mult = 1;
@@ -167,7 +359,9 @@ public sealed partial class Fighter
             // (2026-10-16) a gravidade multiplica a luta -- ver `FatorDaGravidade`. (2026-10-26) E o potencial nao pinga mais: o soco
             // GUARDA uma parte no banco -- ver `GanhoDeAtividade`.
             double lugar = FatorDaGravidade();
-            BP += GanhoDeAtividade(CapCheck(GainKnobs.BPTick * BpGainBase() * Etechnique * SparMod * Egains * weight * mult * lugar));
+            // (2026-12-16, o pedido 412) Sofrer golpes parado continua pagando o ganho antigo, mas nao tempo de atividade.
+            double pago = CapCheck(GainKnobs.BPTick * BpGainBase() * Etechnique * SparMod * Egains * weight * mult * lugar);
+            BP += GanhoDeAtividade(pago, ativo: !recebido && !soOBp);
         }
 
         if (!soOBp && DmMath.Prob(rng, 20)) maxstamina += 0.01 * weight;
@@ -237,7 +431,7 @@ public sealed partial class Fighter
     /// </summary>
     public void FlightGain()
     {
-        if (BP < relBPmax) BP += GanhoDeAtividade(CapCheck(BpGainBase() * GainKnobs.BPTick * (1.0 / 24)));
+        if (BP < relBPmax) BP += GanhoDeAtividade(CapCheck(BpGainBase() * GainKnobs.BPTick * (1.0 / 24)), ativo: false);
         if (baseKi <= baseKiMax)
             baseKi += KiCapCheck(0.001 * KiMod * baseKiMax / Math.Max(baseKi, 1e-9));
     }
@@ -303,7 +497,21 @@ public sealed partial class Fighter
     /// o Unlock o solta -- e e o que o dono pediu.
     /// ==========================================================================================================
     /// </summary>
-    public double GanhoDeAtividade(double ganho)
+    public double GanhoDeAtividade(double ganho) => GanhoDeAtividade(ganho, ativo: true);
+
+    // (2026-12-16, o pedido 417) Receber o premio nao e atividade. O relogio e a reserva do treino ficam intactos.
+    public double GanhoDaSaga417(double bruto)
+    {
+        if (!(bruto > 0) || !double.IsFinite(bruto) || BP >= relBPmax || zoneMasteryMult > 1 || NeoTuffle || tuffle_bp_roubado > 0) return 0;
+        if (_treinoDeJogador && LimitarAoTempoDeTreino(1) <= 0) return 0;
+        var (guardado, pausa, tempo) = (BPBuffer, Gaintimer, Buffertimer);
+        BPBuffer = 0;
+        try { return Math.Min(relBPmax - BP, GanhoDeAtividade(CapCheck(bruto), ativo: false)); }
+        finally { (BPBuffer, Gaintimer, Buffertimer) = (guardado, pausa, tempo); }
+    }
+
+    // (2026-12-16, o pedido 407) Flutuar parado rende o ganho do voo, mas nao preenche o relogio.
+    private double GanhoDeAtividade(double ganho, bool ativo)
     {
         if (ganho <= 0) return ganho;
         // (2026-10-29, o pedido 159) O NEO TUFFLE NAO GANHA BP FORA DO HOSPEDEIRO -- o dono: *"Neotuffles n poderiam ganhar bp fora do
@@ -312,6 +520,10 @@ public sealed partial class Fighter
         // copia que guarda o BP do roubo so cresce pelo dominio, ate o poder que o corpo tinha -- e 110% dele no dominio completo, o
         // adendo 201d (`GameServer.DominarOHospedeiro`).
         if (NeoTuffle || tuffle_bp_roubado > 0) return 0;
+        // (2026-12-16, o pedido 407) Guardar nos dois bancos somente o que de fato entrou no BP.
+        ganho = AplicarRitmoDeTreino(ganho, ativo);
+        if (_treinoDeJogador && ganho > 0 && double.IsFinite(ganho)) bpConquistado417 += ganho;
+        if (ganho <= 0) return 0;
         // (2026-10-26) E O BANCO DO ZENKAI, so pra quem tem sangue Saiyajin: de 5 a 15% do mesmo ganho (o DU). Ver `SoltarOZenkai`.
         if (HasZenkai())
             zenkaiGuardado += ganho * (GainKnobs.ZenkaiDoGanhoMin
@@ -372,6 +584,8 @@ public sealed partial class Fighter
     /// </summary>
     private double MaestriaDepoisDoPasso(double lento)
     {
+        lento *= 1 + PesoCampo417;
+        lento *= Treino417;
         if (GravMastered < GainKnobs.MaestriaRapidaAte)
         {
             double rapida = GravMastered + lento * GainKnobs.PressaDaMaestria;
@@ -423,7 +637,7 @@ public sealed partial class Fighter
         double wmult = weight > 1 ? weight : 1;
 
         // (2026-12-02, o pedido 281) ...e a IDADE depois do auge, que o `CapCheck` tambem paga (`GanhoDaIdade`).
-        return Math.Max(gmult, 0.01) * wmult * Math.Max(zoneGainMult, 0) * Math.Max(StamBPGainMod, 0) * GanhoDaIdade;
+        return Math.Max(gmult, 0.01) * wmult * Math.Max(zoneGainMult, 0) * Math.Max(StamBPGainMod, 0) * GanhoDaIdade * Treino417;
     }
 
     /// <summary>

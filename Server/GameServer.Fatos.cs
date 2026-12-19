@@ -74,7 +74,9 @@ public sealed partial class GameServer
 		if (PoeOvoAgora(pl)) f |= Fatos.PoeOvo;                             // `PorOvo`, Filhos.cs (2026-10-17)
 		if (ficha.bio_lab_born) f |= Fatos.BioDeLaboratorio;               // `VirarLarva`, Larva.cs (2026-10-17)
 		if (Jandirus.Core.Races.BioAndroids.EmLarva(ficha)) f |= Fatos.EmLarva;   // `AlternarEnterrar`, Larva.cs
-		if (ficha.bio_lab_born && ficha.bio_nucleo.Length == 0) f |= Fatos.NucleoPorEscolher;   // `EscolherNucleo`, Nucleo.cs (2026-10-17)
+		if (PodeEvoluirDemonio(pl)) f |= Fatos.EvolucaoDoDemonio;
+		// (2026-12-18, o pedido 448) O mesmo bloqueio do comando e da morte vale para os cinco botoes.
+		if (Jandirus.Core.Races.BioAndroids.PodeTerNucleo(ficha) && ficha.bio_nucleo.Length == 0) f |= Fatos.NucleoPorEscolher;
 		if (Jandirus.Core.Races.SkillsRaciais.AindaEscolhe(ficha) > 0) f |= Fatos.SkillDoDnaPorEscolher;   // `EscolherSkillDoDna`, SkillsDoDna.cs
 		if (TemAVoltaDoJuiz(pl)) f |= Fatos.VoltaDoOutroMundo;              // `AtravessarOOutroMundo`, TravessiaDoJuiz.cs (2026-10-19)
 		if (RitualDe(pl) != null) f |= Fatos.RitualDoKaioshin;              // `UsarVerboDoRitual`, RitualDoKaioshin.cs (2026-10-23): interrompe

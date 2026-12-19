@@ -7,7 +7,8 @@ using LiteNetLib.Utils;
 namespace Jandirus.Server;
 
 /// <summary>
-/// A VOLTA DO PLANETA -- chegar numa borda e sair pela oposta.
+/// (2026-12-18, o pedido 447) A regra antiga abaixo e referencia da prova historica V030.
+/// O jogador agora cruza pelo ValidateStep em AplicarInput. So a prova de 0.3.0 chama DarAVolta.
 ///
 /// ============================ DE ONDE VEM ============================
 /// Do proprio original, e nao de uma invencao: `turf/Other/Stars_Exit` (`NewTurfs.dm:33-53`).

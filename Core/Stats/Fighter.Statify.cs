@@ -69,6 +69,7 @@ public sealed partial class Fighter
         // multiplica `speedBuff`, que nasce em zero. Ver o cabecalho do canal em `Fighter.cs`.
         Rspeed = (Math.Max(speed, 0.1) * Math.Max(speedMod, 0.1) + Math.Max(speedBuff * Tspeed, 0.1))
                  * speedStyle * formaSpeed * racialSpeed * DmMath.Clamp(staminapercent * Ewillpower, 0.75, 1);
+        Rspeed *= Atributos417;
         Espeed = StatCurves.StatCap(Rspeed);
 
         if (!IsInFight) speedDIFF = 1;
@@ -109,6 +110,13 @@ public sealed partial class Fighter
                    * kiskillStyle * racialKiskill;
         Rmagiskill = (Math.Max(magiskill, 0.1) * Math.Max(magiMod, 0.1) + Math.Max(magiBuff + Tmagi, 0.1))
                    * Tmagimon * magiStyle;
+        Rphysoff *= Atributos417;
+        Rphysdef *= Atributos417;
+        Rtechnique *= Atributos417;
+        Rkioff *= Atributos417;
+        Rkidef *= Atributos417;
+        Rkiskill *= Atributos417;
+        Rmagiskill *= Atributos417;
 
         if (kiarmor > 0 && superkiarmor <= kiarmor * GlobalKiArmorMod) superkiarmor++;
         Esuperkiarmor = DmMath.Clamp(superkiarmor * superkiarmorMod, 0, 100);
@@ -186,7 +194,7 @@ public sealed partial class Fighter
 
         // Regeneracao de Ki: sempre passa por Ki Skill e pela MAIOR entre tecnica e esoterico. SEM O POTENCIAL (2026-10-22): no DM o
         // `hdnptlmod` entrava aqui direto e de novo pelo `MaxKi` (`master.dm:184`). DIVERGENCIA DECLARADA.
-        KIregen = kiregenMod * basekiregen * kiregenStyle * trueKiMod * Tkiregen
+        KIregen = Ki417 * kiregenMod * basekiregen * kiregenStyle * trueKiMod * Tkiregen
                   * Ekiskill * Math.Max(Emagiskill, Etechnique)
                   * (MaxKi / 100) * (statstamina * 5) * concealeddeBuff
                   * DmMath.Log(10, Math.Max(kigatheringskill, 10)) / 900;

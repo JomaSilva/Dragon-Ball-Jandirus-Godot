@@ -745,12 +745,11 @@ public sealed partial class GameServer
 			doMorto.Any(f => f.StartsWith("você morre.", StringComparison.Ordinal)) && a.RelogioDaMorte > 0, $"relogio da morte {a.RelogioDaMorte}");
 
 		// ---- o Enma ----
-		string ampulheta = "Enma Daioh: \"Sua ampulheta virou pela última vez -- morte de velhice não tem volta. Restam dois caminhos a essa alma: "
-						 + "reencarnar, ou um passe pra visitar os vivos como morto.\"";
+		string ampulheta = "A velhice encerrou esta vida. Você ainda pode reencarnar.";
 		EnmaNoChaoDaVelhice(a, 1);
 		a.Ficha.Zeni = 1_000_000_000;
 		List<string> ouviu = ParaVe(EntregasDaVelhice(() => Verbo(a, "enma_ouvir", "")), a);
-		AfirmarVe("(G4) NA MESA DO ENMA o morto de velhice ouve a fala nova, palavra por palavra: os dois caminhos que restam",
+		AfirmarVe("(G4) Na mesa do Enma o morto de velhice ouve a opcao de reencarnar, sem oferta de visita",
 			ContaVe(ouviu, ampulheta) == 1, Ultimos(ouviu));
 		List<string> pediu = ParaVe(EntregasDaVelhice(() => Verbo(a, "enma_reviver", "")), a);
 		AfirmarVe("(G5) ...e o 'Voltar a vida' o recusa: continua morto e o zeni fica todo",
@@ -759,9 +758,9 @@ public sealed partial class GameServer
 		b.Combate.Morrer(ignorarSeguro: true);
 		EnmaNoChaoDaVelhice(b, 2);
 		List<string> comum = ParaVe(EntregasDaVelhice(() => Verbo(b, "enma_ouvir", "")), b);
-		AfirmarVe("(G6) CONTROLE: o morto COMUM na mesma mesa NAO ouve a fala da ampulheta (ouve o preco)",
+		AfirmarVe("(G6) O morto comum na mesma mesa ouve o prazo de 15 minutos e a gratuidade da volta",
 			karmaLimpo && b.Ficha.dead && !b.Ficha.aged_out && !comum.Contains(ampulheta)
-			&& comum.Any(f => f.StartsWith("Enma Daioh lê a sua ficha", StringComparison.Ordinal)),
+			&& comum.Count(f => f.StartsWith("Enma revive de graça após 15 minutos. Faltam ", StringComparison.Ordinal)) == 1,
 			$"karma {b.Karma}, morto={b.Ficha.dead} | {Ultimos(comum)}");
 		Restaurar(b, reviver: true);
 

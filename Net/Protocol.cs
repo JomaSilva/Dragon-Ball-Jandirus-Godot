@@ -206,6 +206,7 @@ public static class Protocol
         /// <see cref="ClashTecla"/>. Quem sorteou a letra e quem diz se ela bate e o servidor --
         /// um byte de "acertei" seria o cliente ditando o ganho.
         /// </summary>
+        // (2026-12-17, o pedido 420) So na sala dos robos vem mais um int com a rodada da tecla.
         TreinoTecla = 27,
 
         /// <summary>
@@ -927,6 +928,11 @@ public static class Protocol
         /// (um byte de contagem e pares de texto e bool). Zero apaga o painel. Ver FioDasQuests.
         /// </summary>
         Quests = 192,
+
+        /// <summary>(2026-12-16, o pedido 403) Int do corpo, bool cancelada. A aparencia definitiva vem no PeerLook.</summary>
+        CenaDoDemon = 193,
+        Mundo412 = 194,
+        Vestes412 = 195,
 
         /// <summary>
         /// O QUE DA PRA LEVAR DE QUEM ESTA NOCAUTEADO AO MEU ALCANCE -- a resposta do verbo `saquear` (item 9b do
@@ -1752,6 +1758,7 @@ public static class Protocol
         /// pra o anel fechar) e <c>byte veredito</c> (0 letra nova, 1 o aperto anterior acertou, 2 errou).
         /// O veredito so pinta a tela. Quem somou o BP foi o servidor, no passe do treino.
         /// </summary>
+        // (2026-12-17, o pedido 420) So nos robos seguem mais tres int, rodada, pausa em ms e campo em x.
         TreinoFocado = 155,
 
         /// <summary>
@@ -2495,6 +2502,7 @@ public static class Protocol
         public string Nome;
         public byte Vida;       // 0-100
         public bool Decepado;
+        public bool Perdido;    // (2026-12-18, o pedido 438) Sem regeneracao, mesmo enquanto a ferida esta aberta.
     }
 
     /// <summary>
@@ -2515,7 +2523,8 @@ public static class Protocol
         for (int i = 0; i < partes.Count && i < 255; i++)
         {
             w.Put(partes[i].Nome);
-            w.Put((byte)(partes[i].Decepado ? 255 : partes[i].Vida));
+            // (2026-12-18, o pedido 438) 255 se volta, 254 se perdeu de vez. Mesmo byte, so no pacote do dono.
+            w.Put((byte)(partes[i].Decepado ? (partes[i].Perdido ? 254 : 255) : partes[i].Vida));
         }
     }
 
@@ -2527,9 +2536,7 @@ public static class Protocol
         {
             string nome = r.GetString(32);
             byte v = r.GetByte();
-            // 255 e a marca de DECEPADO, nao "vida 255": um membro que nao existe mais nao
-            // tem vida, e o boneco pinta ele de roxo em vez de verde
-            l.Add(new ParteState { Nome = nome, Vida = v == 255 ? (byte)0 : v, Decepado = v == 255 });
+            l.Add(new ParteState { Nome = nome, Vida = v >= 254 ? (byte)0 : v, Decepado = v >= 254, Perdido = v == 254 });
         }
         return l;
     }
@@ -2825,6 +2832,80 @@ public static class Protocol
         return new OfertaDeBebe(id, pai, mae, raca, linhagens, r.GetBool());
     }
 
+    // (2026-12-18, o pedido 430) Estas constantes entram na digital do protocolo. A aparencia anterior nao trazia o byte das tintas.
+    private const byte PrimariaJanemba = 1, SecundariaJanemba = 2;
+    // (2026-12-18, o pedido 448) Os dois bits baixos continuam sendo do Janemba. A constante muda a digital do protocolo.
+    private const int DeslocamentoBio448 = 2;
+
+    private static void PutPaleta448(NetDataWriter w, Appearance a, bool soBio)
+    {
+        int presentes = soBio ? 0 : ((a.CorJanemba.HasValue ? PrimariaJanemba : 0) | (a.CorJanemba2.HasValue ? SecundariaJanemba : 0));
+        Span<byte> mascara = stackalloc byte[Appearance.FormasBio448];
+        if (a.TemTintasBio448())
+            for (int forma = 0; forma < mascara.Length; forma++)
+            {
+                int m = 0;
+                for (int canal = 0; canal < Appearance.CanaisBio448(forma); canal++)
+                    if (a.CorBio448(forma, canal).HasValue) m |= 1 << canal;
+                mascara[forma] = (byte)m;
+                if (m != 0) presentes |= 1 << (DeslocamentoBio448 + forma);
+            }
+
+        w.Put((byte)presentes);
+        if (!soBio && a.CorJanemba is { } primaria) { w.Put(primaria.R); w.Put(primaria.G); w.Put(primaria.B); }
+        if (!soBio && a.CorJanemba2 is { } secundaria) { w.Put(secundaria.R); w.Put(secundaria.G); w.Put(secundaria.B); }
+        if ((presentes >> DeslocamentoBio448) == 0) return;
+        for (int forma = 0; forma < mascara.Length; forma++)
+        {
+            if (mascara[forma] == 0) continue;
+            w.Put(mascara[forma]);
+            for (int canal = 0; canal < Appearance.CanaisBio448(forma); canal++)
+                if (a.CorBio448(forma, canal) is { } c) { w.Put(c.R); w.Put(c.G); w.Put(c.B); }
+        }
+    }
+
+    private static bool GetPaleta448(NetDataReader r, Appearance a, bool soBio)
+    {
+        if (r.AvailableBytes < 1) return false;
+        int presentes = r.GetByte();
+        if (soBio && (presentes & (PrimariaJanemba | SecundariaJanemba)) != 0) return false;
+        if (r.AvailableBytes < 3 * System.Numerics.BitOperations.PopCount((uint)(presentes & (PrimariaJanemba | SecundariaJanemba)))) return false;
+        if ((presentes & PrimariaJanemba) != 0) a.CorJanemba = new Rgb(r.GetByte(), r.GetByte(), r.GetByte());
+        if ((presentes & SecundariaJanemba) != 0) a.CorJanemba2 = new Rgb(r.GetByte(), r.GetByte(), r.GetByte());
+        for (int forma = 0, bits = presentes >> DeslocamentoBio448; bits != 0; forma++, bits >>= 1)
+        {
+            if ((bits & 1) == 0) continue;
+            if (r.AvailableBytes < 1) return false;
+            int canais = r.GetByte();
+            if (canais == 0 || (canais >> Appearance.CanaisBio448(forma)) != 0) return false;
+            for (int canal = 0; canais != 0; canal++, canais >>= 1)
+            {
+                if ((canais & 1) == 0) continue;
+                if (r.AvailableBytes < 3) return false;
+                a.PintarBio448(forma, canal, new Rgb(r.GetByte(), r.GetByte(), r.GetByte()));
+            }
+        }
+        return true;
+    }
+
+    // (2026-12-18, o pedido 448) O verbo leva so as tintas: com os 39 canais ocupados sao 124 bytes (168 em Base64).
+    public static string PaletaBio448(Appearance a)
+    {
+        var w = new NetDataWriter();
+        PutPaleta448(w, a, true);
+        return Convert.ToBase64String(w.CopyData());
+    }
+
+    public static Appearance? LerPaletaBio448(string arg)
+    {
+        if (arg.Length == 0 || arg.Length > MaxArgDeVerbo) return null;
+        Span<byte> dados = stackalloc byte[MaxArgDeVerbo];
+        if (!Convert.TryFromBase64String(arg, dados, out int n) || Convert.ToBase64String(dados[..n]) != arg) return null;
+        var r = new NetDataReader(dados[..n].ToArray());
+        var a = new Appearance();
+        return GetPaleta448(r, a, true) && r.AvailableBytes == 0 ? a : null;
+    }
+
     /// <summary>Cor OPCIONAL: um byte de presenca antes. Ausente = a cor natural do sprite.</summary>
     public static void PutRgb(this NetDataWriter w, Rgb? c)
     {
@@ -2886,9 +2967,21 @@ public static class Protocol
         // "escrita e leitura andam no mesmo commit" do bloco acima. Ver `Appearance.CorKi`, que
         // explica por que a chama e o tiro nao podem compartilhar a cor.
         w.PutRgb(a.CorKi);
+
+        // (2026-12-18, o pedido 448) Um byte sem escolhas. Um por forma alterada e tres por cor, inclusive preto.
+        PutPaleta448(w, a, false);
     }
 
     public static Appearance GetAppearance(this NetDataReader r)
+    {
+        var a = r.GetAppearanceAntes430();
+        if (!GetPaleta448(r, a, false)) throw new System.IO.InvalidDataException();
+        return a;
+    }
+
+    // (2026-12-18, o pedido 430) A versao 1 de vistos.dat termina em CorKi, sem o byte de tintas do Janemba.
+    // Esta parte e comum aos dois formatos. A leitura do fio sempre exige o sufixo novo.
+    internal static Appearance GetAppearanceAntes430(this NetDataReader r)
     {
         var a = new Appearance
         {

@@ -47,6 +47,8 @@ public sealed class HospedeiroSalvo
     public Dictionary<string, int> SkillsEscolhas = [];
     public Dictionary<string, Dictionary<string, double>> SkillsGanhos = [];
     public int MarcosTotais, MarcosLivres, MarcosPorBp;
+    // (2026-12-15, o pedido 396) Ausente nos saves que misturavam saldo e compras do hospede com os da copia.
+    public bool MarcosDaPosse;
 
     public Jandirus.Core.Forms.LimiaresPessoais? Limiares;
     public List<int> FormasDespertadas = [], FormasEstreadas = [], PortasCortadas = [];
@@ -57,6 +59,7 @@ public sealed class HospedeiroSalvo
 /// <summary>Tudo que sobrevive ao logout de um personagem.</summary>
 public sealed class CharacterSave
 {
+    public Alma417 Alma417 = new();
     public string Nome = "";
     public string Raca = "";
     public string Planeta = "";
@@ -587,6 +590,11 @@ public sealed class CharacterSave
     /// de antes do pedido abre sem a marca: o Lendario que o admin deu antes dele conta como natural.
     /// </summary>
     public bool ClasseRaraDoAdmin;
+
+    // (2026-12-16, o pedido 412) O recibo do comercio acompanha a mesma gravacao do saldo e do estoque.
+    public string? ReciboCidade412;
+    public RegistroDeViagem417? Viagens417;
+    public int Tregua412;
 }
 
 /// <summary>
@@ -1485,7 +1493,12 @@ public sealed class AccountStore(string pasta)
     // =====================================================================
     // PONTE COM O JOGADOR VIVO
     // =====================================================================
-    public static CharacterSave DeJogador(ServerPlayer pl, long agora) => new()
+    public static CharacterSave DeJogador(ServerPlayer pl, long agora) =>
+        // (2026-12-17, o pedido 422) O duelo fica na sessao. No disco, guardar a porta de volta inclusive durante o combate.
+        MontarSave422(pl, agora, Arenas422.Eh(pl.Zone)
+            ? (ZoneKey.Premade("Earth"), pl.VoltaDaNave422 ?? default) : (pl.Zone, pl.Pos));
+
+    private static CharacterSave MontarSave422(ServerPlayer pl, long agora, (ZoneKey Zona, Vec2 Pos) lugar) => new()
     {
         Nome = pl.Name,
         Raca = pl.Race,
@@ -1509,6 +1522,7 @@ public sealed class AccountStore(string pasta)
         PoderDaRacaVersao = pl.PoderDaRacaVersao,       // (2026-10-21) idem, o poder de luta da raca -- ver `GameServer.MigrarPoderDaRaca`
         Visual = pl.Visual,
         Ficha = pl.Ficha,
+        Alma417 = pl.Alma417,
         Membros = pl.Combate != null ? GameServer.FotografarCorpo(pl.Combate) : [],
         Skills = pl.Livro != null ? [.. pl.Livro.Aprendidas] : [],
         SkillsEnsinadas = pl.Livro != null ? [.. pl.Livro.Ensinadas] : [],
@@ -1593,9 +1607,9 @@ public sealed class AccountStore(string pasta)
         MarcosTotais = pl.Livro?.MarcosTotais ?? 0,
         MarcosLivres = pl.Livro?.MarcosLivres ?? 0,
         MarcosPorBp = pl.Livro?.MarcosPorBp ?? 0,
-        Zona = pl.Zone.Name,
-        ZonaTipo = pl.Zone.Kind,
-        ZonaSeed = pl.Zone.Seed,
+        Zona = lugar.Zona.Name,
+        ZonaTipo = lugar.Zona.Kind,
+        ZonaSeed = lugar.Zona.Seed,
         Transe = TranseDe(pl),
         // O BERCO VOLTA PRO DISCO tal como veio. `ParaJogador` ja resolveu o "zero = deriva", entao
         // o que sai daqui e sempre um numero de verdade -- inclusive pro personagem antigo, que
@@ -1609,9 +1623,12 @@ public sealed class AccountStore(string pasta)
         // eles nao mudam depois de salvos (a mesa edita uma COPIA; ver `TecnicaCustomizada`).
         Customizadas = pl.Customizadas.Count > 0 ? [.. pl.Customizadas] : null,
 
-        X = pl.Pos.X,
-        Y = pl.Pos.Y,
+        X = lugar.Pos.X,
+        Y = lugar.Pos.Y,
         CriadoEm = pl.CriadoEm,
+        ReciboCidade412 = pl.ReciboCidade412 == "" ? null : pl.ReciboCidade412,
+        Viagens417 = pl.Viagens417,
+        Tregua412 = pl.Tregua412,
         VistoEm = agora,
         // (2026-12-11, o pedido 372) A MARCA DA CLASSE QUE O ADMIN DEU volta pro disco -- sem esta linha o primeiro autosave a apagaria, e o
         // Lendario do admin passaria a ocupar a vaga unica. Ver `CharacterSave.ClasseRaraDoAdmin`.
@@ -1699,6 +1716,7 @@ public sealed class AccountStore(string pasta)
         pl.Karma = Jandirus.Core.Social.Karma.Somar(Jandirus.Core.Social.Karma.Neutro, s.Karma);
 
         pl.Visual = s.Visual;
+        pl.Visual.SanearCoresBio448(s.Raca);
         // (2026-10-23) O BRINCO POTARA DE ROUPA SAI DO CORPO -- ele saiu do guarda-roupa (so enganava: roupa nao funde ninguem), e o da
         // mochila ja saiu no `Sanear` la de cima. Ver `Items.ParDePotara.TirarOsBrincosDeRoupa`.
         Jandirus.Core.Items.ParDePotara.TirarOsBrincosDeRoupa(pl.Visual);
@@ -1758,6 +1776,16 @@ public sealed class AccountStore(string pasta)
 
 
         pl.Ficha = s.Ficha;
+
+        // (2026-12-18, o pedido 430) Quem ja evoluiu apenas troca a folha. Nao executa a cena, o premio nem o desbloqueio outra vez.
+        if (pl.Race == "Demon" && Jandirus.Core.Races.EvolucaoDemonio.EhCorpoEvoluido(pl.Visual.Corpo))
+        {
+            pl.Visual.Corpo = Jandirus.Core.Races.EvolucaoDemonio.PrimeiroCorpo;
+            pl.Ficha.demon_evolved = true;
+            pl.Ficha.demon_can_evolve = false;
+        }
+
+        pl.Alma417 = s.Alma417 ?? new();
         pl.Class = s.Ficha.Class;
 
         // (2026-10-26) O POTENCIAL OCULTO DO SISTEMA ANTIGO SAI DO SAVE, uma vez: o banco do potencial (o do DU) comeca do zero pra quem vem
@@ -1831,6 +1859,12 @@ public sealed class AccountStore(string pasta)
         pl.Race = Jandirus.Core.Races.FormasDeFrost.Canonica(pl.Race);
         pl.Ficha.Race = pl.Race;   // o mesmo motivo: o divisor de idade e por raca
         Jandirus.Core.Races.FormasDeFrost.RenomearNaFicha(pl.Ficha);
+        // (2026-12-18, o pedido 448) Depois de ler a raca e os doadores, retirar o nucleo antigo apenas de quem traz sangue Majin.
+        if (pl.Ficha.bio_lab_born && !Jandirus.Core.Races.BioAndroids.PodeTerNucleo(pl.Ficha))
+        {
+            pl.Ficha.bio_nucleo = "";
+            pl.Ficha.bio_nucleo_usos = 0;
+        }
         // (2026-12-08, o pedido 327) a classe do corpo roubado gravada com o nome do DM ("Kaio") volta como "Saiyan Kai" -- nos dois campos
         // da ficha e no jogador (o `Genome.Build` busca os stats da classe pelo nome exato)
         pl.Ficha.Class = Jandirus.Core.Forms.Catalogo.ClasseCanonica(pl.Ficha.Class);
@@ -1843,6 +1877,9 @@ public sealed class AccountStore(string pasta)
             kiDivino.mastery = Math.Max(kiDivino.mastery, Jandirus.Core.Forms.DespertarDivino.MaestriaDoSangueDivino);
         pl.Pos = new Vec2(s.X, s.Y);
         pl.CriadoEm = s.CriadoEm;
+        pl.ReciboCidade412 = s.ReciboCidade412 ?? "";
+        pl.Viagens417 = s.Viagens417 ?? new();
+        pl.Tregua412 = s.Tregua412;
         // (2026-12-11, o pedido 372) a marca da classe que o admin deu, do disco pro corpo (o `DeJogador` a devolve). Ver
         // `CharacterSave.ClasseRaraDoAdmin`.
         pl.ClasseRaraDoAdmin = s.ClasseRaraDoAdmin;

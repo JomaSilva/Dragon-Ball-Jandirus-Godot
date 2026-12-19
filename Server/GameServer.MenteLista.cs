@@ -211,6 +211,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void VencerNaMente(ServerPlayer dono, ServerPlayer npc)
 	{
+		if (VitoriaDoReplay417(dono, npc)) return;
 		double fator = MenteOponentes.Fator(npc.Ficha.expressedBP, dono.Ficha.expressedBP);
 		double antes = dono.Ficha.BP;
 		int passes = (int)Math.Round(MenteOponentes.SegundosDeTreinoDaVitoria / SegundosPorFicha * fator);

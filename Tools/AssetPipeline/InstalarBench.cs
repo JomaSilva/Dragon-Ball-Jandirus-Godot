@@ -161,7 +161,6 @@ public static class InstalarBench
 		("Nav_System",                 false),   // tabela a mao (usr)
 		("Nuke",                       false),   // palpite: /obj/items
 		("Nutrient_Pill",              false),   // usr
-		("Omniwatch",                  false),   // usr
 		("PDA",                        false),   // palpite: /obj/items
 		("Pet_Food",                   false),   // palpite: /obj/items
 		("Pkball",                     false),   // usr

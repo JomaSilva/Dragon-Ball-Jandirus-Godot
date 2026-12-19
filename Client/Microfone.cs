@@ -469,8 +469,8 @@ public partial class Microfone : Node
 		if (Foco.AtalhosMudos) return false;
 		porOnde = RadioDoScouter.ParaOndeVai(
 			Boot.Config.VozApertarParaFalar,
-			Godot.Input.IsActionPressed(Teclas.NomeNoMotor("falar_voz")),
-			Godot.Input.IsActionPressed(Teclas.NomeNoMotor("falar_radio")),
+			Teclas.Segura417("falar_voz"),
+			Teclas.Segura417("falar_radio"),
 			cli.Atributos.Tem(Protocol.Poder.Scouter));
 		return porOnde != RadioDoScouter.Destino.Nenhum;
 	}

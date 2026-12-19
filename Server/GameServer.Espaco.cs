@@ -141,7 +141,7 @@ public partial class GameServer
 		// Ver o cabecalho de `GameServer.Sol.cs`.
 		TickDoSol(pl, Protocol.TickSeconds);
 
-		if (Espaco.PlanetaSob(SeedDoUniverso, pl.Pos) is not { } destino) return;
+		if (PousoDaRota417(pl) is not { } destino) return;
 
 		// ============================ EM PLANETA MORTO NAO SE POUSA ============================
 		// E o `if(P.isDestroyed) return` do `testPlanetbump` (`Planets.dm:178`), e e ELE que faz a

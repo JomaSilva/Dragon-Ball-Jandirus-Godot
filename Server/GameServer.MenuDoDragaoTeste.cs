@@ -577,6 +577,21 @@ public partial class GameServer
 				Aprender(raditz, "/datum/skill/training");
 				Checa("(357) (montagem) o Raditz COMPROU a Basic Training com o marco que tinha", raditz.Livro.FoiComprada("/datum/skill/training"));
 				DragaoPara(raditz);
+				// (2026-12-15, o pedido 401) A janela e o pedido cru concordam, inclusive se o nivel mudou depois de abrir o menu.
+				bool RecusouTratado401(double nivel, string motivo)
+				{
+					raditz.Ficha.techskill = nivel;
+					raditz.Ficha.techXp = 0;
+					var oferta = MenuDe(raditz).Entrada("tecnologia");
+					Mandar(raditz, "db_desejar", "tecnologia");
+					return oferta is { Pode: false } && oferta.Motivo.Contains(motivo, StringComparison.Ordinal) && set.Pedidos == 0
+						&& _invocacoes.ContainsKey(set.Id) && raditz.Ficha.techskill == nivel && raditz.Ficha.techXp == 0;
+				}
+				Checa("M401.1. a zero o menu explica a recusa e o pedido direto conserva a invocacao", RecusouTratado401(0, "nível 0"));
+				DragaoPara(raditz);
+				Checa("M401.2. a 100 o menu explica o limite e o pedido direto conserva a invocacao", RecusouTratado401(100, "100"));
+				raditz.Ficha.techskill = 1;
+				DragaoPara(raditz);
 				string[] semPergunta = [.. MenuDe(raditz).Entradas.Where(e => !e.Acao && e.Pode && !e.TemPergunta).Select(e => e.Id)];
 				// (v0.3.0) "Liberar o meu potencial" era de toda raca, e o Saiyajin o via aceso. (2026-10-29) Ele entrou no "Poder" (o pedido
 				// 156): o laco abaixo pede o poder, que solta o banco do potencial. (O "Aumentar o meu potencial" saiu em 2026-10-26.)
@@ -670,6 +685,30 @@ public partial class GameServer
 
 				// ---- (2026-10-29, o pedido 168) O PEDIDO PRA OUTRA PESSOA: um conhecido online (a aba People)
 				raditz.Social.Fotografar(piccolo.Assinatura, piccolo.Name, piccolo.Race, "Male", 25, NowMs());
+				// (2026-12-15, o pedido 401) O nivel do destinatario decide a escolha e o servidor confere de novo no clique.
+				var antes401 = (raditz.Ficha.techskill, raditz.Ficha.techXp, piccolo.Ficha.techskill, piccolo.Ficha.techXp);
+				raditz.Ficha.techskill = 100;
+				raditz.Ficha.techXp = 0;
+				piccolo.Ficha.techskill = 1;
+				piccolo.Ficha.techXp = 0;
+				DragaoPara(raditz);
+				var oferta401 = MenuDe(raditz).Entrada("tecnologia");
+				bool presente401 = Pedir(raditz, "tecnologia", resposta: piccolo.Name);
+				Checa("M401.3. mesmo no teto posso pedir Tecnologia para um conhecido que ainda aprende",
+					oferta401 is { Pode: true } && oferta401.Escolhas.Exists(c => c.Rotulo == ParaMim && !c.Pode && c.Nota.Contains("100"))
+					&& oferta401.Escolhas.Exists(c => c.Rotulo == piccolo.Name && c.Pode) && presente401 && set.Pedidos == 1
+					&& (piccolo.Ficha.techXp > 0 || piccolo.Ficha.techskill > 1) && raditz.Ficha.techskill == 100 && raditz.Ficha.techXp == 0);
+				raditz.Ficha.techskill = 1;
+				piccolo.Ficha.techskill = 100;
+				piccolo.Ficha.techXp = 0;
+				DragaoPara(raditz);
+				oferta401 = MenuDe(raditz).Entrada("tecnologia");
+				Mandar(raditz, "db_desejar", $"tecnologia #{piccolo.Id}");
+				Checa("M401.4. se o conhecido ja atingiu 100 a escolha dele apaga e o comando nao gasta o pedido",
+					oferta401 is { Pode: true } && oferta401.Escolhas.Exists(c => c.Rotulo == ParaMim && c.Pode)
+					&& oferta401.Escolhas.Exists(c => c.Rotulo == piccolo.Name && !c.Pode && c.Nota.Contains("100"))
+					&& set.Pedidos == 0 && _invocacoes.ContainsKey(set.Id) && piccolo.Ficha.techskill == 100 && piccolo.Ficha.techXp == 0);
+				(raditz.Ficha.techskill, raditz.Ficha.techXp, piccolo.Ficha.techskill, piccolo.Ficha.techXp) = antes401;
 				DragaoPara(raditz);
 				EntradaDoDragao? riqueza = MenuDe(raditz).Entrada("dinheiro");
 				bool perguntaPraQuem = riqueza is { Pode: true, Pergunta: "Pra quem?" }
@@ -1029,6 +1068,19 @@ public partial class GameServer
 				  MenuDe(falante, QualDragao.Super) is { DePe: false } esperando && esperando.Entradas.Count(e => !e.Acao) == 0
 				  && esperando.Entrada(AcoesDoDragao.Pronunciar) is { Pode: false } pr && pr.Motivo.Contains("ainda não disse", StringComparison.Ordinal));
 
+			// (2026-12-15, o pedido 401) O procurador nao pode gastar as sete se o pedinte chegou ao teto depois de registrar.
+			double nivel401 = mudo.Ficha.techskill;
+			mudo.Ficha.techskill = 0;
+			Verbo(mudo, "sdb_pedido", "tecnologia");
+			bool semRegistro401 = _pedidoDoBenef.Length == 0;
+			mudo.Ficha.techskill = 1;
+			bool registrou401 = Pedir(mudo, "tecnologia", null, QualDragao.Super) && _pedidoDoBenef == "tecnologia";
+			mudo.Ficha.techskill = 100;
+			var voz401 = MenuDe(falante, QualDragao.Super).Entrada(AcoesDoDragao.Pronunciar);
+			Checa("M401.5. o Super nao registra Tecnologia sem ganho e revalida um registro anterior antes de pronunciar",
+				semRegistro401 && registrou401 && voz401 is { Pode: false } && voz401.Motivo.Contains("100")
+				&& QuantasSupersTem(falante.Assinatura) == SuperEsferas.Total);
+			mudo.Ficha.techskill = nivel401;
 			pediu = Pedir(mudo, "sdb_riqueza", null, QualDragao.Super);
 			Checa("REGISTRAR O PEDIDO pela janela (quem emprestou escolhe): fica gravado, e a linha passa a dizer que e o registrado",
 				  pediu && _pedidoDoBenef == "sdb_riqueza" && MenuDe(mudo, QualDragao.Super).Entrada("sdb_riqueza") is { Pode: true } reg

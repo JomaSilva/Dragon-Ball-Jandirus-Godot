@@ -224,7 +224,8 @@ public partial class PlanetaProcedural : Planeta
 		// dos mapas pre-feitos, pelo mesmo motivo: o custo de um tilemap e por celula MONTADA, e um
 		// mundo inteiro montado de uma vez engasga a entrada e nunca mais devolve a memoria.
 		var fonteDoTerreno = new FonteDoTerreno(Terreno, _chao, _cobertura);
-		_pintor = new PintorDePedacos(this, fonteDoTerreno);
+		// (2026-12-18, o pedido 447) Nave, mente e bolso usam planta injetada. A volta e so para os planetas da seed.
+		_pintor = new PintorDePedacos(this, fonteDoTerreno, TerrenoPronto == null ? new Vector2I(Largura, Altura) : default);
 		int lado = fonteDoTerreno.Lado;
 		_pintor.Pintou += p => AvisarPedaco(p, lado);
 		_pintor.Urgente(CentroInicial ?? PontoDeChegada);

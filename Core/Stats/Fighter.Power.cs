@@ -70,6 +70,10 @@ public sealed partial class Fighter
 	/// </summary>
 	public static bool MediaDoAbsorvidoComoAntesDeTeste;
 
+	// (2026-12-16, o pedido 412) So a expressao durante a luta muda. O BP base e o teto nunca viram premio da liga.
+	[System.Text.Json.Serialization.JsonIgnore]
+	public double PoderDaLiga412;
+
 	public void PowerLevel(double gravBalance = 1, long agoraMs = 0)
 	{
 		if (BP == 0) return;
@@ -273,6 +277,7 @@ public sealed partial class Fighter
 		// (o RABO PRESO e condicao do corpo como as outras: sai do pico pela mesma divisao -- `raboPresoMod`)
 		peakexBP = Math.Max(expressedBP / Math.Max(AgeDiv * deBuff * statusBuff * gravDiv * raboPresoMod * gosmaNoMapaMod, 1e-9), expressedBP);
 
+		if (PoderDaLiga412 > 0 && !KO) expressedBP = peakexBP = PoderDaLiga412;
 		Egains = HBTCMod * Trainmult * bgains * tgains * tailgain;
 		if (isHV && BoostActive && BoostMult != 0) Egains *= BoostMult;
 	}
@@ -432,7 +437,7 @@ public sealed partial class Fighter
 	/// O lugar e o do pedido 297; o criterio dele (ate o nivel do SSJ1 de cada personagem) saiu.
 	/// </summary>
 	public double BpGainBase() =>
-		GainKnobs.LinearGainBase * Math.Max(BPMod, 0.1) * bp_milestone_mult
+		GainKnobs.LinearGainBase * Math.Max(BPMod, 0.1) * bp_milestone_mult * Treino417
 		* CorteDaSaga.Fator;
 
 	/// <summary>

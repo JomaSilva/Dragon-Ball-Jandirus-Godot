@@ -60,6 +60,77 @@ public partial class GameServer
 	/// <summary>O id do Ouvinte (0 = nao ha).</summary>
 	internal int PalcoTele_Ouvinte() => _ouvinteDoPalcoTele?.Id ?? 0;
 
+	// (2026-12-16, o pedido 403) O tique libera a skill. A janela e a troca de corpo usam a rede de verdade.
+	internal System.Action PalcoTele_Demonio(int id)
+	{
+		var p = _players[id];
+		var f = p.Ficha;
+		var antes = (p.Race, f.Race, f.ParentRace, p.Visual, f.BP, f.demon_can_evolve, f.demon_evolved);
+		p.Race = f.Race = f.ParentRace = "Demon";
+		p.Visual = new() { Corpo = 3, Cabelo = "Bald" };
+		f.BP = 1_000_000;
+		f.demon_can_evolve = f.demon_evolved = false;
+		AplicarForma(p);
+		ReapresentarAparencia(p);
+		return () =>
+		{
+			(p.Race, f.Race, f.ParentRace, p.Visual, f.BP, f.demon_can_evolve, f.demon_evolved) = antes;
+			p.CorpoDemonioAConfirmar = p.CorpoAoEvoluir = 0;
+			p.CenaSegundos = p.FormaSegundos = 0;
+			AplicarForma(p);
+			ReapresentarAparencia(p);
+			Persistir(p);
+		};
+	}
+
+	// (2026-12-16, o pedido 406) A bancada so arma a skill e acha espaco. O pacote do cliente e que deve fazer o salto.
+	internal (Vec2 De, Vec2 Destino, System.Action Devolver) PalcoTele_Piscar(int id)
+	{
+		ServerPlayer p = _players[id];
+		var f = p.Ficha;
+		Vec2 de = p.Pos;
+		Vec2 destino = de;
+		var mapa = MapaDoSalto(p.Zone);
+		int alcance = Math.Min(2, ZanzorangeG10(f));
+		for (int n = alcance; n > 0 && destino.Equals(de); n--)
+		foreach (Vec2 lado in new[] { new Vec2(-1, 0), new Vec2(1, 0), new Vec2(0, -1), new Vec2(0, 1) })
+		{
+			Vec2 perto = de + lado * (n * ZoneCollision.TileSize);
+			if (mapa != null && (MoveRules.Occupied(mapa, perto) || MoveRules.PathOccupied(mapa, de, perto))) continue;
+			destino = perto;
+			break;
+		}
+		bool sabia = p.Livro.Sabe(PathDoZanzoken);
+		if (!sabia) p.Livro.Dar(PathDoZanzoken);
+		var antes = (f.Ki, f.zanzoDesligado, p.Visual.Corpo, p.AlvoId);
+		p.AlvoId = 0;
+		f.Ki = f.MaxKi;
+		f.zanzoDesligado = false;
+		MandarSkills(p, forcar: true);
+		var ouvinte = _ouvinteDoPalcoTele;
+		Vec2 onde = ouvinte?.Pos ?? de;
+		if (ouvinte != null) CravarPosicao(ouvinte, de + new Vec2(0, 8 * ZoneCollision.TileSize));
+		return (de, destino, () =>
+		{
+			if (!sabia) p.Livro.Esquecer(PathDoZanzoken);
+			(f.Ki, f.zanzoDesligado, p.Visual.Corpo, p.AlvoId) = antes;
+			if (ouvinte != null) CravarPosicao(ouvinte, onde);
+			CravarPosicao(p, de);
+			ReapresentarAparencia(p);
+			MandarSkills(p, forcar: true);
+		});
+	}
+
+	internal bool PalcoTele_Chegou(int id, Vec2 destino) =>
+		_players.TryGetValue(id, out var p) && Vec2.Distance(p.Pos, destino) < 1 && p.Visual.Corpo == 111;
+
+	internal void PalcoTele_Folha(int id, int indice)
+	{
+		ServerPlayer p = _players[id];
+		p.Visual.Corpo = indice;
+		ReapresentarAparencia(p);
+	}
+
 	/// <summary>Chegou ao Ouvinte alguma entrega com este trecho? (a telepatia chega como aviso: `Mandar` -> `EscutaDeEntregas`)</summary>
 	internal bool PalcoTele_OuvinteOuviu(string trecho) =>
 		_ouvinteDoPalcoTele is { } o

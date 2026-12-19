@@ -1342,6 +1342,12 @@ public partial class GameServer
 	/// </summary>
 	private void OndeEsteCorpoPodeAcordar(ServerPlayer pl)
 	{
+		// (2026-12-17, o pedido 422) Sem a volta no save, usar a chegada da Terra. Se ela caiu, o teste de zona morta abaixo vale tambem.
+		if (Arenas422.Eh(pl.Zone))
+		{
+			pl.Zone = SpawnZone;
+			pl.Pos = PontoDeNascimento(pl.Zone);
+		}
 		if (pl.Zone.Kind == ZoneKey.KindPremade && _catalogo?.Get(pl.Zone) == null
 			&& !Espaco.EhEspaco(pl.Zone))
 		{

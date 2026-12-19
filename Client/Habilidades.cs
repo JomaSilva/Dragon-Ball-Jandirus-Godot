@@ -297,6 +297,13 @@ public static class Habilidades
 
 		DoDna();
 
+		// (2026-12-16, o pedido 403) A tecla abre a escolha, nunca confirma uma mudanca permanente.
+		Verbos.Registrar(new Verbo(
+			"Evoluir",
+			Verbos.Skills,
+			"Evolua para Janemba e ganhe 1 milhão de BP base. Você só pode evoluir uma vez.",
+			() => GameClient.Instance?.SendHabilidade("evoluir")) { Chave = "hab:evoluir" });
+
 		DosAbsorvidosDoMajin();
 
 		// SO O NAMEKUSEIJIN. Era `"Namekian" or "Majin" or "BioAndroid" or "Shapeshifter"`, e as tres
@@ -661,9 +668,7 @@ public static class Habilidades
 	/// **CADA UM E DE QUEM O TEM** (dono, 2026-10-10: *"verb de fusao namek"* na tela de um Saiyajin era
 	/// poluicao). A Danca aparece pra quem a aprendeu, a Namekuseijin pra quem e de Namek, e os tres botoes
 	/// de resposta so com o convite na mesa -- o estado que decide ("ha convite?", "estou no volante?")
-	/// viaja agora nos fatos (`S2C.Fatos`). Os dois portoes de CIRCUNSTANCIA (mesma raca, poder proximo)
-	/// continuam sendo frase de recusa: quem sabe a Danca e convida a pessoa errada ouve por que. Ver
-	/// `GameServer.Fusao.PorQueNaoFunde`.
+	/// viaja agora nos fatos. (2026-12-16, o pedido 412) O servidor exige poder proximo e a skill nos dois.
 	///
 	/// **A POTARA NAO TEM VERB**: ela e o ITEM. Clicar nos brincos na mochila e o gesto, e o menu de
 	/// acoes do inventario ja monta o botao sozinho a partir do `ItemDef.AcoesDoItem`.
@@ -678,8 +683,8 @@ public static class Habilidades
 		Verbos.Registrar(new Verbo(
 			"Dança da Fusão",
 			Verbos.Aprendizado,
-			"Convida quem está na sua frente pra Dança da Fusão. Vocês DOIS precisam saber a dança, "
-			+ "ser da mesma raça (meio-Saiyajin conta como Saiyajin) e ter poder aparente parecido -- "
+			"Convida quem está na sua frente pra Dança da Fusão. Qualquer raça pode participar. "
+			+ "Os dois precisam saber a dança e ter poder aparente parecido -- "
 			+ $"o mais fraco tem que expressar pelo menos {Jandirus.Core.Social.Fusao.LimiarDeProximidade * 100:0}% "
 			+ "do mais forte.\n\nSe ele aceitar, os dois fazem a coreografia: "
 			+ $"{Jandirus.Core.Social.Fusao.LetrasDaDanca} letras cada um. Acertando tudo, a fusão sai "

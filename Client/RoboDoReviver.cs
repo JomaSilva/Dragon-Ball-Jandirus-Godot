@@ -35,10 +35,8 @@ public partial class RoboDoReviver : Node
 	private bool _ouvindo;
 
 	/// <summary>O dono, 2026-10-23: o botao da mesa com o preco novo. LITERAL de proposito -- ver o R1 no cabecalho.</summary>
-	private const string RotuloDoDono = "Voltar à vida (200.000 zeni)";
-
-	/// <summary>Os 200 mil do dono e mais cinco: o Enma tem de aceitar e deixar os cinco.</summary>
-	private const double ZeniNaMesa = 200_005;
+	private const string RotuloDoDono = "Voltar à vida após 15 minutos";
+	private const double ZeniNaMesa = 0;
 
 	private void Checa(string oque, bool passou, string detalhe = "")
 	{
@@ -79,7 +77,7 @@ public partial class RoboDoReviver : Node
 		if (!pronto || GameClient.Instance is not { } cli || Servidor.Instance is not { } srv
 			|| MenuDeInteracao.Instancia is not { } e || MenuJogo.Instancia is not { } menu)
 			return;
-		GD.Print("[dreviver] ===== A VOLTA PAGA NA TELA: 200 MIL E SEM DEBUFF (2026-10-23) =====");
+		GD.Print("[dreviver] ===== A VOLTA GRATUITA NA TELA =====");
 		cli.Falou += AoOuvir;
 		_ouvindo = true;
 
@@ -99,12 +97,12 @@ public partial class RoboDoReviver : Node
 			if (!await AbrirOMenuDoEnma(e, "Ouvir o Enma")) { Checa("R0. o menu da tecla E abriu na mesa do Enma", false, Botoes(e)); return; }
 			_ouvido.Clear();
 			e.ApertarDesenhado("Ouvir o Enma");
-			bool falou = await Ate(() => Ouvi("Uma alma equilibrada"), 5);
-			string fala = _ouvido.FirstOrDefault(t => t.Contains("Uma alma equilibrada")) ?? "";
-			Checa("R0. \"Ouvir o Enma\": a fala dele diz o preco novo (200.000 zeni, no formato do servidor)",
-				  falou && (fala.Contains("200.000 zeni") || fala.Contains("200,000 zeni")), fala);
+			bool falou = await Ate(() => Ouvi("15 minutos"), 5);
+			string fala = _ouvido.FirstOrDefault(t => t.Contains("15 minutos")) ?? "";
+			Checa("R0. A fala do Enma informa a espera", falou && !fala.Contains("zeni"), fala);
+			srv.PalcoV30_AdiantarEspera417(cli.LocalId);
 			bool aberto = await AbrirOMenuDoEnma(e, rotuloDaTabela);
-			Checa("R1. O MENU DA MESA DIZ O PRECO DO DONO: o botao da volta e \"Voltar a vida (200.000 zeni)\"",
+			Checa("R1. A mesa do Enma mostra a espera no botao",
 				  aberto && e.BotoesDesenhados().Contains(RotuloDoDono), Botoes(e));
 			await Fotografar("dreviver-1-menu", null);
 
@@ -112,7 +110,7 @@ public partial class RoboDoReviver : Node
 			_ouvido.Clear();
 			bool apertou = e.ApertarDesenhado(rotuloDaTabela);
 			bool voltou = apertou && await Ate(() => !cli.Sheet.Morto && !Alem.EhOAlem(cli.Zone.Name), 10);
-			Checa("R2. o botao da volta me devolve VIVO ao berco (o Enma aceitou os 200 mil)", voltou,
+			Checa("R2. o botao da volta me devolve VIVO ao berco (sem saldo)", voltou,
 				  $"apertou={apertou} morto={cli.Sheet.Morto} zona={cli.Zone.Name}");
 			if (!voltou) return;
 			bool carimbou = await Ate(() => Ouvi("De volta à terra dos vivos"), 3);
@@ -133,7 +131,9 @@ public partial class RoboDoReviver : Node
 			Alem.DebuffDoEnmaComoAntesDeTeste = true;
 			try
 			{
-				bool montou = await MortoNaMesa(cli, srv, "contra-exemplo") && await AbrirOMenuDoEnma(e, rotuloDaTabela)
+				bool pos = await MortoNaMesa(cli, srv, "contra-exemplo");
+				if (pos) srv.PalcoV30_AdiantarEspera417(cli.LocalId);
+				bool montou = pos && await AbrirOMenuDoEnma(e, rotuloDaTabela)
 							  && e.ApertarDesenhado(rotuloDaTabela)
 							  && await Ate(() => !cli.Sheet.Morto && !Alem.EhOAlem(cli.Zone.Name), 10);
 				(double comODefeito, string naTelaComODefeito) = montou

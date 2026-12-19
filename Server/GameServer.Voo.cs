@@ -486,7 +486,9 @@ public partial class GameServer
 		// (Era a quinta chamada esquecida do `ClasseDeAgua.ModoDe` -- as outras quatro sao o passo do
 		// cliente, a validacao do servidor, o passo da IA e o arremesso.)
 		ModoDeTravessia modo = ModoDeTravessiaDe(pl);
-		if (mapa != null && MoveRules.Occupied(mapa, pl.Pos, modo) && ChaoLivrePerto(mapa, pl.Pos) is { } saida)
+		// (2026-12-18, o pedido 447) Se a caixa cruza a borda, o chao debaixo dela inclui a margem oposta.
+		if (mapa != null && MoveRules.Occupied(mapa, pl.Pos, modo, planeta: Espaco.EhPlaneta(pl.Zone))
+			&& ChaoLivrePerto(mapa, pl.Pos) is { } saida)
 		{
 			pl.Pos = saida;
 			// O IDIOMA DO DESLOCAMENTO PELO SERVIDOR, igual ao do dash e do Zanzoken: carimba a
@@ -536,8 +538,7 @@ public partial class GameServer
 
 				var p = new Vec2((cx + dx + 0.5f) * ZoneCollision.TileSize,
 								 (cy + dy + 0.5f) * ZoneCollision.TileSize);
-				// A BEIRADA NAO SERVE DE POUSO: cair nela dispararia a volta do planeta no quadro
-				// seguinte, e o jogador seria cuspido no outro lado do mundo sem ter pedido nada.
+				// (2026-12-18, o pedido 447) O pouso de emergencia mantem a margem de seguranca de sempre.
 				if (mapa.NaBordaEm(p)) continue;
 				if (!MoveRules.Occupied(mapa, p)) return p;
 			}

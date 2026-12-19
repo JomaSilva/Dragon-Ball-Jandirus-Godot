@@ -32,6 +32,8 @@ public partial class GameServer
 
 		/// <summary>(2026-10-21, revisao) O ultimo julgamento da respiracao (ou o comeco). Ver <see cref="TreinoFocado.RespiracaoSemApertoMs"/>.</summary>
 		public long UltimoAperto;
+		// (2026-12-17, o pedido 420) Os robos usam o mesmo ganho e o mesmo relogio do treino. Nunca duas sessoes sobrepostas.
+		public Robos420? Robos;
 	}
 
 	private readonly Dictionary<int, SessaoFocada> _foco = new();
@@ -55,10 +57,12 @@ public partial class GameServer
 		bool treinar = string.Equals(arg, "treino", StringComparison.Ordinal);
 		if (!meditar && !treinar)
 		{
-			SoltarFocado(pl, avisar: true);
+			if (_foco.TryGetValue(pl.Id, out var ativa) && ativa.Robos != null) PararRobos420(pl, ativa);
+			else SoltarFocado(pl, avisar: true);
 			return true;
 		}
 
+		if (_foco.TryGetValue(pl.Id, out var atual) && atual.Robos != null && pl.Ficha.train) return true;
 		if (meditar && !pl.Ficha.med) DefinirAtividade(pl, Protocol.Activity.Meditando);
 		if (treinar && !pl.Ficha.train) DefinirAtividade(pl, Protocol.Activity.Treinando);
 		bool sentou = meditar ? pl.Ficha.med : pl.Ficha.train;
@@ -85,14 +89,23 @@ public partial class GameServer
 	{
 		if (!_foco.TryGetValue(pl.Id, out SessaoFocada? s) || s.Pausado || !SessaoCombina(pl, s))
 			return TreinoFocado.AfkLevaOBonusDeTeste ? TreinoFocado.Teto : TreinoFocado.PisoDoBonus;
+		if (s.Robos is { } r && !RobosValendo420(pl, r, NowMs())) return TreinoFocado.PisoDoBonus;
 		return s.Bonus;
 	}
 
 	/// <summary>A tecla crua do anel. Nao e movimento e nao diz "acertei".</summary>
-	private void TeclaDoTreinoFocado(ServerPlayer pl, char c)
+	private void TeclaDoTreinoFocado(ServerPlayer pl, char c, int rodada = 0)
 	{
 		if (!_foco.TryGetValue(pl.Id, out SessaoFocada? s) || s.Meditando || s.Pausado || !SessaoCombina(pl, s))
 			return;
+		// (2026-12-17, o pedido 420) O pacote vale uma vez e somente no turno que o cliente viu. Zero e o treino de sempre.
+		if (rodada != (s.Robos?.Rodada ?? 0)) return;
+		if (s.Robos is { } r)
+		{
+			long agora = NowMs();
+			if (!RobosValendo420(pl, r, agora)) { PararRobos420(pl, s); return; }
+			if (agora < r.Abre || _emEmbate.ContainsKey(pl.Id) || _emEmbateDeKi.ContainsKey(pl.Id) || _dancando.ContainsKey(pl.Id)) return;
+		}
 		if (!LetrasDoEmbate.EhLetra(c) || s.Letra == '\0') return;
 
 		// (2026-10-24) o prazo com a rede: o aperto que o jogador deu no prazo que ELE viu chega uma ida e volta depois (ver `PrazoComARede`)
@@ -134,6 +147,7 @@ public partial class GameServer
 			SessaoFocada s = _foco[id];
 			if (!SessaoCombina(pl, s)) { SoltarFocado(pl, avisar: true); continue; }
 
+			if (s.Robos is { } r && !RobosValendo420(pl, r, agora)) { PararRobos420(pl, s); continue; }
 			bool embate = _emEmbate.ContainsKey(pl.Id) || _emEmbateDeKi.ContainsKey(pl.Id) || _dancando.ContainsKey(pl.Id);
 			if (embate)
 			{
@@ -190,7 +204,14 @@ public partial class GameServer
 		string letras = LetrasDoEmbate.Letras;
 		char letra = TreinoFocado.LetraFixaDeTeste || letras.Length == 0 ? 'W' : letras[_rng.Next(letras.Length)];
 		s.Letra = letra;
-		s.Prazo = NowMs() + TreinoFocado.PrazoDaLetra(s.Acertos);
+		if (s.Robos is { } r)
+		{
+			r.Rodada = _rodada420 = _rodada420 == int.MaxValue ? 1 : _rodada420 + 1;
+			r.Pausa = veredito == 0 ? 0 : TreinoFocado.EsquivaDosRobosMs;
+			r.Abre = NowMs() + r.Pausa;
+			s.Prazo = r.Abre + TreinoFocado.PrazoDosRobos(pl.Ficha);
+		}
+		else s.Prazo = NowMs() + TreinoFocado.PrazoDaLetra(s.Acertos);
 		MandarLetra(pl, s, veredito);
 	}
 
@@ -219,8 +240,14 @@ public partial class GameServer
 		if (pl.Peer == null) return;
 		var w = Protocol.Begin(Protocol.S2C.TreinoFocado);
 		w.Put((byte)s.Letra);
-		w.Put((int)Math.Max(0, s.Prazo - NowMs()));
+		w.Put((int)Math.Max(0, s.Prazo - (s.Robos?.Abre ?? NowMs())));
 		w.Put(veredito);
+		if (s.Robos is { } r)
+		{
+			w.Put(r.Rodada);
+			w.Put(r.Pausa);
+			w.Put((int)Math.Round(r.Sala.Gravidade420!.Grav));
+		}
 		pl.Peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
 

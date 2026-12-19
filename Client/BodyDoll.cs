@@ -11,21 +11,10 @@ namespace Jandirus.Client;
 /// justamente o que importa (o torso a 15% e o braco a 100% dao a mesma "media" que os dois
 /// a 57%, e so um dos dois casos e um nocaute a um golpe de distancia).
 ///
-/// A ARTE E SEMPRE A MESMA SILHUETA, TINGIDA POR CODIGO. Cada .dmi traz seis estados
-/// desenhados ("healthy" ate "broken"), mas a paleta original escurece no extremo -- o
-/// "Critically Injured" e um marrom sujo e o "Broken" e quase preto, entao um membro
-/// destruido parecia mais CALMO que um levemente ferido. Usar um unico quadro e pintar por
-/// porcentagem faz a cor acompanhar o dano de forma monotona, e todos os membros usam a
-/// mesma escala. (O original chegou a essa mesma conclusao -- ver LimbHPIndicator.dm.)
+/// (2026-12-18, o pedido 437) Cada camada e a mascara do membro na base escolhida. A aba Corpo amplia o mesmo painel.
 /// </summary>
 public partial class BodyDoll : Control
 {
-    private const string Arte = "res://Assets/Sprites/Misc/HUD/";
-
-    /// <summary>O quadro que serve de silhueta. Presente e com a MESMA forma em toda peca.</summary>
-    private const string Silhueta = "slightly_injured";
-
-    /// <summary>Escala do boneco. A arte e 96x96; 1 ja e legivel numa tela moderna.</summary>
     public const int Escala = 1;
 
     /// <summary>
@@ -45,89 +34,29 @@ public partial class BodyDoll : Control
     /// <summary>Membro ARRANCADO le roxo -- nao "vermelho bem escuro", que se confunde com ferido.</summary>
     public static readonly Color CorDecepado = new("9b30ff");
 
-    /// <summary>
-    /// De que parte do corpo cada peca de arte fala. Braco e perna tem arte por LADO; cabeca,
-    /// torso, abdomen e reprodutor tem uma so.
-    ///
-    /// Cerebro, orgaos, maos e pes NAO entram: nao ha arte pra eles e, no original, deixar
-    /// que caissem no torso.dmi padrao carimbava uma segunda faixa de peito tingida pela vida
-    /// de OUTRA coisa. O rabo tambem nao tem arte -- ele aparece na lista de texto ao lado.
-    /// </summary>
-    /// <summary>
-    /// Cada peca de arte, na ORDEM DE DESENHO, e quais partes do corpo ela resume.
-    ///
-    /// A ORDEM IMPORTA NO PESCOCO: cabeca e torso se sobrepoem por uns 45 px, e o original
-    /// desenha o TORSO por cima. Invertendo, o pescoco passa a mostrar a cor da cabeca, e a
-    /// diferenca so aparece quando um dos dois esta ferido e o outro nao -- ou seja, aparece
-    /// exatamente quando importa.
-    ///
-    /// BRACO E MAO CONTAM JUNTOS. Um braco tem dois membros no modelo (braco + mao) e uma
-    /// regiao so no desenho: a cor sai da MEDIA dos dois, com o decepado entrando como zero.
-    /// (Isto e diferente do <see cref="Jandirus.Core.Combat.Body.Vida"/>, que TIRA o decepado
-    /// do denominador -- la a conta e "quanto deste corpo ainda funciona", aqui e "o quao
-    /// destruida esta esta regiao".)
-    ///
-    /// Cerebro, orgaos e rabo NAO entram: nao ha arte pra eles. E nao ha peca "padrao" de
-    /// proposito -- no original, deixar uma parte sem arte cair no torso.dmi carimbava uma
-    /// segunda faixa de peito tingida pela vida de outra coisa.
-    /// </summary>
-    private static readonly (string Arquivo, string[] Partes)[] Pecas =
+    // (2026-12-18, o pedido 437) O desenho olha para o jogador. A direita anatomica esta na esquerda da tela.
+    private static readonly string[][] Partes =
     [
-        ("health_hud_head", ["Cabeca"]),
-        ("health_hud_torso", ["Torso"]),
-        ("health_hud_abdomen", ["Abdomen"]),
-        ("health_hud_reproductive_organs", ["Reprodutor"]),
-        // A ARTE JA VEM ESPELHADA: o boneco encara o jogador, entao `leftarm` desenha na
-        // metade DIREITA da imagem. Mapear "esquerda = lado esquerdo da tela" troca os dois
-        // bracos, e ninguem percebe ate alguem perder um.
-        ("health_hud_leftarm", ["Braco esquerdo", "Mao esquerda"]),
-        ("health_hud_rightarm", ["Braco direito", "Mao direita"]),
-        ("health_hud_leftleg", ["Perna esquerda", "Pe esquerdo"]),
-        ("health_hud_rightleg", ["Perna direita", "Pe direito"]),
+        ["Cabeca"], ["Torso"], ["Abdomen"], ["Reprodutor"],
+        ["Braco direito", "Mao direita"], ["Braco esquerdo", "Mao esquerda"],
+        ["Perna direita", "Pe direito"], ["Perna esquerda", "Pe esquerdo"], ["Rabo"],
     ];
 
-    private readonly List<(TextureRect Camada, string[] Partes)> _camadas = [];
-    private TextureRect _base = null!;
-    private Label _extra = null!;
-
-    /// <summary>A linha do rabo como ela saiu na tela ("" quando nao aparece). Pra bancada (`--diagv030`).</summary>
-    public string TextoDoRaboDeTeste => _extra.Visible ? _extra.Text : "";
+    private readonly Color[] _cores = new Color[Partes.Length];
+    private readonly LeitorDeSilhueta _leitor = new(ferimentos: true);
+    private Silhueta _corpo;
+    internal bool CaudaNaTelaDeTeste => _corpo.Conhecida && _corpo.Rabo;
 
     public override void _Ready()
     {
-        CustomMinimumSize = new Vector2(96 * Escala, 96 * Escala);
-        Size = CustomMinimumSize;
-        MouseFilter = MouseFilterEnum.Ignore;   // o boneco e leitura, nao botao
-
-        // a MOLDURA do painel, sem tingir: e o fundo do widget no original
-        AddChild(NovaCamada("health_hud", "health_hud"));
-
-        _base = NovaCamada("health_hud_base");
-        AddChild(_base);
-
-        foreach ((string arquivo, string[] partes) in Pecas)
-        {
-            TextureRect t = NovaCamada(arquivo);
-            AddChild(t);
-            _camadas.Add((t, partes));
-        }
-
-        // o rabo nao tem arte de boneco: vira uma linha de texto embaixo
-        _extra = new Label
-        {
-            Position = new Vector2(0, 96 * Escala - 14),
-            Size = new Vector2(96 * Escala, 14),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        _extra.AddThemeFontSizeOverride("font_size", 11);
-        _extra.AddThemeColorOverride("font_outline_color", new Color("000000"));
-        _extra.AddThemeConstantOverride("outline_size", 4);
-        AddChild(_extra);
-
+        Size = CustomMinimumSize = Silhueta.Tamanho;
+        TextureFilter = TextureFilterEnum.Nearest;
+        MouseFilter = MouseFilterEnum.Ignore;
+        Array.Fill(_cores, Cor(100));
         if (GameClient.Instance is { } cli)
         {
             cli.CorpoAtualizado += Mostrar;
-            if (cli.Corpo.Count > 0) Mostrar(cli.Corpo);
+            Mostrar(cli.Corpo);
         }
     }
 
@@ -136,71 +65,33 @@ public partial class BodyDoll : Control
         if (GameClient.Instance is { } cli) cli.CorpoAtualizado -= Mostrar;
     }
 
-    private static TextureRect NovaCamada(string arquivo, string? estado = null)
+    public override void _Process(double delta) => AtualizarBase();
+
+    private void AtualizarBase()
     {
-        var t = new TextureRect
-        {
-            Texture = Quadro(arquivo, estado),
-            StretchMode = TextureRect.StretchModeEnum.Keep,
-            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
-            MouseFilter = MouseFilterEnum.Ignore,
-            Scale = new Vector2(Escala, Escala),
-        };
-        return t;
+        if (GameClient.Instance is not { } cli) return;
+        // A aparencia pode mudar sem chegar dano, como na evolucao permanente.
+        var atual = _leitor.Ler(cli.LocalId, proprio: true);
+        if (atual == _corpo) return;
+        _corpo = atual;
+        QueueRedraw();
     }
 
-    /// <summary>
-    /// Pega UM quadro do SpriteFrames convertido. O pipeline gerou os .dmi como folhas de
-    /// animacao; aqui so interessa o primeiro quadro da silhueta, que ja vem como AtlasTexture
-    /// e pode ir direto num TextureRect sem recortar nada na mao.
-    /// </summary>
-    private static Texture2D? Quadro(string arquivo, string? estado = null)
-    {
-        var f = FolhasPresas.Carregar($"{Arte}{arquivo}.tres");
-        if (f == null) { GD.PushWarning($"[hud] arte ausente: {arquivo}"); return null; }
-
-        // ARMADILHA DE CAIXA: no .dmi o estado se chama "Slightly Injured", com espaco e
-        // maiusculas; a conversao renomeou pra snake_case. Procurar pelo nome antigo devolve
-        // nulo em silencio e o boneco simplesmente NAO APARECE, sem erro nenhum.
-        string alvo = estado ?? Silhueta;
-        if (!f.HasAnimation(alvo))
-        {
-            string[] nomes = f.GetAnimationNames();
-            if (nomes.Length == 0) return null;
-            alvo = nomes[0];
-        }
-        return f.GetFrameCount(alvo) > 0 ? f.GetFrameTexture(alvo, 0) : null;
-    }
+    public override void _Draw() => _corpo.Desenhar(this, _cores);
 
     private void Mostrar(List<Protocol.ParteState> corpo)
     {
         var mapa = new Dictionary<string, Protocol.ParteState>(corpo.Count);
         foreach (Protocol.ParteState p in corpo) mapa[p.Nome] = p;
-
-        // A BASE E TINGIDA PELO TORSO, nao pela vida media.
-        //
-        // A arte de torso e so uma FAIXA no meio do corpo -- ombros e peito alto ficam por
-        // conta da silhueta de base. Pintando a base pela media, um torso destruido aparecia
-        // VERDE no peito enquanto a cabeca (que tem arte de cobertura inteira) ficava laranja.
-        _base.Modulate = mapa.TryGetValue("Torso", out Protocol.ParteState torso)
-            ? DaParte(torso)
-            : new Color("22ee22");
-
-        foreach ((TextureRect camada, string[] partes) in _camadas)
+        for (int i = 0; i < Partes.Length; i++)
         {
-            (bool tem, double media, bool perdido) = Regiao(mapa, partes);
-            camada.Visible = tem;
-            if (tem) camada.Modulate = perdido ? CorDecepado : Cor(media);
+            (bool tem, double media, bool perdido) = Regiao(mapa, Partes[i]);
+            _cores[i] = perdido ? CorDecepado : Cor(tem ? media : 100);
         }
 
-        // o rabo: sem arte de boneco, mas com estado que importa demais pra esconder
-        if (mapa.TryGetValue("Rabo", out Protocol.ParteState rabo))
-        {
-            _extra.Visible = true;
-            _extra.Text = rabo.Decepado ? "rabo: ARRANCADO" : $"rabo {rabo.Vida}%";
-            _extra.AddThemeColorOverride("font_color", DaParte(rabo));
-        }
-        else _extra.Visible = false;
+        // (2026-12-18, o pedido 438) Trocar a mascara no mesmo quadro da cor, sem aviso de texto por cima dos pes.
+        AtualizarBase();
+        QueueRedraw();
     }
 
     /// <summary>
@@ -227,6 +118,99 @@ public partial class BodyDoll : Control
 
         return n == 0 ? (false, 0, false) : (true, soma / n, perdido);
     }
+}
 
-    private static Color DaParte(Protocol.ParteState p) => p.Decepado ? CorDecepado : Cor(p.Vida);
+// (2026-12-18, o pedido 437) A referencia so dura enquanto o mesmo corpo esta na arvore.
+// Cada painel tem seu leitor. Um alvo oculto nao mostra a raca nem se perdeu a cauda.
+internal sealed class LeitorDeSilhueta(bool ferimentos = false)
+{
+    private int _id;
+    private CharacterVisual? _visual;
+    private string _base = "";
+    private Silhueta _ultima;
+    private List<Protocol.ParteState>? _partes;
+    private bool _raboLocal;
+
+    internal Silhueta Ler(int id, bool proprio)
+    {
+        if (id == 0 || World.Instancia is not { } mundo) return default;
+        if (id != _id || _visual == null || !GodotObject.IsInstanceValid(_visual) || !_visual.IsInsideTree())
+        {
+            _id = id;
+            _visual = mundo.VisualDe(id);
+        }
+        if (_visual == null || (!proprio && !_visual.IsVisibleInTree())) return default;
+        var (folha, saiyajin, cauda) = _visual.BaseDoPainel;
+        // Cada pacote de membros traz uma lista nova. A mira sem alvo e o painel de dano leem a mesma lista.
+        if (proprio && GameClient.Instance?.Corpo is { Count: > 0 } partes)
+        {
+            if (!ReferenceEquals(_partes, partes))
+            {
+                _partes = partes;
+                // (2026-12-18, o pedido 438) A cauda que regenera fica roxa no dano. So uma cauda presente recebe mira.
+                _raboLocal = partes.Exists(p => p.Nome == "Rabo" && (ferimentos ? !p.Perdido : !p.Decepado));
+            }
+            cauda = _raboLocal;
+        }
+        cauda &= saiyajin;
+        if (_base != folha || _ultima.Rabo != cauda)
+        {
+            _base = folha;
+            _ultima = Silhueta.DaFolha(folha, cauda);
+        }
+        return _ultima;
+    }
+}
+
+// O PNG tem 4 corpos por linha, 8 regioes por corpo, depois as duas molduras e a cauda comum.
+// O indice e da folha base. Roupa, cabelo e forma temporaria nao mudam a anatomia.
+internal readonly record struct Silhueta(int Numero, bool Rabo)
+{
+    internal const string Arte = "res://Assets/Sprites/Misc/HUD/Silhuetas437.png";
+    internal static readonly Vector2 Tamanho = new(96, 96);
+    private static readonly Rect2 Quadro = new(Vector2.Zero, Tamanho);
+    private const int Fundo = 121 * 8;
+    private const string Padrao = "res://Assets/Sprites/Character Icons/NewPaleMale.tres";
+    private static readonly Dictionary<string, int> Indices = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(
+        Godot.FileAccess.GetFileAsString("res://Assets/Data/silhuetas437.json"))!;
+    private static readonly Texture2D Folha = GD.Load<Texture2D>(Arte);
+    private static Image? _pixels;
+
+    internal bool Conhecida => Numero != 0;
+
+    internal static Silhueta DaFolha(string caminho, bool rabo)
+    {
+        if (caminho.Length == 0) return default;
+        int i = Indices.GetValueOrDefault(caminho, Indices[Padrao]);
+        return new(i + 1, rabo);
+    }
+
+    private static Vector2I Origem(int quadro) => new(quadro % 32 * 32, quadro / 32 * 32);
+    private int Celula(int parte) => parte == 8 ? Fundo + 2 : (Numero - 1) * 8 + parte;
+
+    internal void Desenhar(Control painel, Color[] cores, bool mira = false)
+    {
+        void Pintar(int quadro, Color cor) =>
+            painel.DrawTextureRectRegion(Folha, Quadro, new Rect2(Origem(quadro), new Vector2(32, 32)), cor);
+
+        Pintar(mira ? Fundo : Fundo + 1, Colors.White);
+        if (!Conhecida) return;
+        if (Rabo) Pintar(Celula(8), cores[8]);
+        for (int i = 0; i < 8; i++) Pintar(Celula(i), cores[i]);
+    }
+
+    internal int Parte(int x, int y)
+    {
+        if (!Conhecida || (uint)x >= 32 || (uint)y >= 32) return -1;
+        // A textura importada e lida uma vez. Sem GPU, o editor pode ter so o PNG original.
+        _pixels ??= DisplayServer.GetName() == "headless" ? Image.LoadFromFile(Arte) : Folha.GetImage();
+        if (_pixels == null || _pixels.IsEmpty()) _pixels = Image.LoadFromFile(Arte);
+        if (_pixels == null || _pixels.IsEmpty()) return -1;
+        for (int i = 0; i < (Rabo ? 9 : 8); i++)
+        {
+            Vector2I p = Origem(Celula(i));
+            if (_pixels.GetPixel(p.X + x, p.Y + y).A > 0.5f) return i;
+        }
+        return -1;
+    }
 }

@@ -91,7 +91,11 @@ public sealed partial class GameServer
 		{
 			ServerPlayer? goku = mesa.EntraNoMundo(ca, contas[0], "Goku"), kuririn = mesa.EntraNoMundo(cb, contas[1], "Kuririn");
 			ServerPlayer? vegeta = mesa.EntraNoMundo(cc, contas[2], "Vegeta"), gohan = mesa.EntraNoMundo(cd, contas[3], "Gohan");
-			Arena arena = _torneioCfg.Terra.Arena;
+			// (2026-12-18, o pedido 429) A regua parte do terreno livre, sem levantar nem reservar nada antes da hora.
+			int prevista = BuscarClareira429();
+			AfirmarTcel("CEL429.1 ha espaco no gramado da Terra", prevista != 0);
+			if (ArenaCell429.Terreno(prevista) is not { } lote) return;
+			Arena arena = ArenaCell429.Piso(lote);
 			EloDaSaga? elo = Array.Find(_cadeia, e => e.Id == "cell");
 			ChefeDaSaga? ficha = elo == null ? null : Array.Find(elo.Chefes, c => c.Molde == "cell");
 			AfirmarTcel("(montagem) os quatro jogadores entram pela porta; o Cell da saga tem o torneio na Perfeita (degrau 3, 5 dias) e a arena da Terra tem mapa",
@@ -150,6 +154,7 @@ public sealed partial class GameServer
 			if (MorteDaZona(terra) is { Fase: FaseDaMorte.Explodindo }) AbortarMorte(terra, "bancada do torneio do Cell");
 			_relogioDoMundo = relogioGuardado;
 			_sagas = guardado;
+			SincronizarArenaCell429();
 			_sagasPorRetomar = false;
 			SalvarSagas();
 			LimparTudoDaBancada();
@@ -170,6 +175,94 @@ public sealed partial class GameServer
 	// =====================================================================
 	// OS LUGARES
 	// =====================================================================
+
+	// (2026-12-18, o pedido 429) O pacote de entrada traz a clareira so na Terra, depois de todas as celulas derrubadas.
+	private int RetratoCell429(ZoneKey zona)
+	{
+		var r = new LiteNetLib.Utils.NetDataReader(PacoteDeRetratoDeCenario(zona).CopyData());
+		if (r.GetByte() != (byte)Protocol.S2C.Cenario || r.GetByte() != Protocol.CenarioRetrato || r.GetULong() != zona.Hash) return -1;
+		int n = r.GetInt();
+		for (int i = 0; i < n; i++) { r.GetUShort(); r.GetUShort(); }
+		return r.AvailableBytes == 4 ? r.GetInt() : r.AvailableBytes == 0 ? 0 : -1;
+	}
+
+	private void TcelConferirPalco429(ServerPlayer cell, Arena arena)
+	{
+		var terra = ArenaCell429.Terra;
+		int chave = _sagas.ClareiraDoCell429;
+		var mapa = MapaDaZonaOuCatalogo(terra);
+		AfirmarTcel("CEL429.3 no dia dos jogos, Cell e juiz usam o mesmo piso de 40 x 41 na Terra", _torneioDoCell?.Arena == arena
+			&& cell.Arena == arena && arena.Largura == 40 && arena.Altura == 41
+			// (2026-12-18, o pedido 443) As dimensoes inteiras dao 49,6% da superficie da Terra.
+			&& _torneioCfg.Terra.Arena is { Largura: 57, Altura: 58 }
+			&& arena != _torneioCfg.Terra.Arena
+			&& arena.ContemEm(cell.Pos) && JogosIniciados429(_sagas));
+		AfirmarTcel("CEL429.4 quem chega ve a mesma arena da Terra e Namek nao a recebe", chave > 0 && RetratoCell429(terra) == chave
+			&& RetratoCell429(ZoneKey.Premade("Namek")) == 0
+			&& SagasDoDisco() is { ArenaAmpliada441: true } salva && salva.ClareiraDoCell429 == chave);
+		if (mapa == null || ArenaCell429.Terreno(chave) is not { } lote)
+		{
+			AfirmarTcel("CEL429.5 reserva da arena", false);
+			return;
+		}
+		// (2026-12-18, o pedido 441) O desenho comeca 24 px abaixo da reserva. As pontas ocupam os 72 px seguintes.
+		AfirmarTcel("CEL441.1 as quatro linhas do juiz coincidem com os pixels da superficie do Cell",
+			ConferirLimites441(arena, lote.X1 * 32, lote.Y1 * 32 + 96, 1280, 1312));
+		bool certo = lote.Largura == 40 && lote.Altura == 45 && mapa.TerrenoDoCell429 == lote && ArenaCell429.Piso(lote) == arena;
+		for (int y = lote.Y1 - 1; y <= lote.Y2 + 1; y++)
+			for (int x = lote.X1 - 1; x <= lote.X2 + 1; x++)
+			{
+				bool dentro = lote.Contem(x, y);
+				certo &= mapa.TerrenoDoCell429?.Contem(x, y) == dentro;
+				if (!dentro) continue;
+				var pos = new Vec2(x + .5f, y + .5f) * ZoneCollision.TileSize;
+				certo &= mapa.ServeDeChao(x, y) && !mapa.TemRocha(x, y) && !mapa.EhAgua(x, y) && !mapa.Erguida(x, y)
+					&& (!mapa.BloqueadaNoArquivo(x, y) || !ArvoreDoMapaDePe(terra, mapa, x, y))
+					&& RegrasDeBloco.DoTerreno(mapa, pos, x, y, false) == RecusaDeBloco.Predio
+					&& Jandirus.Core.Tech.Assentamento.DoLugar(mapa, pos, x, y, terra) == Jandirus.Core.Tech.RecusaDeAssento.LugarOcupado;
+			}
+		AfirmarTcel("CEL429.5 as 40 x 45 celulas permitem andar, mas impedem obras e blocos sem ocupar a margem", certo);
+		var livre = new int[ArenaCell429.Lado + 1, ArenaCell429.Lado + 1];
+		var preferida = ArenaCell429.Terreno(ClareiraPreferida429)!.Value;
+		for (int y = 1; y <= ArenaCell429.Lado; y++)
+			for (int x = 1; x <= ArenaCell429.Lado; x++)
+				livre[y, x] = x * y - (x > preferida.X1 + 4 && y > preferida.Y1 + 4 ? 1 : 0);
+		AfirmarTcel("CEL429.6 se a clareira preferida contem uma obra, Cell muda o palco sem apaga-la",
+			ArenaCell429.Terreno(MelhorClareira429(livre)) is { } outra && !outra.Contem(preferida.X1 + 4, preferida.Y1 + 4));
+		// (2026-12-18, o pedido 441) A arena antiga cabe no mesmo centro quando ha espaco. Uma obra na expansao
+		// desloca a origem o minimo necessario. Nada de procurar uma nova cidade a cada reinicio.
+		int pequena = ArenaCell429.Chave(114, 116);
+		int intacta = MelhorClareira429(livre, pequena);
+		int perto = MelhorClareira429(livre, ArenaCell429.Chave(preferida.X1 + 14, preferida.Y1 + 16));
+		AfirmarTcel("CEL441.3 migracao mantem o centro ou contorna o obstaculo mais perto",
+			intacta == ArenaCell429.Chave(100, 100) && ArenaCell429.Terreno(perto) is { } migrada
+			&& !migrada.Contem(preferida.X1 + 4, preferida.Y1 + 4)
+			&& Math.Abs(migrada.X1 - preferida.X1) + Math.Abs(migrada.Y1 - preferida.Y1) == 5);
+	}
+
+	private void TcelAposSaga429(Arena arena)
+	{
+		var antes = _sagas;
+		var disco = SagasDoDisco();
+		var terra = ArenaCell429.Terra;
+		try
+		{
+			_sagas = disco ?? new EstadoDasSagas();
+			RetomarArenaCell429();
+			int chave = _sagas.ClareiraDoCell429;
+			AfirmarTcel("CEL429.7 apos a vitoria e o relogin o palco continua no mesmo ponto pelo resto do wipe",
+				_sagas.Do("cell")?.Fase == FaseDaSaga.Vencida && chave == antes.ClareiraDoCell429 && RetratoCell429(terra) == chave
+				&& MapaDaZonaOuCatalogo(terra)?.TerrenoDoCell429 is { } lote && ArenaCell429.Piso(lote) == arena);
+			_sagas = new EstadoDasSagas();
+			SincronizarArenaCell429();
+			AfirmarTcel("CEL429.8 o wipe limpa o desenho e a reserva", RetratoCell429(terra) == 0 && MapaDaZonaOuCatalogo(terra)?.TerrenoDoCell429 == null);
+		}
+		finally
+		{
+			_sagas = antes;
+			SincronizarArenaCell429();
+		}
+	}
 
 	/// <summary>Um chao livre ao sul da arena, um por jogador (cinco celulas alem da beirada, dois tiles entre um e outro).</summary>
 	private Vec2 ForaDaArenaDeTeste(Arena a, int i)
@@ -250,6 +343,7 @@ public sealed partial class GameServer
 	{
 		GD.Print("[torneiocell] -- A) a forma Perfeita marca o torneio: ele anuncia e some");
 		SagasLimpas();
+		SincronizarArenaCell429();
 		foreach (string saga in new[] { "freeza_vegeta", "freeza_namek" }) _sagas.Do(saga)!.Fase = FaseDaSaga.Vencida;
 		(_, _, EstadoDoChefe ec) = SagaComOChefeNoMundo("cell", "cell");
 		ServerPlayer? cell = _players.TryGetValue(ec.Corpo, out ServerPlayer? c0) ? c0 : null;
@@ -322,6 +416,8 @@ public sealed partial class GameServer
 		GD.Print("[torneiocell] -- B) os dias e a arena");
 		EscutaDasSagas!.Clear();
 		for (int dia = 0; dia < 4; dia++) VirouODia();
+		AfirmarTcel("CEL429.2 nem arena nem reserva durante o aviso ou a espera", !JogosIniciados429(_sagas)
+			&& _sagas.ClareiraDoCell429 == 0 && MapaDaZonaOuCatalogo(ArenaCell429.Terra)?.TerrenoDoCell429 == null && RetratoCell429(ArenaCell429.Terra) == 0);
 		AfirmarTcel("a cada virada de dia o mundo ouve quanto falta pro torneio (4, 3, 2, 1) -- e ele ainda nao chegou",
 				  ec is { Fase: FaseDoChefe.ACaminho, DiasRestantes: 1 }
 				  && EscutaDasSagas.Any(f => f.Contains("Faltam 4 dia", StringComparison.Ordinal))
@@ -338,6 +434,7 @@ public sealed partial class GameServer
 				  $"corpo {cell != null}; fase {_torneioDoCell?.Fase}; {cell?.Zone.Name} ({cell?.Pos.X / 32:0},{cell?.Pos.Y / 32:0}); degrau "
 				  + $"{cell?.Papel?.Estagio + 1}; intocavel {cell?.Combate.Intocavel}; {EscutaDoCell()}");
 		if (cell == null || _torneioDoCell == null) return null;
+		TcelConferirPalco429(cell, arena);
 
 		// A PORTA DO CEREBRO (`ForaDaVezNoTorneio`, a que o tique do NPC e o reflexo do feixe perguntam): entre as lutas ele nao caca ninguem
 		CellCacaNaEsperaDeTeste = true;
@@ -370,10 +467,10 @@ public sealed partial class GameServer
 
 		// UM HABITANTE NA ARENA
 		MoldeDeNpc? comum = _moldes!.Todos.FirstOrDefault(m => m.Tipo == TipoDeNpc.Cidadao);
-		ServerPlayer povo = ForjarComSkills("PovoDaArena", DentroDaArenaDeTeste(arena, -8), 5_000);
+		ServerPlayer povo = ForjarComSkills("PovoDaArena", DentroDaArenaDeTeste(arena, -3), 5_000);
 		if (comum != null) povo.Papel = new PapelDeNpc(comum, 77);
 		povo.Conta = "";
-		Transportar(povo, terra, DentroDaArenaDeTeste(arena, -8));
+		Transportar(povo, terra, DentroDaArenaDeTeste(arena, -3));
 		NpcDesafiaOCellDeTeste = true;
 		ServerPlayer? comODefeito;
 		try { comODefeito = ProximoDesafiante(t); }
@@ -519,6 +616,16 @@ public sealed partial class GameServer
 		TorneioDoCellVivo t = _torneioDoCell!;
 		var terra = ZoneKey.Premade("Earth");
 		if (goku.Voando) AlternarVoo(goku);
+		// (2026-12-18, o pedido 441) O juiz de producao mantem a luta no ultimo pixel e durante o voo alem dele.
+		var abaixo = new Vec2(arena.Centro.X, (arena.Y2 + 1) * 32 - 8);
+		goku.Pos = abaixo - new Vec2(0, 1);
+		TickDoTorneioDoCell(0.05);
+		bool naLinha = t.Fase == FaseDoTorneioDoCell.Luta && t.RegraDaArena;
+		goku.Pos = abaixo;
+		goku.Voando = true;
+		try { TickDoTorneioDoCell(0.05); }
+		finally { goku.Voando = false; }
+		AfirmarTcel("CEL441.2 pisar na faixa e voar um pixel fora nao elimina", naLinha && t.Fase == FaseDoTorneioDoCell.Luta && t.RegraDaArena);
 		Transportar(goku, terra, ForaDaArenaDeTeste(arena, 0));
 		TickDoTorneioDoCell(0.05);
 		AfirmarTcel("**PISOU FORA, PERDEU** (*\"se sair da arena vc perde\"*): Goku fora da arena, a pe, e eliminado por RING-OUT -- volta a ser letal, e o "
@@ -849,6 +956,7 @@ public sealed partial class GameServer
 					&& EscutaDasSagas.Any(f => f.Contains(gohan.Name, StringComparison.Ordinal) && f.Contains("HERÓI", StringComparison.Ordinal)),
 					$"{ec.Fase}; volta em {ec.RessurgeEm:0}; saga {est.Fase}; {string.Join(" | ", EscutaDasSagas)}");
 		AfirmarTcel("   CONTRA-EXEMPLO (a morte da luta): ele voltaria Super Perfeito em um minuto -- a regua de cima reprovaria", voltariaComODefeito);
+		TcelAposSaga429(arena);
 		TcelOCellVence(arena, todos, gohan);
 	}
 

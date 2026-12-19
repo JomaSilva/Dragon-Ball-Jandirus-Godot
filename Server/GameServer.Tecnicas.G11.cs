@@ -981,6 +981,16 @@ public sealed partial class GameServer
 		LiberarOPotencial(pl, ofertante ?? pl, GainKnobs.LiberaOJogador, autor: ofertante?.Name ?? o.Quem);
 	}
 
+	// (2026-12-16, o pedido 417) A confirmacao pertence ao corpo online. O painel nunca aceita um alvo nem um multiplicador do cliente.
+	private string? BloqueioDaMagia417(ServerPlayer p)
+	{
+		if (!p.Livro.Sabe("/datum/skill/Magic_Awakening")) return "Aprenda Despertar interior na árvore de Magia, após Magic Workout.";
+		if (PorQueNaoLibera(p, comRecarga: true, proprio: true) is { } motivo) return motivo;
+		double retirada = p.Ficha.hiddenpotential * p.Ficha.Liberacao417;
+		if (p.Ficha.EspacoDeBp417(retirada) < retirada) return "Aguarde o limite de treino liberar a retirada inteira. Seu potencial continua guardado.";
+		return null;
+	}
+
 	/// <summary>
 	/// POR QUE O BANCO DESTE CORPO NAO SE SOLTA AGORA -- nulo = solta. <paramref name="proprio"/> diz se a frase vai pro dono do corpo
 	/// ("o seu") ou pra quem tenta nele ("o de Fulano"). Ver <see cref="LiberarOPotencial"/>.
@@ -1008,10 +1018,7 @@ public sealed partial class GameServer
 	internal static bool AbsorcaoLiberaDeTeste;
 
 	/// <summary>
-	/// (2026-10-26) SOLTAR O BANCO DO POTENCIAL -- o `unlockedBP += unusedPotential; unusedPotential = 0` do DU (`Skills.dm:2283-2285`), por
-	/// QUALQUER liberador: o Unlock Potential de um jogador em outro (1x), o Grande Patriarca (1,25x), a Agua Ultra Divina (1x), o desejo ao
-	/// dragao (1,5x) e o ritual do Kaioshin (2x) -- ver `GainKnobs.LiberaOGuru` e os outros. O que sai (o banco vezes o multiplicador) vai
-	/// pro BP base e fica; o banco zera. Devolve se soltou.
+	/// (2026-12-16, o pedido 417) Retira o banco na magia, no ensino de potencial, no desejo, no upgrade ou no ritual.
 	///
 	/// AS RECUSAS (`PorQueNaoLibera`) sao ditas a <paramref name="quem"/> e nao gastam nada. <paramref name="comRecarga"/> pede e marca a
 	/// hora entre duas liberacoes (`GainKnobs.RecargaDaLiberacaoMs`; o ritual e o desejo nao a pedem). A PRIMEIRA liberacao da vida ainda da
@@ -1039,6 +1046,7 @@ public sealed partial class GameServer
 		double banco = Math.Max(f.hiddenpotential, 0);
 		f.BP += banco * vezes;
 		f.hiddenpotential = 0;
+		f.preparo417 = 0;
 		if (comRecarga) f.liberarPotencialEm = NowMs() + GainKnobs.RecargaDaLiberacaoMs;
 
 		bool primeira = f.unlockPotential < 1;

@@ -204,12 +204,15 @@ public sealed partial class GameServer
 		Condenar();
 		pl.Karma = Karma.Neutro;
 		MoveToZone(pl.Id, alem, naMesa);
-		pl.Ficha.Zeni = PrecoDoEnmaPara(pl);
+		pl.Alma417.EnmaEm = NowMs() - 1;
 		EnmaReviverPorZeni(pl);
-		revivido = !pl.Ficha.dead && pl.Zone.Equals(casa.Zona);
+		AfirmarPv("C. O prazo do Enma nao apaga a pena pendente", pl.Ficha.dead && pl.Ficha.hell_lockout_until > NowMs(), Estado());
+		pl.Ficha.hell_lockout_until = NowMs() - 1;
 		Tique();
-		AfirmarPv("C. **O ENMA PAGO**: a volta vendida na mesa leva pra casa, e o tique o deixa la -- vivo e sem pena correndo",
-				  revivido && Livre() && pl.Zone.Equals(casa.Zona), $"revivido {revivido}; {Estado()}");
+		pl.Pos = naMesa;
+		EnmaReviverPorZeni(pl);
+		Tique();
+		AfirmarPv("C2. Sem pena e com o prazo cumprido, o Enma devolve pra casa", !pl.Ficha.dead && pl.Zone.Equals(casa.Zona), Estado());
 
 		// ---------------------------------------------------------------- D. o verbo de admin
 		// Ele revive NO LUGAR -- dentro do Inferno --, e e o admin quem o manda pro spawn depois. Com a pena correndo, o tique o devolvia ao

@@ -157,6 +157,9 @@ public enum Fatos : ulong
 	/// `EstadoDeForma.CPeloMistico`.
 	/// </summary>
 	MisticoLiberado = 1ul << 35,
+
+	// (2026-12-16, o pedido 403) O servidor guarda o desbloqueio mesmo se o BP cair depois.
+	EvolucaoDoDemonio = 1ul << 36,
 }
 
 /// <summary>

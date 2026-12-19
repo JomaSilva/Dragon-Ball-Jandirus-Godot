@@ -283,6 +283,10 @@ public sealed partial class GameServer
 		SincronizarOsMenusDoDragao();
 	}
 
+	// (2026-12-15, o pedido 401) Na procuracao o destinatario pode ter subido de nivel desde o registro.
+	private string? RecusaDaTecnologiaDoSuper(ServerPlayer pedinte, string alvo) =>
+		QuemRecebe(pedinte, alvo) is { } quem ? RecusaDaTecnologia(quem) : "Essa pessoa não está online ou o pedinte não a conhece.";
+
 	/// <summary>
 	/// OS QUATRO DESEJOS DO SUPER SHENRON. Devolve `true` quando foi CONCEDIDO (e so entao as sete se
 	/// consomem).
@@ -408,6 +412,11 @@ public sealed partial class GameServer
 			// nos outros ramos. Um desejo que falha (alvo que sumiu, quem ja pediu marcos) devolve falso e as sete NAO se consomem.
 			default:
 				if (!Desejos.Todos.Any(x => x.Id == d.Id) || Desejos.DoShenronQueOSuperNaoRepete.Contains(d.Id)) return false;
+				if (d.Id == "tecnologia" && RecusaDaTecnologiaDoSuper(alvo, nome) is { } motivo401)
+				{
+					Avisar(pl, $"{motivo401} Nenhum pedido foi gasto.");
+					return false;
+				}
 				AnunciarInvocacaoDoSuper(pl);
 				bool deu = Conceder(alvo, SetDoSuper, d, nome);
 				if (deu && alvo != pl) Avisar(pl, $"o desejo foi para {alvo.Name} -- você apenas pronunciou.");
@@ -722,6 +731,12 @@ public sealed partial class GameServer
 		DesejoDef? d2 = menu.Find(x => string.Equals(x.Id, p[0], StringComparison.OrdinalIgnoreCase));
 		if (d2 == null) { Avisar(pl, "o Super Shenlong não atende esse pedido."); return; }
 
+		// (2026-12-15, o pedido 401) Um registro sem ganho nao substitui o pedido que a pessoa ja guardou.
+		if (d2.Id == "tecnologia" && RecusaDaTecnologiaDoSuper(pl, p.Length > 1 ? p[1].Trim() : "") is { } motivo)
+		{
+			Avisar(pl, motivo);
+			return;
+		}
 		_pedidoDoBenef = d2.Id;
 		_alvoDoPedido = p.Length > 1 ? p[1].Trim() : "";
 		SalvarSupers();

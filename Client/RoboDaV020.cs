@@ -19,14 +19,14 @@ namespace Jandirus.Client;
 ///   F5  os AVISOS do painel: guarda levantada (pela tecla de verdade), atordoado (pelo servidor), o agarrao;
 ///   F6  o PASSO: um toque na tecla mostra um passo, e nao um deslize;
 ///   F7  AGARRADO, apertar a direcao e se debater: o andamento sobe no HUD e o corpo se solta;
-///   F8  a MIRA NO RABO: o gancho do seletor e a tecla 6;
+///   F8  a MIRA NO RABO: a silhueta e a tecla 6;
 ///   F9  AS ROUPAS: o catalogo do cliente tem a pasta inteira, e cada folha nova abre com desenho;
 ///   F10 A ARTE DA ARMADURA: fabricar abre a tela, a grade tem todas as artes, e a escolhida vira a peca;
 ///   F11 A ROUPA DO NOCAUTEADO: o menu de revistar oferece "Tirar do corpo", e a peca vem pra mochila;
 ///   F12 A ESTRELA DE UM LADO SO: o que o node da estrela manda ao shader (a INTENCAO -- o pixel e de foto);
 ///   F13 O ESC DA MOCHILA: fecha a mochila e nao abre a pausa, uma camada por vez (o teclado numerico, a pausa, o chat).
 ///
-/// Cada familia tem o defeito injetado do jogo de antes. O que ela NAO prova: cor e forma (o gancho do rabo, a
+/// Cada familia tem o defeito injetado do jogo de antes. O que ela NAO prova: cor e forma (a silhueta do rabo, a
 /// marca no chao, os pontinhos do ar divino -- estes sao da `--diaggodki`).
 ///
 ///     Godot --headless --path . --host --rede 8262 --diagv020 --raca Saiyan --conta bancada_dvdois --nome Vinte
@@ -456,26 +456,36 @@ public partial class RoboDaV020 : Node
 	// ---------------------------------------------------------------- F8
 	private async Tarefa F8_AMiraNoRabo(Hud hud, GameClient cli)
 	{
-		Nota("--- F8: a mira no rabo (o gancho do seletor e a tecla 6) ---");
+		Nota("--- F8: a mira no rabo (a silhueta e a tecla 6) ---");
 		ZonePicker? seletor = Todos(hud).OfType<ZonePicker>().FirstOrDefault();
 		Checa("(montagem) o seletor de zona esta no HUD", seletor != null);
 		if (seletor == null) return;
 
-		seletor.ClicarDeTeste(28, 12);   // o gancho, a direita da cintura (eixo do BYOND: y de baixo pra cima)
+		seletor.ClicarDeTeste(28, 12);   // a cauda, a direita da cintura (eixo do BYOND: y de baixo pra cima)
 		bool mirou = await Ate(() => cli.ZonaMirada == 6, 2);
-		Checa("**CLICAR NO GANCHO MIRA O RABO**: o servidor recebe a zona 6 e o seletor a marca", mirou && seletor.SelecionadoDeTeste == ZonePicker.SelDoRabo,
+		Checa("**CLICAR NA CAUDA MIRA O RABO**: o servidor recebe a zona 6 e o seletor a marca", mirou && seletor.SelecionadoDeTeste == ZonePicker.SelDoRabo,
 			  $"zona {cli.ZonaMirada}, seletor '{seletor.SelecionadoDeTeste}'");
 		Checa("...e o painel diz \"mira: rabo\"", Todos(hud).OfType<Label>().Any(l => l.Text == "mira: rabo"));
 
 		Toque(Key.Key3);
 		bool abdomen = await Ate(() => cli.ZonaMirada == 3, 2);
-		Checa("CONTRA-EXEMPLO: a tecla 3 continua mirando o abdomen (e o gancho apaga)", abdomen && seletor.SelecionadoDeTeste == "groin", seletor.SelecionadoDeTeste);
+		Checa("CONTRA-EXEMPLO: a tecla 3 continua mirando o abdomen (rabo azul)", abdomen && seletor.SelecionadoDeTeste == "groin", seletor.SelecionadoDeTeste);
+		// (2026-12-18, o pedido 437) Este ponto pertencia ao retangulo antigo, mas e transparente no desenho.
+		Checa("MI437.1 o vazio acima da cauda nao recebe clique", ClicarEManter(seletor, 31, 17) == "groin" && cli.ZonaMirada == 3);
 		Toque(Key.Key6);
 		bool pelaTecla = await Ate(() => cli.ZonaMirada == 6, 2);
 		Checa("**A TECLA 6 MIRA O RABO**, e o seletor acompanha", pelaTecla && seletor.SelecionadoDeTeste == ZonePicker.SelDoRabo);
-		Checa("um clique fora do gancho e do boneco nao muda a mira", ClicarEManter(seletor, 2, 2) == ZonePicker.SelDoRabo);
+		Checa("um clique fora da cauda e do boneco nao muda a mira", ClicarEManter(seletor, 2, 2) == ZonePicker.SelDoRabo);
 		Toque(Key.Key0);
 		await Ate(() => cli.ZonaMirada == 0, 2);
+		bool certo = true;
+		foreach (var (x, y, zona) in new[] { (15, 5, 1), (15, 14, 2), (15, 19, 3), (9, 16, 4), (12, 25, 5), (22, 16, 4), (19, 25, 5), (27, 20, 6) })
+		{
+			seletor.ClicarDeTeste(x + 1, 32 - y);
+			certo &= cli.ZonaMirada == zona;
+		}
+		Checa("MI437.2 cabeca, torso, abdomen, dois bracos, duas pernas e a cauda", certo);
+		cli.SendAim(0);
 	}
 
 	// ---------------------------------------------------------------- F9

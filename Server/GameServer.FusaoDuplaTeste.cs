@@ -385,10 +385,10 @@ public partial class GameServer
 	}
 
 	// =====================================================================
-	// A. OS PORTOES DA METAMORO -- raca, poder e a skill NOS DOIS
+	// (2026-12-16, o pedido 412) A. A Danca pede a skill nos dois e poder proximo.
 	// =====================================================================
 	/// <summary>
-	/// Os tres portoes que **so a Danca tem**, medidos pelo <see cref="Convidar"/> de verdade: o que a
+	/// (2026-12-16, o pedido 412) As condicoes da Danca passam pelo convite real e o que a
 	/// bancada le e se o pendente FICOU NA MESA do outro, que e a unica coisa que o convite produz.
 	/// </summary>
 	private void OsPortoesDaMetamoro()
@@ -397,12 +397,7 @@ public partial class GameServer
 
 		ServerPlayer goku = ForjarNaFusaoDupla("Goku", "Saiyan", 1_000_000, sabeDancar: true, 0);
 		ServerPlayer vegeta = ForjarNaFusaoDupla("Vegeta", "Saiyan", 900_000, sabeDancar: true, 1);
-		// ============================ TODOS NO TILE AO LADO DO GOKU, E ISSO PASSOU A IMPORTAR ============================
-		// A Danca cobra `Fusao.TilesColados` (UM tile, o `get_dist > 1` do `Metamoran Fusion.dm:92`), e
-		// nao mais os 4 de antes. Com o Gohan a 2 tiles e o Piccolo a 3, TODAS as provas de raca desta
-		// secao passariam pelo motivo errado -- a recusa seria `Longe`, e a A5 (que exige a frase da
-		// RACA) ficaria vermelha apontando um portao que nem chegou a ser consultado.
-		// ==========================================================================================================
+		// (2026-12-16, o pedido 412) Todos no tile vizinho para isolar a regra do par.
 		ServerPlayer gohan = ForjarNaFusaoDupla("Gohan", "Halfbreed", 950_000, sabeDancar: true, 1);
 		ServerPlayer piccolo = ForjarNaFusaoDupla("Piccolo", "Namekian", 950_000, sabeDancar: true, 1);
 		ServerPlayer yamcha = ForjarNaFusaoDupla("Yamcha", "Human", 950_000, sabeDancar: false, 1);
@@ -419,33 +414,28 @@ public partial class GameServer
 		// ---- A MESMA RACA FUNCIONA ----
 		Mutacao(AfirmarFd,
 			"A1 Saiyajin convida Saiyajin: o convite ENTRA na mesa dele",
-			"o convidado vira Namekuseijin",
+			"o convidado cai",
 			() => Convite(goku, vegeta),
-			() => vegeta.Race = "Namekian",
-			() => vegeta.Race = "Saiyan");
+			() => vegeta.Ficha.KO = true,
+			() => vegeta.Ficha.KO = false);
 
-		// ---- E O MEIO-SAIYAJIN CONTA COMO SAIYAJIN ----
-		// *"meio saiyajin com saiyajin puro ainda funciona"*, literal. A resposta e do
-		// `Fusao.RaizDaRaca`, que e a mesma que o `Birth.cs:123` ja da pro CORPO do mestico.
+		// (2026-12-16, o pedido 412) O par que ja passava continua passando.
 		Mutacao(AfirmarFd,
 			"A2 meio-Saiyajin (`Halfbreed`) convida Saiyajin puro: ENTRA",
-			"o meio-Saiyajin vira Humano",
+			"quem convida cai",
 			() => Convite(gohan, goku),
-			() => gohan.Race = "Human",
-			() => gohan.Race = "Halfbreed");
+			() => gohan.Ficha.KO = true,
+			() => gohan.Ficha.KO = false);
 
 		AfirmarFd("A3 ...e nos dois sentidos (puro convidando o mestico)", Convite(goku, gohan));
 
-		// ---- RACAS DIFERENTES NAO ----
-		AfirmarFd("A4 Saiyajin x Namekuseijin: o convite NAO entra", !Convite(goku, piccolo));
-
-		EscutaDeAvisos?.Clear();
-		Convidar(goku, piccolo, TipoDeFusao.Danca);
-		AfirmarFd("A5 ...e a recusa DIZ que e a raca (o portao so existe nesta frase)",
-				  EscutaDeAvisos?.Any(t => t.Contains("mesma raca", StringComparison.OrdinalIgnoreCase))
-				  == true,
-				  string.Join(" | ", EscutaDeAvisos ?? []));
-		_pedidosDeFusao.Remove(piccolo.Id);
+		// (2026-12-16, o pedido 412) Inverter o convite entre parceiros de racas distintas e repetir com pouco poder.
+		AfirmarFd("A4 Saiyajin x Namekuseijin com poder proximo entra", Convite(goku, piccolo));
+		Mutacao(AfirmarFd,
+			"A5 Namekuseijin pode convidar o Saiyajin", "o poder do convidado fica abaixo da metade",
+			() => Convite(piccolo, goku),
+			() => goku.Ficha.expressedBP = 400_000,
+			() => goku.Ficha.expressedBP = 1_000_000);
 
 		// ---- O PODER PROXIMO ----
 		// O 0,5 e do DM: `Fusion.dm:95`, o `PowerEqual` morto -- *"Below <0.5 will mean the fusion
@@ -490,13 +480,7 @@ public partial class GameServer
 
 		AfirmarFd("A12 quem nunca soube dancar nao recebe convite", !Convite(goku, yamcha));
 
-		// ============================ E A ORDEM DOS PORTOES E VISIVEL NA FRASE ============================
-		// O Yamcha desta bancada e Humano **e** nao sabe dancar -- ou seja ele reprova em DOIS portoes ao
-		// mesmo tempo, e so um deles vira mensagem. A ordem do `Fusao.Avaliar` poe a skill antes da raca,
-		// entao o que ele ouve e "nao sabe a Danca da Fusao". Isto e afirmacao e nao curiosidade: a frase
-		// e o UNICO lugar do jogo em que estes portoes existem pro jogador, e uma ordem trocada mandaria
-		// alguem procurar um parceiro da propria raca quando o que falta e a skill.
-		// ==============================================================================================
+		// (2026-12-16, o pedido 412) Sem a skill, o convite ainda diz o que falta.
 		EscutaDeAvisos?.Clear();
 		Convidar(goku, yamcha, TipoDeFusao.Danca);
 		AfirmarFd("A13 ...e a recusa nomeia a SKILL, que e o portao que vem primeiro",
@@ -567,8 +551,8 @@ public partial class GameServer
 			return entrou;
 		}
 
-		// Kai x Humano, razao de poder 0,04, e nenhum dos dois sabe dancar: os TRES portoes reprovam.
-		AfirmarFd("B1 a DANCA recusa este par (raca diferente, poder distante, ninguem sabe dancar)",
+		// (2026-12-16, o pedido 412) O poder distante e a falta da skill ainda impedem a Danca.
+		AfirmarFd("B1 a DANCA recusa este par (poder distante, ninguem sabe dancar)",
 				  !Convite(TipoDeFusao.Danca));
 		AfirmarFd("B2 ...e a POTARA aceita o MESMO par, no MESMO instante",
 				  Convite(TipoDeFusao.Potara));
@@ -727,6 +711,16 @@ public partial class GameServer
 				  a.Livro!.Sabe("/datum/skill/bancada/so_do_A"));
 		AfirmarFd("D16 ...o passageiro sai do selo", !EhOSelo(b.Zone), b.Zone.Name);
 		AfirmarFd("D17 ...e o nome dele volta a ser o dele", a.NomeDeFusao.Length == 0);
+
+		// (2026-12-16, o pedido 412) Passar pelo aceite, pelas letras, pela cena e pela separacao com duas racas distintas.
+		ServerPlayer x = ForjarNaFusaoDupla("Aluno1", "Human", 1_000_000, true, 0);
+		ServerPlayer y = ForjarNaFusaoDupla("Aluno2", "Namekian", 900_000, true, 1);
+		FusaoAtiva? juntos = FundirDeVerdade(x, y, TipoDeFusao.Danca);
+		AfirmarFd("D18 a Danca completa une Humano e Namekuseijin no corpo de quem convidou",
+			juntos is { Estragada: false } && EstaFundido(x.Id) && EstaFundido(y.Id) && x.Race == "Human");
+		if (juntos != null) Separar(juntos, "fim da Danca entre racas");
+		AfirmarFd("D19 a separacao devolve as duas racas e os dois corpos",
+			juntos != null && !EstaFundido(x.Id) && !EstaFundido(y.Id) && x.Race == "Human" && y.Race == "Namekian" && !EhOSelo(y.Zone));
 	}
 
 	// =====================================================================
@@ -801,8 +795,7 @@ public partial class GameServer
 	{
 		GD.Print("[fusao2] -- F) a heranca: raca, forma e comecar transformada --");
 
-		// POTARA de proposito: so ela permite racas diferentes, e sem raca diferente a afirmacao "a
-		// fusao e da raca de quem convidou" nao tem como ficar vermelha.
+		// (2026-12-16, o pedido 412) Aqui o foco e a heranca via Potara. A Danca tem sua prova separada na secao D.
 		ServerPlayer a = ForjarNaFusaoDupla("Zarbon", "Frost Demon", 4_000_000, sabeDancar: false, 0);
 		ServerPlayer b = ForjarNaFusaoDupla("Nail", "Namekian", 3_800_000, sabeDancar: false, 1);
 

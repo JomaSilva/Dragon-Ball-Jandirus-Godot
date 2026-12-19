@@ -58,6 +58,8 @@ public sealed partial class GameServer
 			MeDaTabela();
 			MeDaMaquinaRecolhida(px, py, obrasAntes, navesAntes);
 			LimparPalcoMe(obrasAntes, navesAntes);
+			MeDaCapital420(px, py);
+			LimparPalcoMe(obrasAntes, navesAntes);
 			MeDoTetoDaTecnologia(px, py, obrasAntes, navesAntes);
 			LimparPalcoMe(obrasAntes, navesAntes);
 			MeDoTetoDoMundo(px, py);
@@ -362,6 +364,89 @@ public sealed partial class GameServer
 		else AfirmarMe("(montagem) a nave assentou pelo funil", false);
 	}
 
+	// (2026-12-17, o pedido 420) Embarca sem injetar blocos. A Oficina, o campo, o treino e o item sao os de jogo.
+	private void MeDaCapital420(int px, int py)
+	{
+		var p = ForjarMe("me: a dona da Capital", "bancada_capital420", NoMe(px + 1, py + 2), 100);
+		p.Slot = 0;
+		Guardar(p, NaveGrande.Tipo);
+		var n = AssentarNaveMe(p, NaveGrande.Tipo, px + 1, py + 1);
+		AfirmarMe("420.N1 a Capital assentou", n != null);
+		if (n == null) return;
+		var zona = p.Zone;
+		var pos = p.Pos;
+		var anterior = _m412;
+		_m412 = new();
+		try
+		{
+			p.Zone = NaveGrande.ZonaDoInterior(n.Id);
+			var (x, y) = CentroDaCamara420;
+			var ponto = NoMe(x, y);
+			p.Pos = NaveGrande.PixelDe(NaveGrande.CelDaChegada);
+			var t = new Tela412();
+			Oficina417(p, "", t);
+			bool orienta = t.Quadro.Locais.Count == 1 && !RegrasDeBloco.ZonaAceita(p.Zone);
+			p.Pos = ponto;
+			string conta = p.Conta;
+			p.Conta = "passageiro420";
+			bool recusou = Piso417(p, x, y) == null;
+			p.Conta = conta;
+			p.Ficha.Recursos = 7500;
+			string chave = $"{p.Zone.Hash}/{x}/{y}";
+			void Usar(int grau, string acao, string texto = "") => Oficina417(p, OfertaSala417(chave, grau, acao), new Tela412(), texto);
+			Usar(0, "criar0");
+			bool soCamara = n.Camara420 == null && p.Ficha.Recursos == 7500;
+			Usar(0, "criar2");
+			Usar(1, "subir");
+			AfirmarMe("420.N2 so o dono designa a camara de bordo, sem paredes ou outras funcoes",
+				orienta && recusou && soCamara && n.Camara420 is { Grau: 2 } && p.Ficha.Recursos == 0 && ViajanteDe412(p).Campo.Salas.Count == 0);
+			if (n.Camara420 is not { Gravidade420: { } g } sala) return;
+			var opcoes = new Tela412();
+			Oficina417(p, "", opcoes);
+			AfirmarMe("420.N6 a remocao da camara avisa sobre a perda das melhorias",
+				opcoes.Quadro.Linhas.Any(l => l.Botao && l.Rotulo == "Desmontar a câmara e perder as melhorias, sem reembolso")
+				&& !opcoes.Quadro.Linhas.Any(l => l.Rotulo.Contains("recolher os animais")));
+			g.Max = 446;
+			p.Ficha.Zeni = 2230 + CustoDaTravaDeSeguranca;
+			Usar(2, "forcaZeni");
+			Usar(2, "travaZeni");
+			Usar(2, "gravidade", "500");
+			bool esperou = g.Grav == 0 && g.MudaEm > NowMs();
+			g.MudaEm = NowMs() - 1;
+			p.Ficha.GravMastered = 500;
+			LerOsCampos();
+			bool ativa = p.Ficha.gravmult == 500 && g.Cheias?.Count == 81 && g.Trava && p.Ficha.Zeni == 0;
+			Usar(2, "robos");
+			bool treinou = p.Ficha.train && _foco.GetValueOrDefault(p.Id)?.Robos?.Sala == sala;
+			p.Pos = NoMe(x + 5, y);
+			LerOsCampos();
+			TicarTreinoFocado();
+			AfirmarMe("420.N3 500x no setor de 9 por 9, QTE sem paredes e saida sem campo ou treino",
+				esperou && ativa && treinou && !p.Ficha.train && !_foco.ContainsKey(p.Id) && p.Ficha.gravmult == 0,
+				$"espera {esperou}, ativa {ativa}, treinou {treinou}, fim {p.Ficha.train}, campo {p.Ficha.gravmult}");
+			var json = System.Text.Json.JsonSerializer.Serialize(n, Opcoes412);
+			var salva = System.Text.Json.JsonSerializer.Deserialize<Nave>(json, Opcoes412);
+			AfirmarMe("420.N4 a Capital volta do disco equipada e desligada", salva?.Camara420 is { Grau: 2, Gravidade420: { Max: 500, Trava: true, Grav: 0 } });
+			p.Zone = zona;
+			p.Pos = pos;
+			ComandoDeInteracao(p, "nave_pegar", "");
+			string? item = ItemDoTipoMe(p, NaveGrande.Tipo);
+			var volta = item == null ? null : AssentarNaveMe(p, item, px + 5, py + 1);
+			AfirmarMe("420.N5 a camara acompanha a Capital uma unica vez e fica desligada no novo interior",
+				item != null && MaquinaGuardada.Gaveta(item) > 0 && !_cofreDeTech.Maquinas.ContainsKey(MaquinaGuardada.Gaveta(item))
+				&& volta != null && volta.Id != n.Id && volta.Camara420 is { Grau: 2, Gravidade420: { Max: 500, Grav: 0, Trava: true } } nova
+				&& nova.Zona == NaveGrande.ZonaDoInterior(volta.Id).Hash && !_salasLigadas420.ContainsKey(sala));
+		}
+		finally
+		{
+			p.Zone = zona;
+			p.Pos = pos;
+			_foco.Remove(p.Id);
+			DesligarSalas420(p);
+			_m412 = anterior;
+		}
+	}
+
 	// =====================================================================
 	// 2) O TETO PELA TECNOLOGIA, MELHORIA POR MELHORIA
 	// =====================================================================
@@ -371,13 +456,13 @@ public sealed partial class GameServer
 	/// regua sabe reprovar; (3) um degrau abaixo ela compra; (4) com 100 de tecnologia, do mesmo ponto do teto de 25, ela compra
 	/// -- o jogo de antes, como o dono pediu.
 	/// </summary>
-	private void MeNoTeto(string nome, ServerPlayer quem, Action porNoTeto, Action porAbaixo, Action melhorar, Func<double> medir)
+	private void MeNoTeto(string nome, ServerPlayer quem, Action porNoTeto, Action porAbaixo, Action melhorar, Func<double> medir, int tech = 25)
 	{
-		quem.Ficha.techskill = 25;
+		quem.Ficha.techskill = tech;
 		porNoTeto();
 		double noTeto = medir(), zeni = quem.Ficha.Zeni;
 		List<string> falas = Ouvir(melhorar);
-		AfirmarMe($"{nome}: NO TETO DA TECNOLOGIA (25) a melhoria é recusada, sem cobrar, e diz o porquê",
+		AfirmarMe($"{nome}: NO TETO DA TECNOLOGIA ({tech}) a melhoria é recusada, sem cobrar, e diz o porquê",
 				  medir() == noTeto && quem.Ficha.Zeni == zeni && Disse(falas, "teto da sua tecnologia"), $"{noTeto} -> {medir()}; {Ultimos(falas)}");
 
 		TetoPorTecnologia.SemTetoDeTeste = true;
@@ -412,8 +497,8 @@ public sealed partial class GameServer
 		{
 			ComandoDeInteracao(dono, "grav_info", "");
 			GravidadeDaObra g = gm.Gravidade!;
-			MeNoTeto("gravidade, força do campo (teto 125x aos 25)", dono, () => g.Max = 125, () => g.Max = 124,
-					 () => ComandoDeInteracao(dono, "grav_up", "forca"), () => g.Max);
+			MeNoTeto("gravidade, força do campo (teto 75x aos 15)", dono, () => g.Max = 75, () => g.Max = 74,
+					 () => ComandoDeInteracao(dono, "grav_up", "forca"), () => g.Max, tech: 15);
 			MeNoTeto("gravidade, bateria (5 dobras aos 25)", dono, () => g.EnergiaMax = 32, () => g.EnergiaMax = 16,
 					 () => ComandoDeInteracao(dono, "grav_up", "bateria"), () => g.EnergiaMax);
 			MeNoTeto("gravidade, alcance (3 aos 25)", dono, () => g.Range = 3, () => g.Range = 2,
@@ -517,26 +602,32 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void MeDoTetoDoMundo(int px, int py)
 	{
-		GD.Print($"[melhorias] -- 3) a força do campo para no teto do mundo ({Interacoes.TetoDeGravidade:0}x), e não passa dele (`TetoDaForca`) --");
+		GD.Print($"[melhorias] -- 3) a força do campo para no teto da máquina comum ({Interacoes.TetoDaMaquinaComum:0}x), e não passa dele (`TetoDaForca`) --");
 		ServerPlayer dono = ForjarMe("me: quem melhora no teto", "bancada_melhorias", NoMe(px + 1, py + 2), 100);
 		dono.Pos = NoMe(px + 1, py + 2);
 		if (AssentarDeTeste(dono, "Gravity", px + 1, py + 1) is not { } gm) { AfirmarMe("(montagem) a máquina de gravidade assentou", false); return; }
 		ComandoDeInteracao(dono, "grav_info", "");
 		GravidadeDaObra g = gm.Gravidade!;
-		double teto = Interacoes.TetoDeGravidade;
+		double teto = Interacoes.TetoDaMaquinaComum;
+		// (2026-12-17, o pedido 420) Curva inalterada ate a potencia maxima da portatil.
+		dono.Ficha.techskill = 19;
+		double dezenove = TetoDaForca(dono);
+		dono.Ficha.techskill = 20;
+		AfirmarMe("420. A maquina comum chega a 100x aos 20 de tecnologia", dezenove == 95 && TetoDaForca(dono) == 100);
+		dono.Ficha.techskill = 100;
 
-		g.Max = 446;   // o degrau seguinte da escada de 1,2 seria 535x
+		g.Max = 90;   // o degrau seguinte da escada de 1,2 seria 108x
 		bool noMenuAntes = MelhoriasNoMenu(gm).Contains("upgrades/forca");
 		List<string> falas = Ouvir(() => ComandoDeInteracao(dono, "grav_up", "forca"));
-		AfirmarMe($"**O DEGRAU QUE PASSARIA DO TETO PARA NELE**: com 100 de tecnologia, 446x vira {teto:0}x -- e não 535x",
-				  g.Max == teto && Disse(falas, "o teto do mundo"), $"{g.Max:0}x; {Ultimos(falas)}");
-		// O GATILHO DESTA E DELA: a maquina vai pro teto do mundo aqui, e nao herda o degrau de cima -- que pode ter falhado
-		// sozinho (sem o degrau aparado, ela ficaria em 535x e esta afirmacao reprovaria junto, por outro culpado).
+		AfirmarMe($"**O DEGRAU QUE PASSARIA DO TETO PARA NELE**: com 100 de tecnologia, 90x vira {teto:0}x -- e não 108x",
+				  g.Max == teto && Disse(falas, "o teto da máquina comum"), $"{g.Max:0}x; {Ultimos(falas)}");
+		// (2026-12-17, o pedido 420) O GATILHO DESTA E DELA: a maquina vai pro teto da máquina comum aqui, e nao herda o degrau de cima -- que pode ter falhado
+		// sozinho (sem o degrau aparado, ela ficaria em 108x e esta afirmacao reprovaria junto, por outro culpado).
 		g.Max = teto;
 		double zeni = dono.Ficha.Zeni;
 		falas = Ouvir(() => ComandoDeInteracao(dono, "grav_up", "forca"));
-		AfirmarMe("...e no teto do mundo a melhoria é recusada sem cobrar -- e some do menu dela, como o alcance no 10",
-				  g.Max == teto && dono.Ficha.Zeni == zeni && Disse(falas, "teto do mundo") && noMenuAntes
+		AfirmarMe("...e no teto da máquina comum a melhoria é recusada sem cobrar -- e some do menu dela, como o alcance no 10",
+				  g.Max == teto && dono.Ficha.Zeni == zeni && Disse(falas, "teto da máquina comum") && noMenuAntes
 				  && !MelhoriasNoMenu(gm).Contains("upgrades/forca") && MelhoriasNoMenu(gm).Contains("upgrades/bateria"),
 				  $"{g.Max:0}x; menu [{string.Join(",", MelhoriasNoMenu(gm))}]; {Ultimos(falas)}");
 
@@ -548,9 +639,9 @@ public sealed partial class GameServer
 		ForcaPassaDoTetoDoMundoDeTeste = true;
 		try
 		{
-			g.Max = 446;
+			g.Max = 90;
 			ComandoDeInteracao(dono, "grav_up", "forca");
-			AfirmarMe("(defeito injetado: a força passa do teto do mundo) a mesma régua REPROVA -- a máquina chega a 535x, que ela nunca liga",
+			AfirmarMe("(defeito injetado: a força passa do teto da máquina comum) a mesma régua REPROVA -- a máquina chega a 108x, que ela nunca liga",
 					  g.Max > teto, $"{g.Max:0}x");
 		}
 		finally { ForcaPassaDoTetoDoMundoDeTeste = false; }

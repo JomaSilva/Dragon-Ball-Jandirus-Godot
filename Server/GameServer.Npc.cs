@@ -212,9 +212,11 @@ public partial class GameServer
 	/// </summary>
 	internal static bool ChefeSemMaestriaDeTeste;
 
-	private ServerPlayer? NascerNpc(string moldeId, ZoneKey zona, Vec2 pos, ulong lugar, double? media = null, string? planeta = null)
+	private ServerPlayer? NascerNpc(string moldeId, ZoneKey zona, Vec2 pos, ulong lugar, double? media = null, string? planeta = null,
+		MoldeDeNpc? moldeDaSala = null)
 	{
-		MoldeDeNpc? molde = _moldes?.Get(moldeId);
+		// (2026-12-16, o pedido 412) O poder do grupo afeta uma copia local, sem mudar o catalogo que todas as salas leem.
+		MoldeDeNpc? molde = moldeDaSala ?? _moldes?.Get(moldeId);
 		if (molde == null)
 		{
 			GD.PushError($"[server] molde de NPC desconhecido: '{moldeId}'");

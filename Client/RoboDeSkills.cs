@@ -631,7 +631,7 @@ public partial class RoboDeSkills : Node
 		string basic = EstadoDo(pg, "Basic Ki Awareness"), ku = EstadoDo(pg, "Ki Unlocked");
 		Checa("(b) CONTRA-EXEMPLO NA MESMA ARVORE: 'Basic Ki Awareness' e trancada por CONDICAO de arvore (kiawarenessskill>=1), nao por degrau: 'abre quando percepção de Ki ≥ 1'",
 			  basic == "abre quando percepção de Ki ≥ 1", basic);
-		Checa("(b) CONTRA-EXEMPLO: 'Ki Unlocked' (ligada, tier 0) continua compravel: '1 marco'", ku == "1 marco", ku);
+		Checa("(b) CONTRA-EXEMPLO: 'Ki Unlocked' (ligada, tier 0) continua compravel: '0 marcos'", ku == "0 marcos", ku);
 
 		// TODAS as folhas da Mente tem acendedor (condicao ou degrau): "sem acendedor" nao cabe em nenhuma
 		var semAcendedor = new List<string>();

@@ -217,8 +217,57 @@ public partial class MapaDoLugarNaTela : Control
 		return new Rect2((quadro - tamanho) / 2f, tamanho);
 	}
 
+	// (2026-12-17, o pedido 426) O centro civico vem em pixels do chao, sem o deslocamento dos pes de um personagem.
+	internal Vector2? PracaNoMapa426 { get; private set; }
+	internal bool PracaNaBorda426 { get; private set; }
+	internal static readonly Color CorDaPraca426 = new("62f1db");
+
+	internal static void Agulha426(Control tela, Vector2 centro, Vector2 d)
+	{
+		Vector2 n = new(-d.Y, d.X);
+		tela.DrawCircle(centro, 10f, Tema.Fundo);
+		tela.DrawArc(centro, 9.5f, 0, Mathf.Tau, 24, CorDaPraca426, 1f, true);
+		tela.DrawColoredPolygon([centro + d * 7, centro - d * 5 + n * 5, centro - d * 2, centro - d * 5 - n * 5], CorDaPraca426);
+	}
+
+	private void DesenharPraca426()
+	{
+		if (_mapa == null || _marcador is not { } eu || GameClient.Instance is not { Marca426: { } destino } cli
+			|| World.Instancia is not { } mundo || !mundo.LugarMontado.Zona.Equals(cli.Zone)) return;
+		int w = _mapa.LarguraEmTiles, h = _mapa.AlturaEmTiles;
+		if (w <= 0 || h <= 0) return;
+		Vector2 celula = destino / ZoneCollision.TileSize;
+		Vector2 uv = _recorte is { } r ? (celula / _mapa.Bloco - r.Position) / r.Size : celula / new Vector2(w, h);
+		Vector2 p = _retangulo.Position + uv * _retangulo.Size;
+		if (!_retangulo.HasPoint(p))
+		{
+			// O destino esta fora do zoom. A agulha aponta o rumo, sem fingir que a praca fica na beira da janela.
+			Vector2 d = (p - eu).Normalized();
+			var caixa = _retangulo.Grow(-12f);
+			Vector2 de = eu.Clamp(caixa.Position, caixa.End);
+			float tx = d.X == 0 ? float.PositiveInfinity : ((d.X > 0 ? caixa.End.X : caixa.Position.X) - de.X) / d.X;
+			float ty = d.Y == 0 ? float.PositiveInfinity : ((d.Y > 0 ? caixa.End.Y : caixa.Position.Y) - de.Y) / d.Y;
+			Vector2 borda = de + d * Math.Min(tx, ty);
+			Agulha426(this, borda, d);
+			PracaNaBorda426 = true;
+			PracaNoMapa426 = borda;
+			return;
+		}
+		PracaNoMapa426 = p;
+		// O alfinete parte da celula exata. Manter a cabeca fora do ponto do jogador na chegada.
+		float lado = p.Y < _retangulo.Position.Y + 24f ? 1f : -1f;
+		var topo = new Vector2(Math.Clamp(p.X, _retangulo.Position.X + 7, _retangulo.End.X - 7), p.Y + lado * 16);
+		DrawLine(p, topo, Tema.Fundo, 5, true);
+		DrawLine(p, topo, CorDaPraca426, 2, true);
+		DrawCircle(topo, 7, Tema.Fundo);
+		DrawCircle(topo, 5, CorDaPraca426);
+		DrawCircle(topo, 2, Tema.Fundo);
+	}
+
 	public override void _Draw()
 	{
+		PracaNoMapa426 = null;
+		PracaNaBorda426 = false;
 		var quadro = new Rect2(Vector2.Zero, new Vector2(Lado, CustomMinimumSize.Y));
 		DrawRect(quadro, Fundo);
 
@@ -227,6 +276,8 @@ public partial class MapaDoLugarNaTela : Control
 			if (_recorte is { } recorte) DrawTextureRectRegion(textura, _retangulo, recorte);
 			else DrawTextureRect(textura, _retangulo, false);
 			DrawRect(_retangulo, Tema.Borda, false, 1f);
+			DesenharCapitais417();
+			DesenharPraca426();
 		}
 		else
 		{
@@ -265,4 +316,48 @@ public partial class MapaDoLugarNaTela : Control
 		DrawLine(m + d * 8f + lado * 4.2f, ponta, Colors.White, 2f, true);
 		DrawLine(m + d * 8f - lado * 4.2f, ponta, Colors.White, 2f, true);
 	}
+}
+
+public partial class GameClient
+{
+	// (2026-12-17, o pedido 426) Um destino local por personagem. So a oferta do servidor pode liberar os servicos ao chegar.
+	private Vector2? _praca426;
+	private ZoneKey _zonaDaPraca426;
+	internal Vector2? Marca426 => _zonaDaPraca426.Equals(Zone) ? _praca426 : null;
+
+	internal bool EhPraca426(Vector2 destino)
+	{
+		if (Zone.Kind != ZoneKey.KindPremade || Zone.Seed != 0 || string.IsNullOrEmpty(Zone.Name)) return false;
+		foreach (var bairro in Bairros.De(Zone.Name))
+		{
+			var centro = new Vector2(bairro.CentroX + .5f, bairro.CentroY + .5f) * ZoneCollision.TileSize;
+			if (centro == destino) return true;
+		}
+		return false;
+	}
+
+	internal void Marcar426(Vector2? destino)
+	{
+		if (_praca426 != null)
+		{
+			ZoneChanged -= ConferirZona426;
+			Joined -= TrocarPersonagem426;
+			Caiu -= EncerrarRota426;
+			_praca426 = null;
+		}
+		if (destino is not { } ponto || !EhPraca426(ponto)) return;
+		_zonaDaPraca426 = Zone;
+		_praca426 = ponto;
+		ZoneChanged += ConferirZona426;
+		Joined += TrocarPersonagem426;
+		Caiu += EncerrarRota426;
+	}
+
+	private void ConferirZona426(ZoneKey zona, Vec2 pos)
+	{
+		if (!zona.Equals(_zonaDaPraca426)) Marcar426(null);
+	}
+
+	private void TrocarPersonagem426(int id, ZoneKey zona, Vec2 pos, string nome) => Marcar426(null);
+	private void EncerrarRota426(string motivo) => Marcar426(null);
 }

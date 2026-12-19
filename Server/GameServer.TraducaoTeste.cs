@@ -106,6 +106,19 @@ public sealed partial class GameServer
 			TrQuests(t);
 			TrContraprova(t);
 			TrGuia(t); // (2026-12-14, o pedido 376)
+			// (2026-12-18, o pedido 433) Os termos das grades e os dois avisos de busca vazia.
+			string criacao = Godot.FileAccess.GetFileAsString("res://Client/CreationScreen.cs");
+			(string Pt, string En)[] termos =
+			[
+				("Todos os estilos", "All styles"), ("Curtos", "Short"), ("Médios", "Medium"), ("Longos", "Long"),
+				("Espetados", "Spiky"), ("Presos", "Tied back"), ("Sem cabelo", "Bald"), ("Todas as peças", "All clothing"),
+				("Conjuntos", "Outfits"), ("Armaduras", "Armor"), ("Tronco", "Torso"), ("Pernas", "Legs"), ("Capas", "Capes"),
+				("Mãos", "Hands"), ("Pés", "Feet"), ("Cabeça", "Head"), ("Acessórios", "Accessories"),
+				("Buscar cabelo", "Search hair"), ("Buscar roupa", "Search clothing"),
+				("Nenhum cabelo encontrado.", "No hairstyles found."), ("Nenhuma roupa encontrada.", "No clothing found.")
+			];
+			foreach (var (pt, en) in termos)
+				TrIngles(t, "TR433", pt, criacao.Contains('"' + pt + '"', StringComparison.Ordinal), pt, en);
 		}
 		catch (Exception e)
 		{

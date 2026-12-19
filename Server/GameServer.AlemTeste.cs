@@ -942,8 +942,12 @@ public partial class GameServer
 			Vec2 cadeira = Alem.CadeiraDoEnma(MapaDaZonaOuCatalogo(alem)?.Height ?? 500);
 			(_, int fileiraDaObra) = Jandirus.Core.Tech.CatalogoDeObras.Celula(enma.X, enma.Y);
 			(_, int fileiraDaCadeira) = Jandirus.Core.Tech.CatalogoDeObras.Celula(cadeira.X, cadeira.Y);
-			AfirmarAlem("...NA CADEIRA DO DM (mesma fileira, sem deslocamento vertical): quem o desenha por cima do trono "
-						+ "e o cliente (`ObraDesenhada.AcimaDoJogador`, medido na `--velorio`)",
+			// (2026-12-18, o pedido 429) A fileira acompanha o tampo, sem deixar uma parede invisivel na entrada.
+			var mapa429 = MapaDaZonaOuCatalogo(alem);
+			AfirmarAlem("E429.1. a porta e a antiga mesa ficam livres e a nova mesa ocupa quatro casas",
+				mapa429 != null && fileiraDaCadeira == 369 && Enumerable.Range(174, 4).All(x => !mapa429.BloqueadaNoArquivo(x, 367)
+					&& mapa429.BloqueadaNoArquivo(x, 369)) && !mapa429.BlockedCell(175, 366) && !mapa429.BlockedCell(176, 366));
+			AfirmarAlem("...obra alinhada com a mesa e sem deslocamento vertical",
 						fileiraDaObra == fileiraDaCadeira && _obras?.Get(Alem.TipoDoEnma)?.PixelY == 0,
 						$"obra na fileira {fileiraDaObra}, cadeira na {fileiraDaCadeira}, PixelY={_obras?.Get(Alem.TipoDoEnma)?.PixelY}");
 		}
@@ -952,9 +956,8 @@ public partial class GameServer
 		// preco mora em `Alem.PrecoDoReviveDoEnma`: quem mexer num tem de mexer no outro, e esta regua cobra os dois juntos.
 		{
 			Interacoes.Acao volta = Interacoes.De(Alem.TipoDoEnma).FirstOrDefault(a => a.Verbo == "enma_reviver");
-			string preco = Alem.PrecoDoReviveDoEnma.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
-			AfirmarAlem("8a. O BOTAO DA MESA DIZ O PRECO: o rotulo de \"enma_reviver\" e \"Voltar a vida (<o preco da constante> zeni)\"",
-						volta.Rotulo == $"Voltar à vida ({preco} zeni)", $"rotulo '{volta.Rotulo}', preco {preco}");
+			AfirmarAlem("8a. O BOTAO DA MESA DIZ A ESPERA E NAO COBRA",
+						volta.Rotulo == "Voltar à vida após 15 minutos", volta.Rotulo);
 			AfirmarAlem("8b. ...e a dica dele nao fala mais em corpo fraco (o dono, 2026-10-23): volta inteiro, com todo o poder",
 						(volta.Dica ?? "").Contains("todo o seu poder") && !(volta.Dica ?? "").Contains("25%"), $"dica '{volta.Dica}'");
 		}
@@ -966,24 +969,16 @@ public partial class GameServer
 		AfirmarAlem("LONGE da mesa o pedido nao chega ao Enma: continua morto e com o zeni no bolso",
 					pl.Ficha.dead && Math.Abs(pl.Ficha.Zeni - 2_000_000) < 1e-6);
 
-		// O PRECO DO DONO, LITERAL de proposito: a regua nao le a constante que ela prova (o mutante que a devolvesse ao milhao
-		// passaria por uma regua que perguntasse a `Alem.PrecoDoReviveDoEnma` quanto cobrar).
-		const double PrecoDoDono = 200_000;   // o dono, 2026-10-23: *"diminua o preco de reviver no ceu pra 200k zeni"*
-
-		// NA MESA, UM ZENI ABAIXO: recusa
 		pl.Pos = new Vec2(enma.X + ZoneCollision.TileSize, enma.Y);
-		pl.Ficha.Zeni = PrecoDoDono - 1;
+		pl.Alma417.EnmaEm = NowMs() + 60_000;
 		EnmaReviverPorZeni(pl);
-		AfirmarAlem("8c. na mesa com 199.999 zeni (um abaixo dos 200 mil do dono) o Enma recusa (`SkyNPCs.dm:190`): continua morto, zeni intacto",
-					pl.Ficha.dead && Math.Abs(pl.Ficha.Zeni - (PrecoDoDono - 1)) < 1e-6, $"morto={pl.Ficha.dead} zeni={pl.Ficha.Zeni:0}");
-
-		// COM OS 200 MIL: a volta. O campo do prazo parte do zero (o que se mede e se o Enma o ARMA).
-		pl.Ficha.Zeni = PrecoDoDono + 5;
+		AfirmarAlem("8c. Na mesa nem o rico pula o prazo", pl.Ficha.dead && pl.Ficha.Zeni == 2_000_000);
+		pl.Ficha.Zeni = 5;
+		pl.Alma417.EnmaEm = NowMs() - 1;
 		pl.Ficha.zeni_revive_debuff_until = 0;
 		EnmaReviverPorZeni(pl);
-		AfirmarAlem("8d. COM OS 200 MIL ele volta a vida (`enma_zeni_revive`; o preco do dono, 2026-10-23 -- o DM cobra 1 milhao)",
-					!pl.Ficha.dead && !pl.Ficha.KO, $"morto={pl.Ficha.dead} KO={pl.Ficha.KO} zona={pl.Zone.Name}");
-		AfirmarAlem("8e. ...o Enma cobrou exatamente 200.000", Math.Abs(pl.Ficha.Zeni - 5) < 1e-6, $"{pl.Ficha.Zeni}");
+		AfirmarAlem("8d. Cumprido o prazo, o Enma revive sem cobrar", !pl.Ficha.dead && !pl.Ficha.KO);
+		AfirmarAlem("8e. O saldo fica inteiro e o prazo zera", pl.Ficha.Zeni == 5 && pl.Alma417.EnmaEm == 0);
 		AfirmarAlem("...e ele sai do Outro Mundo pro berco", !Alem.EhOAlem(pl.Zone), pl.Zone.Name);
 		AfirmarAlem("...INTEIRO: a perna decepada voltou (a cura e da VOLTA, nao da morte)",
 					pl.Combate.Corpo.Achar("Perna esquerda") is { Decepado: false });
@@ -1023,7 +1018,7 @@ public partial class GameServer
 		pl.RelogioDaMorte = 0;
 		VenceuOPrazoDaMorte(pl);
 		pl.Pos = new Vec2(enma.X + ZoneCollision.TileSize, enma.Y);
-		pl.Ficha.Zeni = PrecoDoDono + 5;
+		pl.Alma417.EnmaEm = NowMs() - 1;
 		pl.Ficha.zeni_revive_debuff_until = 0;
 		bool voltouComODefeito, armouComODefeito;
 		(double Com, double Sem) daVoltaComODefeito, doSaveVelhoComODefeito;
@@ -1060,12 +1055,10 @@ public partial class GameServer
 		pl.Pos = new Vec2(enma.X + ZoneCollision.TileSize, enma.Y);
 		pl.Ficha.Zeni = 0;
 		EnmaReviverPorZeni(pl);
-		AfirmarAlem("CONTRA-EXEMPLO: morto de novo, sem zeni e sem defeito, continua morto", pl.Ficha.dead);
-		EnmaNaoCobraDeTeste = true;
-		try { EnmaReviverPorZeni(pl); }
-		finally { EnmaNaoCobraDeTeste = false; }
-		AfirmarAlem("DEFEITO INJETADO (o Enma sem cobrar): com ZERO zeni ele revive -- a prova 'sem o preco recusa' ficaria vermelha (a bancada enxerga o preco)",
-					!pl.Ficha.dead);
+		AfirmarAlem("Nova morte, novo prazo", pl.Ficha.dead && pl.Alma417.EnmaEm > NowMs());
+		pl.Alma417.EnmaEm = NowMs() - 1;
+		EnmaReviverPorZeni(pl);
+		AfirmarAlem("A volta funciona com saldo zero", !pl.Ficha.dead && pl.Ficha.Zeni == 0);
 	}
 
 	/// <summary>
@@ -1753,8 +1746,7 @@ public partial class GameServer
 			pl.Ficha.passe_do_enma_ate = NowMs() + 60_000;
 			MoveToZone(pl.Id, zonaDosVivos, entreOsVivos);
 			TickFichas();
-			AfirmarAlem("...e quem tem o PASSE fica entre os vivos, de pe (o laco nao o puxa)",
-						!Alem.EhOAlem(pl.Zone) && pl.MortoDePe, Onde());
+			AfirmarAlem("O passe antigo perde a validade mesmo antes de vencer", NaMesa() && pl.Ficha.passe_do_enma_ate == 0, Onde());
 			pl.Ficha.passe_do_enma_ate = 1;   // vencido: quem o devolve e o relogio do passe, pela porta dele
 			TickFichas();
 			AfirmarAlem("(montagem) vencido o passe, ele volta pela porta do passe", NaMesa() && pl.Ficha.passe_do_enma_ate == 0, Onde());
@@ -2030,8 +2022,8 @@ public partial class GameServer
 				daFamilia.Add(cadaver);
 				cadaver.Combate.Morrer(ignorarSeguro: true);
 				pl.PresaEngajada = 0;
-				AfirmarAlem("9f. (montagem) o fantasma em visita esta de pe entre os vivos, e o corpo a 2 tiles dele e CADAVER",
-							pl.EmVisita && pl.MortoDePe && !Alem.EhOAlem(pl.Zone) && EhCadaver(cadaver) && cadaver.Zone.Equals(pl.Zone),
+				AfirmarAlem("9f. A visita antiga nao poe o fantasma de pe entre os vivos e o corpo ao lado e cadaver",
+							!pl.EmVisita && !pl.MortoDePe && !Alem.EhOAlem(pl.Zone) && EhCadaver(cadaver) && cadaver.Zone.Equals(pl.Zone),
 							$"visita={pl.EmVisita} dePe={pl.MortoDePe} zona={pl.Zone.Name} cadaver={EhCadaver(cadaver)}");
 				ServerPlayer? viuOCadaver = PresaDaFera(pl, soJogadores: false);
 				AfirmarAlem("9f6. (contra-exemplo) a fera MORTA nao adota o CADAVER a 2 tiles -- o morto dos 2 s no chao continua fora da caca",

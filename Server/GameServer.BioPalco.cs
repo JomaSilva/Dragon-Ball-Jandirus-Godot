@@ -273,6 +273,11 @@ public partial class GameServer
 			// ==================================================================================================
 			case 5:
 				s.Ficha.godki = new GodKiState { awakened = true, mastery = Jandirus.Core.Forms.Catalogo.GodkiRoyalePct };
+				// (2026-12-18, o pedido 448) O dreno em pontos esgotava o Ki de recem-nascido antes da foto. Encher pelo teto treinado deste BP.
+				s.Ficha.KiUnlockPercent = 1;
+				s.Ficha.UpdateMaxKi();
+				s.Ficha.baseKi = s.Ficha.baseKiMax;
+				s.Ficha.Statify();
 				s.Ficha.Ki = s.Ficha.MaxKi;
 				TransformarPara(s, "golden_perfect");
 				s.Ficha.Ki = s.Ficha.MaxKi * 1.6;

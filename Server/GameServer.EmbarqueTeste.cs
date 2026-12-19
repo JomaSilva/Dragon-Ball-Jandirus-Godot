@@ -144,7 +144,7 @@ public partial class GameServer
 			{
 				Nave? n = NaveDesteInterior(pl) ?? NavePerto(pl);
 				if (n == null) { Avisar(pl, "[bancada] nao ha nave pra estragar."); return true; }
-				EstragarNave(n, n.ArmaduraMax * 5, null);
+				DestruirNave(n, null);
 				return true;
 			}
 

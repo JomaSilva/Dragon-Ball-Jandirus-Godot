@@ -55,6 +55,9 @@ public sealed partial class GameServer
 	{
 		["mente"] = new(DimensaoMental.De, ParedeCai: false, ChaoRacha: true, Cega: false, AceitaObra: false),
 		["selo"] = new(ZonaDoSelo, ParedeCai: false, ChaoRacha: true, Cega: false, AceitaObra: false),
+		// (2026-12-17, o pedido 422) A vigia cria duas instancias do deserto. A saga tambem mede o planeta escuro.
+		["babidi422"] = new(id => Arenas422.Instancia(false, (ulong)id), ParedeCai: false, ChaoRacha: false, Cega: true, AceitaObra: false),
+		["aventura"] = new(id => AtlasDeAventura412.De(0, (ulong)id), ParedeCai: false, ChaoRacha: false, Cega: true, AceitaObra: false),
 		["majin"] = new(InteriorDoMajin.De, ParedeCai: false, ChaoRacha: false, Cega: true, AceitaObra: false),
 		["nave"] = new(NaveGrande.ZonaDoInterior, ParedeCai: true, ChaoRacha: true, Cega: true, AceitaObra: true),
 		[TipoDeArquivo] = new(id => SalaDePlaneta.Interior((ulong)id), ParedeCai: true, ChaoRacha: true, Cega: true, AceitaObra: true),
@@ -70,6 +73,8 @@ public sealed partial class GameServer
 		("Core/World/ZoneKey.cs", "new(KindInterior, name, id)", "(a fabrica de todas)"),
 		("Core/Tech/NaveGrande.cs", "ZoneKey.Interior(NomeDaZonaInterna", "nave"),
 		("Core/World/DimensaoMental.cs", "ZoneKey.Interior(Zona", "mente"),
+		("Core/World/Arenas422.cs", "ZoneKey.Interior(yakon", "babidi422"),
+		("Core/World/AtlasDeAventura412.cs", "ZoneKey.Interior(Nomes", "aventura"),
 		("Core/World/InteriorDoMajin.cs", "ZoneKey.Interior(Zona", "majin"),
 		("Core/World/SalaDePlaneta.cs", "ZoneKey.Interior(SalaDoTempo.Zona", TipoDeArquivo),
 		("Server/GameServer.Fusao.cs", "ZoneKey.Interior(NomeDoSelo", "selo"),

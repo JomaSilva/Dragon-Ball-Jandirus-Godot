@@ -754,6 +754,7 @@ public partial class GameServer
 			return;
 		}
 
+		if (RecusarPredacao(pl, alvo)) return;   // (2026-12-16, o pedido 404) A vida.
 		_prontoSuccaoG4[pl.Id] = agora + RecargaDaSuccaoMsG4;
 
 		// --- tecnologia: `if(usr.techmod < M.techmod)` / `if(usr.techskill < M.techskill)` ---
@@ -762,6 +763,8 @@ public partial class GameServer
 		// poe: so vale enquanto o outro for mais esperto que voce.
 		if (pl.Ficha.techmod < alvo.Ficha.techmod) pl.Ficha.techmod += 1;
 		if (pl.Ficha.techskill < alvo.Ficha.techskill) pl.Ficha.techskill += alvo.Ficha.techskill / 10;
+		// (2026-12-15, o pedido 401) O ganho direto tambem respeita o teto, inclusive com nivel fracionario.
+		pl.Ficha.NormalizarTecnologia();
 
 		// --- `usr.Ki += M.MaxKi` -------------------------------------------
 		// O TETO E DAQUI, NAO DO DM. La o Ki passa do maximo sem reclamar; aqui o `kiratio` do

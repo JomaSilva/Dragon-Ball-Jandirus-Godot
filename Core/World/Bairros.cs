@@ -227,6 +227,9 @@ public static class Bairros
 
 		int casa = c.PortaX / 8 + c.Porta.Y / 10 + c.Material;
 		int sentido = casa % 2 == 0 ? 1 : -1;
+		// (2026-12-18, o pedido 445) Quarto do lado da torre, mesa em frente. Sem torre os lados ainda alternam.
+		if (c.Cupula445 is 1 or >= 5 and <= 12) sentido = -1;
+		if (c.Cupula445 is 3 or >= 21) sentido = 1;
 		var cama = Canto(sentido);
 		var mesa = Canto(-sentido);
 		bool oficina = c.Tema is "Vegeta" or "Icer";
@@ -240,6 +243,12 @@ public static class Bairros
 				"Makyo_Star" => new("Turf 52", "round table"),
 				_ => new("Turfs 5", "table1"),
 			};
+		// (2026-12-18, o pedido 445) Banco e estante acompanham a curva interna, sem ocupar a passagem.
+		if (c.Cupula445 != 0 && y == mesa.Y + 1)
+		{
+			if (x == c.PortaX - sentido) return new("Turf 52", "stool");
+			if (x == c.PortaX + sentido) return new("Turfs 5", casa % 3 == 0 ? "shelves" : "bookcase");
+		}
 		if (x == mesa.X && y == mesa.Y + 1) return oficina ? new("Space", "chair") : new("Turf 52", "stool");
 		if (x == cama.X && y == c.Porta.Y - 1) return new("Turfs 5", casa % 3 == 0 ? "shelves" : "bookcase");
 
@@ -334,6 +343,8 @@ public static class Bairros
 			casas[i] = c with
 			{
 				Tema = tema,
+				// (2026-12-18, o pedido 445) Onze e coprimo com 28. Cada bairro percorre a folha inteira antes de repetir.
+				Cupula445 = tema == "Earth" ? 1 + (i * 11 + x + estilo) % 28 : 0,
 				Formato = Formatos[(lote * 3 + rua * 2 + x + estilo) % Formatos.Length],
 				Material = (lote * passo + rua * 3 + y) % fachadas.Length,
 			};

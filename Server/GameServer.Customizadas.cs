@@ -419,7 +419,9 @@ public sealed partial class GameServer
 			return;
 		}
 
-		if (!m.Aplicar(c, valor, out string porque)) Avisar(pl, porque);
+		// (2026-12-16, o pedido 417) Bloquear antes de devolver um ponto. Ainda se pode reduzir um custo antigo.
+		if (c == Compra.KiMais && !CabeKi417(pl, m.CustoKi + TecnicaCustomizada.KiPasso)) Avisar(pl, LimiteDeKi417);
+		else if (!m.Aplicar(c, valor, out string porque)) Avisar(pl, porque);
 		MandarCustomizadas(pl);
 	}
 
@@ -484,6 +486,7 @@ public sealed partial class GameServer
 		if (pl.Mesa is not { } m) { Avisar(pl, "nao ha nada aberto pra confirmar."); return; }
 		if (!TipoAbertoNaMesa(pl, m.Tipo)) return;
 
+		if (!CabeKi417(pl, m.CustoKi)) { Avisar(pl, LimiteDeKi417); MandarCustomizadas(pl); return; }
 		TecnicaCustomizada? existente = pl.Customizadas.Find(t => t.Id == m.Id);
 		if (existente != null)
 		{
@@ -569,6 +572,7 @@ public sealed partial class GameServer
 		// `if(!S) return` (`:402`). O DM sai calado; aqui o silencio seria um botao morto.
 		if (t == null) { Avisar(pl, "voce nao tem uma tecnica nesse lugar."); return true; }
 
+		if (!CabeKi417(pl, t.CustoKi)) { Avisar(pl, LimiteDeKi417); return true; }
 		if (t.Tipo == TipoDeProjetil.Beam) AtirarRaioCustom(pl, t);
 		else AtirarBolaCustom(pl, t);
 		return true;

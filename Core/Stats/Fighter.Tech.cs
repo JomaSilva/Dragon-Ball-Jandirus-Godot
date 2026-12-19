@@ -9,7 +9,7 @@
 /// transforma um humano em androide (`neededtech = 50`) e os laboratorios de DNA (`DNL_INT_REQ`
 /// 70). Um humano que nunca socou ninguem pode acabar mais perigoso que um Saiyajin.
 /// </summary>
-public partial class Fighter
+public partial class Fighter : System.Text.Json.Serialization.IJsonOnDeserialized
 {
 	/// <summary>
 	/// INTELIGENCIA APLICADA. E a `techskill` do original: 0 pra quem nunca estudou, e cada ponto
@@ -91,6 +91,17 @@ public partial class Fighter
 	/// </summary>
 	public double techXp;
 
+	// (2026-12-15, o pedido 401) O limite e do nivel acumulado. Vale tambem para fichas antigas e corpos copiados.
+	private const double LimiteDeTecnologia = Jandirus.Core.Tech.CatalogoDeObras.TechMaximoDoDm;
+	public void NormalizarTecnologia()
+	{
+		techskill = double.IsNaN(techskill) ? 0 : Math.Clamp(techskill, 0, LimiteDeTecnologia);
+		if (techskill >= LimiteDeTecnologia || !double.IsFinite(techXp) || techXp < 0) techXp = 0;
+	}
+
+	// A leitura tem de terminar antes de zerar o XP, qualquer que seja a ordem dos campos no save.
+	void System.Text.Json.Serialization.IJsonOnDeserialized.OnDeserialized() => NormalizarTecnologia();
+
 	/// <summary>
 	/// QUANTO XP PRO PROXIMO PONTO. Cresce com o nivel -- sem isso, sair do 0 e sair do 69 (a
 	/// porta do laboratorio de DNA) custariam o mesmo, e o gate de inteligencia nao seria gate.
@@ -110,16 +121,19 @@ public partial class Fighter
 	/// </summary>
 	public int Estudar(double xp)
 	{
-		techXp += xp * Math.Max(techmod, 0.1);
+		NormalizarTecnologia();
+		if (techskill >= LimiteDeTecnologia || !double.IsFinite(xp) || xp <= 0) return 0;
+		techXp += xp * RitmoTech417(techmod);
 		int subiu = 0;
 		// laco, e nao um `if`: um estudo muito grande pode valer mais de um nivel, e engolir o
 		// excedente faria o jogador perder XP sem nada na tela dizendo por que.
-		while (techXp >= TechXpDoProximo() && subiu < 100)
+		while (techskill < LimiteDeTecnologia && techXp >= TechXpDoProximo())
 		{
 			techXp -= TechXpDoProximo();
 			techskill++;
 			subiu++;
 		}
+		NormalizarTecnologia();   // a succao pode ter deixado o nivel fracionario
 		return subiu;
 	}
 }

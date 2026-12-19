@@ -277,6 +277,8 @@ public sealed partial class GameServer
 	private string PorQueNaoSaiDaqui(ServerPlayer pl)
 	{
 		if (TeleporteFuraPrisaoDeTeste) return "";
+		// (2026-12-17, o pedido 422) So a nave conduz os participantes. Nem uma carona tira o duelista da arena.
+		if (Arenas422.Eh(pl.Zone)) return "saia da arena de Babidi antes de viajar.";
 		// (2026-10-24) O BILLS E O WHIS NAO SAEM DO PLANETA (o dono) -- nem de carona, nem por teleporte. A rede e o `MoveToZone`.
 		if (!Jandirus.Core.Npc.BillsEWhis.DivinoSaiDoPlanetaDeTeste && DivinoDe(pl) is { } divino)
 			return divino.Quem == Jandirus.Core.Npc.QuemFala.Whis ? "o Whis não sai deste planeta." : "o Bills não sai deste planeta.";
@@ -306,7 +308,7 @@ public sealed partial class GameServer
 	private bool ZonaFechadaAoTeleporte(ZoneKey z) =>
 		!TeleporteFuraPrisaoDeTeste
 		&& (string.Equals(z.Name, ZonaDaSala, StringComparison.OrdinalIgnoreCase)
-			|| DimensaoMental.EhAMente(z) || InteriorDoMajin.EhOInterior(z) || EhOSelo(z));
+			|| DimensaoMental.EhAMente(z) || InteriorDoMajin.EhOInterior(z) || EhOSelo(z) || AtlasDeAventura412.Eh(z) || Arenas422.Eh(z));
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--validacoesteste`): os teleportes voltam a nao perguntar de onde nao se sai nem

@@ -1824,11 +1824,20 @@ public partial class GameServer
 		// cena do OOZARU prende o corpo com a ESCADA NA BASE (o `Apeshit` derruba o SSJ antes de
 		// chamar a fera). Contar o prazo depois do `NaBase` logo abaixo deixaria aquele corpo
 		// congelado ate o fim da sessao -- o congelamento nunca acabaria por nao ser contado.
+		// (2026-12-16, o pedido 403) ANTES de descontar o tique, um prazo zerado ou cortado por fora indica cancelamento.
+		if (pl.CorpoAoEvoluir != 0 && (!EmCena(pl) || pl.CenaSegundos < pl.FormaSegundos || pl.Deitado || pl.Ficha.dead != pl.MortoAoEvoluir))
+			InterromperEvolucaoDoDemonio(pl);
 		if (pl.CenaSegundos > 0) pl.CenaSegundos = Math.Max(0, pl.CenaSegundos - dt);
 		// (2026-11-28, os pedidos 263 e 264) O PRAZO DA TRANSFORMACAO DESCE JUNTO, pelo proprio relogio (outro dono que ESTIQUE a cena nao estica a
 		// tranca do X), e NUNCA PASSA DO DA CENA -- e um pedaco dele: a cena solta por fora leva a tranca junto, e a de outro dono que
 		// vier depois de a transformacao acabar nao a herda. Ver `ServerPlayer.FormaSegundos`.
 		pl.FormaSegundos = Math.Min(Math.Max(0, pl.FormaSegundos - dt), pl.CenaSegundos);
+		// (2026-12-16, o pedido 403) A virada chega tambem na base. So o servidor concede o BP.
+		if (pl.CorpoAoEvoluir != 0)
+		{
+			if (!EmCena(pl)) ConcluirEvolucaoDoDemonio(pl);
+			return;
+		}
 
 		// A RAIVA ACESA DESPERTA SOZINHA A FORMA QUE ELA ABRIU (dono, 2026-10-11), e e aqui -- ANTES do
 		// `NaBase` -- porque o primeiro Super Saiyajin nasce da base. Pra quem esta calmo isto e uma
@@ -1974,7 +1983,7 @@ public partial class GameServer
 	/// </summary>
 	private static bool SubirMaestriaDaZona(ServerPlayer pl, string id, double porSegundo, double dt,
 											out string marco) =>
-		SubirPeloPoder(pl, id, porSegundo * dt * Math.Max(pl.Ficha.zoneMasteryMult, 0) * FatorDeMaestriaDoCorpo(pl), out marco);
+		SubirPeloPoder(pl, id, porSegundo * dt * Math.Max(pl.Ficha.zoneMasteryMult, 0) * FatorDeMaestriaDoCorpo(pl) * pl.Ficha.Porunga417, out marco);
 
 	/// <summary>
 	/// O RITMO PROPRIO DA FORMA (`FormaDef.RitmoDaMaestria`) -- os grades, 3x (dono, 2026-10-24: *"ainda teriam a maestria propria q

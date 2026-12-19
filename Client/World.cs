@@ -1,4 +1,5 @@
 ﻿using Godot;
+using GameServer = Jandirus.Server.GameServer;
 using Jandirus.Core.World;
 using Jandirus.Net;
 
@@ -180,6 +181,12 @@ public partial class World : Node2D
 	/// <summary>Esta celula esta sob teto agora? O plano do mapa, ja descontado o que caiu.</summary>
 	public bool CelulaSobTeto(int cx, int cy) => _teto.SobTeto(cx, cy);
 
+	// (2026-12-18, o pedido 429) A recepcao aberta do Enma nao e um comodo privado. Estando na frente da
+	// mesa o jogador ve o juiz e a porta. A parede, o teto para o clima e a luz, e a cegueira continuam valendo.
+	private bool InteriorParaVisao429(int x, int y) =>
+		CelulaSobTeto(x, y) && !(x is >= 172 and <= 179 && y is >= 363 and <= 367
+			&& _zonaDoAtual.Kind == ZoneKey.KindPremade && _zonaDoAtual.Name == Alem.ZonaDoOutroMundo);
+
 	/// <summary>
 	/// O CORPO LOCAL ESTA SOB TETO AGORA? A celula e a dos PES, a mesma que o servidor pergunta
 	/// (`CelulaInterna.CelulaDoCorpo`): quem esta na soleira nao pode estar dentro pra um e fora pro outro.
@@ -208,10 +215,54 @@ public partial class World : Node2D
 
 	private ZoneCatalog? _catalogo;
 	private ZoneCollision? _colisao;
+	// (2026-12-18, o pedido 447) O protocolo e os saves ficam no retangulo. Cada corpo tem uma unica imagem perto da camera.
+	private bool _planeta447;
+	public ZoneCollision? Mapa447 => _planeta447 ? _colisao : null;
+	internal Vector2 Perto447(Vector2 de, Vector2 ponto)
+	{
+		if (Mapa447 is not { } mapa) return ponto;
+		Vec2 p = MoveRules.Perto447(mapa, new Vec2(de.X, de.Y), new Vec2(ponto.X, ponto.Y));
+		return new Vector2(p.X, p.Y);
+	}
+
+	internal void Cruzou447()
+	{
+		_camera?.ForceUpdateScroll();
+		_veu.QueueRedraw();
+		if (PosicaoLocal is not { } p) return;
+		foreach (RemotePlayer r in _remotos.Values)
+			if (IsInstanceValid(r)) r.Position = Perto447(p, r.Position);
+		foreach (Node n in GetTree().GetNodesInGroup(RastroDeCorrida.GrupoDoRastro))
+			if (n is Node2D foto && IsAncestorOf(foto)) foto.GlobalPosition = Perto447(p, foto.GlobalPosition);
+	}
+
+	// (2026-12-18, o pedido 447) As camadas dinamicas sao irmas do planeta. Repetir somente quando a janela alcanca outra margem.
+	private Vector2 _periodo447;
+	private void Camadas447()
+	{
+		Vector2 tamanho = Vector2.Zero;
+		if (Mapa447 is { } m && _camera != null)
+		{
+			Vector2 centro = _camera.GetScreenCenterPosition();
+			Vector2 alcance = GetViewportRect().Size / _camera.Zoom * 0.5f + Vector2.One * 256f;
+			int w = m.Width * ZoneCollision.TileSize, h = m.Height * ZoneCollision.TileSize;
+			if (centro.X < alcance.X || centro.X >= w - alcance.X) tamanho.X = w;
+			if (centro.Y < alcance.Y || centro.Y >= h - alcance.Y) tamanho.Y = h;
+		}
+		if (tamanho == _periodo447) return;
+		_periodo447 = tamanho;
+		foreach (CanvasItem item in new CanvasItem[] { _portas, _blocosTiles, GetNode<RochasNaTela>("RochasDeMinerio"), GetNode<RebrotasNaTela>("Rebrotas") })
+			RenderingServer.CanvasSetItemRepeat(item.GetCanvasItem(), tamanho, tamanho == Vector2.Zero ? 0 : 2);
+	}
+
 	private Node2D? _zonaAtual;
 
 	/// <summary>Que zona o <see cref="_zonaAtual"/> representa -- a chave do cache ao sair dela.</summary>
 	private ZoneKey _zonaDoAtual;
+
+	// (2026-12-17, o pedido 422) E a cena que esta na tela. A plateia ve o mesmo escuro de quem luta.
+	internal static bool NoBreu422 => Instancia is { } w && Arenas422.Escura(w._zonaDoAtual);
+	internal static bool NaArena422 => Instancia is { } w && Arenas422.Eh(w._zonaDoAtual);
 
 	/// <summary>
 	/// PLANETAS AINDA VIVOS, fora da arvore. E a resposta ao pedido do dono: "planetas q vc acabou
@@ -283,6 +334,16 @@ public partial class World : Node2D
 	// (2026-12-15, o pedido 393) O olho e o mesmo da visao, inclusive para o espectador. O chao continua na zona de origem.
 	public (int X, int Y)? CasaAbertaDeTeste => (_zonaAtual as PlanetaPreFeito)?.CasaRevelada?.Porta;
 
+	// (2026-12-18, o pedido 445) A porta da folha cobre o mesmo vao. A porta real continua recebendo os pacotes.
+	internal Sprite2D? CupulaDeTeste445(CidadeProcedural.Casa c) => (_zonaAtual as PlanetaPreFeito)?.Cupula445(c);
+	internal bool CorteDeTeste445(CidadeProcedural.Casa c) => (_zonaAtual as PlanetaPreFeito)?.EmCorte445(c) == true;
+
+	private void MostrarPorta445(PlanetaPreFeito pre, CidadeProcedural.Casa? c)
+	{
+		if (c is { Cupula445: > 0 } casa && _portasPorCelula.TryGetValue(casa.Porta, out var porta))
+			porta.Visible = pre.Cupula445(casa)?.Visible != true;
+	}
+
 	private void VerACasaDoBairro()
 	{
 		if (_zonaAtual is not PlanetaPreFeito pre || _colisao == null) return;
@@ -290,7 +351,13 @@ public partial class World : Node2D
 		if (_veu.CelulaDoOlho is { } p && _colisao.CasaDoBairro(p.X, p.Y) && !_colisao.Coberta(p.X, p.Y)
 			&& !(ORetratoEDesteChao() && GameClient.Instance!.CenarioCaido.Contains((p.X, p.Y))))
 			visitar = p;
-		if (pre.VisitarCasa(visitar)) _veu.InvalidarOComodo();
+		var anterior = pre.CasaRevelada;
+		if (pre.VisitarCasa(visitar))
+		{
+			MostrarPorta445(pre, anterior);
+			MostrarPorta445(pre, pre.CasaRevelada);
+			_veu.InvalidarOComodo();
+		}
 	}
 
 	private Visao _veu = null!;
@@ -388,9 +455,11 @@ public partial class World : Node2D
 		// O INTERIOR QUE NAO SE VE E BREU (ver o cabecalho do `Visao`): o veu pergunta ao teto da zona, e
 		// refaz o leque quando ele muda -- outra zona, ou uma celula interna que caiu. Zona sem teto
 		// nenhum entrega nulo, que e "nao ha o que esconder".
-		_teto.Mudou += () => _veu.SobTeto = _teto.Largura > 0 ? CelulaSobTeto : null;
+		_teto.Mudou += () => _veu.SobTeto = _teto.Largura > 0 ? InteriorParaVisao429 : null;
 		// (2026-12-15, o pedido 393) A porta aberta da rua nao revela o interior inteiro. O olho entra no vao para ve-lo.
 		_veu.NaCasaRevelada = (x, y) => _zonaAtual is PlanetaPreFeito { CasaRevelada: { } casa } && casa.Contem(x, y);
+		// (2026-12-18, o pedido 446) Consultar a zona ativa a cada redesenho, inclusive no retorno do cache.
+		_veu.Planeta446 = () => _zonaAtual as PlanetaPreFeito;
 		MontarDecalques();
 
 		// ============================ A VOZ VIVE E MORRE COM O MUNDO ============================
@@ -403,6 +472,7 @@ public partial class World : Node2D
 		// O RADIO DO SCOUTER vive e morre com o mundo pelo mesmo motivo. O nome de quem fala sai dos `_nomes`
 		// daqui (o `PeerLook` de todo corpo da zona, perto ou longe). Ver `RadioOuvido`.
 		AddChild(new RadioOuvido { Name = "RadioOuvido", QuemE = NomeDe });
+		AddChild(new CenaViva412 { Name = "Universo412", Visual = VisualDe, ZIndex = 32 });
 
 		_ceu = new CeuDoEspaco { Name = "Ceu", Visible = false };
 		AddChild(_ceu);
@@ -437,6 +507,7 @@ public partial class World : Node2D
 			cli.OozaruMudou += AoVirarOozaru;
 			// METODO NOMEADO, como os vizinhos: ver a nota logo abaixo sobre as lambdas orfas.
 			cli.FuriaIrrompeu += AoIrromperFuria;
+			cli.CenaDoDemonMudou += AoMudarCenaDoDemon;
 			cli.CenaDoBioComecou += AoComecarCenaDoBio;
 			cli.ChefeChegou += AoChegarOChefe;               // (v0.3.0) a cena da chegada de um chefe de saga
 			cli.CenaDoChefeComecou += AoComecarCenaDoChefe;   // (v0.3.0) a cena do degrau de um chefe de saga
@@ -538,6 +609,7 @@ public partial class World : Node2D
 			// ao logout, entao assinatura que nao se cancela vira ouvinte orfao na sessao seguinte.
 			cli.OozaruMudou -= AoVirarOozaru;
 			cli.FuriaIrrompeu -= AoIrromperFuria;
+			cli.CenaDoDemonMudou -= AoMudarCenaDoDemon;
 			cli.CenaDoBioComecou -= AoComecarCenaDoBio;
 			cli.ChefeChegou -= AoChegarOChefe;
 			cli.CenaDoChefeComecou -= AoComecarCenaDoChefe;
@@ -718,6 +790,7 @@ public partial class World : Node2D
 	/// </remarks>
 	internal void AoCairEfeito(string efeito, long ms)
 	{
+		if (EfeitoDoYakon421(efeito, ms)) return;
 		bool ligado = ms != 0;
 
 		switch (efeito)
@@ -957,6 +1030,21 @@ public partial class World : Node2D
 	/// nao o tipo de quem saltou -- e essa separacao ja existia por causa do relogio, nao do dono.
 	/// ================================================================================================
 	/// </summary>
+	internal bool SaltoEmCubos(int quem, Vec2 de, Vec2 ate)
+	{
+		if (Corpo(quem) is not { } corpo || !CubosDoDemonio.Elegivel(corpo)) return false;
+		var origem = new Vector2(de.X, de.Y);
+		if (GameClient.Instance?.LocalId == quem && _local != null) origem = _local.OrigemDoSalto(origem);
+		if (!CubosDoDemonio.Iniciar(corpo, origem, new Vector2(ate.X, ate.Y), esquiva: false)) return false;
+		AudioDirector.EfeitoNoLugar(corpo, Trilha.Teleporte, 0.7f);
+		_investiuAgora = false;
+		return true;
+	}
+
+	// (2026-12-16, o pedido 406) Na esquiva a recomposicao e no proprio corpo. Os rotulos continuam independentes.
+	internal bool EsquivarEmCubos(Node2D corpo) =>
+		CubosDoDemonio.Iniciar(corpo, corpo.GlobalPosition, corpo.GlobalPosition, esquiva: true);
+
 	private void AoPiscar(int quem, Vec2 de, bool vulto, bool longa)
 	{
 		Node2D? corpo = Corpo(quem);
@@ -1429,6 +1517,15 @@ public partial class World : Node2D
 		_looks.TryGetValue(id, out var l) && l.Ap.CorKi is { } c
 			? new Color(c.R / 255f, c.G / 255f, c.B / 255f)
 			: Aura.CorDoKiCru;
+
+	// (2026-12-18, o pedido 448) Previa baseada na ultima aparencia aceita na zona, inclusive depois do parto. Editar uma copia.
+	internal (string Raca, string Genero, Jandirus.Core.Appearance.Appearance Ap)? MeuBio448()
+	{
+		if (GameClient.Instance is not { } cli || !Jandirus.Core.Races.BioAndroids.EhBio(cli.Atributos.Raca)
+			|| FusaoDaZona(cli.LocalId) != null || !_looks.TryGetValue(cli.LocalId, out var visto)
+			|| !Jandirus.Core.Races.BioAndroids.EhBio(visto.Raca) || _nomes.GetValueOrDefault(cli.LocalId) != cli.LocalName) return null;
+		return (visto.Raca, visto.Genero, visto.Ap.Copiar());
+	}
 
 	/// <summary>
 	/// (2026-10-19) A COR DO SHATTERING THE LIMIT -- a do raio que sai 2x e a da carga dele, no lugar da cor do ki do dono (pedido do dono:
@@ -2203,6 +2300,8 @@ public partial class World : Node2D
 	private void CarregarZona(ZoneKey zona, Vector2? centro = null)
 	{
 		GuardarZonaAtual();
+		_planeta447 = Espaco.EhPlaneta(zona);
+		_veu.Planeta447 = _planeta447;
 
 		// O CEU DO LUGAR, ANTES DE QUALQUER SAIDA. Cada planeta tem a propria rotacao, a propria
 		// defasagem, a propria lua e os proprios climas (ver `Core.World.Ceu` e `Core.World.Clima`),
@@ -2399,13 +2498,18 @@ public partial class World : Node2D
 		// Core (`InteriorDoMajin.Planta`, o `build_majin_pocket` do DM) -- a mesma de que o servidor tira a
 		// colisao. Antes da consulta ao catalogo, que nao tem entrada com este nome: sem este ramo o
 		// absorvido cairia no chao provisorio, sem parede e sem desenho.
-		if (!InteriorDoMajinSemPlantaDeTeste && Jandirus.Core.World.InteriorDoMajin.EhOInterior(zona))
+		// (2026-12-16, o pedido 412) O mesmo pintor dos interiores recebe a planta da equipe.
+		bool aventura412 = Jandirus.Core.World.AtlasDeAventura412.Eh(zona);
+		bool arena422 = Arenas422.Eh(zona);
+		if (arena422) _luzDoMundo.CarregarLuzes(null);
+		if (arena422 || aventura412 || (!InteriorDoMajinSemPlantaDeTeste && Jandirus.Core.World.InteriorDoMajin.EhOInterior(zona)))
 		{
 			var bolsao = new PlanetaProcedural
 			{
-				Name = "InteriorDoMajin",
-				TerrenoPronto = Jandirus.Core.World.InteriorDoMajin.Planta(),
-				NomeDoPlaneta = Jandirus.Core.World.InteriorDoMajin.Zona,
+				Name = arena422 ? "ArenaBabidi" : aventura412 ? "Aventura" : "InteriorDoMajin",
+				TerrenoPronto = arena422 ? Arenas422.Planta(zona)
+					: aventura412 ? Jandirus.Core.World.AtlasDeAventura412.Planta(zona) : Jandirus.Core.World.InteriorDoMajin.Planta(),
+				NomeDoPlaneta = zona.Name,
 			};
 			_zonaAtual = bolsao;
 			_zonaDoAtual = zona;
@@ -2428,6 +2532,7 @@ public partial class World : Node2D
 			ReaplicarEstrago();
 			ReaplicarBlocos();
 			SomDoLugar("", zona.Name, zona);
+			if (arena422 || aventura412) return;
 			GD.Print($"[world] zona: INTERIOR do Majin #{zona.Seed} "
 					 + $"({Jandirus.Core.World.InteriorDoMajin.Lado}x{Jandirus.Core.World.InteriorDoMajin.Lado})");
 			Chat.Sistema("você está DENTRO de quem te absorveu. Vença a imagem dele pra sair.");
@@ -2560,7 +2665,8 @@ public partial class World : Node2D
 			// que este lugar nao tem beirada e o MESMO `SalaDoTempo` que a colisao pergunta logo
 			// abaixo -- se os dois discordassem, o chao apareceria onde o corpo nao pode andar.
 			pre.Semear(e.Pedacos, centro,
-					   Jandirus.Core.World.SalaDoTempo.SemBorda(e.Zona) ? new Vector2I(e.W, e.H) : null, e.Zona);
+					   Jandirus.Core.World.SalaDoTempo.SemBorda(e.Zona) ? new Vector2I(e.W, e.H) : null, e.Zona,
+					   Jandirus.Core.World.Espaco.EhPlaneta(zona) ? new Vector2I(e.W, e.H) : default);
 			GD.Print($"[perf] {e.Zona}: {pre.PedacosVivos} pedaco(s) montado(s) na chegada");
 		}
 
@@ -2569,6 +2675,8 @@ public partial class World : Node2D
 		// A MESMA colisao que o servidor usa. Sem ela o cliente atravessa parede, o servidor
 		// recusa e devolve correcao -- e e ESSA briga que faz o personagem tremer no muro.
 		_colisao = MapaCacheado(e.Colisao, e.Zona, e.CaminhoDaAgua, e.CaminhoDaNuvem, e.CaminhoDoDentro);
+		// (2026-12-18, o pedido 429) No retorno do cache, esconder o palco ate o retrato confirmar a existencia neste wipe.
+		if (zona.Equals(ArenaCell429.Terra) && !ORetratoEDesteChao()) AplicarArenaCell429(0);
 		if (_colisao == null) GD.PushWarning($"[world] zona '{zona}' sem colisao: da pra atravessar parede");
 		LacrarPassagens(e, _colisao);
 		if (_local != null) _local.Mapa = _colisao;
@@ -2889,6 +2997,8 @@ public partial class World : Node2D
 			Porta p = Porta.Criar(d);
 			_portas.AddChild(p);
 			_portasPorCelula[(d.X, d.Y)] = p;
+			// (2026-12-18, o pedido 445) Vale tambem para o retorno a um planeta em cache.
+			if (_zonaAtual is PlanetaPreFeito pre445) MostrarPorta445(pre445, Bairros.CasaEm(e.Zona, d.X, d.Y));
 		}
 
 		// (2026-12-15, o pedido 393) A zona pode ter terminado de carregar depois do retrato. O estrago ainda vem por cima.
@@ -3137,6 +3247,12 @@ public partial class World : Node2D
 	private void ReaplicarEstrago(Rect2I? pedaco)
 	{
 		if (GameClient.Instance is not { } cli || !ORetratoEDesteChao()) return;
+		// (2026-12-18, o pedido 441) Tambem limpar a vegetacao quando o trecho do mapa acaba de chegar.
+		if (_zonaDoAtual.Equals(ArenaCell429.Terra) && _zonaAtual is PlanetaPreFeito terra441)
+		{
+			if (pedaco == null) AplicarArenaCell429(cli.ClareiraDoCell429);
+			if (ArenaCell429.Terreno(cli.ClareiraDoCell429) is { } area) VegetacaoDoPalco441(terra441, area, pedaco);
+		}
 		int feitas = 0;
 		foreach ((int cx, int cy) in cli.CenarioCaido)
 		{
@@ -3399,6 +3515,10 @@ public partial class World : Node2D
 			portaCaida.QueueFree();
 
 		var celula = new Vector2I(cx, cy);
+
+		// (2026-12-18, o pedido 445) Repor as pecas antes de colher a cor e apagar o tile atingido.
+		if (_zonaAtual is PlanetaPreFeito pre445 && pre445.DerrubarCupula445(cx, cy) is { } atingida)
+			MostrarPorta445(pre445, atingida);
 
 		// A COR DO QUE VAI CAIR, LIDA ANTES DE CAIR. Depois do `EraseCell` a celula esta vazia e nao
 		// ha mais de que tirar cor -- e poeira de pedra cinza saindo marrom entrega que o efeito e
@@ -3703,6 +3823,11 @@ public partial class World : Node2D
 		corpo.AddChild(new SinalDeVoz { Name = "SinalDeVoz", Id = id, Meu = true });
 		_atores.AddChild(corpo);
 		_local = corpo;
+#if DEBUG
+		// (2026-12-18, o pedido 447) Somente o host local de teste usa o robo.
+		if (GameServer.Instance != null && Array.IndexOf(OS.GetCmdlineArgs(), "--travessia447") >= 0)
+			AddChild(new ProvaDeTravessia447());
+#endif
 
 		// (2026-10-27) A CABECA NA TELA (o pedido 119): a visao turva da cabeca ferida e o desmaio pela cabeca (a tela preta, o corpo por
 		// cima do veu). So do dono do corpo. Ver `CabecaNaTela`.
@@ -4576,7 +4701,8 @@ public partial class World : Node2D
 				// Afterimage -- e o `if(haszanzo) flick(...)` do combo dodge (`:298`), o unico lugar
 				// onde o DM condiciona alguma coisa da esquiva a skill. O servidor decide
 				// (`h.ZanzoEsquiva`), e por isso ele nao nasce em cada soco desviado de uma troca.
-				if (h.ZanzoEsquiva && quemLeva != null)
+				bool emCubos = h.ZanzoEsquiva && quemLeva != null && EsquivarEmCubos(quemLeva);
+				if (!emCubos && h.ZanzoEsquiva && quemLeva != null)
 					Zanzoken.Deixar(_atores, quemLeva, null, EstiloDeVulto.Simples);
 
 				// 1. O CORPO VIRA AS LISTRAS. `flick()` no BYOND nao sobrepoe: ele TROCA o icone do
@@ -4584,7 +4710,7 @@ public partial class World : Node2D
 				// e filho do PROPRIO corpo, que e quem ele esconde e devolve. Ver `EsquivaZanzoken`,
 				// que tambem explica por que ele nao precisa de `pv`: sendo filho do corpo, a altura
 				// de voo ja chega nele pelo `SubirComOVoo`.
-				EsquivaZanzoken.Trocar(quemLeva);
+				if (!emCubos) EsquivaZanzoken.Trocar(quemLeva);
 				// 2. A FAISCA EM QUEM BATEU. No DM ela e um overlay NO ATACANTE (`pixel_x/y = -18`,
 				// `EffectLayer.dm:82-97`) -- o punho passando em falso, e nao um impacto entre os
 				// dois. Por isso `pa`, e nao o `meio` que os acertos usam. Ela NAO e o "circulo" da
@@ -4700,6 +4826,7 @@ public partial class World : Node2D
 		NascerDaFila();
 		DizerOsNascidos();
 
+		Camadas447();
 		TickDoEspectador(delta);
 		VerACasaDoBairro();
 		AtualizarNaveObservada();   // (2026-10-18) o casco desenhado no olho de quem observa uma nave sem piloto
@@ -4857,7 +4984,7 @@ public partial class World : Node2D
 		get
 		{
 			if (_colisao == null || PosicaoLocal is not { } p) return false;
-			return Jandirus.Core.World.MoveRules.Occupied(_colisao, new Jandirus.Core.World.Vec2(p.X, p.Y));
+			return Jandirus.Core.World.MoveRules.Occupied(_colisao, new Jandirus.Core.World.Vec2(p.X, p.Y), planeta: _planeta447);
 		}
 	}
 
@@ -5665,7 +5792,7 @@ public partial class World : Node2D
 		if (GameClient.Instance is not { AlvoId: > 0 } cli || _local == null || !IsInstanceValid(_local)) return null;
 		if (!_remotos.TryGetValue(cli.AlvoId, out RemotePlayer? r) || !IsInstanceValid(r)) return null;
 
-		Vector2 d = r.GlobalPosition - _local.GlobalPosition;
+		Vector2 d = Perto447(_local.GlobalPosition, r.GlobalPosition) - _local.GlobalPosition;
 		Vector2 tela = GetViewport().GetVisibleRect().Size;
 		int cheio = Math.Max(1, Boot.Config.Zoom);
 		int piso = Math.Min(cheio, Settings.ZoomMin);
@@ -6733,6 +6860,20 @@ public partial class World : Node2D
 							id == GameClient.Instance?.LocalId, NomeDe(id));
 	}
 
+	// (2026-12-16, o pedido 403) A estreia enquadra quem evolui. Quem esta por perto ve a mesma cena sem perder a camera.
+	private void AoMudarCenaDoDemon(int id, bool cancelada)
+	{
+		if (Corpo(id) is not { } corpo) return;
+		if (cancelada)
+		{
+			foreach (Node n in _atores.GetChildren())
+				if (n is Transformacao cena && cena.AlvoDaCena == corpo) cena.InterromperEvolucaoDoDemon();
+			return;
+		}
+		Transformacao.Rodar(_atores, corpo, forma: null, Jandirus.Core.Forms.Cinematicas.EvolucaoDoDemon,
+							id == GameClient.Instance?.LocalId, NomeDe(id), estreia: true);
+	}
+
 	/// <summary>
 	/// UMA CENA DO BIO-ANDROIDE COMECOU EM ALGUEM -- as tres do `DNALabs.dm` que este port nao tinha.
 	///
@@ -7722,7 +7863,7 @@ public partial class World : Node2D
 	/// da mesma busca. Duas copias desta escada (local? remoto? ainda existe?) e o comeco de duas
 	/// respostas diferentes pra "de quem e este boneco".
 	/// </summary>
-	private CharacterVisual? VisualDe(int id)
+	internal CharacterVisual? VisualDe(int id)
 	{
 		if (GameClient.Instance is not { } cli) return null;
 		return id == cli.LocalId
@@ -7732,3 +7873,381 @@ public partial class World : Node2D
 				: null;
 	}
 }
+
+#if DEBUG
+// (2026-12-18, o pedido 447) Prova isolada da travessia do planeta. A fila usa --travessia447 num host de teste.
+internal partial class ProvaDeTravessia447 : Node
+{
+	private float _larguraDoMapa;
+	private int _fase, _passaram, _falharam;
+	private double _t, _espera;
+	private readonly bool _filmar = Array.IndexOf(OS.GetCmdlineArgs(), "--filmar447") >= 0;
+	private ulong _ultimoQuadro;
+
+	// (2026-12-18, o pedido 447) Registrar so a janela do host da prova. Os tempos permitem rever o movimento na cadencia original.
+	private void Quadro447()
+	{
+		if (!_filmar || _fase is not (2 or 3 or 4 or 5 or 6 or 7 or 19 or 20 or 9 or 10 or 11 or 21)) return;
+		ulong agora = Time.GetTicksMsec();
+		if (agora - _ultimoQuadro < 22) return;
+		_ultimoQuadro = agora;
+		using var foto = GetViewport().GetTexture().GetImage();
+		string trecho = _fase is 9 or 10 or 11 or 21 ? "voo" : "pe";
+		foto.SaveJpg($"user://quadro447-{trecho}-{agora:D10}.jpg", .97f);
+	}
+
+	private void Conferir(bool ok, string nome)
+	{
+		if (ok) _passaram++; else _falharam++;
+		GD.Print($"[travessia] {(ok ? "ok" : "FALHA")} {nome}");
+	}
+
+	// (2026-12-18, o pedido 447) Um mapa retangular mede a caixa antes do centro cruzar e diferencia os dois periodos.
+	private void TestarLimites447()
+	{
+		void Checar(string nome, bool certo, string dado = "") => Conferir(certo, nome + " " + dado);
+		const int t = ZoneCollision.TileSize, w = 9, h = 7;
+		ZoneCollision m = ZoneCollision.Montar(w, h, new byte[(w * h + 7) / 8]);
+		float y = 3.5f * t - MoveRules.FeetOffsetY;
+		Vec2 de = new(10, y), parcial = new(3, y), ate = new(w * t - 3, y);
+		bool Aceita(Vec2 alvo, ModoDeTravessia modo, out Vec2 chegou)
+		{
+			float credito = 0;
+			return MoveRules.ValidateStep(de, alvo, .1f, 1f, m, ref credito, out chegou, false, modo, planeta: true);
+		}
+		Vec2 passo = MoveRules.Advance(de, new Vec2(-1, 0), 13f / MoveRules.BaseSpeedPx, 1, m, out bool barrou, planeta: true);
+		Checar("P447.5. Previsao e servidor medem o mesmo passo de 13 px para oeste",
+			!barrou && passo.Equals(ate) && Aceita(ate, ModoDeTravessia.APe, out Vec2 destino) && destino.Equals(ate), passo.ToString());
+
+		bool aceito = Aceita(new Vec2(w * t - 80, y), ModoDeTravessia.APe, out Vec2 limite);
+		Checar("P447.6. A correcao do passo rapido cruza so o credito e sai na margem certa",
+			!aceito && limite.X > w * t - t && limite.X < w * t && limite.Y == y, limite.ToString());
+		Checar("P447.7. Coordenada fora do retangulo e valor nao finito nao viram passos, mesmo no ar",
+			!Aceita(new Vec2(-3, y), ModoDeTravessia.PorCima, out Vec2 fora) && fora.Equals(de)
+			&& !Aceita(new Vec2(float.NaN, y), ModoDeTravessia.PorCima, out Vec2 invalida) && invalida.Equals(de));
+
+		var agua = new byte[(w * h + 7) / 8];
+		const int bit = 3 * w + w - 1;
+		agua[bit >> 3] = (byte)(1 << (bit & 7));
+		m.DefinirAgua(agua);
+		Checar("P447.8. A quina de um pe molha na margem oposta antes do centro chegar. A pe para, nadando e voando passa",
+			MoveRules.NaAgua(m, parcial, planeta: true) && !MoveRules.NaAgua(m, de, planeta: true)
+			&& !Aceita(parcial, ModoDeTravessia.APe, out Vec2 parado) && parado.Equals(de)
+			&& Aceita(ate, ModoDeTravessia.Nadando, out _) && Aceita(ate, ModoDeTravessia.PorCima, out _));
+
+		m.Erguer(w - 1, 3);
+		m.Cobrir(w - 1, 3);
+		Vec2 barrado = MoveRules.Advance(de, new Vec2(-1, 0), 13f / MoveRules.BaseSpeedPx, 1, m, out barrou,
+			modo: ModoDeTravessia.PorCima, planeta: true);
+		Checar("P447.9. A parede coberta da outra margem barra o voo alto nas duas pontas",
+			barrou && barrado.Equals(de) && !Aceita(ate, ModoDeTravessia.PorCima, out Vec2 antes) && antes.Equals(de));
+	}
+	// (2026-12-18, o pedido 447) O host mostra o colega parado do outro lado. Tanto o nascimento como a visibilidade
+	// e o desenho passam pelos snapshots de producao. O colega fica duas linhas ao sul, fora da caminhada.
+	private int _vizinho447;
+	private Vector2 _anterior447;
+	private const int T = ZoneCollision.TileSize;
+
+	private void Colega447(World mundo, bool depois)
+	{
+		var vizinho = mundo.CorpoDeTeste(_vizinho447) as RemotePlayer;
+		var esperado = new Vector2((depois ? _larguraDoMapa : 0) - 2 * T, 4.5f * T - MoveRules.FeetOffsetY);
+		var ponto = vizinho?.GlobalPosition;
+		Conferir(vizinho is { } r && r.IsVisibleInTree() && r.GlobalPosition.DistanceTo(esperado) <= 1f,
+			$"V447.REDE.{(depois ? 2 : 1)}. mesmo figurante no lado mais proximo, id {_vizinho447}, visto {ponto}, esperado {esperado}");
+	}
+
+	// (2026-12-18, o pedido 447) Duas amostras que cercam a hora do desenho, como na bancada da fluidez.
+	// Ler a posicao efetivamente desenhada. Mesmo projetando o destino perto da camera, cravar o corpo em vez de interpolar perde 16 px.
+	private void MeioDoPasso447()
+	{
+		var r = new RemotePlayer { Name = "Colega447" };
+		r.AddChild(new CharacterVisual { Name = "Visual" });
+		AddChild(r);
+		r.SetProcess(false);
+		try
+		{
+			long agora = (long)Math.Round(RemotePlayer.Relogio.AgoraNoServidor() - r.AtrasoDeTeste);
+			r.Receive(agora - 32, 0, new Vec2(_larguraDoMapa - 16, 72), Facing.East, true, false, Protocol.Pose.Normal);
+			r.Receive(agora + 32, 0, new Vec2(16, 72), Facing.East, true, false, Protocol.Pose.Normal);
+			r._Process(0);
+			Conferir(Math.Abs(r.GlobalPosition.X) <= 1f && Math.Abs(r.GlobalPosition.Y - 72) <= 1f,
+				$"V447.REDE.3. o meio do passo remoto cai na borda, nao no destino nem no meio do planeta, visto {r.GlobalPosition}");
+		}
+		finally { r.QueueFree(); }
+	}
+
+	// (2026-12-18, o pedido 447) No frio da Terra, a neve e o gelo ficam ao sul, a agua ao norte.
+	// A medida e feita na tela, com a mascara de visao ligada, nas duas metades da imagem e na quina diagonal.
+	private void Foto447(World mundo, string nome, bool quina = false)
+	{
+		if (DisplayServer.GetName() == "headless") return;
+		using var imagem = GetViewport().GetTexture().GetImage();
+		var caminho = ProjectSettings.GlobalizePath($"user://volta447-{nome}.png");
+		bool salvou = imagem != null && !imagem.IsEmpty() && imagem.SavePng(caminho) == Error.Ok;
+		Conferir(salvou, $"V447.FOTO. {nome}, captura da travessia");
+		if (!salvou) return;
+		GD.Print($"[volta] foto {caminho}");
+		var centro = (Vector2)imagem!.GetSize() * 0.5f;
+		float zoom = mundo.ZoomDaCameraDeTeste;
+		float Luz(float x, float y)
+		{
+			var p = (Vector2I)(centro + new Vector2(x, y) * zoom).Round();
+			if (p.X < 6 || p.Y < 6 || p.X >= imagem.GetWidth()-6 || p.Y >= imagem.GetHeight()-6) return 0;
+			float soma = 0;
+			for (int j = p.Y-6; j <= p.Y+6; j++)
+				for (int i = p.X-6; i <= p.X+6; i++)
+				{
+					Color cor = imagem.GetPixel(i, j);
+					soma += Math.Max(cor.B, Math.Max(cor.R, cor.G));
+				}
+			return soma / 169f;
+		}
+		if (GameClient.Instance?.Zone.Kind == ZoneKey.KindProcedural)
+		{
+			foreach (int x in new[] { -1, 1 })
+				foreach (int y in new[] { -1, 1 })
+				{
+					float luz = 0;
+					for (int dy = 42; dy <= 78; dy += 9)
+						for (int dx = 60; dx <= 114; dx += 9)
+							luz = Math.Max(luz, Luz(dx * x, dy * y));
+					Conferir(luz > 0.10f, $"V447.GERADO. o chao continua no quadrante ({x},{y}), luz {luz:F2}");
+				}
+			return;
+		}
+		float esquerdo = Luz(-88, quina ? 60 : 9), direito = Luz(88, quina ? 60 : 9);
+		Conferir(esquerdo > 0.36f && direito > 0.36f, $"V447.PISO. {nome} neve e gelo dos dois lados, brilho {esquerdo:F2}/{direito:F2}");
+		if (!quina) return;
+		float aguaE = Luz(-88, -48), aguaD = Luz(88, -48);
+		Conferir(aguaE > 0.20f && aguaD > 0.20f, $"V447.PISO. {nome} mar dos dois lados da quina, brilho {aguaE:F2}/{aguaD:F2}");
+	}
+
+	// (2026-12-18, o pedido 447) A referencia e o passo anterior em coordenadas da tela, descontando uma largura.
+	// Um bloco inteiro de salto ja e mais que o passo do novato a pe no quadro mais longo.
+	private void Passagem447(World mundo, Vector2 onde, int sinal)
+	{
+		float passo = onde.X - _anterior447.X + sinal * _larguraDoMapa;
+		Conferir(passo * sinal >= 0 && Math.Abs(passo) < T && Math.Abs(onde.Y - _anterior447.Y) < 1f,
+			$"V447.PASSO. sem pular celulas no sentido {sinal}, passo de {passo:F2} px");
+		var tela = mundo.CentroDaCameraDeTeste;
+		Conferir(tela.DistanceTo(onde) < T, $"V447.CAM. camera no corpo ao cruzar, centro {tela}, corpo {onde}");
+	}
+
+	private void Acordo447(GameClient cli, Vector2 onde)
+	{
+		if (GameServer.Instance is not { } srv) return;
+		var pos = srv.PalcoV30_OndeEsta(cli.LocalId).Pos;
+		var distancia = onde.DistanceTo(new Vector2(pos.X, pos.Y));
+		Conferir(distancia < 2f, $"V447.FIO. cliente e servidor no mesmo ponto ao parar, cliente {onde}, servidor {pos}");
+	}
+	public override void _Process(double delta)
+	{
+		if (GameServer.Instance is not { } srv || GameClient.Instance is not { Connected: true } cli
+			|| World.Instancia is not { } mundo || mundo.PosicaoLocal is not { } onde) return;
+		if (Chat.Instancia is { } chat) chat.Visible = false;
+		Quadro447();
+		if ((_espera -= delta) > 0) return;
+		_t += delta;
+		switch (_fase)
+		{
+			case 0:
+				TestarLimites447();
+				srv.MoveToZone(cli.LocalId, ZoneKey.Premade("Earth"), new Vec2(6 * T, 2.5f * T - MoveRules.FeetOffsetY));
+				_fase = 1;
+				_espera = 1.5;
+				break;
+			case 1:
+				_larguraDoMapa = mundo.LarguraDoMapaDeTeste * T;
+				Conferir(Math.Abs(onde.X - 192) < 2 && Math.Abs(onde.Y - 72) < 2, $"V447.BASE. costa de gelo {onde}");
+				_vizinho447 = srv.PalcoV21_Figurante(cli.LocalId, "Human", "", mundo.LarguraDoMapaDeTeste - 8);
+				_fase = 2;
+				_espera = 1;
+				break;
+			case 2:
+				if (onde.X >= 1.5f * T && _t < 9) { mundo.AndarDeTeste(Vector2.Left); break; }
+				mundo.PararDeTeste();
+				_espera = .6;
+				_fase = 3;
+				break;
+			case 3:
+				Foto447(mundo, "01-oeste-antes");
+				Colega447(mundo, false);
+				MeioDoPasso447();
+				_fase = 4;
+				_t = 0;
+				_anterior447 = onde;
+				break;
+			case 4:
+			case 6:
+			{
+				int dir = _fase == 4 ? -1 : 1;
+				if ((onde.X - _larguraDoMapa * .5f) * dir < 0)
+				{
+					Passagem447(mundo, onde, dir);
+					mundo.PararDeTeste();
+					_fase++;
+					_espera = 1;
+				}
+				else if (_t >= 6)
+				{
+					Conferir(false, $"V447.PASSO. travessia incompleta para {dir}, onde {onde}, {mundo.PorQueOCorpoNaoAnda}");
+					mundo.PararDeTeste();
+					_fase = 7;
+				}
+				else mundo.AndarDeTeste(new Vector2(dir, 0));
+				_anterior447 = onde;
+				break;
+			}
+			case 5:
+				Foto447(mundo, "02-oeste-depois");
+				Colega447(mundo, true);
+				Acordo447(cli, onde);
+				_t = 0;
+				_anterior447 = onde;
+				_fase = 6;
+				break;
+			case 7:
+				Foto447(mundo, "03-leste-retorno");
+				Acordo447(cli, onde);
+				_fase = 19;
+				_t = 0;
+				break;
+			case 19:
+				if (_t < 1.35) { mundo.AndarDeTeste(Vector2.Left); break; }
+				mundo.PararDeTeste();
+				Conferir(onde.X > _larguraDoMapa - 12 * T && onde.X < _larguraDoMapa - 2 * T,
+					$"V447.CONTINUA. anda alem do outro lado sem soltar o comando, corpo {onde}");
+				_fase = 20;
+				_espera = .45;
+				break;
+			case 20:
+				GameServer.Instance!.PalcoV21_TirarOFigurante(_vizinho447);
+				_vizinho447 = 0;
+				GameServer.Instance!.CravarDeTeste(cli.LocalId, new Vec2(80, 80 - MoveRules.FeetOffsetY));
+				_fase = 8;
+				_espera = 0.7;
+				break;
+
+			case 8:
+				cli.SendHabilidade("voar");
+				_fase = 9;
+				_espera = 1.5;
+				break;
+
+			case 9:
+				Conferir(Voo.AtravessaCenario(mundo.AlturaDeTeste), $"V447.VOO. decolou antes da quina, altura {mundo.AlturaDeTeste:F1}");
+				Foto447(mundo, "04-voo-partida");
+				Input.ActionPress(Teclas.NomeNoMotor("move_left"));
+				Input.ActionPress(Teclas.NomeNoMotor("move_up"));
+				_fase = 10;
+				_t = 0;
+				break;
+
+			case 10:
+			{
+				bool cruzou = onde.X > _larguraDoMapa / 2 && onde.Y > _larguraDoMapa / 2;
+				if (!cruzou && _t < 7) break;
+				Input.ActionRelease(Teclas.NomeNoMotor("move_left"));
+				Input.ActionRelease(Teclas.NomeNoMotor("move_up"));
+				Conferir(cruzou && Math.Abs(_larguraDoMapa - onde.X) < T && Math.Abs(_larguraDoMapa - onde.Y - MoveRules.FeetOffsetY) < T,
+					$"V447.VOO. os dois eixos atravessam juntos sem saltar nenhuma celula, corpo {onde}");
+				_fase = 11;
+				_espera = 0.7;
+				break;
+			}
+
+			case 11:
+				Conferir(Voo.AtravessaCenario(mundo.AlturaDeTeste), $"V447.VOO. ficou no ar, altura {mundo.AlturaDeTeste:F1}");
+				Acordo447(cli, onde);
+				Foto447(mundo, "05-voo-quina", true);
+				_fase = 21;
+				_t = 0;
+				break;
+			case 21:
+				if (_t < 1) { mundo.AndarDeTeste(new Vector2(-1, -1)); break; }
+				mundo.PararDeTeste();
+				if (GameServer.Instance!.PousarJuntoDeUmaRochaGrandeDeTeste(cli.LocalId) == null)
+				{
+					Conferir(false, "V447.GERADO. achar um planeta de dia e gravidade baixa");
+					_fase = 16;
+					break;
+				}
+				_t = 0;
+				_fase = 12;
+				_espera = 1.0;
+				break;
+
+			// (2026-12-18, o pedido 447) Conferir tambem a quina sudeste num mapa de outro tamanho gerado pela seed.
+			case 12:
+				if (cli.Zone.Kind != ZoneKey.KindProcedural || mundo.ZonaMontadaDeTeste != cli.Zone.Hash || mundo.Mapa447 == null)
+				{
+					if (_t < 12) break;
+					Conferir(false, "V447.GERADO. o cliente montou o planeta da seed");
+					_fase = 16;
+					break;
+				}
+				GameServer.Instance!.CravarMeioDiaDaVariedade(cli.LocalId);
+				GameServer.Instance!.PalcoV21_Ki(cli.LocalId, 1);
+				if (!Voo.AtravessaCenario(mundo.AlturaDeTeste)) cli.SendHabilidade("voar");
+				_fase = 13;
+				_espera = 1.5;
+				break;
+
+			case 13:
+				_larguraDoMapa = mundo.LarguraDoMapaDeTeste * T;
+				Conferir(Voo.AtravessaCenario(mundo.AlturaDeTeste) && _larguraDoMapa > 0 && _larguraDoMapa < 500 * T,
+					$"V447.GERADO. voando em {cli.Zone.Name}, largura {_larguraDoMapa}, altura {mundo.AlturaDeTeste:F1}");
+				GameServer.Instance!.CravarDeTeste(cli.LocalId, new Vec2(_larguraDoMapa - 48, _larguraDoMapa - 48 - MoveRules.FeetOffsetY));
+				_fase = 14;
+				_espera = 1.2;
+				break;
+
+			case 14:
+				Conferir(onde.DistanceTo(new Vector2(_larguraDoMapa - 48, _larguraDoMapa - 48 - MoveRules.FeetOffsetY)) < 2,
+					$"V447.GERADO. chegou ao canto sudeste, corpo {onde}");
+				Input.ActionPress(Teclas.NomeNoMotor("move_right"));
+				Input.ActionPress(Teclas.NomeNoMotor("move_down"));
+				_t = 0;
+				_fase = 15;
+				break;
+
+			case 15:
+			{
+				bool cruzou = onde.X < _larguraDoMapa / 2 && onde.Y < _larguraDoMapa / 2;
+				if (!cruzou && _t < 7) break;
+				Input.ActionRelease(Teclas.NomeNoMotor("move_right"));
+				Input.ActionRelease(Teclas.NomeNoMotor("move_down"));
+				Conferir(cruzou && Math.Abs(onde.X) < T && Math.Abs(onde.Y + MoveRules.FeetOffsetY) < T,
+					$"V447.GERADO. atravessou a quina do mapa da seed, corpo {onde}");
+				_fase = 17;
+				_espera = 0.9;
+				break;
+			}
+
+			case 17:
+			{
+				int borda = mundo.LarguraDoMapaDeTeste - 1;
+				Conferir(mundo.CelulaDesenhaDeTeste(0, 0) && mundo.CelulaDesenhaDeTeste(0, borda)
+					&& mundo.CelulaDesenhaDeTeste(borda, 0) && mundo.CelulaDesenhaDeTeste(borda, borda),
+					"V447.GERADO. os quatro cantos carregados ao mesmo tempo");
+				Acordo447(cli, onde);
+				Foto447(mundo, "06-voo-gerado");
+				_fase = 16;
+				break;
+			}
+
+			case 16:
+				GameServer.Instance!.MoveToZone(cli.LocalId, ZoneKey.Premade("Earth"), new Vec2(6 * T, 2.5f * T - MoveRules.FeetOffsetY));
+				_fase = 18;
+				_espera = 1.0;
+				break;
+
+			case 18:
+				SetProcess(false);
+				GD.Print($"[travessia] ===== {_passaram} OK, {_falharam} FALHA(S) =====");
+				break;
+		}
+	}
+}
+#endif

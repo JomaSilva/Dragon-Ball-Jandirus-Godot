@@ -1,0 +1,26 @@
+# Dragon Ball Jandirus — Update v0.6.5
+
+## Correções
+- **Neo Tuffle** só gasta ou recupera marcos ganhos na posse. Zeni, saldo bancário e Recursos acompanham você.
+- **Idiomas** podem ser aprendidos com moradores de planetas gerados. Use E para conversar ou treinar.
+- **Treino na gravidade** calcula o BP com a última gravidade ativa se você ou o rival desmaiar.
+- **Tecnologia** tem teto de nível 100, inclusive em saves antigos. Desejos sem ganho de XP são preservados.
+
+## Habilidades
+- **Ki Unlocked** custa 0 marcos na árvore Strength of Mind.
+- **Demônios** com DemonForm1 evoluem com 1 milhão de BP base. Escolha um corpo permanente e ganhe 1 milhão de BP uma vez.
+- **Rivais e companheiros** ficam protegidos de absorção e drenos, incluindo NPCs amigos e parceiros de treino.
+- **Zanzoken** desfaz demônios evoluídos em cubos e os reconstrói no destino.
+
+## Progressão de BP
+- **O treino** pós-Vegeta varia por perfil e rende menos BP até 5 bi fora da Sala do Tempo. O mínimo de 24 h ativas até 1,5 mi inclui as pré-Vegeta. Cada etapa (583,3 mi, 2 e 5 bi) soma 32 h. Sala e bônus diretos podem acelerar.
+
+## Universo vivo
+- **Mundo** no menu P mostra crises, organizações e inimigos que retornam.
+- **Cidades** oferecem serviços, lojas, trabalhos e imóveis. Casas de NPCs seguem públicas.
+- **Exploração** traz campanhas raciais, rotas, masmorras para 1-3 e incursões para 2-6.
+- **Dojos** e liga têm competições e ranking. Guarde o código para recuperar um visual escolhido após o wipe.
+- **Atividades** contam de 50-100% do tempo de treino. Só a maior taxa vale.
+- **Reflexo divino** copia o maior BP base do wipe, inclusive offline, com 2x o poder. Saiyajins e meios usam Rosé. Outras raças usam as formas já liberadas pelo original.
+- **Dança da Fusão** aceita raças diferentes. Aproxime o poder e acerte os movimentos em dupla.
+- **Conexões** permitem um personagem por IP de cada vez. Após a saída do primeiro, tente entrar de novo.

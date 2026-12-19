@@ -13,6 +13,7 @@ namespace Jandirus.Server;
 public sealed class ServerPlayer
 {
 	public int Id;
+	public Alma417 Alma417 = new();
 	/// <summary>
 	/// A CONEXAO. NULA quando este 'jogador' e um NPC -- o clone da meditacao, e mais tarde
 	/// os NPCs do mundo. Todo envio passa por `Peer?.Send`, entao um corpo sem dono existe no
@@ -21,6 +22,9 @@ public sealed class ServerPlayer
 	public NetPeer? Peer;
 	public string Name = "";
 	public ZoneKey Zone;
+	// (2026-12-17, o pedido 422) A fila de Yakon nao atravessa uma queda do jogador nem o reinicio.
+	public Vec2? VoltaDaNave422;
+	public bool Observador422;
 
 	/// <summary>
 	/// ONDE ESTE CORPO ESTA. Virou PROPRIEDADE por uma razao so: toda escrita -- o arremesso, a IA, a
@@ -604,6 +608,9 @@ public sealed class ServerPlayer
 	/// <summary>(v0.4.0) As linhas raciais do HUD, montadas no tique da ficha e lidas pela `Sheet()`.</summary>
 	public string RaciaisNaFicha = "";
 
+	// (2026-12-16, o pedido 403) A confirmacao vale so para o corpo escolhido nesta sessao.
+	public int CorpoDemonioAConfirmar;
+
 	/// <summary>
 	/// QUANDO ESTE MESTRE PODE ENSINAR UMA SKILL DE NOVO (`NowMs()`). RECONSTRUIDO; tipo pinado por
 	/// `GameServer.Ensino.cs:118` (`agora + (long)(...)`).
@@ -826,6 +833,10 @@ public sealed class ServerPlayer
 	/// </summary>
 	public double CenaSegundos;
 
+	/// <summary>(2026-12-16, o pedido 403) Escolha da sessao, efetivada so no climax.</summary>
+	public int CorpoAoEvoluir;
+	public bool MortoAoEvoluir;
+
 	/// <summary>
 	/// (2026-11-28, os pedidos 263 e 264) QUANTO DA CENA QUE PRENDE ESTE CORPO E DE UMA TRANSFORMACAO DE FORMA -- a cheia (a da primeira
 	/// vez, com a cutscene), a encurtada e a do Oozaru. Enquanto ele conta, a tecla X nao faz nada (`GameServer.ReverterOuLiberar`).
@@ -930,6 +941,11 @@ public sealed class ServerPlayer
 	/// ENCHER dela. Nascem 1.
 	/// </summary>
 	public double FatorDoInimigoNoPvp = 1, FatorDoInimigoNoPve = 1;
+	// (2026-12-16, o pedido 417) A reserva extra, o convite e a confirmacao expiram nesta conexao.
+	public int AlvoRival417, Proponente417;
+	public double ReservaRival417;
+	public long ConviteRival417, ConfirmaMagia417;
+	public string CodigoRival417 = "";
 
 	/// <summary>
 	/// (2026-10-15) ESTE NPC SUMIU DENTRO DE UM MAJIN: sai do mundo sem deixar cadaver -- ver
@@ -1703,6 +1719,9 @@ public sealed class ServerPlayer
 	/// </summary>
 	public long VelhiceVistaEmMs;
 	public long CriadoEm;
+	public string ReciboCidade412 = "";
+	public RegistroDeViagem417 Viagens417 = new();
+	public int Tregua412;
 
 	/// <summary>
 	/// (2026-12-11, o pedido 372) A CLASSE DESTE CORPO VEIO DA GARANTIA DO ADMIN -- a copia viva de `CharacterSave.ClasseRaraDoAdmin`. O
@@ -3691,6 +3710,11 @@ public partial class GameServer : Node
 			if (Array.IndexOf(OS.GetCmdlineArgs(), "--mentelistateste") >= 0) RodarBancadaDaListaDaMente();   // (2026-10-27) o pedido 124c
 			if (Array.IndexOf(OS.GetCmdlineArgs(), "--aliadosteste") >= 0) RodarBancadaDosAliados();   // (2026-10-21) amizade, treino e aliados -- ver GameServer.AliadosTeste.cs
 			if (Array.IndexOf(OS.GetCmdlineArgs(), "--yardratteste") >= 0) RodarBancadaDoYardrat();   // (2026-10-27) o pedido 109
+#if DEBUG
+			// (2026-12-15, o pedido 397) Prova isolada da conversa e do treino, sem abrir uma partida de jogador.
+			if (Array.IndexOf(OS.GetCmdlineArgs(), "--universo412teste") >= 0) RodarTeste412();
+			if (Array.IndexOf(OS.GetCmdlineArgs(), "--correcoesteste") >= 0) RodarCorrecoes397();
+#endif
 			if (Array.IndexOf(OS.GetCmdlineArgs(), "--civteste") >= 0) RodarBancadaDaCivilizacao();   // (2026-11-02) o pedido 227: as civilizacoes dos mundos sorteados
 			if (Array.IndexOf(OS.GetCmdlineArgs(), "--snakewayteste") >= 0) RodarBancadaDaSnakeWay();   // (2026-10-27) o pedido 124d
 			if (Array.IndexOf(OS.GetCmdlineArgs(), "--aposentadosteste") >= 0) RodarBancadaDosItensAposentados();   // `--aposentadosteste`: o item que saiu do jogo sai da mochila no login com a frase que diz por que, e sem zeni de volta. Ver `GameServer.ItensAposentadosTeste.cs`.
@@ -3820,6 +3844,7 @@ public partial class GameServer : Node
 		{
 			n = DerrubarCadaJogadorNaParada();   // cada conectado SAI pelo `Drop`, e e o `Drop` que grava o personagem (de volta ao corpo, desfundido) -- ver GameServer.Parada.cs
 			GravarMundo();
+			GravarLivroDoMundo412();
 			GravarBasesSeMudou();
 			SalvarCargos();
 			// (2026-10-18) E AS SAGAS: a forma de cada chefe, quem volta do alem, o vilao do Inferno -- ver `GameServer.Sagas.cs`.
@@ -4069,6 +4094,7 @@ public partial class GameServer : Node
 		CarregarReputacao();
 		// (2026-10-26) O CAMPEAO DO MUNDO ANTERIOR e a fase dele -- quem estava na Terra volta a ela no primeiro tique. Ver `GameServer.CampeaoDoWipe.cs`.
 		CarregarCampeaoDoWipe();
+		GarantirMundo412();
 
 		// DEPOIS DAS SAGAS, e a ordem tem razao: e a cadeia que CONDENA um planeta, e o livro dos
 		// mortos e quem o mata. Carregado antes, um servidor que caiu no meio dos cinco minutos de
@@ -4288,6 +4314,8 @@ public partial class GameServer : Node
 	internal bool RecusaOComandoDeCorpo(ServerPlayer pl) =>
 		SemAsRedeas(pl) || EhOlhoDeFora(pl) || (pl.PossuidoPor != 0 && !HospedeComAsRedeasDeTeste) || NaContagemDoTorneio(pl)
 		// (2026-11-01, o pedido 219) E QUEM VAI DENTRO DE UMA GOSMA, a caminho do Majin: nem soco, nem tecnica, nem carga -- ver `GameServer.GosmaDoMajin.cs`.
+		// (2026-12-16, o pedido 403) A cena veda tambem carga, atividade e habilidade durante a troca permanente.
+		|| pl.CorpoAoEvoluir != 0
 		|| NaGosma(pl.Id);
 
 	private void Handle(NetPeer peer, NetPacketReader reader)
@@ -4317,6 +4345,10 @@ public partial class GameServer : Node
 		// (2026-10-18) E O DONO DE UM CORPO POSSUIDO PELO NEO TUFFLE: ele so assiste -- ver `GameServer.NeoTuffle.cs`.
 		// (2026-10-27, o pedido 128) E O JOGADOR DA VEZ NA CONTAGEM DO TORNEIO: do "5..." ao "COMECEM!" nem soco, nem guarda, nem carga, nem
 		// tecnica. As quatro razoes moram no `RecusaOComandoDeCorpo`.
+		// (2026-12-16, o pedido 412) O cliente nao decide se vale transformar, disparar ou ligar letal.
+		// (2026-12-17, o pedido 422) Quem assiste recebe a luta e pode falar ou pedir para sair.
+		if (_byPeer.TryGetValue(peer, out var plateia422) && RecusaPlateia422(plateia422, id)) return;
+		if (LigaEmCampo412 && _byPeer.TryGetValue(peer, out ServerPlayer? inscrito412) && RecusaLiga412(inscrito412, id)) return;
 		if (ComandoDeCorpo(id) && _byPeer.TryGetValue(peer, out ServerPlayer? tomado) && RecusaOComandoDeCorpo(tomado))
 			return;
 		// (2026-10-19) E QUEM ESTA AO LEME TAMBEM NAO: pilotando nao se usa skill nem poder, e ele ouve por que. So o gesto de LIGAR e engolido;
@@ -4401,7 +4433,17 @@ public partial class GameServer : Node
 			// A TECLA CRUA DO TREINO FOCADO e o ESPACO DA RESPIRACAO. Quem julga e o servidor. Ver GameServer.TreinoFocado.cs.
 			case Protocol.C2S.TreinoTecla:
 			{
-				if (_byPeer.TryGetValue(peer, out ServerPlayer? quemTreina)) TeclaDoTreinoFocado(quemTreina, (char)reader.GetByte());
+				// (2026-12-17, o pedido 420) So os robos acrescentam a rodada. Nunca aceitar um sufixo incompleto como treino comum.
+				if (_byPeer.TryGetValue(peer, out ServerPlayer? quemTreina) && reader.AvailableBytes is 1 or 5)
+				{
+					char tecla = (char)reader.GetByte();
+					if (reader.AvailableBytes == 0) TeclaDoTreinoFocado(quemTreina, tecla);
+					else
+					{
+						int rodada = reader.GetInt();
+						if (rodada > 0) TeclaDoTreinoFocado(quemTreina, tecla, rodada);
+					}
+				}
 				break;
 			}
 			case Protocol.C2S.RespiracaoTecla:
@@ -4755,6 +4797,7 @@ public partial class GameServer : Node
 
 		CharacterSave? c = acc.Slots[slot];
 		if (c == null) { Recusar(peer, "esse slot esta vazio"); return; }
+		if (RecusarSegundoCorpo413(peer)) return;
 
 		Entrar(peer, acc, slot, c);
 	}
@@ -4938,6 +4981,7 @@ public partial class GameServer : Node
 		if (!_logados.TryGetValue(peer, out AccountSave? acc)) { Recusar(peer, "faca login primeiro"); return; }
 		if (slot < 0 || slot >= AccountStore.Slots) { Recusar(peer, "slot invalido"); return; }
 		if (acc.Slots[slot] != null) { Recusar(peer, "esse slot ja tem um personagem"); return; }
+		if (RecusarSegundoCorpo413(peer)) return;
 
 		// (2026-12-11, o pedido 371) O LIMITE DE CRIACAO -- o dono: "cada conta pode so criar 3 personagens a cada 1hora" (a nao ser o adm).
 		// AQUI, antes de tudo o que a criacao gasta ou mexe (o bebe, o sorteio da vaga, a garantia de classe rara do admin, a classe do
@@ -5011,11 +5055,14 @@ public partial class GameServer : Node
 		Reencarnacao? eco = AplicarOEcoDaReencarnacao(acc, lutador);
 		// (2026-12-08, o pedido 325) ...e o que ele tem agora e o BP DE NASCIMENTO: o marco das sagas conta so o que ele ganhar depois.
 		MarcarONascimento(lutador);
+		lutador.IniciarRitmoDeTreino(nascimento: true);   // (2026-12-16, o pedido 407) Relogio do personagem.
 
 		// APARENCIA: saneada, nunca recusada. Ela nao da vantagem nenhuma, entao um indice
 		// fora da faixa vira o padrao em vez de derrubar a conexao. O que NAO se aceita e
 		// caminho de sprite fora do catalogo -- isso e o cliente inventando arquivo.
 		string ajuste = _visual?.Sanear(visual, ficha.Race, ficha.Gender) ?? "";
+		// (2026-12-16, o pedido 403) Sanear preserva a evolucao de um save, a criacao nunca a concede.
+		ExcluirEvolucaoNaCriacao(visual);
 
 		// (2026-10-16) NINGUEM NASCE NUMA FORMA DA SAGA DO MAJIN: o `Sanear` aceita a faixa reservada (o corpo da saga e estado
 		// permanente, e ele roda em todo saneamento), e um cliente mexido que a mandasse aqui pularia a saga inteira no espelho.
@@ -5159,6 +5206,7 @@ public partial class GameServer : Node
 		if (c != null) MigrarInteligencia(pl);
 		// (2026-10-21) O PODER DE LUTA DA RACA, UMA VEZ: o Androide, o Majin e o Majin Corrompido de antes trocam a base -- ver `MigrarPoderDaRaca`.
 		if (c != null) MigrarPoderDaRaca(pl);
+		pl.Ficha.IniciarRitmoDeTreino();   // (2026-12-16, o pedido 407) Relogio do personagem.
 		pl.Conta = acc.Conta;
 		pl.Slot = slot;
 		// A ZONA VOLTA INTEIRA: tipo + nome + seed. Ver `CharacterSave.ZonaTipo`.
@@ -6278,7 +6326,7 @@ public partial class GameServer : Node
 		// `Tournament.dm:331`): nem subir nem descer -- e quem estava no ar desce e fica no chao.
 		if (PresoNoTorneio(pl.Id)) { pl.QuerSubir = false; pl.QuerDescer = pl.Altitude > 0f; }
 		// (2026-10-27, o pedido 128) ...e o jogador da vez na CONTAGEM fica na altura em que foi posto, ate o "COMECEM!"
-		if (NaContagemDoTorneio(pl)) { pl.QuerSubir = false; pl.QuerDescer = false; }
+		if (Assiste422(pl) || NaContagemDoTorneio(pl)) { pl.QuerSubir = false; pl.QuerDescer = false; }
 
 		// ============================ SE DEBATER E TENTAR ANDAR PRESO -- E A LEITURA VEM AQUI ============================
 		// No original o bloco de escape mora DENTRO do laco de movimento, no ramo `if(grabParalysis)`
@@ -6348,7 +6396,7 @@ public partial class GameServer : Node
 		// (dono). Licenca SO do passo do jogador, aqui -- e nao um furo no funil: agarrar, cavar, investir e a IA continuam pela recusa
 		// de sempre. Ver `GameServer.Rastejo.cs`.
 		bool soRasteja = SoAGravidadeSegura(pl);
-		if (!PodeMexerOCorpo(pl, rastejando: soRasteja) || SemAsRedeas(pl))
+		if (Assiste422(pl) || !PodeMexerOCorpo(pl, rastejando: soRasteja) || SemAsRedeas(pl))
 		{
 			pl.LastInputMs = NowMs();
 
@@ -6468,29 +6516,19 @@ public partial class GameServer : Node
 		//     32 px) vale o modo `Voando`, que e o que impede a parede de agua na beira do lago. O
 		//     cliente faz as duas leituras iguais, com a mesma funcao, no mesmo `Advance`.
 		// ======================================================================================
+		// (2026-12-18, o pedido 447) O pacote ja traz a posicao na margem de chegada. O passo ainda paga a distancia real.
+		bool planeta447 = mapa != null && Espaco.EhPlaneta(pl.Zone);
 		if (MoveRules.ValidateStep(pl.Pos, claimed, dt, pl.SpeedStat, mapa, ref pl.OrcamentoPx, out Vec2 ok, correndo,
-								   Voo.ModoNaAltura(pl.Altitude, ModoDeTravessiaDe(pl))))
+								   Voo.ModoNaAltura(pl.Altitude, ModoDeTravessiaDe(pl)), planeta: planeta447))
 		{
 			pl.Pos = ok;
-
-			// A VOLTA DO PLANETA. Depois do passo, e nao no lugar dele: quem chega na beirada sai
-			// pela oposta. Se deu a volta, a correcao certa ja saiu de la e o resto nao se aplica.
-			// Ver `GameServer.Volta.cs`.
-			if (DarAVolta(pl))
-			{
-				pl.Facing = facing;
-				pl.Moving = moving;
-				pl.Correndo = correndo;
-				pl.Ficha.dashing = correndo;
-				return;
-			}
 		}
 		else
 		{
 			bool esperada = now < pl.CorrecaoEsperadaAte;
 
 			// ============================ O PACOTE EM VOO NAO DESFAZ O SALTO ============================
-			// Todo salto de posicao (arranque, Zanzoken, volta do mundo, pouso) abre uma janela de
+			// Todo salto de posicao (arranque, Zanzoken, pouso) abre uma janela de
 			// "correcao esperada" -- e ate aqui ela so servia pra nao contar o pacote como trapaca. O corpo,
 			// porem, ERA arrastado: `pl.Pos = ok` andava o orcamento do tique NA DIRECAO da posicao pedida,
 			// que e a posicao de ANTES do salto (o cliente ja tinha despachado um RTT de pacotes com ela).
@@ -6521,8 +6559,7 @@ public partial class GameServer : Node
 			pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 		}
 
-		// DEPOIS do `pl.Pos = ok` dos dois ramos (a escrita apaga o carimbo) e FORA do ramo da volta
-		// do planeta, que devolveu antes: la o corpo foi teleportado e a idade certa e zero.
+		// (2026-12-18, o pedido 447) O passo pela borda tem a mesma idade que qualquer outro no snapshot.
 		Carimbar();
 
 		pl.Facing = facing;
@@ -6562,6 +6599,7 @@ public partial class GameServer : Node
 		// `Entrar`, que anuncia quando o poe la: as duas linhas andam juntas mesmo que o resto desta saida estoure. O corpo ainda esta no
 		// `_players` (ele so sai no `DespedirCorpo`, la embaixo), entao ele e tirado de quem le. Ver `AnunciarAPorta`.
 		AnunciarAPorta(pl.Conta, pl.Name, PassagemDaPorta.SaiuDoJogo, pl);
+		if (pl.VoltaDaNave422.HasValue) Retirar422(pl);
 
 		// ============================ QUEM DESLOGA FORA DO CORPO VOLTA PRO CORPO PRIMEIRO ============================
 		// ANTES do `Persistir`, e a ordem e a regra inteira. O save grava a ZONA em que o personagem
@@ -6604,6 +6642,8 @@ public partial class GameServer : Node
 		// deixa o corpo oculto e travado, e gravado assim ele relogava com o poder preso em 5), e antes de sumir
 		// da lista: o `Terminar` precisa do corpo pra devolver a visibilidade e o controle ao OUTRO, que
 		// continua jogando. Ver `SairDoEmbateAoSairDoJogo` (GameServer.SaidaDoEmbate.cs).
+		SairAlem417(pl);
+		SairMundo412(pl);
 		SairDoEmbateAoSairDoJogo(pl);
 
 		Persistir(pl);
@@ -6800,6 +6840,7 @@ public partial class GameServer : Node
 
 		// os corpos SEM DONO -- clones da mente, NPCs do povoamento e Oozarus fora de controle --
 		// pensam e agem no tick cheio, pelas mesmas funcoes do jogador
+		TickDuelo422();
 		TickDosCorposSemDono(Protocol.TickSeconds);
 		PerfMarcar(BlocoDoTique.Corpos);
 
@@ -7028,6 +7069,7 @@ public partial class GameServer : Node
 			if (_tickCount % TicksPorSegundo == 0) TickDaVidaLigada();   // (2026-11-01, o pedido 216) o aviso urgente ao Deus da Destruicao e a morte dele com o ultimo Kaioshin -- ver `GameServer.VidaLigada.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDoBoo();   // (2026-11-01, o pedido 218) o relogio da divisao do Fat Boo, a caca do Super Boo e a virada pro Kid -- ver `GameServer.SagaDoBuu.cs`
 			TickDaSnakeWay();   // (2026-10-27) A CORRIDA DA SNAKE WAY a cada tique: o voo cancela, a chegada ao Sr. Kaioh fecha -- ver GameServer.SnakeWay.cs
+			if (_tickCount % TicksPorSegundo == 0) TickMundo412();
 			if (_tickCount % TicksPorSegundo == 0) TickDasQuests();   // (2026-12-14, o pedido 377) depois dos cargos, dos servicos e da corrida
 		PerfMarcar(BlocoDoTique.Segundo);
 
@@ -7122,8 +7164,11 @@ public partial class GameServer : Node
 	{
 		foreach (ServerPlayer pl in _players.Values)
 		{
+			// (2026-12-16, o pedido 407) A ficha pode mudar de corpo durante a sessao.
+			if (EhJogador(pl)) pl.Ficha.IniciarRitmoDeTreino();
 			Treinar(pl);
 			CuidarDaReservaDaLuta(pl);  // (2026-10-28) o *"bp invisivel"* da luta entre jogadores -- o pedido 148, `GameServer.Ganhos.cs`
+			ContarOPasseDeTreino(pl);   // (2026-12-16, o pedido 407) So um passe, inclusive no PvP.
 			CumprirPenaNoInferno(pl);   // o `afterlife_alignment_check()` do DM, no laco de fichas
 			CumprirOPasseDoEnma(pl);    // (v0.3.0) e o relogio do passe pros vivos, ao lado -- `GameServer.PasseEReencarnacao.cs`
 			CumprirAPassagem(pl);       // (v0.3.2) e a passagem de 5 s do morto que transmitiu -- `GameServer.PassagemDoMorto.cs`
@@ -7273,6 +7318,7 @@ public partial class GameServer : Node
 		// escritor nao toca) e exige o marco: se esta linha ou a do marco sumirem, elas reprovam.
 		// =========================================================================================
 		AfirmarAAscensao(pl);
+		ConferirEvolucaoDoDemonio(pl);
 		if (f.CheckAscensionMilestone() is var marco && marco > 0)
 			Avisar(pl, $"MARCO DE PODER! seu corpo rompeu um novo patamar: todo ganho agora e x{marco:0.##}.");
 
@@ -7462,7 +7508,7 @@ public partial class GameServer : Node
 		// o `TelaDeCarregamento.Cobrir` segura o `Teleportar` por dois quadros pra tela aparecer. Esse pacote
 		// chega com numero MAIOR que o carimbo e era validado contra a posicao nova -- contado como trapaca, e
 		// arrastando o corpo pela folga do tique rumo a coordenada da zona velha. Os outros saltos do servidor
-		// ja abriam a janela (`CravarPosicao`, a volta do mundo, o pouso do voo); este, o maior, nao.
+		// ja abriam a janela (`CravarPosicao`, o pouso do voo); este, o maior, nao.
 		//
 		// O `LastInputMs` fecha o que o `OrcamentoPx = 0` deixava aberto: sem ele o dt do primeiro pacote
 		// contava desde o ultimo pacote da zona velha e enchia o credito de volta ate o teto no mesmo instante

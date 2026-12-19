@@ -248,6 +248,7 @@ public partial class GameServer
 		{
 			// SO O MUNDO GERADO: o pre-feito batizado ja e um dos doze (e o batismo dele ja entrou no nome la em cima).
 			if (n.Original.Length == 0 || !ChaveDePlaneta.Ler(n.Chave, n.Original, out ChaveDePlaneta c) || c.PreFeito) continue;
+			if (n.Original is Sistemas.NomeDeVampa or Yardrat.Nome) continue;
 			ZoneKey z = ZoneKey.Procedural(n.Original, c.Seed);
 			string nome = n.Nome.Length > 0 ? n.Nome : n.Original;
 			gerados.Add(new DestinoDoKaiKaiNoServidor(new DestinoDoKaiKai(n.Chave, nome, Gerado: true, Aqui: pl.Zone.Equals(z)), z, ZonaMorta(z)));

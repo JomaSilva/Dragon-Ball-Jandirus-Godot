@@ -1536,76 +1536,30 @@ public sealed partial class GameServer
 			Obra padDeOutroCanal = Por(Teleporte.Telepad, c + new Vec2(8 * T, -T));
 			(padDeOutroCanal.Tech ??= new EstadoDeTech()).S[Teleporte.ChaveCanal] = "outro";
 			p.Pos = c;
-			p.Mochila.Guardar(Teleporte.Relogio);
-			List<string> semCanal = Fazer(p, Teleporte.AcaoDestinos, Teleporte.Relogio);
-			Fazer(p, Teleporte.AcaoCanal, Teleporte.Relogio + "/kame");
-			string relogio = Item(p, Teleporte.Relogio);
-			List<string> lista = Fazer(p, Teleporte.AcaoDestinos, relogio);
+			// (2026-12-16, o pedido 417) O pad antigo guarda canal e reforco. Nenhuma variante do relogio pode mais usalo.
+			string relogio = Teleporte.Escrever("kame", Teleporte.Marca(p.Conta));
+			p.Mochila.Guardar(relogio);
 			Fazer(p, Teleporte.AcaoIr, relogio + "/1");
-			bool aindaAqui = Vec2.Distance(p.Pos, c) < 1;
 			Viajar();
-			float doPad = Vec2.Distance(p.Pos, noPad);
-			AfirmarV21("**O RELOGIO TELEPORTA**: com um canal, ele lista os destinos do MESMO canal (o telepad aparafusado \"kame\", e nao o de outro canal) e leva quem o usa pra la DOIS segundos depois (`sleep(20)`) -- e o telepad se reforca ate o teto da tecnologia de quem clica",
-					   Disse(semCanal, "não dá pra") && pad.Tech?.Txt(Teleporte.ChaveCanal) == "kame" && tetoDoP > 1 && Math.Abs(pad.ArmaduraMax - tetoDoP) < 1e-6
-					   && lista.Count(f => f.Contains("telepad")) == 1 && Disse(lista, "\"kame\"") && aindaAqui && doPad < 1.5f * T,
-					   $"{string.Join(" | ", semCanal)} || {string.Join(" | ", lista)}; antes {aindaAqui}; depois a {doPad / T:0.#} tiles do telepad; armadura {pad.ArmaduraMax:0} (teto {tetoDoP:0})");
-
-			pad.Aparafusada = false;
-			bool soltoNaoEDestino = DestinosDoRelogio(p, "kame").Count == 0;
-			pad.Aparafusada = true;
-			Teleporte.RelogioIgnoraOCanalDeTeste = true;
-			int comDefeito;
-			try { comDefeito = DestinosDoRelogio(p, "kame").Count; }
-			finally { Teleporte.RelogioIgnoraOCanalDeTeste = false; }
-			amigo.Mochila.Guardar(Teleporte.Escrever("kame", ""));
-			int comOAmigo = DestinosDoRelogio(p, "kame").Count;
-			Fazer(p, Teleporte.AcaoIr, relogio + "/2");
-			// (o destino e QUEM carrega o relogio, e ele anda: a chegada o procura de novo)
-			amigo.Pos = c + new Vec2(2 * T, T);
-			Viajar();
-			float doAmigo = Vec2.Distance(p.Pos, amigo.Pos);
-			AfirmarV21("...o telepad SOLTO nao e destino (`nI.Bolted`); o OUTRO RELOGIO do canal e, e a viagem chega em quem o carrega ONDE ELE ESTIVER dois segundos depois (o `choice.loc` so se le na chegada); (defeito injetado: o relogio alcanca qualquer canal) e com o defeito o telepad de outro canal entra na lista",
-					   soltoNaoEDestino && comDefeito == 2 && comOAmigo == 2 && doAmigo <= 1.5f * T,
-					   $"solto {soltoNaoEDestino}; com defeito {comDefeito}; com o amigo {comOAmigo}; a {doAmigo / T:0.#} tiles dele");
-
+			AfirmarV21("A placa antiga conserva os dados, mas nao recebe viagens",
+				pad.Tech?.Txt(Teleporte.ChaveCanal) == "kame" && tetoDoP > 1 && Math.Abs(pad.ArmaduraMax - tetoDoP) < 1e-6
+				&& Vec2.Distance(p.Pos, c) < 1 && _viagensDoRelogio.Count == 0);
+			AfirmarV21("O relogio configurado permanece sem acoes", p.Mochila.Quantos(relogio) == 1
+				&& Jandirus.Core.Items.CatalogoDeItens.Get(relogio)?.AcoesDoItem.Length == 0);
 			// ---------------------------------------------------------------- o anulador, e quem nao viaja
 			AfirmarV21("a duracao do ANULADOR (o do original se desliga no tique seguinte: `telenuldur` nunca e escrito): um minuto, mais dez segundos por degrau de tecnologia, ate dois minutos",
 					   Math.Abs(Teleporte.SegundosDoAnulador(1) - 60) < 1e-6 && Math.Abs(Teleporte.SegundosDoAnulador(8) - 70) < 1e-6
 					   && Math.Abs(Teleporte.SegundosDoAnulador(1e9) - 120) < 1e-6);
 			p.Mochila.Guardar(Teleporte.Anulador);
 			Fazer(p, Teleporte.AcaoAnular, Teleporte.Anulador);
-			List<string> anulado = Fazer(p, Teleporte.AcaoIr, relogio + "/1");
-			bool barrou = _viagensDoRelogio.Count == 0 && Disse(anulado, "anulador");
-			Teleporte.AnuladorNaoAnulaDeTeste = true;
-			bool defeitoDeixa;
-			try { Fazer(p, Teleporte.AcaoIr, relogio + "/1"); defeitoDeixa = _viagensDoRelogio.Count == 1; }
-			finally { Teleporte.AnuladorNaoAnulaDeTeste = false; _viagensDoRelogio.Clear(); }
+			Fazer(p, Teleporte.AcaoIr, relogio + "/1");
+			bool bloqueado = _viagensDoRelogio.Count == 0;
 			Fazer(p, Teleporte.AcaoAnular, Teleporte.Anulador);
 			Fazer(p, Teleporte.AcaoIr, relogio + "/1");
-			bool desligadoDeixa = _viagensDoRelogio.Count == 1;
-			_viagensDoRelogio.Clear();
-			p.AgarradoPorId = amigo.Id;
-			List<string> agarrado = Fazer(p, Teleporte.AcaoIr, relogio + "/1");
-			p.AgarradoPorId = 0;
-			bool agarradoFica = _viagensDoRelogio.Count == 0 && Disse(agarrado, "agarrão");
-			AfirmarV21("**O ANULADOR LIGADO BARRA O TELEPORTE** dos relogios no lugar (`\"Teleport failed!\"`) -- o de quem o ligou tambem --, e desligado deixa; quem esta preso num agarrao nao viaja (`usr.grabParalysis`); (defeito injetado: o anulador nao anula) e com o defeito a viagem sai com ele ligado",
-					   barrou && defeitoDeixa && desligadoDeixa && agarradoFica,
-					   $"barrou {barrou}; com defeito {defeitoDeixa}; desligado {desligadoDeixa}; agarrado fica {agarradoFica} | {string.Join(" | ", anulado)} | {string.Join(" | ", agarrado)}");
-
-			// ---------------------------------------------------------------- a fala, o capacete e a trava de DNA
-			List<string> noCanal = Fazer(p, Teleporte.AcaoFalar, relogio + "/alo, canal");
-			Fazer(p, Teleporte.AcaoHenshin, relogio);
-			bool deCapacete = DeCapacete(p);
+			AfirmarV21("O anulador antigo nao reativa a viagem ao desligar", bloqueado && _viagensDoRelogio.Count == 0);
 			Fazer(p, Teleporte.AcaoHenshin, relogio);
 			Fazer(p, Teleporte.AcaoDna, relogio);
-			string travado = Item(p, Teleporte.Relogio);
-			amigo.Mochila.Pilhas.Clear();
-			amigo.Mochila.Guardar(travado);
-			List<string> naMaoErrada = Fazer(amigo, Teleporte.AcaoDestinos, travado);
-			AfirmarV21("o relogio FALA no canal (`Speak`: ouve quem fala e quem carrega outro relogio do canal), o \"Henshin!\" veste e tira o capacete, e a TRAVA DE DNA faz o relogio EXPLODIR na mao de quem nao e o dono (`\"[src] explodes!\"`)",
-					   noCanal.Count(f => f.Contains("(Relógio)") && f.Contains("alo, canal")) == 2 && deCapacete && !DeCapacete(p)
-					   && Teleporte.Dna(travado) == Teleporte.Marca(p.Conta) && amigo.Mochila.Pilhas.Count == 0 && Disse(naMaoErrada, "explode"),
-					   $"falas {noCanal.Count}; capacete {deCapacete}; id {travado}; mochila do amigo {amigo.Mochila.Pilhas.Count} | {string.Join(" | ", naMaoErrada)}");
+			AfirmarV21("O item antigo nao tem traje nem muda de dono pelo canal", !DeCapacete(p) && p.Mochila.Quantos(relogio) == 1);
 
 			// ---------------------------------------------------------------- a camera e o computador de cameras
 			p.Pos = c;
@@ -1701,9 +1655,9 @@ public sealed partial class GameServer
 			finally { Vigilancia.EnvioParaNoPrimeiroDeTeste = false; }
 			doOutro.N[Vigilancia.ChaveDifusor] = 1;
 			int comDifusor = Usar(p, Vigilancia.VerboEnviar, "terceira").Count(f => f.Contains("(Comunicações)") && f.Contains("terceira"));
-			AfirmarV21("**O COMUNICADOR ENVIA**: assentado pela mochila, com as frequencias dele (ate oito, sem repetir), a frase chega a quem carrega um relogio do canal, a quem esta de scouter na frequencia e ao OUTRO comunicador que a escuta (que a guarda no historico, e com o DIFUSOR a diz em voz alta a quem esta perto) -- a TODOS; (defeito injetado: o envio para no primeiro) e com o `return` do original chega a um so",
-					   console != null && Disse(semFrequencia, "frequência nenhuma") && Disse(repetida, "já escuta") && ouviram == 2 && noHistorico
-					   && comOReturn == 1 && historicoParado && comDifusor > 2,
+			AfirmarV21("O comunicador envia ao scouter e ao historico, mas a lembranca nao recebe. O defeito para antes de gravar.",
+				console != null && Disse(semFrequencia, "frequência nenhuma") && Disse(repetida, "já escuta") && ouviram == 1 && noHistorico
+				&& comOReturn == 1 && historicoParado && comDifusor > 1,
 					   $"console {(console == null ? "nao assentou: " + string.Join(" | ", aoAssentarOConsole) : "ok")}; ouviram {ouviram}; no historico {noHistorico}; com o return {comOReturn} (historico parado {historicoParado}); com o difusor {comDifusor} | {string.Join(" | ", envio)}");
 
 			List<string> semMegafone = Usar(p, Vigilancia.VerboMegafone, "ola, universo");

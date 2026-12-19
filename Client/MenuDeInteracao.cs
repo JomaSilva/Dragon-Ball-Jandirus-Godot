@@ -1,5 +1,6 @@
 using Godot;
 using Jandirus.Core.Tech;
+using Jandirus.Core.World;
 
 namespace Jandirus.Client;
 
@@ -294,8 +295,12 @@ public partial class MenuDeInteracao : CanvasLayer
 	/// <summary>Onde a dica "[E] ..." e desenhada, em px da tela (esteja ela na tela ou nao). So a bancada le.</summary>
 	public Rect2 RetanguloDaDicaDeTeste => _dica.GetGlobalRect();
 
+	// (2026-12-17, o pedido 422) Na arena da nave a saida fica ao alcance de todos, inclusive de quem so assiste.
+	private static bool SaidaDaArena422() => !SemSaida422DeTeste && GameClient.Instance is { } cli && Arenas422.Eh(cli.Zone);
+
 	public override void _Process(double delta)
 	{
+		if (_tipoDoAlvo == Interacoes.TipoDaSaida422 && !SaidaDaArena422()) Fechar();
 		// (2026-10-24) A COPIA DO MENU ABERTO SE DESFEZ (o prazo de 100 s, um golpe, o Destroy, o dono que mudou de zona): o menu dela fecha.
 		if (_naCopia != 0 && (GameClient.Instance is not { } dono || !dono.MinhasCopias.Contains(_naCopia))) Fechar();
 
@@ -319,6 +324,8 @@ public partial class MenuDeInteracao : CanvasLayer
 	/// </summary>
 	private static string DicaEmPortugues()
 	{
+		if (SaidaDaArena422()) return "[E] Sair da arena";
+
 		// O VEICULO VEM PRIMEIRO -- ver `Abrir`.
 		if (VeiculoMontado().Length > 0) return $"[E] {NomeDoVeiculo()}";
 
@@ -689,6 +696,17 @@ public partial class MenuDeInteracao : CanvasLayer
 		_naPorta = false;
 		_naCopia = 0;
 
+		// (2026-12-17, o pedido 422) O E nao disputa com um corpo caido nem oferece ataque a um espectador.
+		if (SaidaDaArena422() && GameClient.Instance is { } cli)
+		{
+			_noVeiculo = _noCadaver = false;
+			_tipoDoAlvo = Interacoes.TipoDaSaida422;
+			_nomeDoAlvo = Arenas422.Escura(cli.Zone) ? "Arena do Yakon" : "Arena do Pui Pui";
+			Desenhar(_tipoDoAlvo);
+			_raiz.Visible = true;
+			return;
+		}
+
 		if (VeiculoMontado() is { Length: > 0 } v)
 		{
 			_noVeiculo = true;
@@ -837,7 +855,7 @@ public partial class MenuDeInteracao : CanvasLayer
 		// A PORTA ERGUIDA E A QUARTA, e a tabela dela depende de quem olha (ver `Interacoes.DaPorta`).
 		// O QUE ESTA MAQUINA JA TEM de melhoria de uma vez so (o byte que veio com ela no pacote de construcoes): a
 		// opcao sai da lista em vez de ficar ali pra recusar depois do clique. Ver `Interacoes.BitQueEsconde`.
-		byte feitas = _naPorta || _noCadaver || _noVeiculo ? (byte)0 : MaisPerto()?.Feitas ?? 0;
+		byte feitas = _naPorta || _noCadaver || _noVeiculo || tipo == Interacoes.TipoDaSaida422 ? (byte)0 : MaisPerto()?.Feitas ?? 0;
 
 		foreach (Interacoes.Acao a in _naPorta ? _acoesDaPorta
 									 : _noCadaver ? Interacoes.DoCadaver()
@@ -1017,6 +1035,26 @@ public partial class MenuDeInteracao : CanvasLayer
 	/// (`b.Pressed += ...`) que pode estar faltando.
 	/// </summary>
 	public bool NaTela => IsInstanceValid(_raiz) && _raiz.Visible;
+
+	// (2026-12-17, o pedido 422) A bancada manda a tecla configurada e le o botao real. A contraprova desliga so a saida da arena.
+	internal static bool SemSaida422DeTeste = false;
+
+	internal void TocarE422DeTeste()
+	{
+		if (Teclas.Teclado("ui_interagir") is not [var tecla, ..]) return;
+		GetViewport().PushInput(new InputEventKey { PhysicalKeycode = tecla, Keycode = tecla, Pressed = true });
+		GetViewport().PushInput(new InputEventKey { PhysicalKeycode = tecla, Keycode = tecla, Pressed = false });
+	}
+
+	internal bool Mostra422DeTeste(bool saida)
+	{
+		if (_tipoDoAlvo != (saida ? Interacoes.TipoDaSaida422 : Interacoes.NaveDoBabidi422)
+			|| BotoesDesenhados() is not [var texto]) return false;
+		string pt = saida ? "Sair" : "Entrar";
+		return texto == pt || texto == Idioma.T(pt);
+	}
+
+	internal bool Apertar422DeTeste(bool saida) => Mostra422DeTeste(saida) && ApertarDesenhado(BotoesDesenhados()[0]);
 
 	/// <summary>(2026-10-24) A copia do Split Form cujo menu esta na tela (0 = nenhuma, ou o menu aberto e de outra coisa).</summary>
 	public int CopiaAbertaDeTeste => NaTela ? _naCopia : 0;

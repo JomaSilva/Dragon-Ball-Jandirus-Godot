@@ -105,10 +105,22 @@ public sealed partial class GameServer
 	{
 		if (!EhNpcDoMundo(npc) || npc.Papel is not { Pacifico: true } || npc.DonoDoClone != 0) return false;
 		float raio = _rotina.RaioDeAtencaoTiles * ZoneCollision.TileSize;
-		float raio2 = raio * raio;
 		foreach (ServerPlayer o in ZoneList(npc.Zone.Hash))
-			if (EhJogador(o) && (o.Pos - npc.Pos).LengthSquared <= raio2) return false;
+			if (EhJogador(o) && NoRaioDoHabitante447(npc.Zone, npc.Pos, o.Pos, raio)) return false;
 		return true;
+	}
+
+	// (2026-12-18, o pedido 447) O habitante visivel pela margem oposta tambem anda e aparece a cada tique.
+	// Evitar a busca de mapa para os pares internos e a consulta a carta se o raio nao alcanca a outra borda.
+	private bool NoRaioDoHabitante447(ZoneKey zona, Vec2 de, Vec2 ate, float raio)
+	{
+		Vec2 d = ate - de;
+		if (d.LengthSquared <= raio * raio) return true;
+		if (MathF.Min(de.X, ate.X) > raio && MathF.Min(de.Y, ate.Y) + MoveRules.FeetOffsetY > raio) return false;
+		const int t = ZoneCollision.TileSize;
+		if (MapaDaZonaOuCatalogo(zona) is not { } mapa) return false;
+		if (MathF.Abs(d.X) < mapa.Width * t - raio && MathF.Abs(d.Y) < mapa.Height * t - raio) return false;
+		return Espaco.EhPlaneta(zona) && (MoveRules.Perto447(mapa, de, ate) - de).LengthSquared <= raio * raio;
 	}
 
 	/// <summary>

@@ -213,7 +213,8 @@ public sealed partial class GameServer
 		// ====================================================================================================================
 		CravarPosicao(pl, destino);
 
-		AnunciarZanzo(pl, de);
+		// (2026-12-16, o pedido 406) So o salto confirmado. A corrida, a investida e as iscas longas usam os outros estilos.
+		AnunciarZanzo(pl, de, cubos: pl.Ficha.demon_evolved && Jandirus.Core.Races.EvolucaoDemonio.EhCorpoEvoluido(pl.Visual.Corpo));
 		ExpDaPiscada(pl, alcance);
 	}
 
@@ -393,7 +394,7 @@ public sealed partial class GameServer
 	/// deveriam durar mais q as miragens padroes do zanzoken"*. Viaja no MESMO byte do `vulto` (0 nenhum, 1 miragem, 2 a longa):
 	/// o pacote continua com os 14 bytes que a `--borraoteste` mede.
 	/// </param>
-	private void AnunciarZanzo(ServerPlayer pl, Vec2 de, bool vulto = true, bool longa = false)
+	private void AnunciarZanzo(ServerPlayer pl, Vec2 de, bool vulto = true, bool longa = false, bool cubos = false)
 	{
 		// QUEM ESTA INVISIVEL NAO DEIXA VULTO.
 		//
@@ -408,7 +409,9 @@ public sealed partial class GameServer
 		var w = Protocol.Begin(Protocol.S2C.Zanzo);
 		w.Put(pl.Id);
 		w.PutVec(de);
-		w.Put((byte)(!vulto ? 0 : longa ? 2 : 1));
+		// (2026-12-16, o pedido 406) A correcao da posicao pode vir em outro canal. O estilo 3 leva o destino do salto.
+		w.Put((byte)(cubos ? 3 : !vulto ? 0 : longa ? 2 : 1));
+		if (cubos) w.PutVec(pl.Pos);
 		if (vulto) EscutaDeMiragens?.Add((pl.Id, de, longa));
 
 		// ============================ O CARIMBO QUE A BANCADA LE (`--borraoteste`) ============================

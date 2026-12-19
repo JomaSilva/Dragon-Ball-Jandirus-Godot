@@ -172,6 +172,9 @@ public static class TechFechada
 /// </summary>
 public sealed class CatalogoDeObras
 {
+	// (2026-12-16, o pedido 417) A placa e o anulador so tinham uso com o relogio. As unidades antigas continuam carregaveis.
+	public static bool Aposentada417(string id) => id is Teleporte.Relogio or Teleporte.Telepad or Teleporte.Anulador;
+
 	private readonly Dictionary<string, Construcao> _porId = new(StringComparer.OrdinalIgnoreCase);
 	private readonly Dictionary<string, Construcao> _porTipo = new(StringComparer.Ordinal);
 
@@ -271,7 +274,7 @@ public sealed class CatalogoDeObras
 		{
 			// MOBILIA DE MAPA NAO E OFERTA. O banco existe no catalogo pra ter arte e densidade,
 			// nao pra ser vendido -- ver `Construcao.Construivel`.
-			if (!c.Construivel) continue;
+			if (!c.Construivel || Aposentada417(c.Id)) continue;
 			// NEM O BALCAO DE MAPA DO ORIGINAL (o "tech 999") -- ver `Construcao.AcimaDoTeto`.
 			if (c.AcimaDoTeto && !AcimaDoTetoViraOfertaDeTeste) continue;
 			RecusaObra r = Permitida(c, f, raca);
@@ -313,7 +316,7 @@ public sealed class CatalogoDeObras
 	{
 		// NAO SE CONSTROI MOBILIA DE MAPA. A guarda mora aqui e nao so no `Ofertas` porque o
 		// pedido de construir chega do CLIENTE, e esconder da lista nunca foi permissao.
-		if (!c.Construivel) return RecusaObra.NaoExiste;
+		if (!c.Construivel || Aposentada417(c.Id)) return RecusaObra.NaoExiste;
 		// ...NEM O QUE PEDE TECNOLOGIA ACIMA DO TETO, pela mesma razao -- ver `Construcao.AcimaDoTeto`.
 		if (c.AcimaDoTeto && !AcimaDoTetoViraOfertaDeTeste) return RecusaObra.NaoExiste;
 		// ...E O QUE PEDE UM SISTEMA QUE O PORT NAO TEM FICA NA LISTA, FECHADO -- ver `TechFechada`.

@@ -14,7 +14,7 @@ namespace Jandirus.Core.Npc;
 /// frases. Quem move o corpo, absorve, joga a esfera e leva o Kid pro Ceu e o `Server/GameServer.SagaDoBuu.cs`.
 ///
 /// O COMECO DA SAGA (o Babidi, os outros guerreiros) ficou pra depois -- o dono: *"faça primeiro a parte do buu em si"* -- e veio em
-/// 2026-11-13 (o pedido 232): a nave do Babidi no aviso dos 7 dias, o Pui Pui e o Dabura saindo dela um de cada vez (DADO: o elo `boo` e os
+/// 2026-11-13 (o pedido 232): a nave do Babidi no aviso dos 7 dias, o Pui Pui e o Dabura, com Yakon entre eles desde o pedido 421 (DADO: o elo `boo` e os
 /// moldes do `npcs.json`, a maquinaria e a de Namek mais a nave, `GameServer.NaveDaSaga.cs`), o Boo despertando ali pela queda do Dabura, e o
 /// BABIDI atras do Fat Boo ate a divisao (<see cref="MoldeDoBabidi"/>, `GameServer.Babidi.cs`).
 /// ==================================================================================================================
@@ -23,6 +23,33 @@ public static class SagaDoBuu
 {
 	/// <summary>O molde do Boo da saga (`npcs.json`): tres degraus, um por etapa.</summary>
 	public const string Molde = "majin_boo";
+
+	// (2026-12-17, o pedido 421) Os tres saem juntos. O Yakon fica a frente, sem deslocar o Dabura nem o Boo.
+	public const string MoldeDoYakon = "yakon";
+	public static (float Dx, float Dy) VagaDoBabidi421(string molde, int ordem) => molde switch
+	{
+		MoldeDoYakon => (0, 3),
+		"dabura" => NaveDaSaga.Vaga(1),
+		Molde => NaveDaSaga.Vaga(2),
+		_ => NaveDaSaga.Vaga(ordem),
+	};
+
+	// Um save anterior pode ter Dabura no mundo apenas olhando. Enquanto Pui Pui luta, o Yakon volta
+	// como observador. Se Dabura ja lutava, nao se volta uma etapa nem se registra uma derrota ficticia.
+	// Na contagem valem os dias do Pui Pui. O Boo aguarda uma queda e costuma ter zero dias.
+	public static (FaseDoChefe Fase, int Dias) MigrarYakon421(List<EstadoDoChefe> antigos, FaseDoChefe fase, int dias)
+	{
+		if (antigos.Exists(c => c.Molde == Molde && (c.Fase != FaseDoChefe.ACaminho || c.ChegadaArmada))
+			|| antigos.Exists(c => c.Molde == "dabura" && c.Fase is FaseDoChefe.Derrotado or FaseDoChefe.Consumido))
+			return (FaseDoChefe.Consumido, 0);
+		return antigos.Find(c => c.Molde == "pui_pui") switch
+		{
+			{ Fase: FaseDoChefe.ACaminho } p => (FaseDoChefe.ACaminho, Math.Max(p.DiasRestantes, 0)),
+			{ Fase: FaseDoChefe.NoMundo } => (FaseDoChefe.NoMundo, 0),
+			null => (fase, dias),
+			_ => (FaseDoChefe.Consumido, 0),
+		};
+	}
 
 	/// <summary>Os degraus do molde (0-based, como o `PapelDeNpc.Estagio`).</summary>
 	public const int DegrauGordo = 0, DegrauSuper = 1, DegrauKid = 2;

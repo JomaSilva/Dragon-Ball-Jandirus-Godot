@@ -795,6 +795,9 @@ public sealed partial class Fighter
 	/// </summary>
 	public int bio_stage;
 
+	/// <summary>(2026-12-16, o pedido 403) A oferta sobrevive a queda do BP e a evolucao e definitiva.</summary>
+	public bool demon_can_evolve, demon_evolved;
+
 	/// <summary>
 	/// HAVIA DNA SAIYAJIN NA FORNADA (`bio_saiyan_dna`). Abre o <see cref="canSSJ"/> e e requisito
 	/// do despertar do SSJ2 pela morte (`DNALabs.dm:650`).
@@ -847,8 +850,7 @@ public sealed partial class Fighter
 	public List<string> bio_racas_dna = [];
 
 	/// <summary>
-	/// (v0.3.0) UMA DOADORA ERA UM ANDROIDE DE ENERGIA INFINITA (`AndroideInfinito`): o vigor e o ki deste bio nao baixam de
-	/// 100%. Ver <see cref="Jandirus.Core.Races.SangueDoBio.InfinitoNoSangue"/>.
+	/// (2026-12-18, o pedido 448) O motor herdado mantem o Ki. So sustenta o vigor quando nao ha DNA Majin.
 	/// </summary>
 	public bool bio_dna_infinito;
 

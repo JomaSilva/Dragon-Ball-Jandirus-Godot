@@ -409,12 +409,9 @@ public partial class GameServer
 		{
 			pl.Ficha.dead = true;
 			pl.Ficha.passe_do_enma_ate = NowMs() + 600_000;
-			checa("(montagem) o dono esta MORTO e de pe entre os vivos (o passe do Enma), com um pod ao alcance da mao",
-				  pl.MortoDePe && !EhCadaver(pl) && NavePerto(pl) == pod, $"morto de pe {pl.MortoDePe}; pod perto {NavePerto(pl) == pod}");
-
+			checa("Um passe legado nao poe o morto de pe entre os vivos", !pl.MortoDePe && EhCadaver(pl), pl.Zone.Name);
 			List<string> embarque = Ouvir(() => UsarNave(pl));
-			checa("**O MORTO PILOTA** (*\"n da pra pilotas naves nem pods quando estamos mortos, permita isso\"*): o morto de pe embarca no pod pela "
-				  + "porta de producao e pega o leme", pod.PilotoId == pl.Id && EstaPilotando(pl.Id), $"piloto {pod.PilotoId}; {string.Join(" | ", embarque)}");
+			checa("O morto de passe legado nao pilota", pod.PilotoId == 0 && !EstaPilotando(pl.Id), string.Join(" | ", embarque));
 
 			ZoneKey dosVivos = pl.Zone;
 			AcabarOPasse(pl, "a bancada vence o passe.");

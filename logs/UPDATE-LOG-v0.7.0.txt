@@ -1,0 +1,20 @@
+# Dragon Ball Jandirus — Update v0.7.0
+
+## Treino e sagas
+- O BP pós-Vegeta varia por perfil. Até 5 bi, o treino fora da Sala rende menos. Para passar de 1,5 mi, são 24 h ativas, incluindo as pré-Vegeta. Cada etapa (583,3 mi, 2 e 5 bi) soma 32 h. A Sala pode acelerar.
+- Rivais de treino ganham +50% de BP em trocas ativas. Ki Unlocked custa zero marcos. Água Ultra Divina e Guru preservam o potencial. Despertar interior libera a reserva. Terra e Porunga têm novos desejos.
+- Lute contra os chefes principais para ganhar BP uma vez por personagem e saga. Repita em meditação profunda, sozinho ou em dupla.
+- Enma revive de graça após 15 min. Mortos não visitam vivos. Baba leva vivos ao Outro Mundo. Serviços pagam até 15 mil zeni. Treino e luta também dão EXP de habilidade. Conversões novas usam o BP do criador na reencarnação.
+
+## Universo vivo
+- Em P → World, acompanhe crises, organizações, cidades, imóveis, escolas, liga, histórias raciais e rotas espaciais. Masmorras para 1–3 e incursões para 2–6.
+- O Reflexo divino tem o dobro do maior BP base do wipe, inclusive offline. Saiyajins e meios-saiyajins podem usar Rosé. A Dança da Fusão aceita raças diferentes.
+- Crie animais, cozinhe, domine a gravidade e colecione relíquias. Paredes novas resistem ao dobro de dano.
+- Nav System no nível 30 de Tech. Filtre planetas, marque onde renascer e repare a Capital. Relógio de teleporte aposentado.
+
+## Personagens e controles
+- Demônios com DemonForm1 evoluem com 1 mi de BP base. Escolha um corpo permanente e ganhe 1 mi de BP e Zanzoken em cubos.
+- Neo Tuffle mantém as moedas na posse. Rivais e companheiros ficam protegidos contra drenos. Aprenda idiomas com moradores. Corrigido o BP no desmaio sob gravidade.
+- Androides de energia infinita têm teto de 20 Ki por técnica própria.
+- Tech tem teto de nível 100 e progride mais rápido com modificador abaixo de 1×. Use Ctrl e Shift nos atalhos e fixe até 10 ações na barra.
+- Atualize cliente e servidor. Um personagem por IP de cada vez.

@@ -228,6 +228,9 @@ public partial class CharacterVisual : Node2D
 
 	/// <summary>Este personagem tem rabo AGORA (o servidor manda; arrancar tira na hora).</summary>
 	private bool _temRabo;
+	// (2026-12-18, o pedido 437) A base da ficha e o membro vivo, mesmo que uma forma esconda a camada da cauda.
+	private string _baseDoPainel = "";
+	internal (string Folha, bool Saiyajin, bool Cauda) BaseDoPainel => (_baseDoPainel, _racaDaFicha is "Saiyan" or "Halfbreed", _temRabo);
 
 	private Facing _facing = Facing.South;
 	private bool _moving;
@@ -309,7 +312,7 @@ public partial class CharacterVisual : Node2D
 
 	/// <summary>
 	/// Uma camada nova. <paramref name="ordem"/> e a posicao dela na PILHA do personagem
-	/// (corpo 0, rabo 1, roupa 2.., cabelo 10, olhos 11) -- e nao um z_index.
+	/// (corpo 0, forma 1, roupa 2.., cabelo 10, olhos 11, cauda e capa em Reordenar) -- e nao um z_index.
 	///
 	/// POR QUE NAO E MAIS z_index. O mundo passou a ordenar por Y, e no Godot o z_index vence
 	/// a ordenacao por Y sempre: quem esta em z 10 desenha depois de TUDO que esta em z 0,
@@ -424,20 +427,51 @@ public partial class CharacterVisual : Node2D
 	/// </summary>
 	public static bool PedacoSoltoFicaDeTeste;
 
+	// (2026-12-18, o pedido 442) As folhas cobrem a cabeca inteira nas quatro direcoes.
+	// Bone, turbante, oculos e mascaras parciais ficam na ordem original. O penteado continua na ficha e no mesmo node.
+	private bool _cabeloCoberto442;
+	private const string Pasta442 = "res://Assets/Sprites/Clothes/";
+	private static bool Fechada442(string folha) => folha is
+		// (2026-12-18, o pedido 444) O chapeu verde e a unica excecao entre os cinco chapeus.
+		Pasta442 + "Clothes_Heros_Hat.tres" or
+		Pasta442 + "BobaFett.tres" or Pasta442 + "Clothes Helmet.tres" or Pasta442 + "ClothesAssassin.tres"
+		or Pasta442 + "ClothesNaraku.tres" or Pasta442 + "Clothes_CelesRobe.tres" or Pasta442 + "Clothes_Hood.tres"
+		or Pasta442 + "Clothes_Hooded Cloak 2.tres" or Pasta442 + "Clothes_HoodedCloak.tres"
+		or Pasta442 + "Clothes_WhiteandRedMask.tres" or Pasta442 + "Clothing_WhiteandRedMask.tres"
+		or Pasta442 + "DarkJango.tres" or Pasta442 + "Mandalorianhelmet.tres" or Pasta442 + "PredatorMask.tres"
+		or Pasta442 + "spacesuit.tres" or Pasta442 + "TechHelm(1).tres" or Pasta442 + "Armor/Mandalorian/Boba Fett.tres"
+		or Pasta442 + "Armor/Mandalorian/Dark Jango.tres" or Pasta442 + "Armor/Mandalorian/Mandalorian helmet.tres";
+
+	private static bool Chapeu442(string folha) => folha is
+		Pasta442 + "ClothesPimpHat.tres" or Pasta442 + "Clothes_Heros_Hat.tres" or Pasta442 + "Clothes_pantsuhat.tres"
+		or Pasta442 + "Hat.tres" or Pasta442 + "Marisa Hat.tres";
+
 	/// <summary>
 	/// Poe as camadas na arvore na ordem da pilha.
 	///
-	/// Precisa ser CHAMADO, e chamado depois de toda mexida: a ordem de criacao nao e a ordem
-	/// de desenho. O rabo nasce por ULTIMO (MontarRabo roda no fim de Vestir) e precisa
-	/// desenhar em SEGUNDO; uma camisa vestida numa troca posterior entra no fim da arvore mas
-	/// pertence ao meio da pilha. Sem isto, a ordem de desenho passaria a depender de quando o
-	/// jogador trocou de roupa.
+	/// (2026-12-18, o pedido 440) Na pilha do personagem a cauda comum cobre a roupa, mas nao a capa.
+	/// A chave preserva os numeros de cada camada e mantem as capas na ordem em que foram vestidas.
+	/// O vulto copia esta mesma lista. Sem cauda independente vale a ordem anterior, inclusive no SSJ4.
 	/// </summary>
 	private void Reordenar()
 	{
 		// a lista pode ter camada que ja saiu da arvore numa troca de aparencia
 		_camadas.RemoveAll(s => !IsInstanceValid(s));
-		_camadas.Sort((a, b) => a.GetMeta("ordem", 0).AsInt32() - b.GetMeta("ordem", 0).AsInt32());
+		bool caudaComum = _rabo != null && !Jandirus.Core.Forms.Catalogo.FolhaTrazORabo(_simboloDoCorpo);
+		(int Camada, int Dentro) Chave(AnimatedSprite2D s)
+		{
+			int ordem = s.GetMeta("ordem", 0).AsInt32();
+			// Mesmo degrau do cabelo, depois dele. Manter a ordem escolhida dentro do grupo.
+			if (ordem is >= 2 and <= 5 && Chapeu442(s.GetMeta("src", "").AsString())) return (10, 1 + ordem);
+			if (caudaComum)
+			{
+				// Depois da faixa (9), antes do cabelo (10). Nao mudar o ZIndex, que tiraria o rabo de tras das arvores.
+				if (ReferenceEquals(s, _rabo)) return (9, 1);
+				if (EhCapa(s)) return (9, 2 + ordem);
+			}
+			return (ordem, 0);
+		}
+		_camadas.Sort((a, b) => Chave(a).CompareTo(Chave(b)));
 		for (int i = 0; i < _camadas.Count; i++) MoveChild(_camadas[i], i);
 	}
 
@@ -631,7 +665,7 @@ public partial class CharacterVisual : Node2D
 		if (CaminhoDoCorpoDaForma(d?.Corpo ?? Jandirus.Core.Forms.CorpoDeForma.Nenhum,
 								  Jandirus.Core.Forms.Catalogo.DegrauDoFrost(d)) is { Length: > 0 } corpo)
 			yield return corpo;
-		if (VarianteDoCabelo(SufixoQueAFormaPede(Jandirus.Core.Forms.Catalogo.ModoDoCabelo(d), d)) is { } cabelo)
+		if (VarianteDoCabelo(SufixoQueAFormaPede(Jandirus.Core.Forms.Catalogo.ModoDoCabelo(d), d), d) is { } cabelo)
 			yield return cabelo;
 		foreach (Jandirus.Core.Forms.Colada colada in Jandirus.Core.Forms.Catalogo.Coladas(d))
 			yield return ColadasDeForma.CaminhoDa(colada.Folha);
@@ -852,9 +886,11 @@ public partial class CharacterVisual : Node2D
 		// (2026-12-02, o pedido 281) E MENOS QUEM PASSOU DO AUGE DA RACA: *"o cabelo dele fica branco"*, de uma vez, o Saiyajin tambem
 		// (`Appearance.CabeloDeVelho`, o bit 4 do segundo byte de marcas). Depois do Tuffle (a posse manda) e antes do `CabeloNatural`.
 		// O rabo nao muda. (2026-12-06, o pedido 304) Grisalho, e nao mais branco: ver `Appearance.CinzaDaVelhice` e `GrisalhoNaArte`.
+		// (2026-12-18, o pedido 450) O dourado e os adornos ja vieram prontos da paleta, inclusive no meio-saiyajin.
+		CamadaTingida.Cabelo when Cabelos449.Dourada(_cabeloAtual) => Tinta.Nenhuma,
 		CamadaTingida.Cabelo => _ficha is { CabeloDoTuffle: true } ? Tinta.DaFicha(Appearance.CinzaDoTuffle)
 			: _ficha is { CabeloDeVelho: true } ? Tinta.DaFicha(GrisalhoNaArte())
-			: _ficha is { } f && !VisualCatalog.CabeloNatural(_racaDaFicha) ? Tinta.DaFicha(f.CorCabelo) : Tinta.Nenhuma,
+			: _ficha is { CorCabelo: { } cor } && !VisualCatalog.CabeloNatural(_racaDaFicha) ? CabeloDaFicha449(cor) : Tinta.Nenhuma,
 		CamadaTingida.Olho => _ficha is { } f2 ? Tinta.DaFicha(f2.CorOlho) : Tinta.Nenhuma,
 		// (2026-12-09, o pedido 341) O RABO DO SAIYAJIN PURO E MARROM fora de forma: a matiz `RaboDoSaiyajin` (ver la). Antes do braco
 		// geral, que pelo cabelo natural do Saiyajin deixava a arte cinza crua. O meio-Saiyajin (`Halfbreed`) segue no braco geral.
@@ -864,6 +900,16 @@ public partial class CharacterVisual : Node2D
 			? Tinta.DaFicha(new Rgb((byte)(cc.R / 2), (byte)(cc.G / 2), (byte)(cc.B / 2))) : Tinta.Nenhuma,
 		_ => Tinta.Nenhuma,
 	};
+
+	// (2026-12-18, o pedido 449) So a cor livre usa a mascara. As formas mantem sua tinta sobre a paleta original,
+	// inclusive a soma na variante do meio-saiyajin e a tinta de reserva nos penteados sem variante.
+	private Tinta CabeloDaFicha449(Rgb cor)
+	{
+		Tinta t = Tinta.DaFicha(cor);
+		if (_cabeloAtual is not { } atual || atual != _cabeloBase
+			|| Jandirus.Core.Forms.Catalogo.ModoDoCabelo(_formaVestida) != Jandirus.Core.Forms.ModoDoCabelo.Base) return t;
+		return t with { Pele = Cabelos449.Cinza(atual) };
+	}
 
 	/// <summary>
 	/// (2026-12-06, o pedido 304) O GRISALHO NA TELA, E NAO A TINTA: a tinta de cabelo e SOMADA a arte, e o cinza inteiro
@@ -908,7 +954,7 @@ public partial class CharacterVisual : Node2D
 	/// Um lugar so escreve os dois canais do corpo (a `tinta` do material e o `SelfModulate`), e ele PERGUNTA em vez
 	/// de guardar -- a mesma disciplina do <see cref="BaseDaFicha"/>:
 	///
-	///   1. a FICHA: a cor livre do Majin e do Kai (SOMA) e o tom do Namekuseijin (o brilho que multiplica);
+	/// (2026-12-17, o pedido 419) 1. A cor livre do Majin e do Kai na pele neutra e o brilho do tom do Namekuseijin.
 	///   2. o POTENCIAL DESPERTO do Namekuseijin (dono, 2026-10-13: *"nameks q tem potential unlocked/mistico ficam
 	///      levemente amarelados a cor de pele"*): um pouco de vermelho SOMADO e um pouco de azul tirado -- ver
 	///      `Catalogo.AmareladoDoPotencial` e `Catalogo.AzulDoPotencial`. O fato chega na ficha
@@ -923,6 +969,17 @@ public partial class CharacterVisual : Node2D
 	private void PintarCorpo()
 	{
 		if (_corpo is not { } corpo || !IsInstanceValid(corpo)) return;
+
+		if (PintarBio448(corpo, FolhaVestidaNoCorpo)) return;
+		if (FolhaVestidaNoCorpo == PeleNeutra419.Janemba)
+		{
+			corpo.SelfModulate = Colors.White;
+			Tingir(corpo, Tinta.DaFicha(Roxo430) with
+			{
+				Pele = PeleNeutra419.De(PeleNeutra419.Janemba), Segunda = Tinta.DaFicha(Vermelho430).Cor
+			});
+			return;
+		}
 
 		(Rgb? soma, float brilho) = _ficha is { } f && _catalogoDaFicha is { } cat
 			? cat.TintaDoCorpo(f, _racaDaFicha) : (null, 1f);
@@ -941,14 +998,14 @@ public partial class CharacterVisual : Node2D
 		if (_ficha is { } fp && _catalogoDaFicha?.PeleEmMatiz(fp, _racaDaFicha) is { } cravada)
 		{
 			corpo.SelfModulate = new Color(brilho, brilho, brilho);
-			Tingir(corpo, Tinta.DaFicha(cravada, matiz: true));
+			Tingir(corpo, Tinta.DaPele(cravada, FolhaVestidaNoCorpo, matiz: true));
 			return;
 		}
 
 		corpo.SelfModulate = new Color(brilho, brilho,
 									   amarelado ? brilho * Jandirus.Core.Forms.Catalogo.AzulDoPotencial : brilho);
 		Tingir(corpo, amarelado ? Tinta.De(new Color(Jandirus.Core.Forms.Catalogo.AmareladoDoPotencial))
-								: Tinta.DaFicha(soma));
+								: Tinta.DaPele(soma, FolhaVestidaNoCorpo));
 	}
 
 	/// <summary>A tinta que o CORPO realmente recebeu (cor e modo), lida do material. Pra bancada -- irma da <see cref="TintaDoOlhoDeTeste"/>.</summary>
@@ -959,7 +1016,7 @@ public partial class CharacterVisual : Node2D
 	/// (2026-10-16) A TINTA DO CORPO DE FORMA -- a do corpo base quando a folha da forma LEVA A PELE, e nenhuma quando nao.
 	///
 	/// So a Forma Pura do Corrupted Majin leva hoje: *"if(majin_color) icon += majin_color"* (`MajinSaga.dm:537` e `:566`), a cor
-	/// livre que ele escolheu na criacao somada ao Kid Boo. A pergunta e do Core (`Catalogo.CorpoDaFormaLevaAPele`); a conta da
+	/// (2026-12-17, o pedido 419) livre agora pinta a pele neutra. A regra e do Core (`Catalogo.CorpoDaFormaLevaAPele`); a conta da
 	/// cor e a MESMA do corpo base (`VisualCatalog.TintaDoCorpo`), pela mesma porta (<see cref="Tinta"/>).
 	///
 	/// O CASO "NAO LEVA" ESCREVE A TINTA NEUTRA, e nao fica quieto: a camada e reciclada entre formas (`_corpoDaForma ??=`), e o
@@ -969,6 +1026,7 @@ public partial class CharacterVisual : Node2D
 	private void PintarCorpoDaForma()
 	{
 		if (_corpoDaForma is not { } forma || !IsInstanceValid(forma)) return;
+		if (PintarBio448(forma, FolhaVestidaNaForma)) return;
 		if (!Jandirus.Core.Forms.Catalogo.CorpoDaFormaLevaAPele(_simboloDoCorpo))
 		{
 			forma.SelfModulate = Colors.White;
@@ -979,7 +1037,7 @@ public partial class CharacterVisual : Node2D
 		(Rgb? soma, float brilho) = _ficha is { } f && _catalogoDaFicha is { } cat
 			? cat.TintaDoCorpo(f, _racaDaFicha) : (null, 1f);
 		forma.SelfModulate = new Color(brilho, brilho, brilho);
-		Tingir(forma, Tinta.DaFicha(soma));
+		Tingir(forma, Tinta.DaPele(soma, FolhaVestidaNaForma));
 	}
 
 	/// <summary>
@@ -1014,6 +1072,19 @@ public partial class CharacterVisual : Node2D
 		return (folha, tinta, corpo.SelfModulate);
 	}
 
+	// (2026-12-17, o pedido 419) A gosma e os fragmentos usam a Majin1 mesmo quando a reconstrucao usa outra folha.
+	internal static Material? TintaDosPedacos(Material? material)
+	{
+		if (material is not ShaderMaterial m || m.Shader != ShaderTinta) return material;
+		Tinta t = Tinta.Do(m);
+		if (t.Pele == null) return material;
+		var mascara = PeleNeutra419.De(PedacosDoMajin.FolhaDosPedacos);
+		if (t.Pele == mascara) return material;
+		var copia = new ShaderMaterial { Shader = ShaderTinta };
+		(t.Bio != null ? Tinta.Nenhuma : t with { Pele = mascara }).Escrever(copia);
+		return copia;
+	}
+
 	/// <summary>
 	/// ============================ O PORTE DA FORMA: AS CAMADAS CRESCEM EM TORNO DOS PES ============================
 	/// Dono, 2026-10-13, sobre o Orange: *"(e o sprite deles , e os overlays tb) ficam um pouco maiores"*.
@@ -1036,6 +1107,8 @@ public partial class CharacterVisual : Node2D
 						* (_ficha is { Gigante: true } && !GiganteSoNoServidorDeTeste ? PorteDoGigante : 1f)
 						// (2026-11-05, o pedido 230i) E O CORPO 20% MAIOR do molde (o Recoome) -- ver `PorteDoCorpulento`
 						* (_ficha is { Corpulento: true } ? PorteDoCorpulento : 1f);
+		// (2026-12-17, o pedido 425) Os 46 px visiveis passam a 73,6 px, cerca de duas vezes e meia o humano de 29 px.
+		if (FolhaVestidaNoCorpo == FolhaDoYakon425) porte *= 1.6f;
 		if (Mathf.IsEqualApprox(porte, _porte)) return;
 		_porte = porte;
 		foreach (AnimatedSprite2D s in _camadas)
@@ -1116,6 +1189,12 @@ public partial class CharacterVisual : Node2D
 	/// </summary>
 	private Appearance? _ficha;
 	private string _racaDaFicha = "";
+	// (2026-12-16, o pedido 406) A folha que a tela esta vestindo decide tambem para os observadores.
+	internal int CorpoParaZanzoken => _racaDaFicha == "Demon" ? _ficha?.Corpo ?? -1 : -1;
+
+	// (2026-12-18, o pedido 430) Mesma paleta para a previa, o corpo definitivo e os cubos.
+	internal Rgb Roxo430 => _ficha?.CorJanemba ?? Jandirus.Core.Races.EvolucaoDemonio.CorPrimaria;
+	internal Rgb Vermelho430 => _ficha?.CorJanemba2 ?? Jandirus.Core.Races.EvolucaoDemonio.CorSecundaria;
 
 	/// <summary>O catalogo com que a ultima ficha foi vestida -- e ele quem sabe a tinta do corpo de cada raca (<see cref="PintarCorpo"/>).</summary>
 	private VisualCatalog? _catalogoDaFicha;
@@ -1388,6 +1467,25 @@ public partial class CharacterVisual : Node2D
 	/// </summary>
 	private const int ModoMatiz = 1;
 
+	// (2026-12-18, o pedido 448) A cor ausente conserva o pixel do desenho. Preto e branco sao escolhas validas.
+	private bool PintarBio448(AnimatedSprite2D camada, string folha)
+	{
+		if (_ficha is not { } f || !Jandirus.Core.Races.BioAndroids.EhBio(_racaDaFicha)) return false;
+		int forma = PeleNeutra419.IndiceBio448(folha);
+		if (forma < 0) return false;
+		Vector3[]? tons = null;
+		for (int i = 0; i < Jandirus.Core.Appearance.Appearance.CanaisBio448(forma); i++)
+		{
+			if (f.CorBio448(forma, i) is not { } cor) continue;
+			tons ??= [.. Enumerable.Repeat(-Vector3.One, 8)];
+			tons[i] = Tinta.DaFicha(cor).Cor;
+		}
+		if (tons == null || PeleNeutra419.De(folha) is not { } mascara) return false;
+		camada.SelfModulate = Colors.White;
+		Tingir(camada, Tinta.Nenhuma with { Pele = mascara, Bio = tons });
+		return true;
+	}
+
 	/// <summary>
 	/// ============================ A TINTA E UM VALOR SO: A COR E A OPERACAO ============================
 	/// `tinta` e `tinta_modo` eram DOIS uniformes independentes, escritos de seis lugares -- e um deles
@@ -1414,7 +1512,7 @@ public partial class CharacterVisual : Node2D
 	/// peca deve parecer. O que nao pode existir e o MODO SEM COR, e e disso que este tipo cuida.
 	/// ==============================================================================================
 	/// </summary>
-	private readonly record struct Tinta(Vector3 Cor, int Modo)
+	private readonly record struct Tinta(Vector3 Cor, int Modo, Texture2D? Pele = null, Vector3? Segunda = null, Vector3[]? Bio = null)
 	{
 		/// <summary>Sem tinta: a arte crua. SOMA com zero e o unico neutro -- ver o bloco acima.</summary>
 		public static readonly Tinta Nenhuma = new(Vector3.Zero, ModoSoma);
@@ -1429,11 +1527,16 @@ public partial class CharacterVisual : Node2D
 				? new Tinta(new Vector3(c.R / 255f, c.G / 255f, c.B / 255f), matiz ? ModoMatiz : ModoSoma)
 				: Nenhuma;
 
-		/// <summary>Grava os DOIS uniformes. E a unica porta de entrada do material.</summary>
+		// (2026-12-17, o pedido 419) Preto e uma escolha de pele. So a ausencia da cor deixa a folha natural.
+		public static Tinta DaPele(Rgb? cor, string folha, bool matiz = false) =>
+			cor == null ? Nenhuma : DaFicha(cor, matiz) with { Pele = PeleNeutra419.De(folha) };
+
+		// (2026-12-17, o pedido 419) O mesmo material pode voltar a vestir uma folha sem mascara.
 		public void Escrever(ShaderMaterial m)
 		{
 			m.SetShaderParameter("tinta_modo", Modo);
 			m.SetShaderParameter("tinta", Cor);
+			PeleNeutra419.Aplicar(m, Pele, Segunda, Bio);
 		}
 
 		/// <summary>
@@ -1441,7 +1544,8 @@ public partial class CharacterVisual : Node2D
 		/// do corpo usa pra levar a cor de cada camada (<see cref="Fotografar(bool)"/>).
 		/// </summary>
 		public static Tinta Do(ShaderMaterial m) =>
-			new(m.GetShaderParameter(NomeDaTinta).AsVector3(), m.GetShaderParameter(NomeDoModo).AsInt32());
+			new(m.GetShaderParameter(NomeDaTinta).AsVector3(), m.GetShaderParameter(NomeDoModo).AsInt32(),
+				PeleNeutra419.Ler(m), PeleNeutra419.Secundaria(m), PeleNeutra419.Cores448(m));
 
 		/// <summary>
 		/// (2026-12-06, o pedido 304) A COR QUE ESTA TINTA DA A UM PIXEL DA ARTE (0..1): a MESMA conta do `fragment` do `Personagem.gdshader`
@@ -1505,7 +1609,8 @@ public partial class CharacterVisual : Node2D
 		_catalogoDaFicha = cat;
 
 		// --- corpo ---
-		Trocar(_corpo!, cat.CorpoSprite(ap, raca, genero));
+		_baseDoPainel = cat.CorpoSprite(ap, raca, genero);
+		Trocar(_corpo!, _baseDoPainel);
 		_feminina = genero.StartsWith("F", StringComparison.OrdinalIgnoreCase);
 		// SO O TOM DO NAMEKUSEIJIN (o `Brilho` 1,18/0,82 de `VisualCatalog.TintaDoCorpo`; 1,0 pro resto,
 		// e 1,0 e o neutro da multiplicacao). ESTA LINHA ESTEVE MORTA junto com a tinta da colada: o
@@ -1520,6 +1625,7 @@ public partial class CharacterVisual : Node2D
 		AplicarOPorte();
 
 		// --- roupa: uma camada por peca, na ordem em que foi vestida ---
+		_cabeloCoberto442 = ap.CapaceteDoRelogio || ap.Roupa.Any(p => Fechada442(p.Caminho));
 		while (_roupa.Count > ap.Roupa.Count)
 		{
 			AnimatedSprite2D velha = _roupa[^1];
@@ -1529,6 +1635,9 @@ public partial class CharacterVisual : Node2D
 		for (int i = 0; i < ap.Roupa.Count; i++)
 		{
 			if (i >= _roupa.Count) _roupa.Add(NovaCamada(2 + i));
+			// (2026-12-18, o pedido 432) A faixa fica logo abaixo do cabelo e acima das outras roupas. A camada pode voltar a vestir roupa comum.
+			bool faixa = ap.Roupa[i].Caminho == "res://Assets/Sprites/Clothes/Bardock432/Bandana Bardock.tres";
+			_roupa[i].SetMeta("ordem", faixa ? 9 : 2 + i);
 			Trocar(_roupa[i], ap.Roupa[i].Caminho);
 
 			// ============================ A COR VEM DEPOIS, E VEM SEMPRE ============================
@@ -1560,7 +1669,8 @@ public partial class CharacterVisual : Node2D
 		VestirOQueSeUsa(ref _capaceteDoRelogio, ap.CapaceteDoRelogio ? Jandirus.Core.Tech.Teleporte.FolhaDoCapacete : null, OrdemDoCapaceteDoRelogio);
 
 		// --- cabelo: acima da roupa, como no jogo (plano 4 contra 3) ---
-		string? cabelo = VisualCatalog.TemCabelo(raca) ? cat.SpriteDoCabelo(ap.Cabelo) : null;
+		string? cabelo = VisualCatalog.TemCabelo(raca) && !Jandirus.Core.Races.EvolucaoDemonio.EhCorpoEvoluido(ap.Corpo)
+			? cat.SpriteDoCabelo(ap.Cabelo) : null;
 		if (cabelo == null)
 		{
 			if (_cabelo != null) { Descartar(_cabelo); _cabelo = null; }
@@ -1715,12 +1825,7 @@ public partial class CharacterVisual : Node2D
 			return;
 		}
 
-		// ENTRE O CORPO E A ROUPA. No original o rabo herda de CABELO no typepath
-		// (`/obj/overlay/hairs/tails/saiyantail`) e engana quem le, mas o plano e o layer sao
-		// recravados pra BODY_LAYER: ele desenha ACIMA do corpo e ABAIXO de tudo o mais.
-		//
-		// O numero e a posicao na PILHA (ver NovaCamada): 1 e logo acima do corpo, abaixo de
-		// qualquer roupa. Quem materializa isso na arvore de nodes e Reordenar().
+		// (2026-12-18, o pedido 440) A meta 1 identifica a camada corporal. Reordenar decide onde a cauda fica entre as roupas.
 		bool nasceuAgora = _rabo == null;
 		_rabo ??= NovaCamada(1);
 		Trocar(_rabo, SpriteDoRabo);
@@ -2010,6 +2115,26 @@ public partial class CharacterVisual : Node2D
 	/// (toda cena que nao e do bio) nao tem caixa de silhueta pra oferecer.
 	/// </summary>
 	public Rect2? CaixaDoCorpoDeTeste => CaixaAcesaDe(_corpo);
+	internal Vector2 DeslocamentoDoCorpo421 => _corpo?.Offset ?? Vector2.Zero;
+
+	// (2026-12-17, o pedido 421) No perfil o focinho do Yakon avanca quinze pixels a partir do centro da folha.
+	internal Vector2 BocaDoYakon421
+	{
+		get
+		{
+			Vector2 boca = _facing switch
+			{
+				Facing.East => new Vector2(15, -18),
+				Facing.West => new Vector2(-15, -18),
+				_ => new Vector2(0, -20),
+			};
+			// (2026-12-17, o pedido 425) O ponto do dreno acompanha o aumento e o recuo da camada pelos pes.
+			return _corpo is { } corpo ? corpo.Transform * boca : boca;
+		}
+	}
+
+	private const string FolhaDoYakon425 = "res://Assets/Sprites/Capangas421/Yakon.tres";
+	internal float PorteDoYakon425 => FolhaVestidaNoCorpo == FolhaDoYakon425 ? _porte : 0f;
 
 	private static void Trocar(AnimatedSprite2D alvo, string caminho)
 	{
@@ -2053,8 +2178,11 @@ public partial class CharacterVisual : Node2D
 			if (f.GetFrameTexture(anim, 0) is not { } tex) continue;
 			Vector2 t = tex.GetSize();
 			if (t.X <= 0 || t.Y <= 0) return;
-			// esquerda encostada na esquerda, base encostada na base
-			alvo.Offset = new Vector2((Celula - t.X) * 0.5f, (Celula - t.Y) * 0.5f);
+			// (2026-12-17, o pedido 421) O quadro largo do Yakon tem o corpo no centro. Manter os pes na altura das folhas de 32.
+			// (2026-12-18, o pedido 429) Os quadrantes dos dois dinos tambem se encontram no centro da celula.
+			string origem = alvo.GetMeta("src", "").AsString();
+			bool central = origem is FolhaDoYakon425 or Core.Npc.Animais.FolhaDoTRex429 or Core.Npc.Animais.FolhaDoTriceratops429;
+			alvo.Offset = new Vector2(central ? 0 : (Celula - t.X) * 0.5f, (Celula - t.Y) * 0.5f);
 			return;
 		}
 	}
@@ -2680,7 +2808,7 @@ public partial class CharacterVisual : Node2D
 				// (2026-12-01, o pedido 279) ...E O RUBRO DO KAIO-KEN: o rastro de quem corre com ele aceso e vermelho como o corpo.
 				Tinta t = s.Material is ShaderMaterial mb ? Tinta.Do(mb) : Tinta.Nenhuma;
 				Color node = s.Modulate * s.SelfModulate;
-				BorraoDirecional.Aplicar(q, rumo, forca, t.Cor, t.Modo, new Vector3(node.R, node.G, node.B), RubroDa(s));
+				BorraoDirecional.Aplicar(q, rumo, forca, t.Cor, t.Modo, new Vector3(node.R, node.G, node.B), RubroDa(s), t.Pele, t.Segunda, t.Bio);
 			}
 			else if (comTinta && s.Material is ShaderMaterial m)
 			{
@@ -3120,6 +3248,8 @@ public partial class CharacterVisual : Node2D
 			// E O SIMBOLO GUARDADO TEM QUE CAIR JUNTO. Ele responde "esta folha desenha o proprio
 			// rabo?" pra `Escondida`; deixa-lo aceso sem camada esconderia o rabo de um lutador que
 			// voltou ao normal -- e o rabo do Saiyajin nao e enfeite (sem ele nao ha Oozaru).
+			// (2026-12-18, o pedido 440) Quando a cauda da folha sai, a comum volta por cima da roupa.
+			bool voltouACauda = _rabo != null && Jandirus.Core.Forms.Catalogo.FolhaTrazORabo(_simboloDoCorpo);
 			_simboloDoCorpo = Jandirus.Core.Forms.CorpoDeForma.Nenhum;
 			// E O DEGRAU CAI JUNTO, pelo mesmo motivo do simbolo: ele so significa alguma coisa
 			// enquanto ha camada de forma vestida. Deixado aceso, um Frost Demon que voltasse ao
@@ -3136,6 +3266,7 @@ public partial class CharacterVisual : Node2D
 			_corpoDaForma = null;
 			_criatura = false;
 			PararCrescimento();
+			if (voltouACauda) Reordenar();
 
 			// E TUDO VOLTA -- corpo, roupa, cabelo, olhos e RABO. Quem devolve e o `Aplicar`, pela
 			// `Escondida`, e agora ele e o unico dono da visibilidade: a versao anterior reacendia o
@@ -3617,7 +3748,8 @@ public partial class CharacterVisual : Node2D
 			if (corpo.Material is ShaderMaterial m && m.Shader == ShaderTinta)
 			{
 				var tinta = new ShaderMaterial { Shader = ShaderTinta };
-				Tinta.Do(m).Escrever(tinta);
+				// (2026-12-17, o pedido 419) A passagem tem outra folha e outros recortes.
+				(Tinta.Do(m) with { Pele = null, Segunda = null, Bio = null }).Escrever(tinta);
 				s.Material = tinta;
 			}
 		}
@@ -3871,6 +4003,7 @@ public partial class CharacterVisual : Node2D
 		// um em cima do outro. Ver `Catalogo.CorpoDaFormaEscondeOBase`.
 		if (ReferenceEquals(s, _corpo) && CorpoDaFormaSubstitui) return true;
 		if (_criatura) return true;
+		if (ReferenceEquals(s, _cabelo) && _cabeloCoberto442) return true;
 		if (ReferenceEquals(s, _olhos)) return !CorpoComRosto;
 		return ReferenceEquals(s, _rabo)
 			&& Jandirus.Core.Forms.Catalogo.FolhaTrazORabo(_simboloDoCorpo);
@@ -4055,12 +4188,15 @@ public partial class CharacterVisual : Node2D
 		// E ELE ENTRA COMO `bool` DE PROPOSITO, mesmo tendo virado tipo: a FOLHA nao depende do tipo de
 		// fusao -- toda fusao em SSJ4 usa a cabeca do Gogeta. O que a correcao do dono separou foi a COR
 		// (ver `Fusao.TintaDoCabeloDaFusao`), e passar o tipo aqui sugeriria uma escolha que nao existe.
-		string? variante = VarianteDoCabelo(sufixo);
+		string? variante = VarianteDoCabelo(sufixo, _formaVestida);
 		string? alvo = variante ?? _cabeloBase;
 		if (alvo == null || alvo == _cabeloAtual) return variante != null;
 
 		Trocar(_cabelo, alvo);
 		_cabeloAtual = alvo;
+		// (2026-12-18, o pedido 449) Quem pede a folha avulsa tambem troca a mascara ao trocar de penteado.
+		if (Jandirus.Core.Forms.Catalogo.ModoDoCabelo(_formaVestida) == Jandirus.Core.Forms.ModoDoCabelo.Base)
+			Tingir(_cabelo, BaseDaFicha(CamadaTingida.Cabelo));
 
 		// MESMO MOTIVO DO CORPO DA FORMA: `Trocar` troca a FOLHA sem tocar em `Animation`, `Frame`
 		// nem no meta `sync`. Como o beat da cinematica pisca o cabelo varias vezes, sem esta linha
@@ -4073,9 +4209,9 @@ public partial class CharacterVisual : Node2D
 	/// A folha de penteado que este sufixo da a ESTE corpo, ou nulo quando o penteado dele nao tem variante (ou o
 	/// sufixo e vazio). O penteado e o BASE, e nao o que esta na cabeca agora: ver <see cref="CabeloDaForma"/>.
 	/// </summary>
-	private string? VarianteDoCabelo(string sufixo) =>
-		string.IsNullOrEmpty(sufixo)
-			? null : CabelosDeForma.De(_cabeloBase ?? _cabeloAtual, sufixo, _feminina, _fusao != null);
+	private string? VarianteDoCabelo(string sufixo, Jandirus.Core.Forms.FormaDef? forma) =>
+		string.IsNullOrEmpty(sufixo) ? null : Cabelos449.DaForma(_cabeloBase, sufixo, forma)
+			?? CabelosDeForma.De(_cabeloBase ?? _cabeloAtual, sufixo, _feminina, _fusao != null);
 
 	private string? _cabeloBase, _cabeloAtual;
 

@@ -37,7 +37,8 @@ public partial class CharacterVisual
 	/// enquadramento (o corpo que esta na tela).
 	/// </summary>
 	public readonly record struct CamadaDeFrente(
-		Texture2D Quadro, Vector2 Lugar, Vector2 Deslocamento, Vector2 Escala, Color Cor, Vector3 Tinta, int ModoDaTinta, Color Rubro, bool Conduz, bool Olhos);
+		Texture2D Quadro, Vector2 Lugar, Vector2 Deslocamento, Vector2 Escala, Color Cor, Vector3 Tinta, int ModoDaTinta, Color Rubro, bool Conduz, bool Olhos,
+		Texture2D? Pele = null, Vector3? Segunda = null, Vector3[]? Bio = null);
 
 	// Os nomes entregues ao motor a cada leitura da pilha: um `StringName` guardado por nome (a `string` no lugar fabricaria um por chamada).
 	private static readonly StringName
@@ -90,7 +91,7 @@ public partial class CharacterVisual
 			if (ReferenceEquals(s, condutor) && Jandirus.Core.Races.FormasDeFrost.EhFrost(_racaDaFicha))
 				recuo.Y = (32 - quadro.GetHeight()) * 0.5f;
 			saida.Add(new CamadaDeFrente(quadro, s.Position, recuo, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s),
-										 ReferenceEquals(s, condutor), ReferenceEquals(s, _olhos)));
+										 ReferenceEquals(s, condutor), ReferenceEquals(s, _olhos), t.Pele, t.Segunda, t.Bio));
 		}
 	}
 
@@ -108,7 +109,11 @@ public partial class CharacterVisual
 
 			Tinta t = s.Material is ShaderMaterial m ? Tinta.Do(m) : Tinta.Nenhuma;
 			a = unchecked(a * 31 + (long)f.GetInstanceId());
-			a = unchecked(a * 31 + HashCode.Combine(s.Position, s.Offset, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s)));
+			a = unchecked(a * 31 + HashCode.Combine(s.Position, s.Offset, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s), t.Pele != null));
+			if (t.Segunda is { } outra) a = unchecked(a * 31 + outra.GetHashCode());
+			// (2026-12-18, o pedido 448) A mesma folha ganha outra paleta sem trocar o corpo. Comparar os tons, nao o endereco da lista.
+			if (t.Bio is { } paleta)
+				foreach (Vector3 cor in paleta) a = unchecked(a * 31 + cor.GetHashCode());
 		}
 		return a;
 	}
@@ -122,7 +127,7 @@ public partial class CharacterVisual
 	public static void TingirEspelho(Sprite2D espelho, in CamadaDeFrente camada)
 	{
 		if (espelho.Material is not ShaderMaterial m) espelho.Material = m = new ShaderMaterial { Shader = ShaderTinta };
-		new Tinta(camada.Tinta, camada.ModoDaTinta).Escrever(m);
+		new Tinta(camada.Tinta, camada.ModoDaTinta, camada.Pele, camada.Segunda, camada.Bio).Escrever(m);
 		m.SetShaderParameter(UniKaioken, camada.Rubro);
 	}
 

@@ -85,7 +85,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		var eco = new Reencarnacao { De = pl.Name, BPAntigo = pl.Ficha.BP, Fracao = Alem.FracaoDaReencarnacao, BancoAntigo = Math.Max(pl.Ficha.hiddenpotential, 0) };
+		var eco = new Reencarnacao { De = pl.Name, BPAntigo = BaseDoEco417(pl), Fracao = Alem.FracaoDaReencarnacao, BancoAntigo = Math.Max(pl.Ficha.hiddenpotential, 0) };
 		GD.Print($"[server] {pl.Name} pediu ao Enma pra reencarnar: o proximo personagem de {pl.Conta} nasce com o BP da raca + {eco.BPDoNovo():0} e {eco.BancoAntigo:0} no banco do potencial");
 		ApagarOPersonagemParaSempre(pl, "reencarnou pelo Enma", eco);
 	}
@@ -133,90 +133,9 @@ public sealed partial class GameServer
 		return eco;
 	}
 
-	// =====================================================================
-	// 2. O PASSE DO ENMA (item 11)
-	// =====================================================================
-	/// <summary>
-	/// O PASSE PRO MUNDO DOS VIVOS -- nao existe no DM. O dono (2026-10-15): *"o enma deveria ter uma opcao q custa 100k
-	/// zeni, q permite vc ir mesmo morto pra qualquer planeta descoberto do jogo, ou planeta pre feito, vc fica no mundo dos
-	/// vivos por 7 dias e dps volta pro ceu, porem vc continua com a aureola e os efeitos de morto no mundo dos vivos (ate pq
-	/// vc ainda ta morto) inspirado no goku"*.
-	///
-	/// ============================ O MORTO CONTINUA MORTO ============================
-	/// `dead` nao muda e a aureola fica (`MorteJaViajou`). O que poe o morto DE PE entre os vivos e o prazo na ficha
-	/// (`Fighter.passe_do_enma_ate`, lido pelo `ServerPlayer.MortoDePe` -- ver `Alem.EmVisita`). Tudo o que pergunta "este
-	/// morto anda?" (o passo, a pose, o voo, os golpes, o tiro, o alvo das tecnicas, as passagens) le aquela propriedade, entao
-	/// o visitante anda, luta e e alvo como o fantasma do Outro Mundo -- e o cadaver dos 2 s continua o unico morto deitado.
-	/// O cliente sabe pelo bit `SheetState.EmVisita` (`LocalPlayer.Caido`).
-	/// ================================================================================
-	///
-	/// O DIA DO PASSE E DO JOGO (o dia do ceu, `Espaco.SegundosPorDiaInGame` = 24 min; o padrao eram sete, 2 h 48 min, ate 2026-12-06). E a medida de
-	/// "dia" que o resto do port ja usa (as missoes de cargo, a visita do Bills), e ela corre com o servidor desligado -- o
-	/// prazo e hora de parede, como a pena do Inferno.
-	///
-	/// OS DESTINOS (`DestinosDoPasse`): os pre-feitos com mapa e os mundos gerados que algum JOGADOR ja pisou (o livro dos
-	/// nomes, `NomeDePlaneta.Descobridor`) -- menos os que morreram. Um mundo gerado descarregado recebe o morto em ORBITA,
-	/// sobre o disco, e o `TickDoEspaco` pousa (o funil do berco, `MandarProBerco`).
-	///
-	/// A VOLTA: o prazo (`CumprirOPasseDoEnma`, de volta a mesa do Enma -- o "volta pro ceu" do dono e o lugar onde os mortos
-	/// chegam), o "morrer de novo" (o `else if(dead)` do `Death()` devolve a mesa do Enma, e o passe acaba ali) e a volta a
-	/// vida (as esferas, a tecnica de um vivo: o passe sobra e some). Saltar de planeta continua fechado pro morto
-	/// (`PodeSaltarDePlaneta`): o passe e pra um mundo, e quem escolhe e o Enma.
-	/// </summary>
-	private void EnmaPasse(ServerPlayer pl, string destino)
-	{
-		if (ObraQueAceita(pl, "enma_passe") == null) { Avisar(pl, "o Enma não está ao alcance -- fale com ele na mesa dele."); return; }
-		if (!pl.Ficha.dead) { Avisar(pl, "Enma Daioh troveja: \"Os vivos não têm negócio na minha mesa!\""); return; }
-		if (pl.Karma < 0) { JulgarProInferno(pl); return; }   // o julgamento vem antes de qualquer oferta
-		if (pl.Ficha.passe_do_enma_ate != 0) { Avisar(pl, "Enma Daioh: \"Você já tem um passe carimbado.\""); return; }
-
-		List<(string Nome, ZoneKey Zona)> destinos = DestinosDoPasse();
-		string lista = string.Join(", ", destinos.Select(d => d.Nome));
-		string pedido = destino.Trim();
-		if (pedido.Length == 0)
-		{
-			Avisar(pl, $"Enma Daioh abre o livro dos mundos: \"Por {CustosDoAlem.PrecoDoPasse:N0} zeni, {CustosDoAlem.PrazoDoPasse} "
-					 + $"entre os vivos -- morto, de auréola. Escolha o mundo: {lista}.\"");
-			// (v0.3.2) E A MESMA LISTA VAI PRO MENU, um botao por mundo -- o dono: *"deveria ser uma lista e nao ter q digitar o nome"*.
-			if (!PasseSemListaDeTeste) MandarEscolhas(pl, "enma_passe", destinos.Select(d => d.Nome));
-			return;
-		}
-
-		int i = destinos.FindIndex(d => string.Equals(d.Nome, pedido, StringComparison.OrdinalIgnoreCase)
-									   || string.Equals(d.Zona.Name, pedido, StringComparison.OrdinalIgnoreCase));
-		if (i < 0)
-		{
-			Avisar(pl, $"Enma Daioh: \"Não conheço mundo nenhum chamado '{pedido}'. Escolha: {lista}.\"");
-			return;
-		}
-		(string nome, ZoneKey zona) = destinos[i];
-		if (ChegadaDoPasse(zona) is not { } chegada)
-		{
-			Avisar(pl, $"Enma Daioh: \"{nome} não tem chão pra receber ninguém agora.\"");
-			return;
-		}
-
-		// SO EM ZENI, como a volta paga: o dono, 2026-10-10 -- *"o enma mantenha so zeni"*. (2026-11-01, o pedido 213) O preco e os dias sao os
-		// do servidor (`World.CustosDoAlem`): o admin os muda na aba Admin, sem recompilar.
-		double custo = EnmaNaoCobraDeTeste ? 0 : CustosDoAlem.PrecoDoPasse;
-		if (pl.Ficha.Zeni < custo)
-		{
-			Avisar(pl, $"Enma Daioh: \"O passe custa {custo:N0} zeni. Você tem {pl.Ficha.Zeni:N0}.\"");
-			return;
-		}
-
-		pl.Ficha.Zeni -= custo;
-		pl.Ficha.passe_do_enma_ate = NowMs() + CustosDoAlem.MsDoPasse;
-		pl.AvisadoDoFimDoPasse = false;
-		Avisar(pl, $"Enma Daioh carimba um passe na sua ficha: \"{CustosDoAlem.PrazoDoPasse} entre os vivos -- nem um a mais. "
-				 + "Você continua MORTO: a auréola fica, e quando o prazo acabar a sua alma volta pra cá.\"");
-		MandarProBerco(pl, chegada);
-		if (!Espaco.EhEspaco(pl.Zone))
-			Avisar(pl, $"você desce em {nome}, de auréola na cabeça. O passe vence em {CustosDoAlem.PrazoDoPasse} do jogo.");
-		MandarFicha(pl);
-		Persistir(pl);
-		GD.Print($"[server] {pl.Name} comprou o passe do Enma ({custo:N0} zeni): {CustosDoAlem.PrazoDoPasse} em {nome} ({zona})");
-	}
+	// (2026-12-16, o pedido 417) Clientes antigos ainda podem mandar o verbo. Nunca carimba nem cobra.
+	private void EnmaPasse(ServerPlayer pl, string destino) =>
+		Avisar(pl, "Não há visitas aos vivos enquanto você estiver morto.");
 
 	/// <summary>
 	/// OS MUNDOS QUE O PASSE ALCANCA, com o nome que o jogador le: os pre-feitos com mapa carregado (o batizado, ou "Terra")
@@ -273,17 +192,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		long agora = NowMs();
-		if (agora < ate || PasseSemVoltaDeTeste)
-		{
-			if (!pl.AvisadoDoFimDoPasse && ate - agora <= CustosDoAlem.MsDoPasse / CustosDoAlem.DiasDoPasse)
-			{
-				pl.AvisadoDoFimDoPasse = true;
-				Avisar(pl, "falta um dia pro seu passe do Enma vencer -- depois disso, a sua alma volta pro Outro Mundo.");
-			}
-			return;
-		}
-		AcabarOPasse(pl, "o seu passe do Enma venceu: os dias entre os vivos acabaram, e a sua alma é puxada de volta pro Outro Mundo.");
+		AcabarOPasse(pl, "O passe antigo perdeu a validade. Sua alma volta ao Outro Mundo.");
 	}
 
 	/// <summary>O passe acaba e a alma volta a mesa do Enma -- o prazo vencido. (O "morrer de novo" acaba o passe no `MorrerDeNovoNoAlem`.)</summary>
@@ -328,7 +237,7 @@ public sealed partial class GameServer
 	{
 		if (AlmaPerdidaFicaDeTeste || !pl.Ficha.dead || !pl.MorteJaViajou || pl.MortoDePe || pl.Ficha.KeepsBody || EstaFundido(pl.Id))
 			return;
-		Avisar(pl, "a sua alma não pode existir fora do Outro Mundo sem o passe do Enma -- ela é puxada de volta pra mesa dele.");
+		Avisar(pl, "a sua alma não pode existir fora do Outro Mundo -- ela é puxada de volta pra mesa dele.");
 		DevolverAMesaDoEnma(pl);
 		MandarFicha(pl);
 		Persistir(pl);

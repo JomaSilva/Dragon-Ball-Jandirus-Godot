@@ -1160,6 +1160,28 @@ public partial class GameServer
 		GD.Print("[ferramentas] -- 1) O CORE: a ficha pelo nome do campo, os itens que se dao e os lugares --");
 		var f = new Fighter();
 
+		// (2026-12-15, o pedido 401) O mesmo teto por estudo, pela volta de um save e pelo editor.
+		var aluno401 = new Fighter { techskill = 98, techmod = 1 };
+		int varios401 = aluno401.Estudar(1e12);
+		AfirmarFrm("T401.1. um estudo grande para no nivel 100 e o proximo nao acumula XP",
+			varios401 == 2 && aluno401.Estudar(1e12) == 0 && aluno401.techskill == 100 && aluno401.techXp == 0,
+			$"subiu {varios401}, nivel {aluno401.techskill}, xp {aluno401.techXp}");
+		aluno401.techskill = 99.5;
+		AfirmarFrm("T401.2. estudo fracionario guarda o XP normal ate o ultimo ponto e descarta a sobra",
+			aluno401.Estudar(10) == 0 && aluno401.techXp == 10 && aluno401.Estudar(aluno401.TechXpDoProximo()) == 1
+			&& aluno401.techskill == 100 && aluno401.techXp == 0, $"nivel {aluno401.techskill}, xp {aluno401.techXp}");
+		var antigo401 = System.Text.Json.JsonSerializer.Deserialize<Fighter>(
+			"{\"techskill\":1378,\"techXp\":910639,\"Zeni\":184854758,\"Recursos\":41356530}", CopiaDeFicha)!;
+		var normal401 = System.Text.Json.JsonSerializer.Deserialize<Fighter>("{\"techXp\":21,\"techskill\":42.5}", CopiaDeFicha)!;
+		AfirmarFrm("T401.3. o save antigo de 1378 volta a 100 sem perder a carteira e a ficha abaixo do teto mantem nivel e XP",
+			antigo401.techskill == 100 && antigo401.techXp == 0 && antigo401.Zeni == 184854758 && antigo401.Recursos == 41356530
+			&& normal401.techskill == 42.5 && normal401.techXp == 21, $"nivel {antigo401.techskill}, xp {antigo401.techXp}");
+		AfirmarFrm("T401.4. o editor aceita 100, recusa acima e nao arma XP no teto",
+			CamposDaFicha.Por(normal401, "techskill", "100", out _, out _) == null && normal401.techskill == 100 && normal401.techXp == 0
+			&& CamposDaFicha.Por(normal401, "techskill", "101", out _, out _) != null && normal401.techskill == 100
+			&& CamposDaFicha.Por(normal401, "techXp", "73", out _, out _) == null && normal401.techXp == 0,
+			$"nivel {normal401.techskill}, xp {normal401.techXp}");
+
 		// ---------------------------------------------------------------- ler
 		AfirmarFrm("LER UM CAMPO: o nome exato, o nome sem distinguir maiusculas (se der em um so), e nulo pro que a ficha nao tem -- texto e lista nao sao campo simples",
 				   CamposDaFicha.Ler(f, "BP") == $"BP = {NumFrm(f.BP)}" && CamposDaFicha.Ler(f, " bp ") == $"BP = {NumFrm(f.BP)}" && CamposDaFicha.Ler(f, "KeepsBody") == "KeepsBody = nao"
@@ -1174,7 +1196,7 @@ public partial class GameServer
 			("physoff", 0.01, 1e6), ("physdef", 0.01, 1e6), ("technique", 0.01, 1e6), ("speed", 0.01, 1e6),
 			("kioff", 0.01, 1e6), ("kidef", 0.01, 1e6), ("kiskill", 0.01, 1e6), ("magiskill", 0.01, 1e6),
 			("baseKi", 1, 1e12), ("KiMod", 0.01, 1000), ("Ki", 0, 1e15), ("stamina", 0, 1e9), ("CurrentNutrition", 0, 1e6),
-			("Idade", 0, 1000), ("GravMastered", 0, 1e6), ("techskill", 0, 1e6), ("ZeniBanco", 0, 1e15),
+			("Idade", 0, 1000), ("GravMastered", 0, 1e6), ("techskill", 0, 100), ("ZeniBanco", 0, 1e15),
 			("flightability", 0, 1e6), ("swimmastery", 0, 1e6), ("ResurrectedCount", 0, 1000), ("planetasDestruidos", 0, 1000),
 			("KeepsBody", 0, 1),
 			("maxstamina", 1, 1e9), ("staminagainMod", 0.01, 1000), ("satiationMod", 0.01, 1000),

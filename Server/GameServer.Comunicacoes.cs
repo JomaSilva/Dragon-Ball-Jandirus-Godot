@@ -42,12 +42,6 @@ public sealed partial class GameServer
 	{
 		switch (acao)
 		{
-			case Teleporte.AcaoCanal: DefinirOCanalDoRelogio(pl, def, arg2); return true;
-			case Teleporte.AcaoDestinos: ListarOsDestinos(pl, def); return true;
-			case Teleporte.AcaoIr: ViajarPeloRelogio(pl, def, arg2); return true;
-			case Teleporte.AcaoFalar: FalarPeloRelogio(pl, def, arg2); return true;
-			case Teleporte.AcaoHenshin: Henshin(pl); return true;
-			case Teleporte.AcaoDna: TrancarORelogio(pl, def); return true;
 			case Teleporte.AcaoAnular: LigarOAnulador(pl); return true;
 			case Vigilancia.AcaoFrequencia: DefinirAFrequenciaDoComputador(pl, def, arg2); return true;
 			case Vigilancia.AcaoMaisFrequencia: MexerNasFrequenciasDoPda(pl, def, arg2, tirar: false); return true;
@@ -608,10 +602,8 @@ public sealed partial class GameServer
 		int ouviram = 0;
 		foreach (ServerPlayer ouvinte in _players.Values.Where(x => x != pl && (x.Peer != null || RelogioSemPeerDeTeste)))
 		{
-			// OS RELOGIOS do canal (`nO.omnichannel in freqlist`) e OS SCOUTERS ligados na frequencia (`nO.channel in freqlist`).
-			bool relogio = ouvinte.Mochila.Pilhas.Exists(p => p.Quantidade > 0 && TechDeBolso.Base(p.Id) == Teleporte.Relogio && lista.Contains(Teleporte.Canal(p.Id)));
-			bool scouter = TemScouter(ouvinte) && lista.Contains(FrequenciaDe(ouvinte).ToString());
-			if (!relogio && !scouter) continue;
+			// (2026-12-16, o pedido 417) Os relogios guardados nao recebem mensagens do comunicador.
+			if (!TemScouter(ouvinte) || !lista.Contains(FrequenciaDe(ouvinte).ToString())) continue;
 			Avisar(ouvinte, linha);
 			ouviram++;
 			if (Vigilancia.EnvioParaNoPrimeiroDeTeste) break;

@@ -32,6 +32,7 @@ public partial class GameServer
 		Jandirus.Core.Stats.Fighter f = pl.Ficha;
 		f.relBPmax = Math.Max(f.relBPmax, bp * 3);
 		f.BP = bp;
+		f.bpConquistado417 = 500;
 		f.Statify();
 		RepercutirPoder(pl);
 		MandarFicha(pl);

@@ -146,6 +146,7 @@ public sealed partial class GameServer
 		Desejos.Menu(s.Poder, s.Desejos,
 			s.Id == EsferasNegras.IdDoSet ? BlackStarComSupremoDeTeste : s.TemSupremo,
 			pl.Ficha.Genoma?.RacePercent("Saiyan") ?? 0)
+		.Concat(DesejosTreino417(s))
 		// (2026-10-23) OS PEDIDOS SO DAS BLACK STAR (a Danca da Fusao, dono): no fim da lista delas, e de nenhum outro dragao
 		.Concat(s.Id == EsferasNegras.IdDoSet || DancaEmTodoDragaoDeTeste ? Desejos.DaBlackStar : [])
 		// (2026-10-22) O QUE O CRIADOR DESLIGOU no menu da estatua nao esta no dragao dele -- nem na janela, nem no pedido por verbo (que
@@ -270,7 +271,7 @@ public sealed partial class GameServer
 	/// a invocacao nela, perguntam aqui.
 	/// </summary>
 	private static bool OCriadorNaoPede(ServerPlayer pl, SetDeEsferas s, DesejoDef d) =>
-		d.Id is "poder" or "supremo"
+		d.Id is "poder" or "supremo" or Terra417
 		&& s.CriadorSig.Length > 0
 		&& string.Equals(s.CriadorSig, pl.Assinatura, StringComparison.Ordinal);
 
@@ -294,6 +295,12 @@ public sealed partial class GameServer
 				return false;
 			}
 			quem = escolhido;
+			// (2026-12-15, o pedido 401) Conferir quem recebe antes de anunciar o presente ou consumir o pedido.
+			if (d.Id == "tecnologia" && RecusaDaTecnologia(quem) is { } motivo)
+			{
+				Avisar(pl, $"{motivo} Nenhum pedido foi gasto.");
+				return false;
+			}
 			if (quem != pl) AnunciarDesejo($"{pl.Name} faz o pedido a {s.NomeDoDragao} para {quem.Name}!");
 		}
 		bool deu = d.Id switch
@@ -301,6 +308,7 @@ public sealed partial class GameServer
 			"nada" => DesejoDeNada(pl, s),
 			"dinheiro" => DesejoDeDinheiro(quem, s),
 			"marcos" => DesejoDeMarcos(quem, s),
+			Terra417 or Namek417 => ConcederDesejo417(pl, s, d.Id),
 			Desejos.IdDeResetarAsSkills => DesejoDeResetarAsSkills(pl, s),   // (2026-12-09, o pedido 357) so pra quem pede
 			"tecnologia" => DesejoDeTecnologia(quem, s),
 			"reviver" => DesejoDeReviver(pl, s, alvo),
@@ -357,6 +365,7 @@ public sealed partial class GameServer
 		"marcos" when JaPediuMarcos(quem) => "já pediu Marcos ao dragão (é uma vez por vida)",
 		Desejos.IdDaDancaDaFusao when SabeDancar(quem) => "já sabe a Dança da Fusão",
 		"poder" => PorQueNaoLiberaOPotencial(quem),
+		"tecnologia" => RecusaDaTecnologia(quem),
 		_ => null,
 	};
 
@@ -432,6 +441,14 @@ public sealed partial class GameServer
 	/// <summary>`if(originator.wishedpoints)` (`WishTable.dm:361`). Quem recusa e o menu do dragao perguntam aqui.</summary>
 	private static bool JaPediuMarcos(ServerPlayer pl) => pl.Ficha.wishedpoints > 0;
 
+	// (2026-12-15, o pedido 401) A formula usa o quadrado do nivel. Zero nao da XP e 100 ja e o teto.
+	private static string? RecusaDaTecnologia(ServerPlayer quem)
+	{
+		if (quem.Ficha.techskill <= 0) return "No nível 0 de Tecnologia este desejo não concede experiência.";
+		if (quem.Ficha.techskill >= Jandirus.Core.Tech.CatalogoDeObras.TechMaximoDoDm) return "A Tecnologia já atingiu o nível máximo de 100.";
+		return null;
+	}
+
 	/// <summary>
 	/// "Technology" -- `WishTable.dm:376-382`.
 	///
@@ -449,6 +466,7 @@ public sealed partial class GameServer
 	{
 		double xp = Desejos.XpDoDesejoDeTecnologia(pl.Ficha.techskill) * FatorDoDragao(s);
 		int subiu = pl.Ficha.Estudar(xp);
+		MandarCatalogoDeObras(pl);
 		Persistir(pl);
 
 		AnunciarDesejo($"{pl.Name} pede CONHECIMENTO a {s.NomeDoDragao}!");

@@ -14,7 +14,7 @@ namespace Jandirus.Server;
 ///   1. O CELL QUE CHEGA NA FORMA DO TORNEIO (o `torneioNoDegrau` da ficha dele na saga, a Perfeita) termina a cinematica, anuncia o
 ///      torneio e SAI do mundo: a saga o poe "a caminho" com os dias do `diasAteOTorneio` e a marca `NoTorneio`, que vai pro disco com ela
 ///      (`IrProTorneioDoCell`, chamado pelo monitor da saga);
-///   2. NO DIA ele nasce NA ARENA da Terra -- a do torneio de artes marciais -- e espera, parado e intocavel, quem pise nela
+///   2. NO DIA ele ergue a propria arena no gramado da Terra e espera, parado e intocavel, quem pise nela
 ///      (`AbrirOTorneioDoCell`, chamado pelo nascimento do chefe; a contagem dos dias e a de toda chegada de chefe);
 ///   3. O JOGADOR QUE PISA NA ARENA desafia (uma chance por jogador; NPC nao desafia): os dois curados, frente a frente, a contagem, os
 ///      golpes NAO LETAIS pros dois. O juiz (`JuizDoTorneioDoCell`) desfaz o golpe de quem se mete -- o x1 e x1 --, julga o nocaute, a
@@ -210,7 +210,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void ChegadaAdiadaDoCell()
 	{
-		if (TorneioAtivo || _torneioDoCell != null) return;
+		if (TorneioAtivo || _torneioDoCell != null || _relogioDoMundo < _novaBuscaCell429) return;
 		foreach (EloDaSaga elo in _cadeia)
 		{
 			if (_sagas.Do(elo.Id) is not { Fase: FaseDaSaga.EmCurso } est) continue;
@@ -235,10 +235,21 @@ public sealed partial class GameServer
 	/// </summary>
 	private bool AbrirOTorneioDoCell(EloDaSaga elo, EstadoDoChefe ec, ServerPlayer cell, bool ressurgindo, bool retomando)
 	{
-		PalcoDeTorneio palco = _torneioCfg.Terra;
-		if (!string.Equals(palco.Zona, elo.Planeta, StringComparison.OrdinalIgnoreCase)) return false;   // a arena e a da Terra
-		var zona = ZoneKey.Premade(palco.Zona);
-		Arena arena = palco.Arena;
+		// (2026-12-18, o pedido 429) So ao abrir os jogos, jamais ao anuncia-los. O torneio de artes marciais conserva o proprio palco.
+		var zona = ArenaCell429.Terra;
+		if (!string.Equals(zona.Name, elo.Planeta, StringComparison.OrdinalIgnoreCase)) return false;
+		if (ConstruirArenaCell429() is not { } arena)
+		{
+			// Uma Terra inteira sem espaco livre nao justifica apagar uma base nem soltar o chefe sem juiz.
+			_novaBuscaCell429 = _relogioDoMundo + 60;
+			ec.Corpo = 0;
+			ec.Fase = FaseDoChefe.ACaminho;
+			ec.DiasRestantes = 0;
+			RemoverNpc(cell);
+			GD.PushWarning("[saga] Cell aguarda uma clareira na Terra.");
+			return true;
+		}
+		_novaBuscaCell429 = 0;
 
 		string frase;
 		if (ressurgindo)
@@ -258,6 +269,7 @@ public sealed partial class GameServer
 			frase = retomando ? TorneioDoCell.Retomada(cell.Name) : TorneioDoCell.Abertura(cell.Name);
 		}
 		DizerDoTorneioDoCell(frase);
+		if (!ressurgindo) DizerDoTorneioDoCell($"Arena do Cell na Terra · X {(arena.X1 + arena.X2) / 2} · Y {(arena.Y1 + arena.Y2) / 2}");
 		if (!retomando) AnunciarChegadaDoChefe(cell, elo.Planeta, frase);
 		GD.Print($"[server] SAGA '{elo.Id}': {cell.Name} na arena da Terra -- {(ressurgindo ? "Super Perfeito, luta livre" : "o torneio esta aberto")}");
 		return true;
@@ -900,7 +912,7 @@ public sealed partial class GameServer
 		ZoneCollision? mapa = MapaDaZonaOuCatalogo(t.Zona);
 		Arena a = t.Arena;
 		int cx = Math.Clamp((int)MathF.Floor(de.X / ZoneCollision.TileSize), a.X1, a.X2);
-		int cy = Math.Clamp((int)MathF.Floor(de.Y / ZoneCollision.TileSize), a.Y1, a.Y2);
+		int cy = Math.Clamp((int)MathF.Floor((de.Y + MoveRules.FeetOffsetY) / ZoneCollision.TileSize), a.Y1, a.Y2);
 		var lados = new List<(int Dist, int X, int Y)>
 		{
 			(cx - a.X1, a.X1 - 3, cy), (a.X2 - cx, a.X2 + 3, cy), (cy - a.Y1, cx, a.Y1 - 3), (a.Y2 - cy, cx, a.Y2 + 3),
@@ -938,9 +950,10 @@ public sealed partial class GameServer
 	/// <summary>So pra quem esta na Terra perto da arena (a contagem, o "COMECEM!", o ring-out) -- e pra escuta da bancada.</summary>
 	private void DizerNaArena(TorneioDoCellVivo t, string texto)
 	{
-		float raio = 40 * ZoneCollision.TileSize;
+		// (2026-12-18, o pedido 441) Os cantos do novo palco ultrapassam os 40 blocos. Incluir a primeira fila e quem saiu.
+		float raio = Math.Max(40, MathF.Sqrt(t.Arena.Largura * t.Arena.Largura + t.Arena.Altura * t.Arena.Altura) / 2 + 3) * ZoneCollision.TileSize;
 		foreach (ServerPlayer p in ZoneList(t.Zona.Hash))
-			if (p.Peer != null && (p.Pos - t.Arena.Centro).LengthSquared <= raio * raio) Avisar(p, texto);
+			if (p.Peer != null && (p.Id == t.Desafiante || (p.Pos - t.Arena.Centro).LengthSquared <= raio * raio)) Avisar(p, texto);
 		EscutaDoTorneioDoCell?.Add(texto);
 	}
 }

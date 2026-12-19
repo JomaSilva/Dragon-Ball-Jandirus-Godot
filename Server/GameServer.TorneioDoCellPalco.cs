@@ -12,6 +12,24 @@ namespace Jandirus.Server;
 /// </summary>
 public sealed partial class GameServer
 {
+	// (2026-12-18, o pedido 429) A foto usa a mesma escolha, envio e montagem da abertura. Repor o estado sem gravar a saga.
+	internal (Vec2 Centro, Action Voltar) FotoArenaCell429(int jogador)
+	{
+		if (!_players.TryGetValue(jogador, out var p) || p.Peer == null || !p.Zone.Equals(ArenaCell429.Terra))
+			throw new InvalidOperationException("A foto da arena exige o jogador na Terra.");
+		int anterior = _sagas.ClareiraDoCell429;
+		Vec2 antes = p.Pos;
+		Arena palco = ConstruirArenaCell429() ?? throw new InvalidOperationException("Sem clareira para a arena.");
+		void Voltar()
+		{
+			_sagas.ClareiraDoCell429 = anterior;
+			SincronizarArenaCell429();
+			Transportar(p, ArenaCell429.Terra, antes);
+		}
+		Transportar(p, ArenaCell429.Terra, new Vec2(palco.Centro.X, (palco.Y2 + 2.5f) * ZoneCollision.TileSize));
+		return (palco.Centro, Voltar);
+	}
+
 	// =====================================================================
 	// O TORNEIO DO CELL
 	// =====================================================================
@@ -294,9 +312,8 @@ public sealed partial class GameServer
 		NascerChefeDaSaga(elo, est, ec, ComoChegou.Retomando);
 		if (!_players.TryGetValue(ec.Corpo, out ServerPlayer? cell)) return 0;
 
-		var palco = _torneioCfg.Terra;
-		var zona = ZoneKey.Premade(palco.Zona);
-		Arena a = palco.Arena;
+		var zona = ArenaCell429.Terra;
+		if (ConstruirArenaCell429() is not { } a) return 0;
 		int cy = (a.Y1 + a.Y2) / 2;
 		cell.Voando = false;
 		cell.Altitude = 0f;

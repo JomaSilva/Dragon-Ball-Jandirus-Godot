@@ -1401,6 +1401,7 @@ public sealed partial class GameServer
 			Avisar(pl, "o alvo precisa estar NOCAUTEADO, vivo, ao seu lado, e nao ter sido absorvido nos ultimos cinco minutos.");
 			return;
 		}
+		if (RecusarPredacao(pl, alvo)) return;   // (2026-12-16, o pedido 404) A alma.
 		_absorvendoAteG12[pl.Id] = _relogioG12 + 2.0;
 		if (!alvo.Ficha.HasSoul)
 		{
@@ -1474,6 +1475,7 @@ public sealed partial class GameServer
 			_mortesPendentesG12.Remove((vitima, algoz, em));
 			if (!_players.TryGetValue(vitima, out ServerPlayer? v) || v.Ficha.dead || v.Combate == null) continue;
 			_players.TryGetValue(algoz, out ServerPlayer? a);
+			if (RecusarPredacao(a, v)) continue;   // (2026-12-16, o pedido 404) A morte pendente.
 			// PELA PORTA, como a absorcao do bio: `Morrer` + o funil de derrota (cadaver, Outro Mundo, Zenkai, luto).
 			bool morreu = v.Combate.Morrer(ignorarSeguro: false);
 			if (morreu && a != null) AoPerderALuta(v, a, morreu: true);
@@ -1513,7 +1515,9 @@ public sealed partial class GameServer
 	{
 		if (_drenoG12.Remove(pl.Id, out DrenoG12? aberto))
 		{
-			if (_players.TryGetValue(aberto.Alvo, out ServerPlayer? largado)) MandarEfeito(largado, "Absorb_Android", 0);
+			_players.TryGetValue(aberto.Alvo, out ServerPlayer? largado);
+			if (InterromperDrenoProtegido(pl, largado)) return;
+			if (largado != null) MandarEfeito(largado, "Absorb_Android", 0);
 			FecharDrenoG12(pl, "voce solta o alvo e o dreno para.");
 			return;
 		}
@@ -1525,6 +1529,7 @@ public sealed partial class GameServer
 			Avisar(pl, "o alvo precisa estar NOCAUTEADO, vivo, ao seu lado, e nao ter sido absorvido nos ultimos cinco minutos.");
 			return;
 		}
+		if (RecusarPredacao(pl, alvo)) return;   // (2026-12-16, o pedido 404) A energia e o androide inteiro.
 		Fighter f = pl.Ficha;
 		_absorvendoAteG12[pl.Id] = _relogioG12 + 2.0;
 
@@ -1549,6 +1554,16 @@ public sealed partial class GameServer
 		Falar(pl, Protocol.Fala.Emote, $"comeca a drenar {alvo.Name} da energia dele!");
 	}
 
+	// (2026-12-16, o pedido 404) Interromper o dreno por protecao encerra os dois efeitos sem premiar Ki maximo.
+	private bool InterromperDrenoProtegido(ServerPlayer pl, ServerPlayer? alvo)
+	{
+		if (alvo == null || !RecusarPredacao(pl, alvo)) return false;
+		_drenoG12.Remove(pl.Id);
+		MandarEfeito(alvo, "Absorb_Android", 0);
+		MandarEfeito(pl, "Absorb_Android", 0);
+		return true;
+	}
+
 	private void FecharDrenoG12(ServerPlayer pl, string aviso)
 	{
 		Fighter f = pl.Ficha;
@@ -1561,9 +1576,10 @@ public sealed partial class GameServer
 	{
 		foreach ((int id, DrenoG12 d, ServerPlayer pl) in Varrer(_drenoG12))
 		{
+			_players.TryGetValue(d.Alvo, out ServerPlayer? alvo);
+			if (InterromperDrenoProtegido(pl, alvo)) continue;
 			if (_relogioG12 < d.ProximoEm) continue;
 			Fighter f = pl.Ficha;
-			_players.TryGetValue(d.Alvo, out ServerPlayer? alvo);
 
 			// `if(prehp > usr.HP) break; if(usr.KO) break; ... if(breakme) break` (`:42-55`).
 			bool alvoPerto = alvo != null && !alvo.Ficha.dead && alvo.Zone.Hash == pl.Zone.Hash

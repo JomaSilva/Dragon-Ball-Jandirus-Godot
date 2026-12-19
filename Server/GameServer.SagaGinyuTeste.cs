@@ -91,6 +91,7 @@ public partial class GameServer
 		}
 		finally
 		{
+			CancelarRevanche429();
 			DiscoComAsBancadasDeTeste = false;
 			EscutaDasSagas = null;
 			EscutaDeChegadas = null;
@@ -218,6 +219,9 @@ public partial class GameServer
 				  disparou && EscutaDasSagas.Any(t => t.Contains("Ele chegara em 7 dias", StringComparison.Ordinal)),
 				  $"namek {Elo("freeza_namek").Fase}; {string.Join(" | ", EscutaDasSagas)}");
 		pl.Ficha.BP = 500_000;   // o jogador aguenta a saga daqui pra frente (o marco ja bateu)
+		// (2026-12-18, o pedido 429) O pouso exige o desembarque. Nem mesmo um save antigo antecipa a obra.
+		AfirmarGin("M429.1. Sem nave do Freeza no aviso dos sete dias",
+			!Elo(Namek429).TemNave && NaveDaSagaDeTeste(Namek429) == null);
 		return disparou;
 	}
 
@@ -229,6 +233,16 @@ public partial class GameServer
 		EstadoDoElo n = Elo("freeza_namek");
 		for (int d = 0; d < 6; d++) AvancarUmDia();
 		bool noSexto = n.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho);
+		bool semNave = NaveDaSagaDeTeste(Namek429) == null;
+		// O save de antes trazia lugar marcado desde o aviso dos sete dias.
+		EloDaSaga elo429 = Array.Find(_cadeia, e => e.Id == Namek429)!;
+		bool marcado = SortearOLugarDaNave(elo429, n);
+		ReiniciarBab();
+		TickDasSagas();
+		n = Elo(Namek429);
+		AfirmarGin("M429.10. Sem nave no sexto dia, mesmo ao retomar um save antigo com o pouso marcado",
+			semNave && marcado && n.Fase == FaseDaSaga.Contando && n.Chefes.Find(c => c.Molde == "cui") is { DiasRestantes: 1 }
+			&& NaveDaSagaDeTeste(Namek429) == null);
 		EscutaDasSagas = [];
 		AvancarUmDia();
 		TickDasSagas();   // o tique da tropa: o desembarque
@@ -242,6 +256,11 @@ public partial class GameServer
 				  && EscutaDasSagas.Any(t => t.Contains("desembarca com o exército", StringComparison.Ordinal)),
 				  $"sexto dia: {noSexto}; {string.Join(" | ", n.Chefes.Select(c => $"{c.Molde} {c.Fase}"))}; soldados {soldados} (juntos {juntos}); "
 				  + string.Join(" | ", EscutaDasSagas));
+		AfirmarGin("M429.11. A nave aparece em Namek junto com Cui e os soldados no setimo dia",
+			cui != null && soldados > 0 &&
+			NaveDaSagaDeTeste(Namek429) is { } nave && double.IsPositiveInfinity(nave.Armadura)
+			&& _obras?.Get(nave.Tipo) is { Arte: "res://Assets/Sprites/Saga429/nave-freeza.tres", PixelX: -112, Densa: true }
+			&& ResourceLoader.Exists("res://Assets/Sprites/Saga429/nave-freeza.tres"));
 		if (cui == null) return null;
 
 		AfirmarGin("C2. **E O CUI DO DONO**: a folha `Race Kui` num indice reservado, a armadura dos soldados do Freeza (*\"todos eles usam a armadura dos "
@@ -479,6 +498,70 @@ public partial class GameServer
 				  n.Fase == FaseDaSaga.Vencida && SoldadosDoElo("freeza_namek").Count == 0
 				  && EscutaDasSagas.Any(t => t.Contains("FREEZA FOI DERROTADO EM NAMEK", StringComparison.Ordinal)),
 				  $"saga {n.Fase}; soldados {SoldadosDoElo("freeza_namek").Count}; {string.Join(" | ", EscutaDasSagas)}");
+		ProvarRevanche429(pl, freeza.Ficha.BP);
+	}
+
+	// (2026-12-18, o pedido 429) O ultimo degrau da luta real alimenta a revanche. Os reinicios passam pelo save de sagas.
+	private void ProvarRevanche429(ServerPlayer pl, double pleno)
+	{
+		bool marcada = _sagas.Revanche429 is { Fase: FaseDaSaga.Contando, Chefes.Count: 2 } espera
+			&& espera.Chefes.TrueForAll(c => c.DiasRestantes == 5 && c.Fase == FaseDoChefe.ACaminho)
+			&& NaveDaSagaDeTeste(Namek429) == null && !Array.Exists(_cadeia, e => e.Id == Extra429);
+		AfirmarGin("M429.2. Freeza de Namek vencido, sem nave e com cinco dias de espera fora da cadeia", marcada);
+		if (!marcada) return;
+		EscutaDasSagas = [];
+		EscutaDeChegadas = [];
+		VirouODia(soAsChegadasDeHoje: true);
+		for (int i = 0; i < 4; i++) AvancarUmDia();
+		bool antes = _sagas.Revanche429 is { } pendente && pendente.Chefes.TrueForAll(c => c.DiasRestantes == 1 && c.Corpo == 0)
+			&& NaveDoEloNoMundo(_visita429) == null;
+		ReiniciarBab();
+		TickDasSagas();
+		AfirmarGin("M429.3. Nem recontar o mesmo dia nem reiniciar adianta a dupla",
+			antes && NaveDoEloNoMundo(_visita429) == null
+			&& _sagas.Revanche429 is { } carregada && carregada.Chefes.TrueForAll(c => c.DiasRestantes == 1 && c.Corpo == 0));
+		AvancarUmDia();
+		TickDasSagas();
+		var visita = _sagas.Revanche429;
+		var terra = ZoneKey.Premade("Earth");
+		var nave = NaveDoEloNoMundo(_visita429);
+		ServerPlayer? mecha = visita == null ? null : Corpo(visita.Chefes[0]);
+		ServerPlayer? cold = visita == null ? null : Corpo(visita.Chefes[1]);
+		bool luta = nave != null && nave.Zona.Equals(terra) && mecha != null && cold != null && mecha.Id != cold.Id
+			&& visita?.Fase == FaseDaSaga.EmCurso && _noChao.Count(o => o.Tipo == NaveDaSaga.TipoDaObra(Extra429)) == 1;
+		AfirmarGin("M429.4. No quinto dia dois chefes e uma nave, sem aviso nem cena de chegada",
+			luta && EscutaDasSagas.Count == 0 && EscutaDeChegadas.Count == 0 && _cenasDePodNaFila.Count == 0, string.Join(" | ", EscutaDasSagas));
+		if (nave == null || mecha == null || cold == null) return;
+
+		var pouso = new Vec2(nave.X, nave.Y);
+		bool Ativo(ServerPlayer c) =>
+			c.Zone.Equals(terra) && (c.Pos - pouso).Length <= 5 * ZoneCollision.TileSize && c.Papel is { DaSaga: true, Proximo: null }
+			&& c.Cerebro != null && c.Combate.Letal && !c.Combate.NaoSeFere && !ObservandoDeTeste(c.Id) && CacaOPlaneta(c) && NivelDeVoo(c) > 0;
+		AfirmarGin("M429.5. Os dois lutam desde o pouso e voam, sem aguardar o parceiro", Ativo(mecha) && Ativo(cold));
+		AfirmarGin("M429.6. BP do Full Power e 95% dele, cada um na sua unica forma",
+			pleno > 0 && Math.Abs(mecha.Ficha.BP - pleno) < 1 && Math.Abs(cold.Ficha.BP - pleno * .95) < 1
+			&& FolhaDoServidor(mecha).EndsWith("/Changling - Mecha.tres", StringComparison.Ordinal)
+			&& FolhaDoServidor(cold).EndsWith("/Changling - Form 2.tres", StringComparison.Ordinal),
+			$"Freeza {pleno:N0}, Mecha {mecha.Ficha.BP:N0} e Cold {cold.Ficha.BP:N0}");
+		DerrubarSy(mecha, pl);
+		EscutaDasSagas = [];
+		ReiniciarBab();
+		TickDasSagas();
+		TickDasSagas();
+		var salvo = _sagas.Revanche429;
+		ServerPlayer? voltou = salvo == null ? null : Corpo(salvo.Chefes[1]);
+		AfirmarGin("M429.7. Depois da queda de Mecha so King Cold volta, em silencio e no mesmo pouso",
+			voltou != null && voltou.Id != cold.Id && voltou.Papel?.Molde.Id == Cold429 && Math.Abs(voltou.Ficha.BP - pleno * .95) < 1
+			&& salvo!.Chefes[0] is { Corpo: 0, Fase: FaseDoChefe.Derrotado } && NaveDoEloNoMundo(_visita429) is { } outra
+			&& (pouso - new Vec2(outra.X, outra.Y)).Length < .5f && EscutaDasSagas.Count == 0 && EscutaDeChegadas.Count == 0);
+		if (voltou == null) return;
+		DerrubarSy(voltou, pl);
+		AvancarUmDia();
+		AfirmarGin("M429.8. A ultima derrota retira a nave e nao arma outra visita",
+			_sagas.Revanche429 == null && NaveDoEloNoMundo(_visita429) == null && Elo(Namek429).Fase == FaseDaSaga.Vencida);
+		MarcarRevanche429(Elo(Namek429));
+		AdminPularSaga(pl, Namek429);
+		AfirmarGin("M429.9. Pular Namek administrativamente cancela a visita", _sagas.Revanche429 == null);
 	}
 
 	// =====================================================================

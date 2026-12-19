@@ -11,11 +11,10 @@ namespace Jandirus.Client;
 /// esqueça de tirar foto de tudo pra revisao"*). Com janela e com `--host`, nascendo Humano no campo aberto da Terra, a cadeia arrumada com
 /// tudo que vem antes do Boo ja vencido (o palco e o `GameServer.SagaDoBabidiPalco.cs`):
 ///   T1. 1,4 bi na Terra nada; 1,5 bi: o aviso da nave do Babidi e dos 7 dias, com a nave ja no mundo -- foto `dbabidi-1-marco`;
-///   T2. a nave do Babidi na Terra (a `Puran Ship`), desenhada e solida -- foto `dbabidi-2-a-nave`;
-///   T3. sete dias depois o Pui Pui e o Dabura saem dela: as duas cenas de chegada EM FILA (`dbabidi-3-cena-pui-pui`,
-///       `dbabidi-4-cena-dabura`) e os dois ao lado da nave, cada um na vaga dele, o Dabura so observando (`dbabidi-5-os-dois-na-nave`) -- as
-///       folhas do dono, sem cabelo e sem os olhos de gente por cima;
-///   T4. um de cada vez: o Pui Pui cai, e o Dabura entra na luta com a fala dele -- foto `dbabidi-6-dabura-entra`;
+///   T2. a nave do Babidi na Terra (a `NaveBabidi`), desenhada e solida -- foto `dbabidi-2-a-nave`;
+///   T3. (2026-12-17, o pedido 422) No setimo dia, E e Entrar levam ao deserto, depois ao planeta escuro.
+///       A volta e pela vitoria. O Yakon so percebe a forma e explode pela sobrecarga de Ki.
+///   T4. A terceira entrada chama o Dabura na Terra, sem levar o jogador para outro planeta.
 ///   T5. o Dabura cai, o selo se quebra, e o Boo desperta FAT BOO ao lado da nave (`dbabidi-7-cena-boo`), com o BABIDI atras dele
 ///       (`dbabidi-8-fat-boo-e-babidi`);
 ///   T6. nada atinge o Babidi: o soco de verdade do jogador, colado nele, nao tira vida nem encosta -- foto `dbabidi-9-babidi-intocavel`;
@@ -24,7 +23,8 @@ namespace Jandirus.Client;
 ///       e o jogo recusa -- foto `dbabidi-10b-boo-nao-se-absorve`;
 ///   T8. a divisao: o jogo fala que o Majin Boo matou o Babidi, antes da frase da divisao, e ele some da tela e do servidor
 ///       (`dbabidi-11-boo-mata-o-babidi`); passada a cena, o Super Boo sem Babidi nenhum (`dbabidi-12-super-boo-sem-babidi`);
-///   T9. os tres lado a lado, de frente, e um Demon comum com a mesma folha do Dabura, de contra-exemplo -- foto `dbabidi-13-os-tres`;
+///   T9. os tres lado a lado, de frente, e um Demon comum com a folha original da raca, de contra-exemplo -- foto `dbabidi-13-os-tres`;
+///       As novas folhas do Yakon e do Dabura juntas em duas poses, de frente e de perfil.
 ///   T10. o fim do elo: a nave some do mundo e da tela, e a celula dela volta a ser chao -- foto `dbabidi-14-nave-foi-embora`.
 ///
 /// O contra-exemplo de cada regra e a MUTACAO do ciclo (`ag/babidi`): as do servidor sao da `--babiditeste`; as da tela (a folha, os olhos de
@@ -47,15 +47,17 @@ public partial class RoboDaSagaDoBabidi : Node
 	private const string Elo = "boo";
 
 	/// <summary>
-	/// AS FOLHAS QUE O DONO APONTOU (*"o sprite do pui pui fica no [Aliens/Alien 6.png] e do dabura [Demons/Demon - Form 1.png]"*) e a do
-	/// Babidi, ESCRITAS AQUI e nao lidas do `CapangasDoBabidi.Folhas`: a regua que le a constante da producao passa com a constante trocada.
+	/// (2026-12-17, o pedido 421) As folhas esperadas escritas aqui, sem consultar a tabela de producao.
+	/// A folha antiga ainda esta disponivel para o Demon jogavel.
 	/// </summary>
 	private const string FolhaDoPuiPui = "res://Assets/Sprites/Character Icons/Aliens/Alien 6.tres";
-	private const string FolhaDoDabura = "res://Assets/Sprites/Character Icons/Demons/Demon - Form 1.tres";
+	private const string FolhaDoYakon = "res://Assets/Sprites/Capangas421/Yakon.tres";
+	private const string FolhaDoDabura = "res://Assets/Sprites/Capangas421/Dabura.tres";
+	private const string FolhaDoDemonComum = "res://Assets/Sprites/Character Icons/Demons/Demon - Form 1.tres";
 	private const string FolhaDoBabidi = "res://Assets/Sprites/Character Icons/Misc/Babidi.tres";
 
-	/// <summary>O fim do caminho da arte da nave -- a `Puran Ship`, a escolha do dono.</summary>
-	private const string ArteDaNave = "Puran Ship.tres";
+	/// <summary>O fim do caminho da arte da nave -- a `NaveBabidi`, a escolha do dono.</summary>
+	private const string ArteDaNave = "NaveBabidi.tres";
 
 	/// <summary>
 	/// O BP DE PALCO do jogador, passado o marco: muito acima do Pui Pui (1 bi), do Dabura (5 bi) e do Boo (30 e 45 bi) -- o dano que ele
@@ -65,7 +67,7 @@ public partial class RoboDaSagaDoBabidi : Node
 
 	/// <summary>
 	/// O ESCUDO DO FOTOGRAFO (a carencia de quem renasce, `PalcoT_FotografoNaCarencia`): o Dabura que entra na luta caca o jogador com o golpe
-	/// letal, e um golpe que o arremessa leva a camera embora da foto. Passa do roteiro inteiro; o soco da T6 a gasta, e ela volta depois.
+	/// letal, e um golpe que o arremessa leva a camera embora da foto. Sai na T4 para o dreno e na T6 com o soco.
 	/// </summary>
 	private const double SegundosDeEscudo = 900;
 
@@ -113,7 +115,7 @@ public partial class RoboDaSagaDoBabidi : Node
 		ZoneKey terra = ZoneKey.Premade("Earth");
 		bool naTerra = await Ate(() => NaTela(cli, terra), 25);
 		await Segundos(1.5);
-		GD.Print("[dbabidi] ===== A NAVE DO BABIDI: O PUI PUI, O DABURA E O BABIDI ATRAS DO FAT BOO (dono, 2026-11-13, o pedido 232) =====");
+		GD.Print("[dbabidi] ===== A NAVE DO BABIDI: PUI PUI, YAKON, DABURA E O BABIDI ATRAS DO FAT BOO (pedidos 232 e 421) =====");
 		Conferir(naTerra, $"(montagem) o jogador nasceu na Terra, com a zona montada na tela [zona {cli.Zone.Name}]");
 		if (!naTerra) return;
 		srv.EmbateDeFoto_CeuLimpo(eu);
@@ -133,13 +135,13 @@ public partial class RoboDaSagaDoBabidi : Node
 		srv.PalcoBB_Preparar(eu, 1_400_000_000);
 		await Segundos(2.5);
 		bool calado = srv.PalcoSY_Fase(Elo) == "Adormecida" && srv.NaveDaSagaDeTeste(Elo) == null && !cli.Obras.Any(o => EhANave(o.Arte));
-		srv.PalcoSY_Bp(eu, 1_500_000_000);
+		srv.PalcoBB_Ganho(eu, 1_500_000_000);
 		bool avisou = await Ate(() => Disse("nave do mago BABIDI pousou na Terra"), 6);
 		await Segundos(0.6);
 		Fotografar("user://dbabidi-1-marco.png");
 		bool naveNoAviso = srv.NaveDaSagaDeTeste(Elo) != null && cli.Obras.Any(o => EhANave(o.Arte));
 		Conferir(calado && avisou && Disse("acontecerá em 7 dias") && srv.PalcoSY_Fase(Elo) == "Contando" && naveNoAviso,
-				 "T1. COM 1,5 BI COMECA A SAGA DO BOO, E A NAVE DO BABIDI APARECE NO AVISO (o dono, perguntado: *\"No aviso dos 7 dias\"*): com 1,4 bi "
+				 "T1. COM 1,5 BI GANHO COMECA A SAGA DO BOO, E A NAVE DO BABIDI APARECE NO AVISO (o dono, perguntado: *\"No aviso dos 7 dias\"*): com 1,4 bi "
 				 + "nada, e nenhuma nave; com 1,5 bi o jogo avisa da nave e dos 7 dias, e ela ja esta no mundo e na lista de obras da minha tela "
 				 + $"[1,4 bi calado {calado}; elo {srv.PalcoSY_Fase(Elo)}; nave no aviso {naveNoAviso}; ouvi: {UltimasDitas()}]");
 		// O JOGADOR AGUENTA A SAGA (o marco ja bateu), e ninguem o tira do lugar das fotos -- ver `BpDePalco` e `SegundosDeEscudo`
@@ -164,75 +166,130 @@ public partial class RoboDaSagaDoBabidi : Node
 		bool centrada = Centrada(desenho, cx, cy);
 		bool bloqueia = World.Instancia?.CelulaBloqueiaDeTeste(cx, cy) == true;
 		float longe = World.Instancia?.PosicaoLocal is { } aqui ? aqui.DistanceTo(new Vector2(daNave.X, daNave.Y)) / T : 99f;
-		bool ninguemSaiu = srv.PalcoSY_Chefe("pui_pui") == null && srv.PalcoSY_Chefe("dabura") == null && srv.PalcoSY_Chefe(SagaDoBuu.Molde) == null;
+		bool ninguemSaiu = srv.PalcoSY_Chefe("pui_pui") == null && srv.PalcoSY_Chefe("yakon") == null
+							&& srv.PalcoSY_Chefe("dabura") == null && srv.PalcoSY_Chefe(SagaDoBuu.Molde) == null;
 		string armadura = double.IsPositiveInfinity(nave.Armadura) ? "infinita" : nave.Armadura.ToString("0");
 		Conferir(la && naLista && desenhada && centrada && bloqueia && longe <= 4.5f && ninguemSaiu,
-				 "T2. A NAVE DO BABIDI NA TERRA (*\"esses inimigos vao aparecer primeiro perto da nave do babidi\"*; a arte e a `Puran Ship`): a obra "
+				 "T2. A NAVE DO BABIDI NA TERRA (*\"esses inimigos vao aparecer primeiro perto da nave do babidi\"*; a arte e a `NaveBabidi`): a obra "
 				 + "desenhada ao lado do jogador com a folha dela (e nao o retangulo cinza de quem nao tem arte), dentro do quadro da foto, o desenho "
 				 + "centrado na celula dela e de pe na base, a celula solida na minha copia do mapa -- e ninguem saiu dela antes dos 7 dias "
 				 + $"[na lista {naLista}; desenhada {desenhada} (arte {Arquivo(desenho?.Arte)}, {desenho?.CamadasDeTeste ?? 0} camada(s)); centrada {centrada}; solida {bloqueia}; "
 				 + $"a {longe:0.#} tiles de mim; ninguem saiu {ninguemSaiu}; servidor: tipo {nave.Tipo}, armadura {armadura}]");
 
-		// ---------------------------------------------------------------- T3: o setimo dia -- o Pui Pui e o Dabura saem da nave
+		// (2026-12-17, o pedido 422) Cada chefe sai pela porta dele. As cenas, o E e as viagens sao do cliente real.
 		srv.PalcoSY_PularDias(7);
-		int puiPui = IdDoChefe(srv, "pui_pui"), dabura = IdDoChefe(srv, "dabura");
-		// O PUI PUI SEM CEREBRO ATE CAIR: chefe de saga caca o jogador assim que nasce, e a foto e dos DOIS AO LADO DA NAVE. O que se mede dele
-		// e o lugar onde nasce, a folha e a queda; a luta de um chefe e das bancadas de IA. No mesmo quadro do nascimento: nenhum tique da
-		// mente dele passou.
-		srv.PalcoGosma_SemCerebro(puiPui, true);
-		Vec2 nasceuP = srv.PalcoSY_PosicaoDe(puiPui).GetValueOrDefault(), nasceuD = srv.PalcoSY_PosicaoDe(dabura).GetValueOrDefault();
-		bool cenaP = await Ate(() => CenaDe("Pui"), 8);
-		await Segundos(1.6);
-		Fotografar("user://dbabidi-3-cena-pui-pui.png");
-		bool cenaD = await Ate(() => CenaDe("Dabura"), 12);
-		await Segundos(1.6);
-		Fotografar("user://dbabidi-4-cena-dabura.png");
-		// AS DUAS CENAS VAO EM FILA (uma a cada 7 s), E A ULTIMA SAI DA FILA ANTES DE APARECER: a fila do servidor esvazia quando a do Dabura e
-		// mandada, e o cliente so a desenha depois (a r4 e a r5 do `--diagginyu` fotografaram nessa fresta). A fila esvazia, a ultima cena
-		// aparece, e sai -- so entao a foto do mundo.
-		await Ate(() => !srv.PalcoGN_CenasNaFila(), 20);
-		await Ate(() => CenaDaChegada.NaTelaDeTeste != null, 3);
-		await Ate(() => CenaDaChegada.NaTelaDeTeste == null, 10);
-		bool osDoisNaTela = await Ate(() => Boneco(puiPui) != null && Boneco(dabura) != null, 4);
-		await Segundos(0.5);
-		Fotografar("user://dbabidi-5-os-dois-na-nave.png");
-		Conferir(puiPui != 0 && dabura != 0 && cenaP && cenaD && Disse("saem da nave do Babidi"),
-				 "T3. NO SETIMO DIA O PUI PUI E O DABURA SAEM DA NAVE (*\"antes de enfrentar o majin boo tera a luta contra pui pui, dabura etc\"*): o "
-				 + "chat conta, e as duas cenas de chegada saem EM FILA -- a do Pui Pui e, depois dela, a do Dabura "
-				 + $"[Pui Pui #{puiPui}, cena {cenaP}; Dabura #{dabura}, cena {cenaD}; ouvi: {UltimasDitas()}]");
-		CharacterVisual? vp = Boneco(puiPui), vd = Boneco(dabura);
-		Conferir(osDoisNaTela && vp?.FolhaDoCorpoDeTeste == FolhaDoPuiPui && vd?.FolhaDoCorpoDeTeste == FolhaDoDabura
-				 && vp is { TemCabeloVisivelDeTeste: false, OlhosVisiveisDeTeste: false } && vd is { TemCabeloVisivelDeTeste: false, OlhosVisiveisDeTeste: false },
-				 "T3a. AS FOLHAS DO DONO NA TELA (*\"o sprite do pui pui fica no [Aliens/Alien 6.png] e do dabura [Demons/Demon - Form 1.png]\"*), "
-				 + "carecas e SEM OS OLHOS DE GENTE POR CIMA (as duas folhas ja trazem o rosto) "
-				 + $"[Pui Pui: {NaTelaDiag(vp)}; Dabura: {NaTelaDiag(vd)}]");
-		float pDaNave = Tiles(nasceuP, daNave), dDaNave = Tiles(nasceuD, daNave), entreOsDois = Tiles(nasceuP, nasceuD);
-		float dDoLugar = srv.PalcoSY_PosicaoDe(dabura) is { } ondeD ? Tiles(ondeD, nasceuD) : 99f;
-		Conferir(pDaNave <= 3f && dDaNave <= 3f && entreOsDois >= 2f && dDoLugar <= 1f && srv.PalcoSY_Observando("dabura") && !srv.PalcoSY_Observando("pui_pui"),
-				 "T3b. OS DOIS AO LADO DA NAVE, CADA UM NA VAGA DELE, E SO O PUI PUI E DA LUTA (o dono, perguntado: *\"Um de cada vez\"*): os dois nasceram "
-				 + "a ate tres tiles dela e longe um do outro, e o Dabura so observa, parado onde nasceu "
-				 + $"[Pui Pui a {pDaNave:0.#} tiles da nave, Dabura a {dDaNave:0.#}; {entreOsDois:0.#} tiles um do outro; o Dabura a {dDoLugar:0.#} de onde "
-				 + $"nasceu, observando {srv.PalcoSY_Observando("dabura")}; o Pui Pui observando {srv.PalcoSY_Observando("pui_pui")}]");
-		// O PARCEIRO LONGE, e o Dabura continua NA VAGA DELE: a licao da fila das pods (a r4 do agente `ginyu`) -- a nave e obra solida, e quem
-		// espera "ao lado dela" pelo passo generico de quem observa (cinco tiles atras do parceiro) pode parar ali so porque bateu nela. Com o
-		// Pui Pui onze tiles ao sul, o passo generico levaria o Dabura embora pelo chao livre; o da vaga o deixa onde esta.
-		srv.PalcoSY_ChefePerto("pui_pui", daNave + new Vec2(0, 11 * T));
-		await Segundos(3.0);
-		float dDaVaga = srv.PalcoSY_PosicaoDe(dabura) is { } ondeAgora ? Tiles(ondeAgora, nasceuD) : 99f;
-		Conferir(srv.PalcoSY_Observando("dabura") && dDaVaga <= 1f,
-				 "T3c. ...E ELE ESPERA A VEZ NA VAGA DELE, AO LADO DA NAVE, e nao atras de quem luta: com o Pui Pui levado onze tiles ao sul por tres "
-				 + $"segundos, o Dabura nao sai do lugar [o Dabura a {dDaVaga:0.#} tiles de onde nasceu; observando {srv.PalcoSY_Observando("dabura")}]");
-		srv.PalcoSY_ChefePerto("pui_pui", nasceuP);   // de volta a vaga dele: e ao lado da nave que ele cai
+		srv.EmbateDeFoto_CeuLimpo(eu);
+		await Segundos(.8);
+		bool fechados = IdDoChefe(srv, "pui_pui") == 0 && IdDoChefe(srv, "yakon") == 0 && IdDoChefe(srv, "dabura") == 0;
+		Conferir(fechados && Disse("A nave do Babidi está aberta"), $"T3. A nave abre no setimo dia e os tres aguardam [ouvi: {UltimasDitas()}]");
+		ZoneKey terra422 = ZoneKey.Premade("Earth");
+		Vec2 porta422 = daNave + new Vec2(0, T);
+		await LevarOFotografo(srv, eu, porta422);
+		var menu = MenuDeInteracao.Instancia;
+		if (menu == null) { Conferir(false, "O menu de interacao existe"); return; }
+		async System.Threading.Tasks.Task<bool> Abrir(bool saida, string foto)
+		{
+			if (menu.NaTela) { menu.TocarE422DeTeste(); await Quadros(3); }
+			menu.TocarE422DeTeste();
+			bool abriu = await Ate(() => menu.NaTela && menu.Mostra422DeTeste(saida), 3);
+			await Segundos(.3);
+			Fotografar($"user://dbabidi-{foto}.png");
+			return abriu;
+		}
+		async System.Threading.Tasks.Task<bool> Entrar(string etapa, string nome, string foto)
+		{
+			bool abriu = await Abrir(false, "porta-" + etapa);
+			bool clicou = abriu && menu.Apertar422DeTeste(false);
+			Conferir(clicou, $"D422.E. Interagir e clicar em Entrar para {nome} [menu {menu.TituloDesenhado}, ouvi: {UltimasDitas()}]");
+			if (!clicou) return false;
+			bool entrou422 = await Ate(() => IdDoChefe(srv, etapa) != 0, 6);
+			if (!entrou422)
+			{
+				Conferir(false, $"D422.T. A nave chama {nome} [ouvi: {UltimasDitas()}]");
+				return false;
+			}
+			if (etapa == "pui_pui") srv.PalcoGosma_SemCerebro(IdDoChefe(srv, etapa), true);
+			bool cena = await Ate(() => CenaDe(nome), 12);
+			await Segundos(1.6);
+			Fotografar($"user://dbabidi-{foto}.png");
+			if (etapa == "yakon") Conferir(RetratoInteiro425(), "Y425.2. Retrato da chegada inteiro e centralizado na moldura");
+			await Ate(() => CenaDaChegada.NaTelaDeTeste == null, 12);
+			var z = etapa == "dabura" ? terra422 : Arenas422.Zona(etapa == "yakon");
+			bool la422 = await Ate(() => NaTela(cli, z) && Boneco(IdDoChefe(srv, etapa)) != null, 10);
+			Conferir(la422 && cena, $"D422.C. {nome} em {z.Name}, com cena [cena {cena}, tela {la422}, em {cli.Zone.Name}]");
+			return la422;
+		}
 
-		// ---------------------------------------------------------------- T4: um de cada vez -- o Pui Pui cai, o Dabura entra
+		if (!await Entrar("pui_pui", "Pui", "3-cena-pui-pui")) return;
+		int puiPui = IdDoChefe(srv, "pui_pui");
+		Zoom(3);
+		await Segundos(.6);
+		Fotografar("user://dbabidi-3a-deserto.png");
+		CharacterVisual? vp = Boneco(puiPui);
+		Conferir(vp?.FolhaDoCorpoDeTeste == FolhaDoPuiPui && vp is { TemCabeloVisivelDeTeste: false, OlhosVisiveisDeTeste: false }
+			&& IdDoChefe(srv, "yakon") == 0 && IdDoChefe(srv, "dabura") == 0, $"T3a. So Pui Pui aparece no deserto [{NaTelaDiag(vp)}]");
+		bool saida = await Abrir(true, "3a-sair");
+		Conferir(saida, "D422.S. E dentro da arena oferece Sair");
+		if (menu.NaTela) { menu.TocarE422DeTeste(); await Quadros(3); }
+		Zoom(ZoomDasFotos);
 		srv.PalcoSY_Derrubar("pui_pui", eu);
-		bool entrou = await Ate(() => Disse("Agora quem luta é o Rei dos Demônios") && !srv.PalcoSY_Observando("dabura"), 6);
-		await Segundos(1.0);
+		bool voltouDaAreia = await Ate(() => NaTela(cli, terra422) && IdDoChefe(srv, "pui_pui") == 0, 12);
+		Conferir(voltouDaAreia && IdDoChefe(srv, "yakon") == 0 && IdDoChefe(srv, "dabura") == 0,
+			"T3b. O deserto devolve o jogador e os outros dois ainda aguardam a nave");
+		if (!voltouDaAreia) return;
+		await LevarOFotografo(srv, eu, porta422);
+		if (!await Entrar("yakon", "Yakon", "3b-cena-yakon")) return;
+		int yakon = IdDoChefe(srv, "yakon");
+		CharacterVisual? visual = Boneco(yakon);
+		bool alinhado = visual != null && visual.DeslocamentoDoCorpo421 == new Vector2(0, -12);
+		Conferir(visual?.FolhaDoCorpoDeTeste == FolhaDoYakon && visual is { TemCabeloVisivelDeTeste: false, OlhosVisiveisDeTeste: false }
+			&& alinhado && visual.IsVisibleInTree() && NoQuadro(visual, 32), $"Y421.1. Yakon inteiro sem cabelo ou olhos sobrepostos [{NaTelaDiag(visual)}]");
+		bool porte = visual != null && Camada425(visual) is { } corpo && corpo.Scale.IsEqualApprox(Vector2.One * 1.6f)
+			&& (corpo.Transform * new Vector2(0, 16)).IsEqualApprox(new Vector2(0, 16)) && Mathf.IsEqualApprox(visual.TamanhoDoCorpo, 2.8f);
+		Conferir(porte, $"Y425.1. Yakon com 73,6 px de altura visivel e os pes no mesmo lugar [porte {visual?.PorteDeTeste}]");
+		bool centro = srv.PalcoSY_PosicaoDe(yakon) is { } ondeY && Tiles(ondeY, Arenas422.Centro(true)) <= 1;
+		Conferir(centro && IdDoChefe(srv, "dabura") == 0, "Y421.2. O Yakon fica no centro da arena dele");
+		// (2026-12-17, o pedido 422) Voltar a mesma luta pela nave agora como espectador. A saida do outro devolve a vez.
+		int titular = srv.PalcoBB_Ceder422(eu);
+		bool viu422 = false;
+		try
+		{
+			if (titular != 0 && await Ate(() => NaTela(cli, terra422), 8))
+			{
+				await LevarOFotografo(srv, eu, porta422);
+				if (await Abrir(false, "porta-assistir") && menu.Apertar422DeTeste(false))
+				{
+					viu422 = await Ate(() => NaTela(cli, Arenas422.Zona(true)) && Boneco(titular) != null && Disse("está assistindo"), 7);
+					srv.PalcoSY_Bp(titular, BpDePalco);
+					srv.PalcoL_Forma(titular, "ssj1");
+					srv.PalcoBB_Controle423(titular, true);
+					srv.PalcoBB_Carregar421(titular, true);
+					Zoom(2);
+					await Segundos(1);
+					Fotografar("user://dbabidi-5aa-plateia.png");
+				}
+			}
+		}
+		finally { srv.PalcoBB_Controle423(titular, false); srv.PalcoBB_Devolver422(titular); }
+		var centro422 = Arenas422.Centro(true);
+		var vez422 = new Vector2(centro422.X + 3 * T, centro422.Y);
+		bool assumiu = await Ate(() => World.Instancia?.PosicaoLocal is { } pos && pos.DistanceTo(vez422) < 24f && Boneco(yakon) != null, 7);
+		Conferir(viu422 && assumiu, $"D422.A. Assistir a mesma luta e assumir o posto na tela [plateia {viu422}, vez {assumiu}]");
+		if (!assumiu) return;
+		await Sobrecarga421(srv, eu);
+		bool voltouDoBreu = await Ate(() => NaTela(cli, terra422) && IdDoChefe(srv, "yakon") == 0, 12);
+		Conferir(voltouDoBreu && IdDoChefe(srv, "dabura") == 0, "T3c. O grupo volta e o Dabura aguarda a terceira entrada");
+		if (!voltouDoBreu) return;
+		await LevarOFotografo(srv, eu, porta422);
+		if (!await Entrar("dabura", "Dabura", "4-cena-dabura")) return;
+		int dabura = IdDoChefe(srv, "dabura");
+		CharacterVisual? vd = Boneco(dabura);
+		Vec2 nasceuD = srv.PalcoSY_PosicaoDe(dabura).GetValueOrDefault();
+		await LevarOFotografo(srv, eu, pontoDasFotos);
 		Fotografar("user://dbabidi-6-dabura-entra.png");
-		Conferir(entrou && Disse("Pui Pui cai, derrotado") && srv.PalcoSY_Chefe("pui_pui") == null && srv.PalcoSY_Chefe("dabura") != null
-				 && srv.PalcoSY_Chefe(SagaDoBuu.Molde) == null,
-				 "T4. UM DE CADA VEZ: o Pui Pui cai, e so entao o Dabura para de observar e entra na luta, com a fala dele -- e o Boo ainda dorme "
-				 + $"[entrou {entrou}; ouvi: {UltimasDitas()}]");
+		Conferir(vd?.FolhaDoCorpoDeTeste == FolhaDoDabura && vd is { TemCabeloVisivelDeTeste: false, OlhosVisiveisDeTeste: false }
+			&& !srv.PalcoSY_Observando("dabura") && srv.PalcoSY_Chefe(SagaDoBuu.Molde) == null && Disse("Agora quem luta é o Rei dos Demônios")
+			&& Disse("Pui Pui cai, derrotado") && Disse("Yakon cai, derrotado"), $"T4. So agora o Dabura luta na Terra [{NaTelaDiag(vd)}]");
 
 		// ---------------------------------------------------------------- T5: o despertar -- o Fat Boo ao lado da nave, com o Babidi
 		// O DABURA CAI NA VAGA DELE: solto, ele esta em cima do fotografo, e o corpo caido ficaria no meio das fotos do Boo
@@ -399,6 +456,10 @@ public partial class RoboDaSagaDoBabidi : Node
 		Conferir(osTres, $"T9. OS TRES LADO A LADO, DE FRENTE: o Pui Pui, o Dabura e o Babidi -- e um Demon comum ao lado, de contra-exemplo [{tres.Count} corpos]");
 		if (osTres) OsTresNaTela(tres);
 		srv.PalcoGN_TirarOsSeis(tres);
+		await LevarOFotografo(srv, eu, srv.PalcoBB_Clareira421(eu, daNave + new Vec2(0, 2 * T)));
+		Zoom(4);
+		await Dupla421(srv, eu, false);
+		await Dupla421(srv, eu, true);
 
 		// ---------------------------------------------------------------- T10: o fim do elo -- a nave vai embora
 		await LevarOFotografo(srv, eu, pontoDasFotos);
@@ -422,25 +483,267 @@ public partial class RoboDaSagaDoBabidi : Node
 				 + $"ouvi: {UltimasDitas()}]");
 	}
 
+	// (2026-12-17, o pedido 423) Abaixo do limiar pra foto do dreno. Elevar o BP no palco pra conferir a explosao na mesma carga.
+	private async Tarefa Sobrecarga421(Jandirus.Server.GameServer srv, int eu)
+	{
+		Zoom(3);
+		await Segundos(0.5);
+		srv.PalcoSY_Bp(eu, 1_000_000);
+		srv.PalcoBB_Controle423(eu, true);
+		srv.PalcoT_FotografoNaCarencia(eu, 0);
+		try
+		{
+			bool escuro = await Ate(() => World.NoBreu422 && Iluminacao.Escuridao > .9f, 5);
+			await Segundos(.7);
+			Fotografar("user://dbabidi-5a-escuridao.png");
+			bool quieto = World.Instancia?.DrenoVisivel421("aviso") == false && World.Instancia?.DrenoVisivel421("dreno") == false;
+			Conferir(escuro && quieto, $"D422.B. O planeta do Yakon e escuro, na base nao ha dreno [escuro {Iluminacao.Escuridao}, quieto {quieto}]");
+			srv.PalcoBB_Carregar421(eu, true);
+			await Segundos(.5);
+			bool Apagado() => World.Instancia is { } lugar && Achar<Aura>(lugar, a => a.EnergiaDeTeste > 0) == null
+				&& !lugar.DrenoVisivel421("aviso") && !lugar.DrenoVisivel421("dreno");
+			Conferir(Apagado(), "D423.B. O C na base nao ilumina nem atrai Yakon");
+			Fotografar("user://dbabidi-5ab-base-c.png");
+			srv.PalcoBB_Carregar421(eu, false);
+			srv.PalcoL_Forma(eu, "ssj1");
+			await Segundos(1.4);
+			Conferir(Apagado(), "D423.F. SSJ parado sem o C nao ilumina nem atrai Yakon");
+			Fotografar("user://dbabidi-5ac-forma-sem-c.png");
+			srv.PalcoBB_Carregar421(eu, true);
+			bool aviso = await Ate(() => World.Instancia?.DrenoVisivel421("aviso") == true, 3);
+			if (aviso)
+			{
+				await Segundos(0.3);
+				Fotografar("user://dbabidi-5b-yakon-aviso.png");
+			}
+			Conferir(aviso && Disse("Vou devorar o seu Ki") && srv.PalcoSY_Chefe("pui_pui") == null && srv.PalcoSY_Chefe("yakon") != null
+					 && !srv.PalcoSY_Observando("yakon") && srv.PalcoSY_Chefe("dabura") == null && srv.PalcoSY_Chefe(SagaDoBuu.Molde) == null,
+					 $"Y421.3. O Pui Pui caiu, Yakon avisa e Dabura aguarda [aviso {aviso}; ouvi: {UltimasDitas()}]");
+
+			bool viajando = await Ate(() => World.Instancia?.DrenoVisivel421("dreno") == true, 3);
+			if (viajando)
+			{
+				await Segundos(1.55);
+				bool luz = World.Instancia is { } w && Achar<Aura>(w, a => a.EnergiaDeTeste > 0) != null;
+				Conferir(luz, "D422.L. A forma ilumina a arena com a tecla C");
+				// (2026-12-17, o pedido 422) Conferir tambem a luz na posicao do chefe.
+				bool chega = World.Instancia is { } mundo && Achar<Aura>(mundo, a => a.LuzA422(3 * T) >= .60f) != null;
+				Conferir(chega, "D422.R. A forma ilumina tambem o Yakon a tres blocos");
+				viajando = srv.PalcoSY_Chefe("yakon") is { } emPe && !emPe.Corpo.Ficha.dead && World.Instancia?.DrenoVisivel421("dreno") == true;
+				Fotografar("user://dbabidi-5c-yakon-succao.png");
+			}
+			srv.PalcoSY_Bp(eu, BpDePalco);
+			bool clarao = await Ate(() => World.Instancia?.DrenoVisivel421("explosao") == true, 2);
+			if (clarao)
+			{
+				srv.PalcoT_FotografoNaCarencia(eu, SegundosDeEscudo);
+				await Segundos(0.11);
+				Fotografar("user://dbabidi-5d-yakon-explosao.png");
+			}
+			bool caiu = await Ate(() => srv.PalcoSY_Chefe("yakon") == null && Disse("Yakon cai, derrotado")
+				&& srv.PalcoSY_Chefe("dabura") == null, 5);
+			Conferir(viajando && clarao && caiu,
+					 $"Y421.4. A sobrecarga derruba o Yakon e libera o Dabura [succao {viajando}; clarao {clarao}; queda {caiu}; ouvi: {UltimasDitas()}]");
+		}
+		finally
+		{
+			srv.PalcoBB_Carregar421(eu, false);
+			srv.PalcoBB_Controle423(eu, false);
+			srv.PalcoL_Forma(eu, Jandirus.Core.Forms.Catalogo.IdBase);
+			srv.PalcoT_FotografoNaCarencia(eu, SegundosDeEscudo);
+			Zoom(ZoomDasFotos);
+		}
+		// Uma falha em Y421.4 nao pode pular os testes do Boo.
+		if (srv.PalcoSY_Chefe("yakon") is { } y) srv.PalcoBB_Fechar422(y.Corpo.Id, eu);
+	}
+
+	// (2026-12-17, o pedido 421) Conferir a cor no atlas que o motor importou, antes da iluminacao e dos efeitos do mundo.
+	private static bool MesmoQuadro421(SpriteFrames? folha, string repouso, string referencia)
+	{
+		if (folha == null || !folha.HasAnimation(repouso) || !folha.HasAnimation(referencia)
+			|| folha.GetFrameTexture(repouso, 0) is not AtlasTexture a || folha.GetFrameTexture(referencia, 0) is not AtlasTexture b
+			|| a.Atlas != b.Atlas || a.Region.Size != b.Region.Size) return false;
+		using var imagem = a.Atlas.GetImage();
+		if (imagem == null || imagem.IsEmpty()) return false;
+		for (int y = 0; y < a.Region.Size.Y; y++)
+			for (int x = 0; x < a.Region.Size.X; x++)
+			{
+				Color p = imagem.GetPixel((int)a.Region.Position.X + x, (int)a.Region.Position.Y + y);
+				Color q = imagem.GetPixel((int)b.Region.Position.X + x, (int)b.Region.Position.Y + y);
+				if (p.A != q.A || (p.A > 0 && p != q)) return false;
+			}
+		return true;
+	}
+
+	private static bool CorDaFolha421(SpriteFrames? folha, string nome, int x, int y, string rgb, int indice = 0)
+	{
+		if (folha == null || !folha.HasAnimation(nome) || folha.GetFrameCount(nome) <= indice
+			|| folha.GetFrameTexture(nome, indice) is not AtlasTexture quadro) return false;
+		using var imagem = quadro.Atlas.GetImage();
+		if (imagem == null || imagem.IsEmpty()) return false;
+		int px = (int)quadro.Region.Position.X + x, py = (int)quadro.Region.Position.Y + y;
+		string cor = imagem.GetPixel(px, py).ToHtml(false);
+		GD.Print($"[dbabidi]   cor {nome} ({x},{y}) {cor}");
+		return string.Equals(cor, rgb, StringComparison.OrdinalIgnoreCase);
+	}
+
+	// (2026-12-17, o pedido 425) Medir o sprite vestido de verdade, inclusive a escala interna da camada.
+	private static AnimatedSprite2D? Camada425(CharacterVisual v) => v.CamadasDeTeste().FirstOrDefault(c => c.Nome == "corpo").Sprite;
+
+	private static bool RetratoInteiro425()
+	{
+		if (CenaDaChegada.NaTelaDeTeste is not { } cena || Achar<CharacterVisual>(cena, v => v.FolhaDoCorpoDeTeste == FolhaDoYakon) is not { } retrato
+			|| !retrato.IsVisibleInTree() || retrato.GetParent() is not Control moldura || Camada425(retrato) is not { } corpo) return false;
+		// Quadro de frente: arte de x = 1 a 54 e y = 9 a 54, inclusive, num atlas de 56 px por pose.
+		Transform2D desenho = retrato.Transform * corpo.Transform;
+		Vector2 inicio = desenho * (corpo.Offset + new Vector2(-27, -19));
+		Vector2 fim = desenho * (corpo.Offset + new Vector2(27, 27));
+		Rect2 recorte = new(Vector2.Zero, moldura.Size);
+		return recorte.HasPoint(inicio) && recorte.HasPoint(fim) && (fim.X - inicio.X) is >= 161.9f and <= 186.4f
+			&& ((inicio + fim) * .5f).DistanceTo(new Vector2(100, 125)) < .1f;
+	}
+
+	// (2026-12-18, o pedido 431) Demon, Dabura.dmi tem 7 colunas. Direcoes sul, norte, leste, oeste intercaladas a cada passo.
+	private static bool AnimacaoDmi431(SpriteFrames? folha, string nome, int inicio, int salto, bool repete, params int[] decimos)
+	{
+		if (folha == null || !folha.HasAnimation(nome) || folha.GetFrameCount(nome) != decimos.Length) return false;
+		var modo = folha.GetAnimationLoopMode(nome);
+		if (repete ? modo != SpriteFrames.LoopMode.Linear : modo != 0) return false;
+		double velocidade = folha.GetAnimationSpeed(nome);
+		if (velocidade <= 0) return false;
+		for (int i = 0; i < decimos.Length; i++)
+		{
+			int indice = inicio + i * salto;
+			if (folha.GetFrameTexture(nome, i) is not AtlasTexture quadro
+				|| quadro.Region != new Rect2(indice % 7 * 32, indice / 7 * 32, 32, 32)
+				|| Math.Abs(folha.GetFrameDuration(nome, i) / velocidade - decimos[i] / 10.0) > 0.001) return false;
+		}
+		return true;
+	}
+
+	// (2026-12-18, o pedido 431) Comparar os 48 desenhos com a folha entregue pelo dono. Ignorar o RGB invisivel que o importador estende.
+	private static bool ArteDmi431(SpriteFrames? folha)
+	{
+		if (folha == null || !folha.HasAnimation("default_south") || folha.GetFrameTexture("default_south", 0) is not AtlasTexture q) return false;
+		using var imagem = q.Atlas.GetImage();
+		if (imagem == null || imagem.GetSize() != new Vector2I(224, 224)) return false;
+		if (imagem.IsCompressed()) imagem.Decompress();
+		ulong assinatura = 1469598103934665603UL;
+		for (int i = 0; i < 48; i++)
+		for (int y = 0; y < 32; y++)
+		for (int x = 0; x < 32; x++)
+		{
+			Color c = imagem.GetPixel(i % 7 * 32 + x, i / 7 * 32 + y);
+			assinatura = unchecked((assinatura ^ (c.A > 0 ? c.ToRgba32() : 0U)) * 1099511628211UL);
+		}
+		GD.Print($"[dbabidi]   assinatura de Demon, Dabura.dmi {assinatura:x16}");
+		return assinatura == 0xf63f86101aeda0d6UL;
+	}
+
+	private async Tarefa Dupla421(Jandirus.Server.GameServer srv, int eu, bool perfil)
+	{
+		List<int> dupla = srv.PalcoBB_Dupla421(eu, perfil);
+		try
+		{
+			bool juntos = await Ate(() => dupla.Count == 2 && FolhaNaTela(dupla[0]) == FolhaDoYakon && FolhaNaTela(dupla[1]) == FolhaDoDabura
+				&& dupla.All(id => Boneco(id) is { } b && b.IsVisibleInTree() && NoQuadro(b, 100)), 5);
+			await Segundos(0.8);
+			string pose = perfil ? "13c-dupla-perfil" : "13b-dupla-frente";
+			Fotografar($"user://dbabidi-{pose}.png");
+			Conferir(juntos, $"T9d. As duas folhas novas aparecem juntas no quadro [{pose}; {dupla.Count} corpos]");
+			if (juntos && Boneco(dupla[0]) is { } monstro && Boneco(dupla[1]) is { } reiDaFoto)
+			{
+				Vector2 local = perfil ? new Vector2(15, -18) : new Vector2(0, -20);
+				bool boca = Camada425(monstro) is { } pele && monstro.BocaDoYakon421.IsEqualApprox(pele.Position + pele.Scale * local);
+				Conferir(boca, $"Y425.3. O dreno acompanha a boca na pose {pose} [{monstro.BocaDoYakon421}]");
+				bool lado = Mathf.IsEqualApprox(reiDaFoto.PorteDeTeste, 1f) && Mathf.Abs(monstro.GlobalPosition.Y - reiDaFoto.GlobalPosition.Y) < 1f;
+				Conferir(lado, $"Y425.4. Dupla na mesma linha com o porte normal de Dabura [{pose}]");
+			}
+			if (juntos && perfil && Boneco(dupla[0]) is { } yakon)
+			{
+				var folhaY = yakon.FolhaDoCorpo;
+				bool camadas = CorDaFolha421(folhaY, "default_north", 38, 15, "469928")
+					&& CorDaFolha421(folhaY, "default_north", 23, 20, "42a9dd")
+					&& CorDaFolha421(folhaY, "default_north", 32, 20, "42a9dd")
+					&& CorDaFolha421(folhaY, "default_north", 23, 25, "091112")
+					&& CorDaFolha421(folhaY, "default_north", 28, 24, "c6e864")
+					&& CorDaFolha421(folhaY, "default_west", 31, 17, "091112")
+					&& CorDaFolha421(folhaY, "default_west", 36, 16, "c6e864");
+				Conferir(camadas, "Y421.6. A raiz do chifre cobre o ombro so de costas, com ombro por cima de perfil");
+				bool detalhes = CorDaFolha421(folhaY, "default_south", 14, 16, "c6e864")
+					&& CorDaFolha421(folhaY, "default_south", 19, 25, "091112")
+					&& CorDaFolha421(folhaY, "default_west", 36, 16, "c6e864")
+					&& CorDaFolha421(folhaY, "default_west", 21, 23, "091112")
+					&& CorDaFolha421(folhaY, "default_east", 19, 16, "c6e864")
+					&& CorDaFolha421(folhaY, "default_east", 34, 23, "091112");
+				Conferir(detalhes, "Y421.10. Espinhos curtos nos ombros e pregas ao redor do rosto na frente e nos dois perfis");
+				bool parado = folhaY != null;
+				foreach (string dir in new[] { "north", "south", "east", "west" })
+				foreach (string acao in new[] { "default_", "walk_", "attack_" })
+					parado &= MesmoQuadro421(folhaY, "default_" + dir, acao + dir) && folhaY?.GetFrameCount(acao + dir) == 1;
+				srv.PalcoBB_Costas421(dupla[0]);
+				bool virou = await Ate(() => yakon.AnimacaoDeTeste == "default_north", 2);
+				if (virou) Fotografar("user://dbabidi-13e-yakon-costas.png");
+				Conferir(parado && virou, $"Y421.7. Yakon apenas gira [parado {parado}, virou {virou}]");
+			}
+			if (juntos && perfil && Boneco(dupla[1]) is { } rei)
+			{
+				var folha = rei.FolhaDoCorpo;
+				// (2026-12-18, o pedido 431) Conferir as poses da folha original no lugar das poses exclusivas do desenho anterior.
+				string[] direcoes = ["south", "north", "east", "west"];
+				bool repouso = true, fases = true;
+				for (int i = 0; i < direcoes.Length; i++)
+				{
+					string dir = direcoes[i];
+					repouso &= AnimacaoDmi431(folha, "default_" + dir, 24 + i, 4, true, 35, 2);
+					fases &= AnimacaoDmi431(folha, "walk_" + dir, i, 4, true, 2, 2, 2, 2)
+						&& AnimacaoDmi431(folha, "attack_" + dir, 16 + i, 4, false, 1)
+						&& AnimacaoDmi431(folha, "blast_" + dir, 20 + i, 4, false, 1)
+						&& AnimacaoDmi431(folha, "flight_mov_" + dir, 38 + i, 4, true, 1);
+				}
+				Conferir(repouso, "D431.1. As quatro vistas em repouso usam os dois quadros originais por 3,5 s e 0,2 s");
+				Conferir(repouso && ArteDmi431(folha), "Y421.8. O repouso e os 48 desenhos coincidem com Demon, Dabura.dmi");
+				bool adicionais = AnimacaoDmi431(folha, "ko", 32, 1, false, 1)
+					&& AnimacaoDmi431(folha, "kb", 33, 1, false, 1, 1, 1, 1)
+					&& AnimacaoDmi431(folha, "meditate", 37, 1, true, 1)
+					&& AnimacaoDmi431(folha, "train", 42, 1, true, 1, 1, 1, 1, 1, 1);
+				Conferir(adicionais, "D431.2. Nocaute, arremesso, meditacao e treino mantem quadros e tempos do DMI");
+				bool botas = CorDaFolha421(folha, "walk_south", 17, 30, "ffffcc", 1)
+					&& CorDaFolha421(folha, "walk_south", 14, 30, "010101", 1)
+					&& CorDaFolha421(folha, "walk_south", 14, 30, "ffffcc", 3)
+					&& CorDaFolha421(folha, "walk_south", 17, 30, "010101", 3);
+				Conferir(botas, "Y421.9. As botas alternam o apoio na passada do DMI");
+				srv.PalcoBB_Golpe421(dupla[1]);
+				bool saiu = await Ate(() => rei.AnimacaoDeTeste == "attack_west", 2);
+				if (saiu)
+				{
+					await Segundos(0.06);
+					Fotografar("user://dbabidi-13d-dabura-golpe.png");
+				}
+				bool voltou = await Ate(() => rei.AnimacaoDeTeste == "default_west", 2);
+				Conferir(fases && saiu && voltou, $"Y421.5. Passo, golpe, disparo e voo do Dabura acompanham o DMI [fases {fases}, golpe {saiu}, volta {voltou}]");
+			}
+		}
+		finally { srv.PalcoGN_TirarOsSeis(dupla); }
+	}
+
 	/// <summary>As reguas da tela nos quatro da foto -- a ordem e a do palco: Pui Pui, Dabura, Babidi, e o Demon comum.</summary>
 	private void OsTresNaTela(List<int> tres)
 	{
 		CharacterVisual? puiPui = Boneco(tres[0]), dabura = Boneco(tres[1]), babidi = Boneco(tres[2]), comum = Boneco(tres[3]);
 		Conferir(puiPui?.FolhaDoCorpoDeTeste == FolhaDoPuiPui && dabura?.FolhaDoCorpoDeTeste == FolhaDoDabura && babidi?.FolhaDoCorpoDeTeste == FolhaDoBabidi,
-				 "T9a. AS TRES FOLHAS NA TELA: o Pui Pui (`Aliens/Alien 6`), o Dabura (`Demons/Demon - Form 1`) e o Babidi (`Misc/Babidi`) "
+				 "T9a. AS TRES FOLHAS NA TELA: o Pui Pui (`Aliens/Alien 6`), o Dabura (`Capangas421/Dabura`) e o Babidi (`Misc/Babidi`) "
 				 + $"[{Arquivo(puiPui?.FolhaDoCorpoDeTeste)}, {Arquivo(dabura?.FolhaDoCorpoDeTeste)}, {Arquivo(babidi?.FolhaDoCorpoDeTeste)}]");
 
 		bool? Cabelo(CharacterVisual? v) => v?.TemCabeloVisivelDeTeste;
 		Conferir(new[] { puiPui, dabura, babidi }.All(v => v != null && !v.TemCabeloVisivelDeTeste),
 				 $"T9b. OS TRES CARECAS NA TELA [cabelo na tela: Pui Pui {Cabelo(puiPui)}, Dabura {Cabelo(dabura)}, Babidi {Cabelo(babidi)}]");
 
-		// O CONTRA-EXEMPLO E A PROVA DE QUE A REGUA VE OLHO QUANDO HA: o Demon comum veste a MESMA folha do Dabura, tirada da lista da raca no
-		// catalogo e nao do indice reservado -- e nele a camada de olhos de gente esta acesa
+		// A lista da raca ainda traz o Demon comum com a folha original e os olhos de gente.
 		bool? Olhos(CharacterVisual? v) => v?.OlhosVisiveisDeTeste;
 		Conferir(new[] { puiPui, dabura, babidi }.All(v => v != null && !v.OlhosVisiveisDeTeste)
-				 && comum?.FolhaDoCorpoDeTeste == FolhaDoDabura && Olhos(comum) == true,
-				 "T9c. OS TRES SEM OS OLHOS DE GENTE POR CIMA -- e o Demon comum, com a MESMA folha do Dabura (a da lista da raca Demon), COM eles: o "
-				 + "indice reservado e o que separa O Dabura de um Demon de mesma folha "
+				 && comum?.FolhaDoCorpoDeTeste == FolhaDoDemonComum && Olhos(comum) == true,
+				 "T9c. OS TRES SEM OS OLHOS DE GENTE POR CIMA e o Demon comum na folha original da raca, COM olhos "
 				 + $"[olhos na tela: Pui Pui {Olhos(puiPui)}, Dabura {Olhos(dabura)}, Babidi {Olhos(babidi)}; Demon comum {Olhos(comum)}, na folha "
 				 + $"{Arquivo(comum?.FolhaDoCorpoDeTeste)}]");
 	}

@@ -35,9 +35,8 @@ namespace Jandirus.Server;
 ///     quatro portas (inventar, trocar o tipo, ajustar, confirmar). E, na familia 5, os outros dois
 ///     pedidos do mesmo dia: a carga do raio FICA NA MAO ate o segundo aperto (o "sai sozinho" e quem
 ///     o dispensa, sem zerar a carga) e o grito do disparo e o que o jogador escreveu.
-///  9. QUEM NUNCA CANSA NAO VENDE FOLEGO (dono, 2026-10-19): o Majin (vivo ou morto) e o androide de energia infinita nao
-///     ligam o folego nem sobem o degrau dele (os dois RENDEM ponto), tem o fato que a tela le, e desligam o folego de uma
-///     tecnica de antes da regra; o Humano, o androide de absorcao e o Humano MORTO (a regra e da raca) compram como sempre.
+///  9. (2026-12-18, o pedido 448) Quem gasta vigor pode vender folego. O Majin passou a gastar e o androide perpetuo
+///     continua sem gastar. Uma tecnica de antes pode deixar de consumir vigor mesmo depois de o corpo ganhar o motor.
 /// =========================================================================
 ///
 /// ============================ CHAMA O CODIGO DE PRODUCAO ============================
@@ -1399,7 +1398,7 @@ public sealed partial class GameServer
 	/// com 4 pontos gastos (o folego so RENDE: sem saldo o piso o recusaria por outro motivo, e a regua ficaria verde por
 	/// acidente) e pede o folego pelo funil de producao (`ca_comprar`, o texto que o clique manda). O Humano e o androide de
 	/// ABSORCAO sao os controles: os dois cansam, e compram. O Humano MORTO tambem compra -- a regra e da raca (o dono escolheu):
-	/// ele revive, e a tecnica volta a cobrar --, e o Majin morto continua sem.
+	/// ele revive, e a tecnica volta a cobrar --, e o Majin morto tambem cansa.
 	/// </summary>
 	private void QuemNuncaCansaNaoVendeFolego()
 	{
@@ -1440,13 +1439,21 @@ public sealed partial class GameServer
 			AfirmarTc("(controle) o androide de ABSORCAO cansa (a pergunta e o vigor, nao a raca): ele liga o folego e ganha os 2",
 					  absorcao.Mesa is { UsaStamina: true, Gasto: 2 } && !TemOFato(absorcao), Mesa(absorcao, falas));
 
-			// ---------------------------------------------------------------- quem nunca cansa
-			ServerPlayer majin = Inventor("Incansavel", p => p.Race = p.Ficha.Race = "Majin");
+			// (2026-12-18, o pedido 448) O vigor do Majin agora e um custo real.
+			ServerPlayer majin = Inventor("Rosa", p => p.Race = p.Ficha.Race = "Majin");
 			falas = Pedir(majin, Compra.StaminaLigar);
-			AfirmarTc("**O MAJIN NAO LIGA O FOLEGO**: o vigor dele nunca sai do cheio, a mesa RECUSA dizendo por que e os 4 pontos ficam gastos",
-					  Recusou(majin, falas), Mesa(majin, falas));
-			AfirmarTc("**O MAJIN TEM O FATO DO VIGOR INFINITO** (`Fatos.VigorInfinito`: e por ele que a tela some com a caixinha)",
-					  TemOFato(majin));
+			AfirmarTc("**O MAJIN LIGA O FOLEGO** e recebe os pontos de quem cansa",
+					  majin.Mesa is { UsaStamina: true, Gasto: 2 } && !Disse(falas, TecnicaCustomizada.SemFolegoPraVender), Mesa(majin, falas));
+			AfirmarTc("**O MAJIN NAO TEM O FATO DO VIGOR INFINITO**. A escolha continua visivel", !TemOFato(majin));
+			ServerPlayer misto = Inventor("Rosa com Motor", p =>
+			{
+				p.Race = p.Ficha.Race = Jandirus.Core.Races.BioAndroids.Raca;
+				p.Ficha.bio_dna_infinito = true;
+				p.Ficha.bio_racas_dna = ["Android", "Majin"];
+			});
+			falas = Pedir(misto, Compra.StaminaLigar);
+			AfirmarTc("O DNA Majin deixa o bio com motor gastar vigor e recuperar os dois pontos",
+					  misto.Mesa is { UsaStamina: true, Gasto: 2 } && !TemOFato(misto), Mesa(misto, falas));
 
 			ServerPlayer infinito = Inventor("Motor Perpetuo", p => Androide(p, infinito: true));
 			falas = Pedir(infinito, Compra.StaminaLigar);
@@ -1454,8 +1461,7 @@ public sealed partial class GameServer
 					  Recusou(infinito, falas), Mesa(infinito, falas));
 			AfirmarTc("**O ANDROIDE DE ENERGIA INFINITA TEM O FATO** do vigor infinito", TemOFato(infinito));
 
-			// O MORTO COMUM (o dono, 2026-10-19: *"só as raças com vigor infinito perdem a opção de fôlego"*): o vigor dele trava no cheio
-			// enquanto esta morto, mas ele revive e a tecnica volta a cobrar -- ele LIGA o folego, e nao tem o fato.
+			// (2026-12-18, o pedido 448) Mortos comuns ainda gastam vigor.
 			ServerPlayer morto = Inventor("Defunto Suado", p => p.Ficha.dead = true);
 			falas = Pedir(morto, Compra.StaminaLigar);
 			AfirmarTc("**O HUMANO MORTO LIGA O FOLEGO** (a regra e da raca: ele revive, e a tecnica volta a cobrar), e nao tem o fato",
@@ -1472,19 +1478,19 @@ public sealed partial class GameServer
 			}
 			finally { Jandirus.Core.Stats.Nutricao.MortoComoRacaDeTeste = false; }
 
-			// O MAJIN MORTO: a raca e a mesma, vivo ou fantasma -- continua sem o folego
+			// O MAJIN MORTO tambem gasta vigor
 			ServerPlayer fantasma = Inventor("Fantasma Rosa", p => { p.Race = p.Ficha.Race = "Majin"; p.Ficha.dead = true; });
 			falas = Pedir(fantasma, Compra.StaminaLigar);
-			AfirmarTc("**O MAJIN MORTO TAMBEM NAO LIGA O FOLEGO** (a raca e a mesma vivo ou fantasma), e tem o fato",
-					  Recusou(fantasma, falas) && TemOFato(fantasma), Mesa(fantasma, falas));
+			AfirmarTc("**O MAJIN MORTO TAMBEM LIGA O FOLEGO** e nao tem o fato",
+					  fantasma.Mesa is { UsaStamina: true, Gasto: 2 } && !TemOFato(fantasma), Mesa(fantasma, falas));
 
-			// O CONTRA-EXEMPLO: a mesa sem a porta do folego vende ao Majin -- a mesma regua reprova
+			// (2026-12-18, o pedido 448) No defeito injetado a mesa vende ate ao androide que nunca cansa.
 			TecnicaCustomizada.FolegoSemPortaoDeTeste = true;
 			try
 			{
-				falas = Pedir(majin, Compra.StaminaLigar);
-				AfirmarTc("(defeito injetado: a mesa vende folego a quem nunca cansa) o Majin liga o folego e embolsa os 2 -- a mesma regua REPROVA",
-						  !Recusou(majin, falas) && majin.Mesa is { UsaStamina: true, Gasto: 2 }, Mesa(majin, falas));
+				falas = Pedir(infinito, Compra.StaminaLigar);
+				AfirmarTc("(defeito injetado: a mesa vende folego a quem nunca cansa) o androide liga o folego e recebe os 2",
+						  !Recusou(infinito, falas) && infinito.Mesa is { UsaStamina: true, Gasto: 2 }, Mesa(infinito, falas));
 			}
 			finally { TecnicaCustomizada.FolegoSemPortaoDeTeste = false; }
 
@@ -1494,15 +1500,15 @@ public sealed partial class GameServer
 			antiga.PorTipo(TipoDeProjetil.Blast);
 			for (int i = 0; i < 4; i++) antiga.Aplicar(Compra.DanoMais, 0, out _);
 			antiga.Aplicar(Compra.StaminaLigar, 0, out _);
-			majin.Customizadas.Add(antiga);
-			EditarTecnica(majin, "2");
-			falas = Pedir(majin, Compra.StaminaMais);
+			infinito.Customizadas.Add(antiga);
+			EditarTecnica(infinito, "2");
+			falas = Pedir(infinito, Compra.StaminaMais);
 			AfirmarTc("**NEM SOBE O DEGRAU DO FOLEGO** de uma tecnica que ja o gastava (de antes da regra): o degrau tambem rende, e e recusado",
-					  majin.Mesa is { Id: 2, UsaStamina: true, Gasto: 2 } && Math.Abs(majin.Mesa.CustoStamina - 1) < 1e-9
-					  && Disse(falas, TecnicaCustomizada.SemFolegoPraVender), Mesa(majin, falas));
-			falas = Pedir(majin, Compra.StaminaDesligar);
+					  infinito.Mesa is { Id: 2, UsaStamina: true, Gasto: 2 } && Math.Abs(infinito.Mesa.CustoStamina - 1) < 1e-9
+					  && Disse(falas, TecnicaCustomizada.SemFolegoPraVender), Mesa(infinito, falas));
+			falas = Pedir(infinito, Compra.StaminaDesligar);
 			AfirmarTc("...mas DESLIGA-LO continua aberto (cobra os 2 de volta): quem tem a tecnica de antes pode desfaze-la",
-					  majin.Mesa is { Id: 2, UsaStamina: false, Gasto: 4 }, Mesa(majin, falas));
+					  infinito.Mesa is { Id: 2, UsaStamina: false, Gasto: 4 }, Mesa(infinito, falas));
 		}
 		finally
 		{
@@ -1513,13 +1519,14 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// (robo `--diagmesa`) O CORPO LOGADO VIRA MAJIN, ou volta a Humano -- o campo que a mesa pergunta
+	/// (2026-12-18, o pedido 448) O robo testa Humano, Majin e androide com motor usando a mesma pergunta da mesa
 	/// (`Nutricao.VigorInfinitoDaRaca`). O fato chega a tela pelo tique dos fatos, como em jogo. Falso = o corpo nao existe.
 	/// </summary>
-	internal bool MajinNaMesaDeBancada(int id, bool majin)
+	internal bool CorpoNaMesa448(int id, string raca)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return false;
-		pl.Race = pl.Ficha.Race = majin ? "Majin" : "Human";
+		pl.Race = pl.Ficha.Race = raca;
+		pl.Ficha.AndroideInfinito = raca == "Android";
 		return true;
 	}
 }

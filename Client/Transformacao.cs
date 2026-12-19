@@ -98,7 +98,9 @@ public partial class Transformacao : Node2D
 	/// COMO CHAMAR ESTA CENA NUM AVISO DE LOG. `_cena.Forma` e o id quando ha forma; sem forma ele e
 	/// vazio, e ai o nome e "furia" -- o unico caso que existe hoje. Serve so pra prosa de diagnostico.
 	/// </summary>
-	private string NomeDaCena() => _cena.Forma.Length > 0 ? _cena.Forma : "furia";
+	// (2026-12-16, o pedido 403) Uma evolucao de corpo sem FormaDef, com tema de transformacao.
+	private bool DemonEvoluindo => ReferenceEquals(_cena, Cinematicas.EvolucaoDoDemon);
+	private string NomeDaCena() => DemonEvoluindo ? "evolucao do Demon" : _cena.Forma.Length > 0 ? _cena.Forma : "furia";
 
 	// ============================ DUAS CORES, E ANTES ERA UMA SO ============================
 	// Era um `_cor` unico, tirado da `FormaDef.Aura`, e ele pintava a chama, o contorno do sprite,
@@ -1030,7 +1032,7 @@ public partial class Transformacao : Node2D
 		// ==============================================================================================
 		if (_cena.Musica.Length > 0)
 			AudioDirector.Instance?.Musica($"res://Assets/Sounds/Music/{_cena.Musica}",
-										   _forma == null ? AudioDirector.Camada.Raiva
+										   _forma == null && !DemonEvoluindo ? AudioDirector.Camada.Raiva
 														  : AudioDirector.Camada.Transformacao,
 										   $"cinematica `{NomeDaCena()}` comecou");
 	}
@@ -1436,6 +1438,213 @@ public partial class Transformacao : Node2D
 		return soma > 0 ? soma / fps : 1.0;
 	}
 
+	// (2026-12-16, o pedido 406) O ceu usa TocarTempestade, tal qual a estreia do SSJ1.
+	// O vento e as pedras ficam no chao. A aura aos 16 s acelera a espiral.
+	internal static (int Alcance, int Fase) AmbienteDoDemon(double t) =>
+		t < 0 || t >= Cinematicas.EvolucaoDoDemon.SegundosPreso ? (0, 0) : t < 16 ? (9, 1) : (10, 2);
+
+	// A queda sorteada continua onde caiu se estiver dentro da tomada. O ceu do SSJ1 nao usa este ajuste.
+	internal static Vector2 EnquadrarRaioDoDemon(Vector2 queda, Vector2 centro, Vector2 tela, float zoom, float minimo, int ordem)
+	{
+		if (zoom <= 0 || tela.X <= 0 || tela.Y <= 0) return queda;
+		Vector2 ponto = centro + queda * zoom;
+		float faixa = Cutscene.AlturaDaFaixa + 24;
+		if (ponto.X >= 36 && ponto.X <= tela.X - 36 && ponto.Y >= faixa && ponto.Y <= tela.Y - faixa) return queda;
+		int lado = ordem % 2 == 0 ? -1 : 1;
+		float espaco = (lado > 0 ? tela.X - centro.X : centro.X) / zoom;
+		float distancia = Math.Clamp(espaco * (0.52f + 0.23f * Math.Abs(queda.Normalized().Y)), minimo, Cinematicas.RaioDoTremorCheio);
+		return new Vector2(lado * distancia, 0);
+	}
+
+	// A boca do funil se alarga com a altura. As curvas de tras escurecem enquanto as da frente pegam luz.
+	// A fase e local. Interromper uma cena nao altera outra.
+	private const string VentoDoDemon = """
+		shader_type canvas_item;
+		render_mode unshaded, blend_add;
+		uniform vec4 cor : source_color;
+		uniform float idade = 0.0;
+		uniform float fase = 0.0;
+
+		void fragment() {
+			float h = 1.0 - UV.y;
+			float tempo = idade * 13.0 + fase;
+			float eixo = h * (0.12 * sin(tempo * 0.6 + 4.0 * h) + 0.17 * sin(fase));
+			float raio = 0.09 + 0.58 * pow(h, 1.6);
+			float x = UV.x * 2.0 - 1.0 - eixo;
+			float mascara = smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.63, 0.99, h));
+			float ar = 0.0;
+			float borda = 0.0;
+			for (int i = 0; i < 3; i++) {
+				float f = float(i);
+				float a = h * (13.5 + 1.2 * f) - tempo + 2.0944 * f + 0.33 * sin(6.0 * h + fase);
+				float frente = 0.5 + 0.5 * cos(a);
+				float dist = abs(x - raio * (1.0 + f * 0.12) * sin(a));
+				float fio = 0.028 + 0.056 * frente;
+				float brilho = (0.18 + 0.82 * frente) * (1.0 - 0.24 * f);
+				borda += brilho * (1.0 - smoothstep(fio * 0.25, fio, dist));
+				ar += brilho * (1.0 - smoothstep(0.0, fio * 3.4, dist));
+			}
+			vec3 tom = mix(cor.rgb, vec3(1.0, 0.91, 1.0), min(borda, 1.0) * 0.67);
+			COLOR = vec4(tom, COLOR.a * mascara * min(borda * 0.91 + ar * 0.39, 1.0));
+		}
+		""";
+
+	private static Shader? _ventoDoDemon;
+	private static ImageTexture? _quadDoDemon;
+	private static ImageTexture QuadDoDemon()
+	{
+		if (_quadDoDemon != null) return _quadDoDemon;
+		Image img = Image.CreateEmpty(32, 64, false, Image.Format.Rgba8);
+		img.Fill(Colors.White);
+		return _quadDoDemon = ImageTexture.CreateFromImage(img);
+	}
+
+	private static ShaderMaterial TintaDoVentoDoDemon(Color cor, float fase)
+	{
+		_ventoDoDemon ??= new Shader { Code = VentoDoDemon };
+		var tinta = new ShaderMaterial { Shader = _ventoDoDemon };
+		tinta.SetShaderParameter("cor", cor);
+		tinta.SetShaderParameter("fase", fase);
+		return tinta;
+	}
+
+	private readonly record struct Rajada(Node2D No, ShaderMaterial Tinta, Vector2I Celula, double Inicio);
+	private readonly List<Rajada> _rajadas = [];
+
+	private void RajadaDoDemon(Vector2 onde, Vector2I celula, bool surto, double atraso, float tamanho)
+	{
+		float escala = tamanho * (0.92f + 0.14f * GD.Randf()) * (surto ? 1.13f : 1);
+		Color cor = _corAura.Lerp(new Color("d2acff"), surto ? 0.85f : 0.71f);
+		var raiz = new Node2D { Position = onde, Visible = false, ZIndex = -1, ZAsRelative = false, Scale = Vector2.One * escala };
+		var tinta = TintaDoVentoDoDemon(cor, GD.Randf() * Mathf.Tau);
+		raiz.AddChild(new Sprite2D
+		{
+			Texture = QuadDoDemon(), Material = tinta, Position = new Vector2(0, -28), Scale = new Vector2(1.75f, 1),
+		});
+		raiz.AddChild(new Sprite2D
+		{
+			Texture = Fogo.Radial(24), Scale = new Vector2(1, 0.36f),
+			Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add, LightMode = CanvasItemMaterial.LightModeEnum.Unshaded },
+			Modulate = new Color(cor.R, cor.G, cor.B, 0.3f),
+		});
+		_chaoRaiz.AddChild(raiz);
+		_ocupadas.Add(celula);
+		_rajadas.Add(new(raiz, tinta, celula, _t + atraso));
+	}
+
+	private void PedraDoDemon(Vector2I off, Vector2 onde)
+	{
+		if (_framesDaPedra is not { } folha) return;
+		var pedra = new AnimatedSprite2D
+		{
+			SpriteFrames = folha, Animation = "default", Visible = false, Position = onde,
+			ZIndex = -1, ZAsRelative = false, TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+		};
+		_pedrasRaiz.AddChild(pedra);
+		_ocupadas.Add(off);
+		double vida = VidaMinima + GD.Randf() * (VidaMaxima - VidaMinima);
+		_pedras.Add(new PedraViva(pedra, off, _t, _t + vida));
+	}
+
+	// O chao inteiro e medido pelo plano aberto. No close a faixa de 3 a 10 tiles pode ficar TODA fora da tela.
+	// Por isso tambem ha uma frente junto do Demon. Os pontos continuam no mundo depois que a camera muda.
+	private void FrenteDoDemon(ZoneCollision? mapa, int segundo, bool surto)
+	{
+		const int T = ZoneCollision.TileSize;
+		float zoom = Math.Max(1, _alvo.GetCanvasTransform().Scale.X);
+		Vector2 meia = GetViewportRect().Size * 0.5f;
+		float largura = Math.Clamp((meia.X - 16) / zoom - 20, 50, 128);
+		float altura = Math.Max(22, (meia.Y - Cutscene.AlturaDaFaixa - 8) / zoom);
+		float tamanho = Math.Clamp(altura / 51, 0.65f, 1);
+		Vector2 centro = _alvo.GlobalPosition;
+		int lado = segundo % 2 == 0 ? 1 : -1;
+		float distancia = Mathf.Lerp(Math.Min(60, largura), largura, GD.Randf());
+		float baseDoVento = altura * (0.35f + 0.5f * GD.Randf());
+		for (int i = 0; i < 8; i++)
+		{
+			// Rodar os lados e as fileiras quando uma pedra, uma parede ou o vento anterior ocupa o ponto.
+			float dx = (i < 4 ? -lado : lado) * ((i & 2) == 0 ? distancia : distancia > 77 ? 58 : largura);
+			float dy = (i & 1) == 0 ? baseDoVento : baseDoVento - T;
+			Vector2 onde = centro + new Vector2(dx, dy);
+			int tx = Mathf.FloorToInt(onde.X / T), ty = Mathf.FloorToInt(onde.Y / T);
+			Vector2I off = new Vector2I(tx, ty) - _celulaDoChao;
+			if (_ocupadas.Contains(off) || EhParedeDoChaoSolto(mapa, tx, ty)) continue;
+			RajadaDoDemon(onde, off, surto, 0.01, tamanho);
+			break;
+		}
+
+		// As pedras da frente ocupam os intervalos ao redor dos pes. A figura e a aura ficam livres.
+		if (segundo % 3 != 0) return;
+		for (int i = 0; i < 4; i++)
+		{
+			int x = (i % 2 == 0 ? lado : -lado) * (i < 2 ? 1 : 3);
+			int y = i >= 2 || segundo % 2 == 0 ? -1 : 1;
+			Vector2I off = new(x, y);
+			int tx = _celulaDoChao.X + x, ty = _celulaDoChao.Y + y;
+			if (_ocupadas.Contains(off) || EhParedeDoChaoSolto(mapa, tx, ty)) continue;
+			PedraDoDemon(off, new Vector2((tx + 0.5f) * T, (ty + 0.5f) * T));
+			break;
+		}
+	}
+
+	private void ChaoDoDemon()
+	{
+		const double vidaDoVento = 1.82;
+		var (alcance, fase) = AmbienteDoDemon(_t);
+		bool surto = fase == 2;
+		for (int i = _rajadas.Count - 1; i >= 0; i--)
+		{
+			var r = _rajadas[i];
+			double idade = _t - r.Inicio;
+			if (alcance == 0 || idade >= vidaDoVento)
+			{
+				r.No.QueueFree();
+				_ocupadas.Remove(r.Celula);
+				_rajadas.RemoveAt(i);
+				continue;
+			}
+			if (idade < 0) continue;
+			r.No.Visible = true;
+			float f = (float)(idade / vidaDoVento);
+			r.Tinta.SetShaderParameter("idade", (float)(idade + 0.4 * Math.Clamp(_t - 16, 0, idade)));
+			float luz = Math.Min(1, Math.Min(f * 5, (1 - f) * 3));
+			r.No.Modulate = new Color(1, 1, 1, luz);
+		}
+		if (_t < _proximaPedra || alcance == 0 || _tilesEmVolta.Length == 0) return;
+		int segundo = (int)_t;
+		_proximaPedra = segundo + 1;
+		bool ventoDistante = true;
+		int alvo = (int)Math.Ceiling(_alvoDePedras * Math.Min(1, _proximaPedra / EnchimentoMaximo) * 0.5);
+		const int T = ZoneCollision.TileSize;
+		ZoneCollision? mapa = Mundo()?.Colisao;
+		FrenteDoDemon(mapa, segundo, surto);
+		for (int i = 0; i < _tilesEmVolta.Length && (ventoDistante || _pedras.Count < alvo); i++)
+		{
+			// O vento continua a distancia, inclusive para quem assiste de fora.
+			int j = GD.RandRange(i, _tilesEmVolta.Length - 1);
+			(_tilesEmVolta[i], _tilesEmVolta[j]) = (_tilesEmVolta[j], _tilesEmVolta[i]);
+			Vector2I off = _tilesEmVolta[i];
+			int distancia = Math.Max(Math.Abs(off.X), Math.Abs(off.Y));
+			if (distancia < 3 || distancia > alcance || _ocupadas.Contains(off)) continue;
+			int tx = _celulaDoChao.X + off.X, ty = _celulaDoChao.Y + off.Y;
+			if (EhParedeDoChaoSolto(mapa, tx, ty)) continue;
+			var onde = new Vector2((tx + 0.5f) * T, (ty + 0.5f) * T);
+			if (ventoDistante)
+			{
+				RajadaDoDemon(onde, off, surto, GD.Randf() * 0.48, 0.8f);
+				ventoDistante = false;
+				continue;
+			}
+			if (GD.Randf() < (surto ? 0.06f : 0.05f)) PedraDoDemon(off, onde);
+		}
+	}
+
+	internal static bool VentoDoDemonDeTeste()
+	{
+		var ar = TintaDoVentoDoDemon(Colors.White, 1);
+		return ar.Shader?.Code == VentoDoDemon && ar.GetShaderParameter("fase").AsSingle() == 1;
+	}
+
 	/// <summary>
 	/// FAZ NASCER, ACENDE E RECOLHE AS PEDRAS. Roda por quadro, junto com o resto da cena.
 	///
@@ -1454,7 +1663,8 @@ public partial class Transformacao : Node2D
 	{
 		// O GATE E DA CENA E VEM DO CORE: `OChaoSeSolta` e falso so na linha do Oozaru, e por pedido
 		// do dono (*"oozaru n tem esse efeito de rocks nem de particulas"*). Ver a propriedade la.
-		if (_cena.OChaoSeSolta)
+		if (DemonEvoluindo) ChaoDoDemon();
+		else if (_cena.OChaoSeSolta)
 			while (_pedras.Count < _alvoDePedras && _t >= _proximaPedra)
 			{
 				_proximaPedra += _intervaloDePedra;
@@ -2521,7 +2731,12 @@ public partial class Transformacao : Node2D
 		// cinematica chamando o sistema de ESTRAGO DE CENARIO pra fazer enfeite. A `PoeiraDeEstrago`
 		// continua inteira e em uso no combate; o que morreu foi a chamada daqui.
 		// ============================================================================
-		if (b.Faz.HasFlag(Efeito.AnelDeChoque)) Anel();
+		if (b.Faz.HasFlag(Efeito.AnelDeChoque))
+		{
+			// (2026-12-16, o pedido 403) Dois diametros, 512 e 256 px, no mesmo instante da virada.
+			if (DemonEvoluindo) Anel(b.Faz.HasFlag(Efeito.Assumir) ? 4f : 8f);
+			else Anel();
+		}
 		Pedaco("o anel de choque");
 
 		if (b.Faz.HasFlag(Efeito.DescargaNoCeu)) Descarga();
@@ -2734,6 +2949,11 @@ public partial class Transformacao : Node2D
 	/// </summary>
 	private void Assumir()
 	{
+		if (DemonEvoluindo)
+		{
+			_auraT = -1;
+			_auraPivo.Visible = false;
+		}
 		// ============================ QUEM ACENDEU, APAGA -- E APAGA AQUI ============================
 		// O dono: "ele vai virar o oozaru e nesse momento a aura desativa". Nao ha um
 		// `Efeito.ApagarAura` porque nao precisa haver: a aura base e um EMPRESTIMO que dura da
@@ -2869,6 +3089,15 @@ public partial class Transformacao : Node2D
 	/// <summary>Esta cena ainda esta rodando? DERIVADO do <see cref="_fim"/>, pela mesma razao do
 	/// <see cref="AcabouDeTeste"/>.</summary>
 	public bool Rodando => _fim == FimDaCena.Rodando;
+
+	// (2026-12-16, o pedido 403) Soltar tambem ao cancelar antes dos 28 s. Libera a camera, a pose e a entrada do jogador.
+	internal void InterromperEvolucaoDoDemon()
+	{
+		if (!Rodando || !DemonEvoluindo) return;
+		_fim = FimDaCena.FormaMudou;
+		Soltar();
+		QueueFree();
+	}
 
 	/// <summary>
 	/// (2026-10-16) QUANTO FALTA PRA VIRADA desta cena, em segundos do relogio dela -- zero se ja virou. E por ele que o `World` escolhe,
@@ -3290,11 +3519,11 @@ public partial class Transformacao : Node2D
 	/// SEMITRANSPARENTE de proposito. Opaco ele vira um disco no chao; a 0,75 ele le como deslocamento
 	/// de ar, que e o que a onda do DM (`createShockwavemisc`) contava.
 	/// </summary>
-	private void Anel()
+	private void Anel(float raio = RaioDoAnelEmTiles)
 	{
 		AneisDeTeste++;
 		Vector2 pes = _alvo.GlobalPosition + new Vector2(0, MoveRules.FeetOffsetY);
-		CombatFx.Onda(_chaoRaiz, pes, RaioDoAnelEmTiles * ZoneCollision.TileSize,
+		CombatFx.Onda(_chaoRaiz, pes, raio * ZoneCollision.TileSize,
 					  new Color(_corAura.R, _corAura.G, _corAura.B, 0.75f), duracao: 0.5);
 	}
 
@@ -3357,7 +3586,7 @@ public partial class Transformacao : Node2D
 	// O dono: *"o ssj1 na cinematica da primeira vez, deveria fazer raios cairem durante TODA a
 	// cinematica na regiao q o personagem esta se transformando"*.
 	//
-	// QUEM RESPONDE "esta cena?" E O CORE, numa linha (`Cinematica.OCeuDescarrega`): so o `ssj1` e so
+	// (2026-12-16, o pedido 406) O Core escolhe a estreia do SSJ1 e a evolucao do Demon, nas duas so
 	// a versao cheia. O tocador nao sabe o nome de forma nenhuma, e nao e ele que decide quando a
 	// estreia acontece -- essa e a mesma divisao que o `OChaoSeSolta` e o `PiscaCabelo` ja usam.
 	//
@@ -3463,6 +3692,15 @@ public partial class Transformacao : Node2D
 			float d = _mioloDaTempestade
 					+ GD.Randf() * (Cinematicas.RaioDoTremorCheio - _mioloDaTempestade);
 			Vector2 onde = _centroDaTempestade + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * d;
+
+			// (2026-12-16, o pedido 406) Quando o close corta a queda, traze-la para a lateral livre do mesmo plano.
+			if (DemonEvoluindo && _souEu)
+			{
+				Transform2D tela = GetCanvasTransform();
+				Vector2 centro = tela * _centroDaTempestade;
+				onde = _centroDaTempestade + EnquadrarRaioDoDemon(onde - _centroDaTempestade, centro, GetViewportRect().Size,
+					tela.Scale.X, _mioloDaTempestade, RaiosDaEstreiaDeTeste);
+			}
 
 			_pontosDeRaio.Add(onde);
 			Cair(onde);
@@ -3614,6 +3852,7 @@ public partial class Transformacao : Node2D
 		"chargeaura" => Trilha.CargaInicio,
 		"roar" => Trilha.Rugido,
 		"rockmoving" => Trilha.PedrasRolando,
+		"aura" => Trilha.AuraDaEvolucao,
 		"dash" => Trilha.Dash,
 
 		// ============================ OS DOIS QUE ENTRARAM COM O ENCHIMENTO DAS CENAS LONGAS ============================
@@ -3666,7 +3905,7 @@ public partial class Transformacao : Node2D
 	{
 		var vistos = new HashSet<string>(StringComparer.Ordinal);
 		Cinematica[] cenas = [.. Cinematicas.Todas, Cinematicas.Furia, Cinematicas.Fusao,
-							  Cinematicas.BioSemiPerfeito, Cinematicas.BioPerfeito, Cinematicas.BioSsj2];
+							  Cinematicas.BioSemiPerfeito, Cinematicas.BioPerfeito, Cinematicas.BioSsj2, Cinematicas.EvolucaoDoDemon];
 		foreach (Cinematica cena in cenas)
 			foreach (Beat beat in cena.Beats)
 				if (beat.Som.Length > 0 && CaminhoDoSom(beat.Som) is { Length: > 0 } caminho && vistos.Add(caminho))

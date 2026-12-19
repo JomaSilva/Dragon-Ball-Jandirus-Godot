@@ -145,6 +145,7 @@
     {
       "id": "freeza_namek",
       "nome": "Freeza em Namek",
+      "nave": { "nome": "Nave do Freeza", "arte": "res://Assets/Sprites/Saga429/nave-freeza.tres", "pixelX": -112 },
       "planeta": "Namek",
       "gatilhoBp": 20000,
       "gatilhoNoPlaneta": true,
@@ -160,7 +161,7 @@
       "anuncioDoUltimato": "FREEZA vai destruir {planeta}: uma DEATH BALL cresce sobre ele, e nada o atinge enquanto ela cresce!",
       "anuncioDaVitoria": "FREEZA FOI DERROTADO EM NAMEK! As Esferas do Dragao estao seguras!",
       "chefes": [
-        { "molde": "cui", "diasMin": 7, "diasMax": 7, "recompensa": 100,
+        { "molde": "cui", "aoLadoDaNave": true, "diasMin": 7, "diasMax": 7, "recompensa": 100,
           "anuncioDaChegada": "A nave do Freeza pousou em Namek! CUI, um soldado de elite, desembarca com o exército do Freeza -- e eles procuram as Esferas do Dragão.",
           "anuncioDaQueda": "Cui cai, derrotado. Pelo scouter, o Freeza ouviu tudo... As FORÇAS ESPECIAIS GINYU estão chegando em Namek!" },
         { "molde": "guldo", "recompensa": 100, "chegaQuandoCair": "cui", "segundosAposAQueda": 180, "chegaDePod": true,
@@ -178,7 +179,7 @@
         { "molde": "ginyu", "recompensa": 100, "chegaQuandoCair": "cui", "segundosAposAQueda": 180, "chegaDePod": true, "podAoLadoDe": "guldo",
           "observaAteCair": "jeice", "anuncioAoEntrarNaLuta": "Capitão Ginyu: -- Então vocês derrotaram os meus homens... Agora o Capitão Ginyu luta pessoalmente!",
           "anuncioDaQueda": "O CAPITÃO GINYU FOI DERROTADO! Agora o próprio Freeza vai entrar na luta..." },
-        { "molde": "freeza_namek", "recompensa": 100, "chegaQuandoCair": "ginyu", "segundosAposAQueda": 180,
+        { "molde": "freeza_namek", "aoLadoDaNave": true, "recompensa": 100, "chegaQuandoCair": "ginyu", "segundosAposAQueda": 180,
           "anuncioDaChegada": "Freeza chegou a Namek atras das Esferas do Dragao! Os Namekuseijins estao em perigo!",
           "anuncioDaQueda": "O corpo de Freeza se desfaz sobre a terra verde de Namek." }
       ],
@@ -223,20 +224,23 @@
       "anuncioDoMarco": "A nave do mago BABIDI pousou na Terra! Dentro dela, uma presença maligna e ancestral começa a despertar... Algo terrível acontecerá em {dias} dias.",
       "anuncioDiario": "A presenca maligna fica mais forte a cada dia... {dias} dia(s) restante(s).",
       "anuncioDaVitoria": "MAJIN BOO FOI DESTRUIDO! A paz retorna a Terra... por enquanto.",
-      "nave": { "nome": "Nave do Babidi", "arte": "res://Assets/Sprites/Misc/Objects/Technology/Puran Ship.tres", "pixelX": -29 },
-      "_nave": "(2026-11-13, o pedido 232) A NAVE DO BABIDI -- o dono: 'quando a saga boo comecar esses inimigos vao aparecer primeiro perto da nave do babidi'; perguntado, a arte e a 'Puran Ship' e ela aparece 'No aviso dos 7 dias'. Aparece no disparo do marco, num lugar sorteado de terra firme da Terra, e fica ate o elo acabar; nao se quebra nem se leva (Server/GameServer.NaveDaSaga.cs). 'pixelX' -29 centra a arte de 90 px sobre a celula de 32.",
+      "nave": { "nome": "Nave do Babidi", "arte": "res://Assets/Sprites/Capangas421/NaveBabidi.tres", "pixelX": -29 },
+      "_nave": "(2026-12-17, o pedido 421) A nave da saga aparece no aviso dos sete dias. Os 90 px da folha ficam centrados com pixelX -29.",
       "chefes": [
         { "molde": "pui_pui", "diasMin": 7, "diasMax": 7, "recompensa": 100, "aoLadoDaNave": true,
-          "anuncioDaChegada": "PUI PUI e DABURA, o Rei dos Demônios, saem da nave do Babidi! Eles lutam um de cada vez -- e toda a energia da luta alimenta o selo do Majin Boo.",
+          "anuncioDaChegada": "Pui Pui desafia o primeiro guerreiro que entrou na nave de Babidi! A gravidade do planeta é 10× a da Terra.",
           "anuncioDaQueda": "Pui Pui cai, derrotado." },
-        { "molde": "dabura", "diasMin": 7, "diasMax": 7, "recompensa": 100, "aoLadoDaNave": true, "observaAteCair": "pui_pui",
-          "anuncioAoEntrarNaLuta": "Dabura: -- O Pui Pui caiu? Inútil... Agora quem luta é o Rei dos Demônios!",
+        { "molde": "yakon", "diasMin": 7, "diasMax": 7, "recompensa": 100, "aoLadoDaNave": true, "observaAteCair": "pui_pui",
+          "anuncioAoEntrarNaLuta": "Yakon: Vou devorar o seu Ki!",
+          "anuncioDaQueda": "Yakon cai, derrotado." },
+        { "molde": "dabura", "diasMin": 7, "diasMax": 7, "recompensa": 100, "aoLadoDaNave": true, "observaAteCair": "yakon",
+          "anuncioAoEntrarNaLuta": "Dabura: O Yakon caiu? Inútil... Agora quem luta é o Rei dos Demônios!",
           "anuncioDaQueda": "DABURA FOI DERROTADO! A energia da luta escorre pra dentro da nave do Babidi... e o selo do MAJIN BOO começa a se quebrar!" },
         { "molde": "majin_boo", "recompensa": 100, "aoLadoDaNave": true, "chegaQuandoCair": "dabura", "segundosAposAQueda": 10,
           "anuncioDaChegada": "O selo foi quebrado... MAJIN BOO despertou na Terra! Ele vaga pelo planeta -- e só ataca quem mexer com ele.",
           "anuncioDaQueda": "Majin Boo explode em fumaca rosa e some." }
       ],
-      "_chefes": "(2026-11-13, o pedido 232) A SAGA MAJIN MELHORADA -- o dono: 'antes de enfrentar o majin boo tera a luta contra pui pui, dabura etc ... quando a saga boo comecar esses inimigos vao aparecer primeiro perto da nave do babidi, e ao derrota-los o majin boo desperta como fat boo e comeca a saga de vdd'; perguntado: 'Um de cada vez'. Passados os 7 dias o Pui Pui e o Dabura saem da nave ('aoLadoDaNave'); o Pui Pui luta e o Dabura observa ao lado dela ('observaAteCair'); caido o Dabura, o Boo desperta ali 10 segundos depois ('chegaQuandoCair', escolha minha o prazo) e a saga segue como era. O Babidi nao e chefe do elo: ele anda atras do Fat Boo ate a divisao (Server/GameServer.Babidi.cs).",
+      "_chefes": "(2026-12-17, o pedido 421) Apos 7 dias, lutam Pui Pui, Yakon e Dabura, nessa ordem. A queda do rei desperta o Boo apos 10 segundos.",
       "_nota": "BEV_M4_TRIGGER_BP 1,5B, BEV_M4_DAYS 7, BEV_BUU_BP 30B."
     }
   ],
@@ -776,16 +780,18 @@
       "id": "animal_galinha",
       "nome": "Galinha",
       "tipo": "animal",
-      "bpMin": 10, "bpMax": 10,
+      "bpMin": 1, "bpMax": 1,
       "animal": { "folha": "Animal Chicken", "bravo": false, "carne": 1, "peso": 4 },
       "inteligencia": 0, "agressividade": 30, "coragem": 10, "furia": 0,
-      "_nota": "OS ANIMAIS (dono, 2026-10-10; `Core/Npc/Animais.cs` e `GameServer.Animais.cs`). Tipo proprio ('animal'): nasce pela FAUNA do planeta, em volta de quem esta la -- nunca pelo povoamento nem pelas sagas. A FORCA E FIXA: 'bpMin' = 'bpMax' (10 a 100; 'bpRelativo' e recusado no boot). O bloco 'animal': 'folha' = a arte (uma das `Animais.Folhas`), 'bravo' = ataca quem chega perto (false = manso: nunca ataca, corre de quem bate), 'carne' = quantos pedacos a carcaca da, 'peso' = quao comum a especie e no sorteio. 'inteligencia' 0 = nunca apara nem para pra reunir ki; 'coragem' = com quanta vida o bravo recua; 'furia' = o quanto o golpe dele sai pesado. Sem 'racas', sem skills, sem formas: bicho nao e gente."
+      "_nota": "(2026-12-18, o pedido 429) Fauna com BP fixo de 1 a 50. bpMin = bpMax, sem bpRelativo. Ver Core/Npc/Animais.cs e GameServer.Animais.cs.",
+      "_fauna": "A fauna nasce perto dos visitantes, fora do povoamento e das sagas. Nao tem raca, skills nem formas. Inteligencia 0 desativa a defesa e a carga de ki.",
+      "_animal": "folha = arte, bravo = ataca (manso foge), carne = por carcaca, peso = chance no sorteio, coragem = quando recua, furia = peso do golpe."
     },
     {
       "id": "animal_sapo",
       "nome": "Sapo",
       "tipo": "animal",
-      "bpMin": 10, "bpMax": 10,
+      "bpMin": 1, "bpMax": 1,
       "animal": { "folha": "Animal, Frog", "bravo": false, "carne": 1, "peso": 2 },
       "inteligencia": 0, "agressividade": 30, "coragem": 10, "furia": 0
     },
@@ -801,7 +807,7 @@
       "id": "animal_tartaruga",
       "nome": "Tartaruga",
       "tipo": "animal",
-      "bpMin": 20, "bpMax": 20,
+      "bpMin": 2, "bpMax": 2,
       "animal": { "folha": "Turtle", "bravo": false, "carne": 1, "peso": 1 },
       "inteligencia": 0, "agressividade": 30, "coragem": 10, "furia": 0
     },
@@ -809,7 +815,7 @@
       "id": "animal_vaca",
       "nome": "Vaca",
       "tipo": "animal",
-      "bpMin": 25, "bpMax": 25,
+      "bpMin": 5, "bpMax": 5,
       "animal": { "folha": "Animal Cow", "bravo": false, "carne": 3, "peso": 3 },
       "inteligencia": 0, "agressividade": 30, "coragem": 10, "furia": 0
     },
@@ -825,7 +831,7 @@
       "id": "animal_lobo",
       "nome": "Lobo",
       "tipo": "animal",
-      "bpMin": 50, "bpMax": 50,
+      "bpMin": 10, "bpMax": 10,
       "animal": { "folha": "Wolf", "bravo": true, "carne": 2, "peso": 3 },
       "inteligencia": 0, "agressividade": 70, "coragem": 85, "furia": 45
     },
@@ -833,7 +839,7 @@
       "id": "animal_dino",
       "nome": "Dinossauro",
       "tipo": "animal",
-      "bpMin": 80, "bpMax": 80,
+      "bpMin": 25, "bpMax": 25,
       "animal": { "folha": "Animal DinoBird", "bravo": true, "carne": 3, "peso": 1.5 },
       "inteligencia": 0, "agressividade": 75, "coragem": 95, "furia": 60
     },
@@ -841,9 +847,26 @@
       "id": "animal_leao",
       "nome": "Leão",
       "tipo": "animal",
-      "bpMin": 100, "bpMax": 100,
+      "bpMin": 10, "bpMax": 10,
       "animal": { "folha": "Animal Lion", "bravo": true, "carne": 3, "peso": 1 },
       "inteligencia": 0, "agressividade": 80, "coragem": 100, "furia": 70
+    },
+
+    {
+      "id": "animal_trex",
+      "nome": "T-Rex",
+      "tipo": "animal",
+      "bpMin": 50, "bpMax": 50,
+      "animal": { "folha": "TRex", "bravo": true, "carne": 3, "peso": 1 },
+      "inteligencia": 0, "agressividade": 80, "coragem": 100, "furia": 70
+    },
+    {
+      "id": "animal_triceratops",
+      "nome": "Tricerátops",
+      "tipo": "animal",
+      "bpMin": 35, "bpMax": 35,
+      "animal": { "folha": "Triceratops", "bravo": false, "carne": 3, "peso": 1 },
+      "inteligencia": 0, "agressividade": 0, "coragem": 10, "furia": 0
     },
 
     {
@@ -1476,6 +1499,64 @@
     },
 
     {
+      "id": "mecha_freeza",
+      "nome": "Mecha Freeza",
+      "tipo": "chefe",
+      "racas": ["Frost Demon"],
+      "classe": "Mutant Frost Demon",
+      "formas": ["frost5"],
+      "repouso": "frost5",
+      "marcosBase": 6,
+      "marcosPorDecada": 2.0,
+      "dadas": [
+        "/datum/skill/ki/Ki_Wave",
+        "/datum/skill/rank/Death_Beam",
+        "/datum/skill/rank/DeathBall",
+        "/datum/skill/ki/Afterimage"
+      ],
+      "vocacao": ["/datum/skill/tree/Mind", "/datum/skill/tree/Spirit", "/datum/skill/tree/Body"],
+      "nivelDasSkills": 70,
+      "escadaAutomatica": false,
+      "maestria": 100,
+      "ascendePorDecisao": false,
+      "inteligencia": 85,
+      "agressividade": 75,
+      "coragem": 95,
+      "furia": 80,
+      "estagios": [{"nome": "Mecha", "bp": 8000000, "corpo": "Changling - Mecha"}],
+      "_429": "(2026-12-18, o pedido 429) Forma unica. A revanche usa o BP final de Namek guardado na vitoria."
+    },
+
+    {
+      "id": "king_cold",
+      "nome": "King Cold",
+      "tipo": "chefe",
+      "racas": ["Frost Demon"],
+      "classe": "Mutant Frost Demon",
+      "formas": ["frost5"],
+      "repouso": "frost5",
+      "marcosBase": 6,
+      "marcosPorDecada": 2.0,
+      "dadas": [
+        "/datum/skill/ki/Ki_Wave",
+        "/datum/skill/rank/Death_Beam",
+        "/datum/skill/rank/DeathBall",
+        "/datum/skill/ki/Afterimage"
+      ],
+      "vocacao": ["/datum/skill/tree/Mind", "/datum/skill/tree/Spirit", "/datum/skill/tree/Body"],
+      "nivelDasSkills": 70,
+      "escadaAutomatica": false,
+      "maestria": 100,
+      "ascendePorDecisao": false,
+      "inteligencia": 85,
+      "agressividade": 75,
+      "coragem": 95,
+      "furia": 80,
+      "estagios": [{"nome": "Forma 2", "bp": 7600000, "corpo": "Changling - Form 2"}],
+      "_429": "(2026-12-18, o pedido 429) Forma unica. A revanche usa o BP final de Namek guardado na vitoria."
+    },
+
+    {
       "id": "freeza_namek",
       "nome": "Freeza",
       "tipo": "chefe",
@@ -1667,6 +1748,29 @@
     },
 
     {
+      "id": "yakon",
+      "nome": "Yakon",
+      "tipo": "chefe",
+      "racas": ["Alien"],
+      "generos": ["Male"],
+      "corpo": "Yakon",
+      "cabelo": "Bald",
+      "_aparencia": "(2026-12-17, o pedido 421) A folha do Yakon ja tem rosto e garras. O corpo de 56 px fica centrado pelos pes.",
+      "escadaAutomatica": false,
+      "ascendePorDecisao": false,
+      "marcosBase": 7,
+      "marcosPorDecada": 2.1,
+      "dadas": ["/datum/skill/ki/Afterimage"],
+      "vocacao": ["/datum/skill/tree/Body", "/datum/skill/tree/Spirit"],
+      "nivelDasSkills": 80,
+      "inteligencia": 70,
+      "agressividade": 90,
+      "coragem": 90,
+      "furia": 75,
+      "estagios": [{ "bp": 3000000000 }]
+    },
+
+    {
       "id": "dabura",
       "nome": "Dabura",
       "tipo": "chefe",
@@ -1674,7 +1778,7 @@
       "generos": ["Male"],
       "corpo": "Dabura",
       "cabelo": "Bald",
-      "_aparencia": "(2026-11-13, o pedido 232) O dono: 'e do dabura [Demons/Demon - Form 1.png]' -- a folha num indice reservado (`Npc.CapangasDoBabidi`). Ela tambem e um corpo da raca Demon no catalogo; o indice reservado e o que deixa O Dabura sem os olhos de gente por cima (cairiam acima dos olhos verdes dele). Sem `roupa` (a folha ja vem vestida) e de `cabelo` Bald (a raca Demon sortearia um penteado). A raca Demon e escolha minha: o Rei dos Demonios.",
+      "_aparencia": "(2026-12-17, o pedido 421) A capa, o rosto e a roupa do rei estao na folha exclusiva, sem alterar o Demon jogavel.",
       "escadaAutomatica": false,
       "ascendePorDecisao": false,
       "marcosBase": 8,
@@ -1687,7 +1791,7 @@
       "coragem": 95,
       "furia": 70,
       "estagios": [{ "bp": 5000000000 }],
-      "_nota": "(2026-11-13, o pedido 232) 5 bilhoes de BP: o dono, 'dabura tem o mesmo poder do cell super perfeito' (o ultimo degrau do `cell`; a bancada `--babiditeste` confere os dois numeros). Observa o Pui Pui lutar ao lado da nave e entra quando ele cai; caido o Dabura, o Majin Boo desperta. O resto da ficha e a do Cell (escolha minha)."
+      "_nota": "(2026-12-17, o pedido 421) 5 bilhoes de BP, como o Cell super perfeito. O Dabura luta depois do Yakon. Quando cai, o Majin Boo desperta."
     },
 
     {

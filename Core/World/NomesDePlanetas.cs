@@ -42,6 +42,8 @@ public sealed class NomeDePlaneta
 
 	/// <summary>O primeiro jogador a pisar neste mundo (so mundo GERADO), e a assinatura dele.</summary>
 	public string Descobridor = "";
+	// (2026-12-16, o pedido 412) A ordem do historico se mantem mesmo se o nome mudar.
+	public long DescobertoEm;
 	public string AssinaturaDoDescobridor = "";
 
 	// (2026-12-15, o pedido 394) So no registro de Vampa. Sem fase, o primeiro encontro ainda e na base. -1 guarda a derrota ate o wipe.

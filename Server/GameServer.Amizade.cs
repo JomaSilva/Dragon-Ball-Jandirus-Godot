@@ -1,6 +1,7 @@
 using Godot;
 using Jandirus.Core.Items;
 using Jandirus.Core.Npc;
+using Jandirus.Core.Races;
 using Jandirus.Core.Stats;
 using Jandirus.Core.Tech;
 using Jandirus.Core.World;
@@ -54,8 +55,11 @@ public sealed partial class GameServer
 	/// (`Amizade.MoldeRecrutavel`: so o comum), vivo, sem posse, sem ser copia de ninguem -- e ainda nao e aliado de alguem, nem (2026-12-08,
 	/// pedido 320) o rival de alguem: o corpo do rival tem o menu dele (`GameServer.Rival.cs`), sem presente, sem recrutar.
 	/// </summary>
-	private bool HabitanteDeAmizade(ServerPlayer o) =>
-		EhNpcDoMundo(o) && o.Papel is { Pacifico: true } papel && Amizade.MoldeRecrutavel(papel.Molde.Id)
+	private bool HabitanteDeAmizade(ServerPlayer o) => MoradorDisponivel(o) && !EhDoPovoDaCidade(o);
+
+	// (2026-12-15, o pedido 398) O molde da cidade copia o cidadao, mas tem id proprio para cada mundo.
+	private bool MoradorDisponivel(ServerPlayer o) =>
+		EhNpcDoMundo(o) && o.Papel is { Pacifico: true } papel && (Amizade.MoldeRecrutavel(papel.Molde.Id) || EhDoPovoDaCidade(o))
 		&& o.CerebroDaPosse == null && o.DonoDoClone == 0 && !o.Ficha.dead && !_companheiros.ContainsKey(o.Id)
 		&& !_corposDosRivais.ContainsKey(o.Id);
 
@@ -66,7 +70,7 @@ public sealed partial class GameServer
 		float perto = float.MaxValue;
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
 		{
-			if (o == pl || o.Ficha.KO || !AoAlcanceDaTeclaE(pl, o) || !HabitanteDeAmizade(o)) continue;
+			if (o == pl || o.Ficha.KO || !AoAlcanceDaTeclaE(pl, o) || !MoradorDisponivel(o)) continue;
 			float d = (o.Pos - pl.Pos).LengthSquared;
 			if (d >= perto) continue;
 			perto = d;
@@ -88,19 +92,25 @@ public sealed partial class GameServer
 	/// Quem o clique da tecla E acha. Primeiro o que esta no alcance de sempre. Se ninguem, o corpo que o apontador
 	/// mostrou, ainda dentro da <see cref="Amizade.FolgaDoMenuAberto"/>: o menu ja estava aberto e ele deu um passo.
 	/// </summary>
-	private ServerPlayer? HabitanteDoClique(ServerPlayer pl)
+	private ServerPlayer? MoradorDoClique(ServerPlayer pl)
 	{
 		if (HabitanteDaConversa(pl) is { } perto) return perto;
 		if (MenuAbertoSemFolgaDeTeste) return null;
 		if (!_divinoApontado.TryGetValue(pl.Id, out (ServerPlayer Quem, int Corpo, string Tipo) visto)
 			|| !ReferenceEquals(visto.Quem, pl)) return null;
-		if (visto.Tipo is not (Amizade.TipoDoHabitante or Amizade.TipoDoAmigo)) return null;
-		if (!_players.TryGetValue(visto.Corpo, out ServerPlayer? npc) || npc.Ficha.KO || !HabitanteDeAmizade(npc)) return null;
+		if (!MenuDeMorador(visto.Tipo)) return null;
+		if (!_players.TryGetValue(visto.Corpo, out ServerPlayer? npc) || npc.Ficha.KO || !MoradorDisponivel(npc)) return null;
 		float folga = Interacoes.Alcance + Amizade.FolgaDoMenuAberto;
 		return npc.Zone.Hash == pl.Zone.Hash
 			&& Math.Abs(npc.Pos.X - pl.Pos.X) <= folga
 			&& Math.Abs(npc.Pos.Y - pl.Pos.Y) <= folga ? npc : null;
 	}
+
+	// (2026-12-15, o pedido 398) Presente, recrutamento e rivalidade ainda exigem o habitante de amizade, inclusive pelo verbo direto.
+	private ServerPlayer? HabitanteDoClique(ServerPlayer pl) =>
+		MoradorDoClique(pl) is { } npc && !EhDoPovoDaCidade(npc) ? npc : null;
+
+	private static bool MenuDeMorador(string tipo) => tipo is Amizade.TipoDoHabitante or Amizade.TipoDoAmigo or Amizade.TipoDoPovo;
 
 	// (2026-12-15, o pedido 387) No clique ainda precisa ser dele, de pe e ao alcance. A folga e so pro corpo que o menu mostrou.
 	private ServerPlayer? CompanheiroDoTreino(ServerPlayer pl, bool clique)
@@ -143,6 +153,7 @@ public sealed partial class GameServer
 		if (parceiro != null && (npc == null || (parceiro.Pos - pl.Pos).LengthSquared < (npc.Pos - pl.Pos).LengthSquared))
 			return (parceiro.Id, Amizade.TipoDoCompanheiro, parceiro.Name);
 		if (npc == null) return (0, "", "");
+		if (EhDoPovoDaCidade(npc)) return (npc.Id, Amizade.TipoDoPovo, npc.Name);
 		return (npc.Id, Amizade.Cheio(LacoDe(npc, pl)) ? Amizade.TipoDoAmigo : Amizade.TipoDoHabitante, npc.Name);
 	}
 
@@ -294,6 +305,8 @@ public sealed partial class GameServer
 		/// tem); e a barra dele de antes do treino, que volta em todo fim (`EncerrarOTreinoDeAmizade`).
 		/// </summary>
 		public double Alvo, BarraAntes = PoderEmUso.Cheio;
+		// (2026-12-15, o pedido 399) So para a recompensa deste treino se a trava atingiu o jogador.
+		public Fighter.CargaDeTreino? CargaNaQueda;
 	}
 
 	/// <summary>Os treinos em curso, pelo id do HABITANTE (o ramo dele no `TicarUmCorpo` pergunta por aqui).</summary>
@@ -342,7 +355,7 @@ public sealed partial class GameServer
 		if (MestreDe(pl) != null) { Avisar(pl, "você já está no meio de uma luta com eles."); return; }
 		if (EstaFundido(pl.Id) || pl.NomeDeFusao.Length > 0) { Avisar(pl, "desfaça a fusão antes: o treino é de um contra um."); return; }
 		if (PrensadoPelaGravidade(pl)) { Avisar(pl, "você mal se aguenta de pé nesta gravidade: não há como treinar assim."); return; }
-		if ((parceiro ?? HabitanteDoClique(pl)) is not { } npc) { Avisar(pl, "não há nenhum habitante ao seu lado pra treinar."); return; }
+		if ((parceiro ?? MoradorDoClique(pl)) is not { } npc) { Avisar(pl, "não há nenhum habitante ao seu lado pra treinar."); return; }
 
 		// O companheiro sem molde nao e um hostil. Quem decide se ja tem alvo e a ordem do dono.
 		bool ocupado = _companheiros.TryGetValue(npc.Id, out CompanheiroSolto? solto) ? solto.Presa != 0 : PresaDoNpc(npc) != null;
@@ -531,11 +544,11 @@ public sealed partial class GameServer
 	/// duration"*. O BP de `Amizade.SegundosDeTreinoDaRecompensa` de treino AQUI (os mesmos passes do `Treinar`, com a gravidade, o teto e o
 	/// banco de cada um -- quem nao pode treinar no lugar nao ganha), e o estado INSPIRADO, que o `Treinar` le (`Inspiracao`).
 	/// </summary>
-	private void PagarOTreinoDeAmizade(ServerPlayer p)
+	private void PagarOTreinoDeAmizade(ServerPlayer p, Fighter.CargaDeTreino? carga)
 	{
 		double antes = p.Ficha.BP;
 		int passes = (int)Math.Round(Amizade.SegundosDeTreinoDaRecompensa / SegundosPorFicha);
-		for (int i = 0; i < passes; i++) p.Ficha.TrainGain(_rng, 6.0 / (1 + Math.Log(2)));   // o fator do passe do T, o mesmo do `Treinar`
+		for (int i = 0; i < passes; i++) p.Ficha.TrainGain(_rng, 6.0 / (1 + Math.Log(2)), carga);   // o fator do passe do T, o mesmo do `Treinar`
 		p.Ficha.inspirado_ate = NowMs() + (long)(Amizade.MinutosDoInspirado * 60_000);
 		MandarFicha(p);
 		Avisar(p, $"o treino rendeu {p.Ficha.BP - antes:N0} de BP -- e você está INSPIRADO: treino {Amizade.MultiplicadorDoInspirado:0.#}x por "
@@ -543,7 +556,8 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>(2026-10-27, o pedido 124b) O fator do estado INSPIRADO no passe do treino (`Treinar`): o multiplicador enquanto dura, 1 fora dele.</summary>
-	private double Inspiracao(ServerPlayer pl) => pl.Ficha.inspirado_ate > NowMs() ? Amizade.MultiplicadorDoInspirado : 1;
+	private double Inspiracao(ServerPlayer pl) =>
+		pl.Ficha.inspirado_ate > NowMs() && !ReservaComRival417(pl, NowMs()) ? Amizade.MultiplicadorDoInspirado : 1;
 
 	private void EncerrarOTreinoDeAmizade(TreinoDeAmizade t, FimDoTreinoDeAmizade fim)
 	{
@@ -583,7 +597,7 @@ public sealed partial class GameServer
 		// `FimDaLutaDeRival`. O pagamento do treino logo abaixo e o mesmo.
 		bool deRival = vale && jogadorNoMundo && npcNoMundo && EhORivalDe(n, p);
 		if (deRival) FimDaLutaDeRival(p, n, fim);
-		else if (vale && jogadorNoMundo && npcNoMundo && !t.ComCompanheiro && LacoNovo(n, p) is { } l)
+		else if (vale && jogadorNoMundo && npcNoMundo && !t.ComCompanheiro && !EhDoPovoDaCidade(n) && LacoNovo(n, p) is { } l)
 		{
 			Amizade.VirarODia(l, DiaDoMundo);
 			bool estavaCheio = Amizade.Cheio(l);
@@ -593,7 +607,7 @@ public sealed partial class GameServer
 			Avisar(p, $"o treino com {n.Name} acabou. Amizade {l.Pontos:0}/{Amizade.Cheia:0} (+{ganho:0.#}).");
 			if (!estavaCheio && Amizade.Cheio(l)) AvisarQueConfia(p, n);
 		}
-		if (vale && jogadorNoMundo && npcNoMundo) PagarOTreinoDeAmizade(p);   // (2026-10-27) o pedido 124b
+		if (vale && jogadorNoMundo && npcNoMundo) PagarOTreinoDeAmizade(p, t.CargaNaQueda);   // (2026-10-27) o pedido 124b
 		else if (jogadorNoMundo)
 			Avisar(p, fim switch
 			{
@@ -713,4 +727,157 @@ public sealed partial class GameServer
 
 	/// <summary>DEFEITO INJETADO (bancada `--aliadosteste`): a vaga reciclada herda os lacos de amizade do personagem que saiu.</summary>
 	internal static bool AmizadeHerdaAVagaDeTeste;
+
+#if DEBUG
+	// (2026-12-15, o pedido 397) Rodar os cenarios no servidor da bancada com os mesmos comandos do jogador.
+	private int _ok397, _falhas397;
+
+	private void Afirmar397(string nome, bool cond, string detalhe = "")
+	{
+		if (cond) { _ok397++; GD.Print($"[correcoes]   OK    {nome}   [{detalhe}]"); }
+		else { _falhas397++; GD.PrintErr($"[correcoes]   FALHA {nome}   [{detalhe}]"); }
+	}
+
+	private void RodarCorrecoes397()
+	{
+		_ok397 = _falhas397 = 0;
+		try
+		{
+			ConferirLingua398();
+			ConferirGravidade399();
+		}
+		catch (Exception e) { Afirmar397("execucao dos cenarios", false, e.ToString()); }
+		GD.Print($"[correcoes] ================ {_ok397} OK, {_falhas397} FALHA(S) ================");
+	}
+
+	// (2026-12-15, o pedido 398) Pousar onde nasce um povo de verdade e usar os verbos da tecla E.
+	private void ConferirLingua398()
+	{
+		if (MundoCivilizadoDeTeste() is not { } mundo) { Afirmar397("L398.0. ha um mundo com cidade", false); return; }
+		var zona = ZoneKey.Procedural(mundo.Planeta.Nome, mundo.Planeta.Seed);
+		bool jaEstava = MapaDaZona(zona) != null;
+		var aluno = ForjarComSkills("bancada do idioma", new Vec2(0, 0), 50_000);
+		var escuta = EscutaDeEscolhas;
+		var dado = DadoDaLinguaDoNpcDeTeste;
+		ServerPlayer? npc = null;
+		try
+		{
+			aluno.Ficha.GravMastered = 100;
+			if (!CvPousar(aluno, mundo.Planeta) || (npc = ZoneList(zona.Hash).FirstOrDefault(EhDoPovoDaCidade)) == null)
+			{
+				Afirmar397("L398.0. ha moradores ao pousar", false);
+				return;
+			}
+			aluno.Pos = npc.Pos;
+			var menu = HabitanteAoAlcance(aluno);
+			var acoes = Interacoes.De(menu.Tipo);
+			Afirmar397("L398.1. o menu do morador gerado oferece apenas aprender a lingua e treinar",
+				menu.Corpo == npc.Id && acoes.Length == 2 && acoes.Any(a => a.Verbo == Linguas.VerboPedirAoNpc)
+				&& acoes.Any(a => a.Verbo == Amizade.VerboTreinar), $"{menu.Tipo} em {mundo.Planeta.Nome}");
+			_divinoApontado[aluno.Id] = (aluno, menu.Corpo, menu.Tipo);
+			var escolhas = new List<(int Quem, string Verbo, List<string> Itens)>();
+			EscutaDeEscolhas = escolhas;
+			string idioma = RacaProcedural.NomeDoMundo(mundo.Planeta.Seed);
+			string rotulo = Linguas.Rotulo(idioma);
+			DadoDaLinguaDoNpcDeTeste = 0;
+			Verbo(aluno, Linguas.VerboPedirAoNpc, "");
+			Verbo(aluno, Linguas.VerboPedirAoNpc, rotulo);
+			Verbo(aluno, Linguas.VerboPedirAoNpc, "");
+			Afirmar397("L398.2. o pedido ensina a nativa do mundo e nao oferece a mesma licao duas vezes",
+				escolhas.Count == 2 && escolhas[0].Itens is [var opcao] && opcao == rotulo && escolhas[1].Itens.Count == 0
+				&& aluno.Ficha.LinguasEnsinadas.Contains(idioma) && Linguas.Maestria(aluno.Ficha, idioma) >= Linguas.BonusDoEnsino, idioma);
+
+			IgualarPoder(aluno, npc);
+			Verbo(aluno, Amizade.VerboTreinar, "");
+			bool abriu = TreinoDeAmizadeDe(aluno)?.Npc == npc && HabitanteAoAlcance(aluno).Tipo == Amizade.TipoEmTreino;
+			Verbo(aluno, Amizade.VerboParar, "");
+			Afirmar397("L398.3. o visitante inicia o treino com o morador e pode parar", abriu && TreinoDeAmizadeDe(aluno) == null);
+			Afirmar397("L398.4. o verbo direto de presente, recrutamento ou rivalidade nao alcanca o povo",
+				HabitanteDoClique(aluno) == null && !HabitanteDeAmizade(npc));
+		}
+		finally
+		{
+			EscutaDeEscolhas = escuta;
+			DadoDaLinguaDoNpcDeTeste = dado;
+			if (TreinoDeAmizadeDe(aluno) is { } treino) EncerrarOTreinoDeAmizade(treino, FimDoTreinoDeAmizade.Parou);
+			if (npc != null) _folegoDoTreino.Remove((aluno.Id, npc.Id));
+			_divinoApontado.Remove(aluno.Id);
+			RemoverNpc(aluno);
+			if (!jaEstava && MapaDaZona(zona) != null) DescarregarOMundoGerado(zona.Hash);
+		}
+	}
+
+	// (2026-12-15, o pedido 399) A mesma luta com e sem queda. A trava deve desligar sem apagar a carga da recompensa.
+	private void ConferirGravidade399()
+	{
+		var pos = ChaoDaAmizade(ZonaDaBancadaDeProjetil);
+		var dono = ForjarJogadorDeAliado("Bancada399", 0, pos, 5000);
+		var n = NascerHabitante("cidadao", pos);
+		var g = new GravidadeDaObra { Trava = true, Range = 2 };
+		var maquina = new Obra { Id = _nextId++, Tipo = "Gravity", Gravidade = g, Aparafusada = true, X = pos.X, Y = pos.Y };
+		maquina.PorZona(dono.Zone);
+		try
+		{
+			if (n == null) { Afirmar397("G399.0. montagem do rival", false); return; }
+			_noChao.Add(maquina);
+			var f = dono.Ficha;
+			var r = new Jandirus.Core.Npc.RivalDeTreino { Nome = n.Name, Raca = n.Race, Razao = 1, BpAtual = n.Ficha.BP };
+			f.Rival = r;
+			_corposDosRivais[n.Id] = new CorpoDeRival { Dono = dono.Assinatura, Registro = r, Corpo = n };
+			f.Planetgrav = 1;
+			f.GravMastered = 2;
+			f.weight_cap_hw = 1_000_000_000;
+			f.Weighted = f.weight_cap_hw / 4;
+			double Luta(double campo, ServerPlayer? cai, bool fora = false)
+			{
+				dono.Pos = n.Pos = pos;
+				g.Grav = 0;
+				LerOsCampos();
+				f.BP = 5000;
+				f.stamina = f.maxstamina;
+				f.BPBuffer = f.inspirado_ate = 0;
+				f.WeightTick();
+				f.Statify();
+				IgualarPoder(dono, n);
+				TreinarComORival(dono);
+				if (TreinoDeAmizadeDe(dono) is not { } t) return -1;
+				if (fora) dono.Pos = pos + new Jandirus.Core.World.Vec2(128, 0);
+				g.Grav = campo;
+				LerOsCampos();
+				f.WeightTick();
+				if (f.gravmult != (fora ? 0 : campo) || n.Ficha.gravmult != campo) return -2;
+				if (cai == null) n.Ficha.HP = 40;
+				else cai.Combate.Nocautear(30);
+				f.WeightTick();
+				JulgarOTreinoDeAmizade(t);
+				if (TreinoDeAmizadeDe(dono) != null || f.inspirado_ate <= NowMs() || f.KO || n.Ficha.KO) return -3;
+				if (cai != null && (g.Grav != 0 || f.gravmult != 0 || f.weight != 1)) return -4;
+				return f.BP - 5000;
+			}
+
+			double normal = Luta(0, null), pesado = Luta(3, null);
+			double rival = Luta(3, n), jogador = Luta(3, dono), excesso = Luta(9, n), externo = Luta(3, n, true);
+			Afirmar397("G399.1. o rival cai, desliga a maquina e o BP ainda inclui o campo e o peso da luta",
+				pesado > normal && normal > 0 && Math.Abs(rival - pesado) < 1e-6, $"normal {normal}, pesado {pesado}, pago {rival}");
+			Afirmar397("G399.2. o jogador cai e recebe a mesma recompensa do treino ate metade da vida",
+				pesado > 0 && Math.Abs(jogador - pesado) < 1e-6, $"pesado {pesado}, pago {jogador}");
+			Afirmar397("G399.3. a carga excessiva continua sem pagar mesmo depois que o campo desliga", excesso == 0, $"pago {excesso}");
+			Afirmar397("G399.4. o jogador fora da camara nao ganha o multiplicador de quem caiu dentro",
+				normal > 0 && Math.Abs(externo - normal) < 1e-6, $"normal {normal}, pago {externo}");
+		}
+		finally
+		{
+			if (TreinoDeAmizadeDe(dono) is { } aberto) EncerrarOTreinoDeAmizade(aberto, FimDoTreinoDeAmizade.Parou);
+			_noChao.Remove(maquina);
+			LerOsCampos();
+			if (n != null)
+			{
+				_folegoDoTreino.Remove((dono.Id, n.Id));
+				_corposDosRivais.Remove(n.Id);
+				RemoverNpc(n);
+			}
+			RemoverNpc(dono);
+		}
+	}
+#endif
 }

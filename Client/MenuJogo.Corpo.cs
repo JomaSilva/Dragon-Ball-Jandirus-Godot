@@ -127,6 +127,22 @@ public partial class MenuJogo
 			cartaoDoBoneco.SizeFlagsVertical = Control.SizeFlags.Fill;
 		}
 		esquerda.AddChild(BonecoEmDobro());
+		// (2026-12-18, o pedido 448) A paleta fica junto da silhueta. A tela principal toma o foco, inclusive com o menu destacado.
+		if (Jandirus.Core.Races.BioAndroids.EhBio(GameClient.Instance?.Atributos.Raca))
+		{
+			var paleta = new Button { Name = "CoresBio448", Text = "Cores do Bio", CustomMinimumSize = new Vector2(0, 34) };
+			paleta.Pressed += () =>
+			{
+				if (World.Instancia?.MeuBio448() == null)
+				{
+					Chat.Sistema("As cores só podem ser alteradas no seu próprio corpo de Bio-Androide.");
+					return;
+				}
+				Fechar();
+				TelaDeCoresBio448.Instancia?.Abrir();
+			};
+			esquerda.AddChild(paleta);
+		}
 		Nota("cada região na cor da vida do próprio membro; roxo é o que foi arrancado.", esquerda);
 
 		var direita = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };

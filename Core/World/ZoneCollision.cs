@@ -17,6 +17,9 @@ public sealed class ZoneCollision
 	public int Width { get; }
 	public int Height { get; }
 
+	// (2026-12-18, o pedido 429) Reserva so as construcoes. O palco continua caminhavel por inteiro.
+	public Arena? TerrenoDoCell429 { get; set; }
+
 	/// <summary>
 	/// FORA DO BITSET E CHAO LIVRE, E NAO O FIM DO MUNDO.
 	///
@@ -961,7 +964,9 @@ public sealed class ZoneCollision
 		if ((_bits[i >> 3] & (1 << (i & 7))) != 0)
 		{
 			// PAREDE DO ARQUIVO QUE NINGUEM ABRIU: barra, e a pergunta acaba aqui (o caminho de sempre).
-			if (_abertas == null || !_abertas.Contains(i)) return true;
+			// (2026-12-18, o pedido 441) Na clareira ja validada da Terra, so arvores ocupavam o chao do arquivo.
+			// O lote vale nas duas pontas sem destruir bits, pagar lenha nem reabrir a celula depois do wipe.
+			if ((_abertas == null || !_abertas.Contains(i)) && TerrenoDoCell429?.Contem(cx, cy) != true) return true;
 
 			// ============================ A CELULA ABERTA E CHAO, E CHAO TEM OBRA ============================
 			// Ate 2026-10-10 a resposta daqui era "livre", sem olhar mais nada -- e a camada das obras so era

@@ -72,7 +72,7 @@ public partial class GameServer
 		if (PorQueAsEsferasPrendem(pl) is { Length: > 0 } presas) { Avisar(pl, presas); return; }
 
 		bool dono = MexeNaNaveComoDono(n, pl, semDonoEDeTodos: false);   // (2026-10-25) a liberada embarca sem o codigo, como o dono
-		if (!dono && n.Senha.Length > 0)
+		if (PedeCodigo417(n, dono))
 		{
 			// A SENHA NAO E PERGUNTADA AQUI, e sim DIGITADA ANTES. O menu deste port nao encadeia
 			// pergunta com acao (ele manda um verbo e fecha), entao o codigo entra pelo mesmo verbo
@@ -91,8 +91,16 @@ public partial class GameServer
 		// DE ONDE ELE VEIO. E o que a plataforma de saida devolve quando a nave nao esta em lugar
 		// nenhum que aceite pouso -- ver `SairDaNave`.
 		// A esfera do agarrado recusa a porta inteira (os dois ficam). O interior nao e espaco.
-		if (!ViajarVoluntario(pl, dentro, NaveGrande.PixelDe(NaveGrande.CelDaChegada), esferasRecusam: true))
+		if (!ViajarVoluntario(pl, dentro, NaveGrande.PixelDe(NaveGrande.CelDaChegada), esferasRecusam: true,
+			aoLevar: carga => Entrada417(n, carga.Assinatura, CapitalMinha417(carga, n))))
 			return;
+		bool atualizarPorta = EmPane417(n) || n.Invasores417.Contains(pl.Assinatura);
+		Entrada417(n, pl.Assinatura, dono);
+		if (atualizarPorta) GravarNaves();
+		if (EmPane417(n))
+		{
+			Avisar(pl, "Capital em pane. O leme está bloqueado até o reparo.");
+		}
 		MandarObras(dentro);
 
 		Avisar(pl, $"você embarca em {NomeDaNave(n)}. A ponte fica no canto -- siga a parede à esquerda.");
@@ -367,6 +375,7 @@ public partial class GameServer
 	/// </summary>
 	private void PilotarDaPonte(ServerPlayer pl, Nave n)
 	{
+		if (RecusarPonte417(pl, n)) return;
 		if (n.PilotoId == pl.Id) { PararDePilotar(pl, n); return; }
 		if (n.PilotoId != 0) { Avisar(pl, "alguém já está no leme."); return; }
 		if (NaoPilota(pl)) { Avisar(pl, "você não está em condições de pilotar."); return; }   // (2026-10-18) o morto de pe pilota
@@ -441,6 +450,7 @@ public partial class GameServer
 	/// </summary>
 	private void PararDePilotar(ServerPlayer pl, Nave n, string motivo = "você larga o leme e volta à ponte. Aperte E no console pra dirigir de novo.")
 	{
+		_rotas417.Remove(pl.Id);
 		n.PilotoId = 0;
 		n.LancaEm = 0;
 		GravarNaves();
@@ -491,6 +501,7 @@ public partial class GameServer
 	/// </summary>
 	private void LancarDaPonte(ServerPlayer pl, Nave n)
 	{
+		if (RecusarPonte417(pl, n)) return;
 		if (Espaco.EhEspaco(n.Zona)) { Avisar(pl, $"{NomeDaNave(n)} já está no espaço."); return; }
 		if (n.LancaEm > 0)
 		{
@@ -532,6 +543,7 @@ public partial class GameServer
 		ZoneKey antes = n.Zona;
 		Vec2 fora = Espaco.PontoDeDecolagem(daqui.Value);
 		n.PorZona(ZonaDoEspaco);
+		ViagemCidade412(n, antes);
 		n.X = fora.X;
 		n.Y = fora.Y;
 		MandarObras(antes);
@@ -558,6 +570,7 @@ public partial class GameServer
 	/// </summary>
 	private void EstragarNave(Nave n, double dano, ServerPlayer? autor)
 	{
+		if (EmPane417(n)) return;
 		string nome = NomeDaNave(n);
 		if (n.ArmaduraMax <= 0)
 		{
@@ -588,7 +601,7 @@ public partial class GameServer
 			return;
 		}
 
-		DestruirNave(n, autor);
+		DesativarCapital417(n, autor);
 	}
 
 	/// <summary>

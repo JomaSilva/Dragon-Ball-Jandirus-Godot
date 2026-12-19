@@ -438,7 +438,7 @@ public partial class TelaDoSistema : Control
 
 		for (int k = 0; k < _sis.Orbitas; k++)
 		{
-			if (!_sis.NaCarta(k)) continue;   // (2026-10-27) o Yardrat e secreto: nao se clica (o pedido 109)
+			if (!Visivel417(k)) continue;
 			PlanetaNoEspaco p = _sis.Planeta(k);
 			float d = ParaTela(Local(p.Pos)).DistanceTo(tela);
 			// ALVO GENEROSO: o disco pode ter 2 px no tamanho real, e ninguem acerta 2 px.
@@ -475,7 +475,7 @@ public partial class TelaDoSistema : Control
 		DesenharZonaHabitavel();
 		DesenharAneis();
 		DesenharEstrela();
-		for (int k = 0; k < _sis.Orbitas; k++) if (_sis.NaCarta(k)) DesenharPlaneta(k);   // (2026-10-27) sem o Yardrat, o secreto
+		for (int k = 0; k < _sis.Orbitas; k++) if (Visivel417(k)) DesenharPlaneta(k);
 		DesenharEu();
 		DesenharTitulo();
 		DesenharLegenda();
@@ -507,7 +507,7 @@ public partial class TelaDoSistema : Control
 		Vector2 c = ParaTela(Vector2.Zero);
 		for (int k = 0; k < _sis.Orbitas; k++)
 		{
-			if (!_sis.NaCarta(k)) continue;   // (2026-10-27) nem o anel do Yardrat, o secreto (o pedido 109)
+			if (!Visivel417(k)) continue;
 			float r = (float)_sis.Semieixo(k) * _escala;
 			if (r < 2f) continue;
 			bool marcado = _alvo == k;
@@ -697,13 +697,13 @@ public partial class TelaDoSistema : Control
 		// as quatro portas de texto da ficha traduzem aqui, uma vez, e nao em cada uma das quinze linhas
 		void Titulo(string s)
 		{
-			DrawString(f, new Vector2(x, y), Idioma.T(s), HorizontalAlignment.Left, larguraUtil, 13, Tema.Destaque);
+			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 13, Tema.Destaque);
 			y += 20;
 		}
 		void Bloco(string s)
 		{
 			y += 4;
-			DrawString(f, new Vector2(x, y), Idioma.T(s), HorizontalAlignment.Left, larguraUtil, 10, Tema.BordaViva);
+			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 10, Tema.BordaViva);
 			y += 14;
 		}
 		void Linha(string rotulo, string valor)
@@ -715,7 +715,7 @@ public partial class TelaDoSistema : Control
 		void Nota(string s)
 		{
 			y += 2;
-			DrawString(f, new Vector2(x, y), Idioma.T(s), HorizontalAlignment.Left, larguraUtil, 10, Tema.TextoFraco);
+			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 10, Tema.TextoFraco);
 			y += 13;
 		}
 

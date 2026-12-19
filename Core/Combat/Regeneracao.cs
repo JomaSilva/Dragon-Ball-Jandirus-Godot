@@ -270,7 +270,7 @@ public static class Regeneracao
 		if (hp > 25 && hp < 99.99) porCiclo += 0.001 * f.Ephysdef * Math.Max(f.staminapercent * 10, 1) * f.HPregenbuff;
 		else if (hp <= 25) porCiclo += 0.02;
 
-		return porCiclo / CicloDoDm;
+		return porCiclo * f.Vida417 / CicloDoDm;
 	}
 
 	// =====================================================================

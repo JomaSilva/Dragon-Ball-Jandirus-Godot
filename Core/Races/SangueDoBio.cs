@@ -16,7 +16,7 @@ namespace Jandirus.Core.Races;
 ///   * o Zenkai, so com sangue Saiyajin;
 ///   * a regeneracao (o <see cref="Combat.PerfilDeRegen"/>) e a da doadora que mais regenera -- o Majin da a dele;
 ///   * a semi-imortalidade do Majin (se desfazer em vez de morrer, fora do ki), o nao sangrar e o nao mancar, com sangue Majin;
-///   * o vigor que trava no cheio (Majin), o vigor e o ki que nao baixam de 100% (o androide de energia infinita);
+///   * (2026-12-18, o pedido 448) o DNA Majin troca o vigor infinito pela recuperacao acelerada, mesmo com motor de Ki infinito.
 ///   * as ARVORES raciais das doadoras -- as skills de raca delas. A do proprio bio continua: e nela que mora a absorcao
 ///     que o faz evoluir, e sem ela a larva nunca passaria de larva;
 ///   * o folego no vacuo continua vindo da doadora que respira (`Fighter.bio_dna_respira`, assim desde 2026-10).

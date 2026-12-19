@@ -465,7 +465,7 @@ public partial class CargaVisual : Node2D
 		// NA BASE ESTE AVISO NAO ACENDE NADA, e e de proposito: a `Aura` so deixa a chama da carga
 		// virar luz se houver FORMA (a guarda `_temForma`, em `Aura.Aplicar`). Aqui se manda a forca
 		// do mesmo jeito -- quem decide e a `Aura`, dona da luz, e nao este node.
-		aura?.ChamaDaCarga(true, forca);
+		aura?.ChamaDaCarga(true, forca, _segurando);
 		// A MESMA `forca` NOS TRES, e isso e o ponto: a chama, a luz e a nuvem sao o mesmo esforco visto
 		// de tres jeitos. Mandar um numero proprio pra nuvem seria a quarta resposta pra "quanto este
 		// corpo esta carregando" -- e este arquivo ja apagou duas (as cores que moravam aqui).

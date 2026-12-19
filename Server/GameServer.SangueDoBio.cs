@@ -159,13 +159,17 @@ public sealed partial class GameServer
 			   + "dessas raças se abrem na sua aba de aprendizado.", Jandirus.Net.Protocol.Fala.Sistema));
 		if (pl.Ficha.HasZenkai())
 			l.Add(("o seu corpo aprende com a derrota: o sangue Saiyajin dá Zenkai.", Jandirus.Net.Protocol.Fala.AvisoDeZenkai));
+		// (2026-12-18, o pedido 448) O motor e o sangue podem vir juntos.
 		if (CorpoDeMajin(pl))
-			l.Add(("o sangue MAJIN é o seu agora: você não sangra, se refaz dos golpes, só o ki te mata de vez -- e o seu "
-				   + "fôlego nunca acaba.", Jandirus.Net.Protocol.Fala.Sistema));
+			l.Add(("O DNA Majin evita sangramentos e regenera seu corpo. Fora de combate, seu vigor se recupera ao triplo da taxa comum. "
+				   + "Ataques de Ki ainda podem matar você.",
+				   Jandirus.Net.Protocol.Fala.Sistema));
 		else if (pl.Combate?.Corpo.Regen is { CuraEmCombate: true })
 			l.Add(("o seu corpo se costura sozinho, até no meio da luta -- a regeneração veio no sangue.", Jandirus.Net.Protocol.Fala.Sistema));
 		if (SangueDoBio.InfinitoNoSangue(pl.Ficha))
-			l.Add(("o motor de energia infinita de uma das máquinas pulsa em você: o vigor e o ki nunca baixam de 100%.",
+			l.Add((SangueDoBio.Carrega(pl.Ficha, "Majin")
+				   ? "Seu motor mantém o Ki em pelo menos 100%. Com DNA Majin, você ainda gasta vigor."
+				   : "o motor de energia infinita de uma das máquinas pulsa em você: o vigor e o ki nunca baixam de 100%.",
 				   Jandirus.Net.Protocol.Fala.Sistema));
 		return l;
 	}

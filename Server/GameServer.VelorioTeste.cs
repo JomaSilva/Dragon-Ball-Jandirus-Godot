@@ -254,7 +254,7 @@ public partial class GameServer
 		Obra? enma = _noChao.FirstOrDefault(o => o.Tipo == Alem.TipoDoEnma && o.Zona.Equals(alem));
 		if (enma == null || !pl.Zone.Equals(alem)) return false;
 		pl.Pos = new Vec2(enma.X + ZoneCollision.TileSize, enma.Y);
-		pl.Ficha.Zeni = Alem.PrecoDoReviveDoEnma;
+		pl.Alma417.EnmaEm = NowMs() - 1;
 		EnmaReviverPorZeni(pl);
 		return !pl.Ficha.dead;
 	}

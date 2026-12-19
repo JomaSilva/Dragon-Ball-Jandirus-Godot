@@ -84,6 +84,177 @@ public sealed partial class GameServer
 		else { _ascFalhou++; GD.PrintErr($"[ascensao]   FALHA {nome}   [{detalhe}]"); }
 	}
 
+	// (2026-12-16, o pedido 403) Ultimo ensaio da conta descartavel, depois de todas as verificacoes da Ascensao.
+	private void ProvarEvolucaoDoDemonio(ServerPlayer p)
+	{
+		var vis = _visual ?? throw new InvalidOperationException("visual.json ausente");
+		const string pasta = "res://Assets/Sprites/Character Icons/Demons/";
+		// (2026-12-18, o pedido 430) Os tres indices antigos precisam continuar reconheciveis ate nos slots antes da migracao.
+		const string janemba = "res://Assets/Sprites/Demon430/Janemba.tres";
+		bool tres = true, semFraude = true;
+		foreach (string sexo in new[] { "Male", "Female" })
+		{
+			var inicio = new Jandirus.Core.Appearance.Appearance { Corpo = 3 };
+			tres &= vis.CorpoSprite(inicio, "Demon", sexo) == pasta + "DemonForm1.tres";
+			for (int i = 0; i < 3; i++)
+			{
+				var ap = new Jandirus.Core.Appearance.Appearance { Corpo = 111 + i };
+				vis.Sanear(ap, "Demon", sexo);
+				var w = new LiteNetLib.Utils.NetDataWriter();
+				w.PutAppearance(ap);
+				var lida = new LiteNetLib.Utils.NetDataReader(w.CopyData()).GetAppearance();
+				tres &= lida.Corpo == 111 + i && vis.CorpoSprite(lida, "Demon", sexo) == janemba;
+				ExcluirEvolucaoNaCriacao(lida);
+				semFraude &= lida.Corpo == 0;
+			}
+		}
+		AfirmarAsc("D403.1. as tres evolucoes usam Janemba e preservam a linhagem nos dois sexos, inclusive depois do saneamento e do fio",
+			tres && EvolucaoDemonio.Corpos is [janemba] && !EvolucaoDemonio.EhCorpoEvoluido(114));
+		AfirmarAsc("D403.2. nao se nasce com um corpo de evolucao reservado", semFraude);
+
+		var primaria = new Jandirus.Core.Appearance.Rgb(28, 81, 150);
+		var secundaria = Jandirus.Core.Appearance.Rgb.Preto;
+		bool combinacoes = true;
+		var pacote = new LiteNetLib.Utils.NetDataWriter();
+		for (int tintas = 0; tintas < 4; tintas++)
+		{
+			var criado = new Jandirus.Core.Appearance.Appearance { Corpo = 3 };
+			if ((tintas & 1) != 0) criado.CorJanemba = primaria;
+			if ((tintas & 2) != 0) criado.CorJanemba2 = secundaria;
+			vis.Sanear(criado, "Demon", "Female");
+			ExcluirEvolucaoNaCriacao(criado);
+			pacote.PutAppearance(criado.Copiar());
+		}
+		pacote.Put(430);
+		var cores = new LiteNetLib.Utils.NetDataReader(pacote.CopyData());
+		for (int tintas = 0; tintas < 4; tintas++)
+		{
+			var lida = cores.GetAppearance();
+			combinacoes &= lida.Corpo == 3 && ((tintas & 1) == 0 ? lida.CorJanemba == null : Equals(lida.CorJanemba, primaria))
+				&& ((tintas & 2) == 0 ? lida.CorJanemba2 == null : Equals(lida.CorJanemba2, secundaria));
+		}
+		AfirmarAsc("D430.1. criacao, copia e quatro aparencias em fila preservam as duas tintas independentes, inclusive preto e ausente",
+			combinacoes && cores.GetInt() == 430 && cores.AvailableBytes == 0);
+		var estranho = new Jandirus.Core.Appearance.Appearance { Corpo = 3, CorJanemba = primaria, CorJanemba2 = secundaria };
+		vis.Sanear(estranho, "Human", "Male");
+		var outro = new Jandirus.Core.Appearance.Appearance { Corpo = 1, CorJanemba = primaria, CorJanemba2 = secundaria };
+		vis.Sanear(outro, "Demon", "Female");
+		AfirmarAsc("D430.2. nem outra raca nem outro corpo inicial do Demon herdam as tintas",
+			estranho.CorJanemba == null && estranho.CorJanemba2 == null && outro.CorJanemba == null && outro.CorJanemba2 == null);
+
+		bool migrados = true;
+		foreach (int corpo in new[] { 111, 112, 113 })
+		{
+			var antigo = new CharacterSave { Nome = "Legado", Raca = "Demon", Visual = new() { Corpo = corpo } };
+			antigo.Ficha.BP = 7_654_321;
+			antigo.Ficha.demon_evolved = true;
+			var carregado = new ServerPlayer();
+			AccountStore.ParaJogador(antigo, carregado);
+			migrados &= carregado.Visual.Corpo == 111 && carregado.Ficha.BP == 7_654_321 && carregado.Ficha.demon_evolved
+				&& !carregado.Ficha.demon_can_evolve && !PodeEvoluirDemonio(carregado)
+				&& carregado.Visual.CorJanemba == null && carregado.Visual.CorJanemba2 == null;
+		}
+		AfirmarAsc("D430.3. os tres saves antigos convergem sem premio novo e com a paleta original", migrados
+			&& EvolucaoDemonio.CorPrimaria is { R: 164, G: 134, B: 200 } && EvolucaoDemonio.CorSecundaria is { R: 218, G: 44, B: 44 });
+
+		Fighter f = p.Ficha;
+		p.Race = f.Race = "Demon";
+		p.Class = f.Class = "";
+		f.ParentRace = "";
+		f.KO = f.dead = f.med = f.train = false;
+		f.BP = 2_000_000;
+		p.Visual.Corpo = 1;
+		Treinar(p);
+		bool outraPele = !f.demon_can_evolve;
+		p.Visual.Corpo = 3;
+		p.Race = f.Race = "Human";
+		f.ParentRace = "Demon";
+		Treinar(p);
+		AfirmarAsc("D403.3. Demon - Form 1 nao e DemonForm1, nem o corpo humano com o mesmo indice e ParentRace Demon",
+			outraPele && !f.demon_can_evolve);
+		p.Race = f.Race = "Demon";
+		f.ParentRace = "";
+		p.Visual.CorJanemba = primaria;
+		p.Visual.CorJanemba2 = secundaria;
+		f.BP = 999_999;
+		f.BPadd = 4_000_000;
+		Treinar(p);
+		AfirmarAsc("D403.4. 999999 de BP base ainda nao libera, mesmo com poder somado", !f.demon_can_evolve && !PodeEvoluirDemonio(p));
+		f.BPadd = 0;
+		f.demon_can_evolve = false;
+		f.BP = 1_000_000;
+		Treinar(p);
+		CharacterSave? oferta = _store?.Carregar(p.Conta)?.Slots[p.Slot];
+		f.BP = 999_999;
+		AfirmarAsc("D403.5. no milhao o tique libera a evolucao, grava e nao a toma de volta se o BP cair",
+			PodeEvoluirDemonio(p) && oferta is { Ficha: { BP: 1_000_000, demon_can_evolve: true, demon_evolved: false }, Visual.Corpo: 3 });
+		f.BP = 1_000_000;
+
+		p.PossuidoPor = 999;
+		bool semPosse = !PodeEvoluirDemonio(p);
+		p.PossuidoPor = 0;
+		p.LookDeFusao = new();
+		bool semFusao = !PodeEvoluirDemonio(p);
+		p.LookDeFusao = null;
+		f.KO = true;
+		IniciarEvolucaoDoDemonio(p, 111);
+		f.KO = false;
+		IniciarEvolucaoDoDemonio(p, 114);
+		AfirmarAsc("D403.6. posse, fusao, nocaute ou indice de fora nao iniciam a cena",
+			semPosse && semFusao && p.CorpoAoEvoluir == 0 && !EmCena(p));
+		bool cancelou = true;
+		foreach (string motivo in new[] { "nocaute", "morte", "queda", "prazo" })
+		{
+			IniciarEvolucaoDoDemonio(p, 111);
+			cancelou &= EmCena(p) && p.CorpoAoEvoluir == 111;
+			f.KO = motivo == "nocaute";
+			f.dead = motivo == "morte";
+			p.TiquesDeVoo = motivo == "queda" ? 1 : 0;
+			if (motivo == "prazo") p.CenaSegundos = 0;
+			TickDaForma(p, 0.1);
+			cancelou &= !EmCena(p) && p.CorpoAoEvoluir == 0 && f.BP == 1_000_000 && p.Visual.Corpo == 3;
+			TickDaForma(p, 29);
+			f.KO = f.dead = false;
+			p.TiquesDeVoo = 0;
+			cancelou &= PodeEvoluirDemonio(p) && f.BP == 1_000_000 && p.Visual.Corpo == 3;
+		}
+		AfirmarAsc("D403.12. nocaute, morte, queda e corte do prazo no meio cancelam a troca sem adiantar o bonus", cancelou);
+
+		IniciarEvolucaoDoDemonio(p, 112);
+		IniciarEvolucaoDoDemonio(p, 113);
+		AfirmarAsc("D430.4. corpos legados nao sao novos destinos", !EmCena(p) && PodeEvoluirDemonio(p));
+		EscolherEvolucaoDoDemonio(p, "");
+		EscolherEvolucaoDoDemonio(p, "sim");
+		AfirmarAsc("D403.7. a confirmacao trava o corpo por 28 segundos e esconde o botao", p.CorpoAoEvoluir == 111
+			&& Math.Abs(p.CenaSegundos - 28) < 1e-6 && !PodeEvoluirDemonio(p) && !PodeMexerOCorpo(p) && RecusaOComandoDeCorpo(p),
+			$"corpo {p.CorpoAoEvoluir}, cena {p.CenaSegundos:0.###}");
+		TickDaForma(p, 27.99);
+		IniciarEvolucaoDoDemonio(p, 111);
+		AfirmarAsc("D403.8. antes da virada conserva o corpo e o BP e nao aceita outra escolha",
+			EmCena(p) && p.CorpoAoEvoluir == 111 && p.Visual.Corpo == 3 && f.BP == 1_000_000 && !f.demon_evolved);
+		TickDaForma(p, 0.02);
+		AfirmarAsc("D403.9. no climax entra Janemba com mais um milhao, sem perder a Ascensao",
+			p.Visual.Corpo == 111 && f.BP == 2_000_000 && f.BPBoost > 1 && f.demon_evolved
+			&& !f.demon_can_evolve && p.CorpoAoEvoluir == 0 && !EmCena(p) && p.Forma.NaBase);
+		double depois = f.BP;
+		var salvo = _store?.Carregar(p.Conta)?.Slots[p.Slot];
+		var novo = new ServerPlayer();
+		if (salvo != null) AccountStore.ParaJogador(salvo, novo);
+		AfirmarAsc("D403.10. o corpo e o bonus juntos no disco, sem novo direito a evoluir",
+			salvo != null && novo.Visual.Corpo == 111 && novo.Ficha.BP == depois
+			&& novo.Ficha.demon_evolved && !novo.Ficha.demon_can_evolve && !PodeEvoluirDemonio(novo));
+		AfirmarAsc("D430.5. o save anterior a cena e a evolucao concluida conservam as cores escolhidas",
+			oferta != null && Equals(oferta.Visual.CorJanemba, primaria) && Equals(oferta.Visual.CorJanemba2, secundaria)
+			&& Equals(novo.Visual.CorJanemba, primaria) && Equals(novo.Visual.CorJanemba2, secundaria));
+		p.Visual.Corpo = 3;
+		Treinar(p);
+		IniciarEvolucaoDoDemonio(p, 111);
+		TickDaForma(p, 29);
+		AfirmarAsc("D403.11. nem restaurar a pele de nascimento permite ganhar o bonus de novo", !f.demon_can_evolve
+			&& f.BP == depois && p.Visual.Corpo == 3 && !EmCena(p));
+		p.Visual.Corpo = 111;
+	}
+
 	private void ApagarContasDaAscensao()
 	{
 		if (_store == null) return;
@@ -380,6 +551,7 @@ public sealed partial class GameServer
 
 			AAscensaoDivina(corpos[2], corpos[3], NoBp, RazaoDoExpresso, Perto);   // (2026-10-30, o pedido 183)
 			OsMarcosDaAscensaoDivina(corpos[2], corpos[3], NoBp);   // (2026-10-30, o pedido 184)
+			ProvarEvolucaoDoDemonio(corpos[1]);
 		}
 		catch (Exception e)
 		{

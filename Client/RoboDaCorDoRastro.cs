@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using Godot;
 using Jandirus.Core.Appearance;
 using Jandirus.Core.World;
+using Jandirus.Net;
 
 namespace Jandirus.Client;
 
@@ -29,7 +30,7 @@ namespace Jandirus.Client;
 /// ver `DeixarAMiragem`.)
 ///
 /// TRES CORPOS, um por canal de cor que a folha nao tem:
-///   * o MAJIN AZUL de roupa tingida ...... tinta de SOMA no corpo, tinta de MATIZ na roupa
+///   * o MAJIN AZUL de roupa tingida ...... (2026-12-17, o pedido 419) pele neutra no corpo, MATIZ na roupa
 ///   * o MESTICO de cabelo roxo, com rabo .. tinta de soma no cabelo, e a metade dela no rabo
 ///   * o NAMEKUSEIJIN claro ................ o modulate (o `Brilho` 1,18 do catalogo)
 ///
@@ -43,7 +44,7 @@ namespace Jandirus.Client;
 /// CONTA pixel a pixel: `luz = 0,299 r + 0,587 g + 0,114 b; alvo = clamp((1,0 0,16 0,10) * (luz * 1,7 + 0,10));
 /// aceso = apagado * 0,3 + alvo * 0,7` -- as constantes escritas A MAO aqui, nunca lidas da producao:
 ///   * K1/K1b/K1c a conta no corpo inteiro (Saiyajin de cabelo azul-claro -- o que mede o teto do alvo --, roupa em matiz e
-///     rabo; Majin de pele em soma; Saiyajin de cabelo preto e gi laranja, o da foto do dono); K2 apagou, voltou;
+///     rabo; (2026-12-17, o pedido 419) Majin de pele neutra; Saiyajin de cabelo preto e gi laranja, o da foto do dono); K2 apagou, voltou;
 ///   * K3/K3b o rastro sai vermelho e, apagado, volta; K4 a miragem sai vermelha;
 ///   * K5/K5b a camada que nasce com ele aceso (o rabo, as luvas) ja nasce vermelha;
 ///   * K6a-d o que nao e o personagem (aureola, barco, colada, silhueta de cena) nao avermelha, nas duas ordens;
@@ -104,6 +105,10 @@ public partial class RoboDaCorDoRastro : Node
 			MontarOPalco();
 			GetTree().Paused = true;
 			await Quadros(3);
+#if DEBUG
+			ProvarRetratos430();
+			await Pele419();
+#endif
 			await OMajinAzul();
 			await OMestico();
 			await ONamekuseijin();
@@ -126,6 +131,49 @@ public partial class RoboDaCorDoRastro : Node
 			: $"[corrastro] ===== {_falhou} FALHA(S) em {_ok + _falhou} provas =====");
 		GetTree().Quit(_falhou == 0 ? 0 : 1);
 	}
+
+#if DEBUG
+	// (2026-12-18, o pedido 430) Os mesmos bytes do cache antigo, sem tocar no arquivo de quem esta jogando.
+	private void ProvarRetratos430()
+	{
+		try
+		{
+			var antigo = new LiteNetLib.Utils.NetDataWriter();
+			antigo.Put(1);
+			antigo.Put(2);
+			void Retrato(string nome, string raca, byte corpo, Rgb ki)
+			{
+				antigo.Put(nome); antigo.Put(raca); antigo.Put("Male");
+				antigo.Put(corpo); antigo.Put((byte)0); antigo.PutRgb(null);
+				antigo.Put("Bald"); antigo.PutRgb(null); antigo.PutRgb(null);
+				antigo.Put((byte)0); antigo.Put((byte)0);
+				antigo.PutRgb(null); antigo.PutRgb(ki);
+			}
+			Retrato("Nilo", "Demon", 113, new Rgb(77, 83, 13));
+			Retrato("Taro", "Human", 1, new Rgb(31, 42, 53));
+			var lidos = new Dictionary<string, VistosDeGente.Visto>();
+			VistosDeGente.LerRetratos430(antigo.CopyData(), lidos);
+			bool migrou = lidos.Count == 2 && lidos.TryGetValue("Nilo", out var a) && a.Aparencia is
+				{ Corpo: 113, CorKi: { R: 77, G: 83, B: 13 }, CorJanemba: null, CorJanemba2: null }
+				&& lidos.TryGetValue("Taro", out var b) && b.Raca == "Human" && b.Aparencia.CorKi is { R: 31, G: 42, B: 53 };
+			Conferir(migrou, "(V430.1) os dois retratos do arquivo v1 conservam nome, corpo, Ki e cores padrao");
+			if (!migrou) return;
+
+			var ap = lidos["Nilo"].Aparencia;
+			ap.CorJanemba = new Rgb(40, 51, 62);
+			ap.CorJanemba2 = Rgb.Preto;
+			byte[] atual = VistosDeGente.GravarRetratos430(lidos);
+			lidos.Clear();
+			VistosDeGente.LerRetratos430(atual, lidos);
+			Conferir(new LiteNetLib.Utils.NetDataReader(atual).GetInt() == 2 && lidos.Count == 2
+				&& lidos.TryGetValue("Nilo", out var novo) && novo.Aparencia is
+				{ Corpo: 113, CorJanemba: { R: 40, G: 51, B: 62 }, CorJanemba2: { R: 0, G: 0, B: 0 } }
+				&& lidos.TryGetValue("Taro", out var outro) && outro.Aparencia.Corpo == 1 && outro.Aparencia.CorJanemba == null,
+				"(V430.2) a primeira gravacao em v2 permite cores personalizadas sem alterar o retrato seguinte");
+		}
+		catch (Exception e) { Conferir(false, "(V430.1) leitura dos retratos consecutivos", e.ToString()); }
+	}
+#endif
 
 	// =====================================================================
 	// O PALCO
@@ -389,10 +437,22 @@ public partial class RoboDaCorDoRastro : Node
 		var ap = new Appearance { Cabelo = "Goku", CorCabelo = roxo };
 		(Node2D corpo, CharacterVisual vis, RastroDeCorrida rastro) = NovoCorpo(ap, "Halfbreed", comRabo: true, Facing.East);
 
+		// (2026-12-18, o pedido 449) O piscar entre as duas fotos da cauda troca pixels do rosto. Usar o mesmo
+		// quadro do corpo em todas as cores. A comparacao continua contando TODOS os pixels que mudaram.
+		vis.QuadroDoCorpoPresoDeTeste = 3;
 		Image comCor = await Foto();
+		vis.QuadroDoCorpoPresoDeTeste = 1;
+		using Image piscada = await Foto();
+		GD.Print($"[corrastro] C449. Mesma cor em dois quadros do piscar: {Comparar(comCor, piscada).Diferentes} pixels diferentes");
+		vis.QuadroDoCorpoPresoDeTeste = 3;
 		CharacterVisual.RaboSemACorDoCabeloDeTeste = true;
 		vis.Vestir(_cat, ap, "Halfbreed", "Male");
 		Image cru = await Foto();
+		vis.QuadroDoCorpoPresoDeTeste = 1;
+		using Image cruPiscando = await Foto();
+		vis.QuadroDoCorpoPresoDeTeste = 3;
+		(int cauda, int certa) = ContarSoma(cruPiscando, piscada, roxo);
+		Conferir(cauda > 30 && certa == cauda, "C449. O RABO NA PISCADA tambem recebe metade do roxo", $"{certa} de {cauda} px");
 		CharacterVisual.RaboSemACorDoCabeloDeTeste = false;
 		vis.Vestir(_cat, ap, "Halfbreed", "Male");
 
@@ -422,6 +482,7 @@ public partial class RoboDaCorDoRastro : Node
 			"**MUDOU A COR DO CABELO, O RABO MUDA JUNTO**: de roxo a loiro, o rabo que ja existia e repintado",
 			$"{certos2} de {rabo2} px do rabo batem a conta com o loiro");
 
+		vis.QuadroDoCorpoPresoDeTeste = null;
 		await ORastroEAMiragem("UM MESTICO DE CABELO LOIRO E RABO", corpo, vis, rastro);
 		corpo.Free();
 	}

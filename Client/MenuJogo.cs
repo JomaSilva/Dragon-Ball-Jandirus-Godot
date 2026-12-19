@@ -108,6 +108,10 @@ public partial class MenuJogo : CanvasLayer
 		if (GameClient.Instance is { } cli)
 		{
 			cli.SheetUpdated += AoFicha;
+			cli.MundoMudou412 += VerOferta412;
+#if DEBUG
+			if (Array.IndexOf(OS.GetCmdlineArgs(), "--painel412teste") >= 0) ProvarPainel412(cli);
+#endif
 			cli.AtributosRecebidos += AoAtributos;
 			cli.CorpoAtualizado += AoCorpo;
 			cli.SkillsMudaram += AoSkills;
@@ -151,6 +155,7 @@ public partial class MenuJogo : CanvasLayer
 		if (GameClient.Instance is { } cli)
 		{
 			cli.SheetUpdated -= AoFicha;
+			cli.MundoMudou412 -= VerOferta412;
 			cli.AtributosRecebidos -= AoAtributos;
 			cli.CorpoAtualizado -= AoCorpo;
 			cli.SkillsMudaram -= AoSkills;
@@ -603,6 +608,7 @@ public partial class MenuJogo : CanvasLayer
 	{
 		// A PARTE DE CADA ABA MORA NO ARQUIVO DELA (`ExtraDaAssinaturaDe...`): o que uma aba passa a
 		// desenhar entra na assinatura dela sem que este arquivo, que e de todas, precise mudar.
+		if (_aberto412 && aba == "World") return $"mundo412|{GameClient.Instance?.Ofertas412?.Nonce}|{GameClient.Instance?.Zone.Hash}";
 		string basica = AssinaturaBasica(aba, f);
 		string extra = ExtraDaAssinatura(aba, f);
 		// VAZIA CONTINUA VAZIA ("sem cache, remonta sempre"): um extra vazio nao pode transformar uma

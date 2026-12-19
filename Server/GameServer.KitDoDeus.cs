@@ -470,16 +470,7 @@ public partial class GameServer
 	/// O PRECO DA VOLTA A VIDA PRA ESTA ALMA, no Enma: `ZENI_REVIVE_COST * (hakai_mark ? GOD_HAKAI_REVIVE_MULT : 1)`
 	/// (`NPCs/SkyNPCs.dm:189`) -- *"apagado por HAKAI: o Enma cobra o dobro pra reconstruir a alma"*.
 	/// </summary>
-	private static double PrecoDoEnmaPara(ServerPlayer pl) =>
-		// (2026-11-01, o pedido 213) o preco e o multiplicador sao os do servidor (`World.CustosDoAlem`), e nao mais as constantes
-		CustosDoAlem.PrecoDoRevive * (pl.Ficha.hakai_mark && !HakaiNaoEncareceDeTeste ? CustosDoAlem.MultiplicadorDoHakai : 1);
-
-	/// <summary>
-	/// O que o Enma acrescenta a fala do preco pra quem foi apagado (`SkyNPCs.dm:191`: *"A God of Destruction erased
-	/// you -- rebuilding THAT soul costs extra!"*). Vazio pra todo o resto.
-	/// </summary>
-	private static string FraseDoHakaiNoEnma(ServerPlayer pl) =>
-		pl.Ficha.hakai_mark ? " \"Um Deus da Destruição apagou você -- reconstruir ESSA alma custa mais caro!\"" : "";
+	private static double PrecoDoEnmaPara(ServerPlayer pl) => 0;
 
 	// =====================================================================
 	// O POWER FLICK -- o verb `God_Power_Flick` (`:225-245`)

@@ -31,9 +31,9 @@ public partial class GameServer
 
 	/// <summary>
 	/// T1: a cadeia do zero com TUDO QUE VEM ANTES DO BOO VENCIDO (o elo dele e a vez), sem nave, sem Babidi e sem cena esperando, e o jogador
-	/// com este BP. A ordem e a da lista do `npcs.json`: um elo novo antes do Boo entra vencido sem ninguem escrever o nome dele aqui.
+	/// com este BP ganho. A ordem e a da lista do `npcs.json`: um elo novo antes do Boo entra vencido sem ninguem escrever o nome dele aqui.
 	/// </summary>
-	internal void PalcoBB_Preparar(int id, double bp)
+	internal void PalcoBB_Preparar(int id, double ganho)
 	{
 		foreach (ServerPlayer c in ChefesNoMundo()) RemoverNpc(c);
 		TirarOBabidi();
@@ -53,7 +53,15 @@ public partial class GameServer
 		_cenasDePodNaFila.Clear();
 		_sagasPorRetomar = false;
 		SalvarSagas();
-		PalcoSY_Bp(id, bp);
+		PalcoBB_Ganho(id, ganho);
+	}
+
+	// (2026-12-17, o pedido 421) A saga conta o ganho desde o nascimento. Preservar a origem inclusive na conta antiga da bancada.
+	internal void PalcoBB_Ganho(int id, double ganho)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return;
+		double origem = pl.Ficha.bpDeNascimento >= 0 ? pl.Ficha.bpDeNascimento : TetoDoNascimento(pl.Race, pl.Ficha.Class);
+		PalcoSY_Bp(id, origem + ganho);
 	}
 
 	/// <summary>
@@ -242,7 +250,7 @@ public partial class GameServer
 	/// <summary>
 	/// T9: A FOTO DOS TRES, lado a lado e de frente pra camera -- o Pui Pui, o Dabura e o Babidi pelo `NascerNpc` de producao (a folha, o
 	/// cabelo e a falta de roupa que o molde da), SEM CEREBRO -- estatuas -- e olhando pro sul, dois tiles um do outro, na altura do jogador (a
-	/// faixa livre da tela). E, de contra-exemplo, UM DEMON COMUM com a MESMA folha do Dabura (`Demon - Form 1`) tirada da lista da raca no
+	/// faixa livre da tela). E, de contra-exemplo, UM DEMON COMUM com a folha antiga (`Demon - Form 1`) tirada da lista da raca no
 	/// catalogo, e nao do indice reservado: e nele que a tela poe os olhos de gente que o Dabura nao tem. Ele nasce pelo molde do Dabura (a
 	/// raca Demon, o genero) e troca so o indice do corpo, pela porta que reapresenta a aparencia (`TrocarAparencias`). Devolve os ids, na
 	/// ordem Pui Pui, Dabura, Babidi, Demon comum; sai do mundo pelo `PalcoGN_TirarOsSeis`.
@@ -267,6 +275,104 @@ public partial class GameServer
 				c.Visual.Corpo = naLista;
 				TrocarAparencias(c);
 			}
+			ids.Add(c.Id);
+		}
+		return ids;
+	}
+
+	// (2026-12-17, o pedido 421) Passa pela mesma porta do C depois do inicio do dreno.
+	// (2026-12-17, o pedido 422) O figurante guarda a vaga enquanto o cliente volta pela porta para assistir.
+	internal int PalcoBB_Ceder422(int eu)
+	{
+		if (!_players.TryGetValue(eu, out var pl) || !DaVez422(pl) || !Arenas422.Escura(pl.Zone)) return 0;
+		var outro = GcForjar("Guerreiro", pl.Zone, LugarDaLuta422(true, 1), []);
+		outro.VoltaDaNave422 = pl.VoltaDaNave422;
+		outro.Observador422 = true;
+		_fila422.Add(outro);
+		SairDoDuelo422(pl);
+		return outro.Id;
+	}
+
+	internal void PalcoBB_Devolver422(int id)
+	{
+		if (!_players.TryGetValue(id, out var outro) || outro.Peer != null || outro.Name != "Guerreiro") return;
+		SairDoDuelo422(outro);
+		GcRecolher(outro);
+	}
+
+	internal void PalcoBB_Fechar422(int id, int eu)
+	{
+		if (_players.TryGetValue(id, out var y) && _players.TryGetValue(eu, out var pl)) DerrubarYakon422(y, pl);
+	}
+
+	// (2026-12-17, o pedido 423) So no palco, vestir o controle de Ki de quem sabe acender a aura e devolver as pericias no fim.
+	private readonly Dictionary<int, (double Reunir, double Controle)> _antes423 = [];
+	internal void PalcoBB_Controle423(int id, bool valor)
+	{
+		if (!_players.TryGetValue(id, out var pl)) return;
+		var f = pl.Ficha;
+		if (valor)
+		{
+			_antes423.TryAdd(id, (f.MeditateGivesKiRegen, f.canPower));
+			f.MeditateGivesKiRegen = f.canPower = 1;
+			f.stamina = f.maxstamina;
+		}
+		else if (_antes423.Remove(id, out var antes))
+		{
+			PararCarga(pl);
+			(f.MeditateGivesKiRegen, f.canPower) = antes;
+		}
+	}
+
+	internal void PalcoBB_Carregar421(int id, bool valor)
+	{
+		if (!_players.TryGetValue(id, out var pl)) return;
+		double anterior = pl.Ficha.MeditateGivesKiRegen;
+		try
+		{
+			pl.Ficha.MeditateGivesKiRegen = 1;
+			Carregar(pl, valor);
+		}
+		finally { pl.Ficha.MeditateGivesKiRegen = anterior; }
+	}
+
+	internal void PalcoBB_Costas421(int id)
+	{
+		if (_players.TryGetValue(id, out var chefe)) chefe.Facing = Facing.North;
+	}
+
+	// (2026-12-17, o pedido 421) T9d. As duas folhas novas vistas de frente e de perfil, nas poses que os NPCs usam em jogo.
+	// (2026-12-17, o pedido 421) A pose de ataque dos NPCs viaja no mesmo snapshot que o cliente recebe em combate.
+	internal void PalcoBB_Golpe421(int id)
+	{
+		if (_players.TryGetValue(id, out var chefe)) chefe.AtaqueAte = NowMs() + Jandirus.Net.Protocol.AttackPoseMs;
+	}
+
+	// (2026-12-17, o pedido 421) A dupla posa numa clareira, sem confundir o retrato com os corpos que cairam na luta da nave.
+	internal Vec2 PalcoBB_Clareira421(int id, Vec2 origem)
+	{
+		if (_players.TryGetValue(id, out var pl) && MapaDaZonaOuCatalogo(pl.Zone) is { } mapa
+			&& ClareiraLongeBab(mapa, origem, 22) is { } livre)
+		{
+			TirarOPovoDePertoBab(pl.Zone, livre, 8);
+			return livre;
+		}
+		return origem;
+	}
+
+	internal List<int> PalcoBB_Dupla421(int id, bool perfil)
+	{
+		var ids = new List<int>();
+		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return ids;
+		string[] moldes = ["yakon", "dabura"];
+		for (int i = 0; i < moldes.Length; i++)
+		{
+			// (2026-12-17, o pedido 425) Os dois ao lado do humano, todos com os pes na mesma linha.
+			Vec2 pos = pl.Pos + new Vec2(i == 0 ? -60 : 60, 0);
+			if (NascerNpc(moldes[i], pl.Zone, pos, (ulong)(9_421_000 + i)) is not { } c) continue;
+			c.Cerebro = null;
+			c.Facing = !perfil ? Facing.South : i == 0 ? Facing.East : Facing.West;
+			c.Moving = false;
 			ids.Add(c.Id);
 		}
 		return ids;

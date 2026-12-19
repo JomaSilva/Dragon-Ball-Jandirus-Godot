@@ -115,25 +115,25 @@ public static class ServicosDoAlem
 	public static readonly ServicoDoAlem[] Todos =
 	[
 		new("entrega_kaioh", "Entrega ao Sr. Kaioh", DoadorDoAlem.Recepcao, TipoDeServico.Entrega, DoadorDoAlem.SrKaioh, "",
-			LugarDoServico.Nenhum, 1, 40_000, 20,
+			LugarDoServico.Nenhum, 1, 15_000, 20,
 			"Leve a ficha das almas novas ao Sr. Kaioh, no planeta dele (a ilha do norte, no fim do Caminho da Serpente)."),
 		new("convite_princesa", "Convite à Princesa", DoadorDoAlem.Recepcao, TipoDeServico.Entrega, DoadorDoAlem.Princesa, "",
-			LugarDoServico.Nenhum, 1, 25_000, 15,
+			LugarDoServico.Nenhum, 1, 15_000, 15,
 			"Leve o convite do Enma à Princesa Serpente, no palácio dela no meio do Caminho da Serpente."),
 		new("almas_briguentas", "Almas briguentas", DoadorDoAlem.Recepcao, TipoDeServico.Nocaute, DoadorDoAlem.Nenhum, "alma",
-			LugarDoServico.Nenhum, 3, 30_000, 20,
+			LugarDoServico.Nenhum, 3, 15_000, 20,
 			"Acalme três almas briguentas: nocauteie três almas diferentes do Outro Mundo."),
 		new("recado_inferno", "Recado do Inferno", DoadorDoAlem.Recepcao, TipoDeServico.Entrega, DoadorDoAlem.OniDoInferno, "",
-			LugarDoServico.Nenhum, 1, 30_000, 20,
+			LugarDoServico.Nenhum, 1, 15_000, 20,
 			"Leve a lista dos condenados ao Oni do Inferno (a passagem pro Inferno fica no Outro Mundo)."),
 		new("cha_princesa", "Chá da Princesa", DoadorDoAlem.Princesa, TipoDeServico.Meditar, DoadorDoAlem.Nenhum, "",
-			LugarDoServico.PalacioDaPrincesa, 180, 20_000, 15,
+			LugarDoServico.PalacioDaPrincesa, 180, 15_000, 15,
 			"Fique pro chá: medite 3 minutos dentro do palácio da Princesa Serpente."),
 		new("treino_kaioh", "Treino na gravidade", DoadorDoAlem.SrKaioh, TipoDeServico.Treinar, DoadorDoAlem.Nenhum, "",
-			LugarDoServico.PlanetaDoKaioh, 300, 50_000, 20,
+			LugarDoServico.PlanetaDoKaioh, 300, 15_000, 20,
 			"Treine 5 minutos no planeta do Sr. Kaioh, na gravidade de 10x."),
 		new("fujoes_inferno", "Fujões do Inferno", DoadorDoAlem.OniDoInferno, TipoDeServico.Nocaute, DoadorDoAlem.Nenhum, "alma_condenada",
-			LugarDoServico.Nenhum, 5, 60_000, 20,
+			LugarDoServico.Nenhum, 5, 15_000, 20,
 			"Cinco almas condenadas fugiram da fila: nocauteie cinco diferentes no Inferno."),
 	];
 
@@ -297,7 +297,7 @@ public static class ServicosDoAlem
 		f.Feitos++;
 		if (s.Tipo == TipoDeServico.Entrega && !f.Apresentado.Contains(s.Destino)) f.Apresentado.Add(s.Destino);
 		Desistir(f);
-		return s.Recompensa;
+		return Math.Min(s.Recompensa, 15_000);
 	}
 
 	/// <summary>Em que lugar de servico esta celula fica (`Nenhum` fora deles). So o Outro Mundo tem lugar de servico.</summary>

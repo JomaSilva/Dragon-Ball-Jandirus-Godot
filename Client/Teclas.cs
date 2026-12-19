@@ -79,7 +79,7 @@ public sealed record Atalho(string Tipo, string Chave, string Rotulo);
 /// jogador que religasse "socar" ficaria com as DUAS teclas socando.
 /// ========================================================================================
 /// </summary>
-public static class Teclas
+public static partial class Teclas
 {
 	/// <summary>
 	/// A TABELA. Ela e a unica fonte da verdade -- "restaurar o padrao" e reler esta lista, e nao
@@ -353,7 +353,7 @@ public static class Teclas
 			// continua valendo -- o defeito que fez esta funcao existir.
 			InputMap.ActionEraseEvents(a.Id);
 			foreach (Key k in Teclado(a.Id))
-				InputMap.ActionAddEvent(a.Id, new InputEventKey { PhysicalKeycode = k });
+				InputMap.ActionAddEvent(a.Id, Evento417(k));
 		}
 	}
 
@@ -461,6 +461,7 @@ public static class Teclas
 	/// </summary>
 	public static void RestaurarTudo()
 	{
+		_cfg?.Barra417.Clear();
 		_agora.Clear();
 		_atalhos.Clear();
 		foreach (AcaoDeTecla a in Todas) _agora[a.Id] = a.Padrao;
@@ -500,7 +501,7 @@ public static class Teclas
 
 	/// <summary>Este evento e a tecla desta acao? E como as telas de interface perguntam.</summary>
 	public static bool Bate(string id, InputEventKey k) =>
-		Array.IndexOf(Teclado(id), Fisica(k)) >= 0;
+		Array.IndexOf(Teclado(id), Resolver417(k)) >= 0;
 
 	/// <summary>
 	/// O NOME QUE APARECE NA TELA.
@@ -512,6 +513,7 @@ public static class Teclas
 	public static string Nome(Key k)
 	{
 		if (k == Key.None) return "--";
+		if ((k & Mods417) != 0) return ((k & Ctrl417) != 0 ? "Ctrl+" : "") + ((k & Shift417) != 0 ? "Shift+" : "") + Nome(k & ~Mods417);
 		// (2026-10-23) O BOTAO DO MOUSE QUE VALE TECLA tem nome proprio ("Mouse 4"): o motor nao conhece o codigo reservado
 		// dele e escreveria o numero cru. Ver `MouseComoTecla`.
 		if (MouseComoTecla.NomeNaTela(k) is { } doMouse) return doMouse;

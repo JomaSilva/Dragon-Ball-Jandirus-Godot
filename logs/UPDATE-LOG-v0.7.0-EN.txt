@@ -1,0 +1,20 @@
+# Dragon Ball Jandirus — Update v0.7.0
+
+## Training and sagas
+- After Vegeta, BP gains vary by profile and slow down until 5 billion. Passing 1.5 million takes 24 active hours, including pre-Vegeta training. Each step (583.3 million, 2 and 5 billion) adds 32 hours. The Chamber can speed this up.
+- Training rivals earn +50% BP in active exchanges. Ki Unlocked costs zero milestones. Ultra Divine Water and Guru preserve stored potential. Inner Awakening releases it. Earth and Porunga have new wishes.
+- Fight main bosses to earn BP once per character per saga. Replay in deep meditation alone or with a partner.
+- Yemma revives you for free after 15 minutes. Dead players cannot visit Earth. Baba takes living visitors to Other World. Jobs pay up to 15,000 zeni. Training and combat jobs grant skill EXP. New conversions use the creator's BP for reincarnation.
+
+## Living universe
+- Open P → World for crises, factions, cities, housing, schools, leagues, race stories, star charts, dungeons for 1–3 and raids for 2–6.
+- Divine Echo has twice the highest base BP of the wipe, including offline players. Saiyans and half-Saiyans can use Rosé. Fusion Dance allows mixed races.
+- Farm, cook, master gravity and collect relics. New walls are twice as strong.
+- Nav System unlocks at Tech level 30. Filter planets, set a respawn point and repair your Capital. The teleport watch is now a keepsake.
+
+## Characters and controls
+- At 1 million base BP, DemonForm1 characters can evolve permanently for another million BP and a cube effect on Zanzoken.
+- Neo Tuffle keeps your currencies during possession. Rivals and companions are immune to drains. Learn languages from locals. Gravity training now calculates BP correctly after a knockout.
+- Infinite Energy Androids have a 20 Ki cap on custom techniques.
+- Tech caps at 100 and levels faster below a 1× modifier. Bind Ctrl and Shift shortcuts and pin up to 10 hotbar actions.
+- Update both client and server. One active character per IP.

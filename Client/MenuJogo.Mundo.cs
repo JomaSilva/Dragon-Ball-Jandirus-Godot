@@ -27,6 +27,7 @@ public partial class MenuJogo
 	private void Mundo()
 	{
 		GameClient? cli = GameClient.Instance;
+		if (cli != null && QuadroDoMundo412(cli)) return;
 		Jandirus.Core.World.RelogioDoPlaneta r = World.Instancia?.RelogioDoLugar
 											 ?? Jandirus.Core.World.RelogioDoPlaneta.Padrao;
 		Jandirus.Core.World.EstadoDoCeu? ceu = World.Instancia?.Ceu;

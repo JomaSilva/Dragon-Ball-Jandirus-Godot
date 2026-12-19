@@ -421,7 +421,7 @@ public partial class Iluminacao : Node2D
     /// entardecer e chega inteira no breu.
     /// =====================================================================================
     /// </summary>
-    public static float ForcaDaNoite() => (float)Mathf.SmoothStep(0.35, 0.8, Escuridao);
+    public static float ForcaDaNoite() => World.NoBreu422 ? 0 : (float)Mathf.SmoothStep(0.35, 0.8, Escuridao);
 
     /// <summary>Guarda a escuridao a partir da cor do ambiente. Chamado sempre que ela muda.</summary>
     private static void AnotarEscuridao(Color ambiente) =>
@@ -446,6 +446,17 @@ public partial class Iluminacao : Node2D
 
     private void Recalcular(double delta)
     {
+        // (2026-12-17, o pedido 422) Este escuro pertence ao planeta. Apenas a forma acende o chao, sem luz de projeteis ou do teto.
+        if (World.NaArena422)
+        {
+            Color ambiente = World.NoBreu422 ? new Color("10172c") : AmbienteDia;
+            _ambiente.Color = ambiente;
+            AnotarEscuridao(ambiente);
+            ApagarALuzDeDentro();
+            _clima.Aplicar(default, delta, ambiente);
+            return;
+        }
+
         // BANCADA: ver `MeioDiaDeTeste`. Vem antes de tudo, inclusive do `LuzPropria`, porque o que
         // ela quer e uma unica coisa: o quadro sair legivel.
         if (MeioDiaDeTeste)

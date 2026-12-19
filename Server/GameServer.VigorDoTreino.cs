@@ -42,7 +42,7 @@ public sealed partial class GameServer
 	///     2026-12-07, o pedido 314, o dono: *"la n tem comida"*); o cliente larga a pose, como em toda recusa. Antes o pedido passava e o
 	///     treino caia no primeiro passe.
 	///   * COM O ESTOMAGO VAZIO: o aviso de que sem comida o vigor nao volta, A CADA TENTATIVA -- na recusa ele vem dentro da frase; aceito,
-	///     numa linha propria. Quem tem o vigor travado no cheio (o Majin, o androide de energia infinita) nao ouve: pra ele comida nao conta.
+	///     numa linha propria. (2026-12-18, o pedido 448) O aviso tambem serve ao Majin. O motor sem DNA Majin continua dispensando o aviso.
 	///     Nem o morto (2026-12-07, o pedido 314): ele digere sem comida (`Nutricao.Digerir`) -- o dono: *"la n tem comida"*.
 	/// </summary>
 	private bool PedidoDeTreinoAguenta(ServerPlayer pl)

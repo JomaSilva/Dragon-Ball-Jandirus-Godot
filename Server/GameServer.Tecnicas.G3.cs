@@ -1149,7 +1149,8 @@ public partial class GameServer
 		double luta = FatorDaLuta(a, d);
 		if (luta > 0) a.Ficha.AttackGain(_rng, luta * a.Ficha.FightGainMult(d.Ficha, EhMeuMestre(a, d), EhColegaDeMestre(a, d)));
 		if (luta > 0 && r.Encostou)   // (2026-10-28, o pedido 148) quem apanha, pela propria barra
-			d.Ficha.AttackGain(_rng, FatorDaLuta(a, d, quemGanha: d) * d.Ficha.FightGainMult(a.Ficha, EhMeuMestre(d, a), EhColegaDeMestre(d, a)));
+			d.Ficha.AttackGain(_rng, FatorDaLuta(a, d, quemGanha: d) *
+				d.Ficha.FightGainMult(a.Ficha, EhMeuMestre(d, a), EhColegaDeMestre(d, a)), recebido: true);
 
 		// o contra-ataque de guarda perfeita vale contra tecnica tambem: quem bloqueou na hora
 		// certa devolve, venha o golpe de um soco ou de uma espada de Ki
@@ -1196,6 +1197,7 @@ public partial class GameServer
 		if (autor != vitima) autor.Combate?.EntrarEmCombate();
 
 		int membrosAntes = MembrosDeForaPerdidos(c);
+		double antes417 = VidaDaSaga417(vitima);
 		foreach (BodyPart p in c.Corpo.Partes.ToList())
 		{
 			if (p.Decepado || p.Aninhado) continue;
@@ -1206,6 +1208,7 @@ public partial class GameServer
 			c.Ferir(p, dano, letal, doMundo: semAlgoz);
 		}
 		c.SincronizarVida();
+		if (autor != vitima && !c.Intocavel) GolpeSaga417(autor, vitima, antes417 - VidaDaSaga417(vitima));
 		if (autor != vitima) MarcarAgressao(vitima, autor);
 		ConsequenciaDoDano(vitima, autor, "com dano em area", letal, porKi, MembrosDeForaPerdidos(c) > membrosAntes, mataQuemRegenera);
 	}

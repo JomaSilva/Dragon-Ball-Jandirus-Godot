@@ -148,6 +148,15 @@ public partial class Boot : Node2D
 			return;
 		}
 
+#if DEBUG
+		// (2026-12-18, o pedido 449) Conferir as paletas e os pixels das formas na janela, sem mundo.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--cabelos449") >= 0)
+		{
+			AddChild(new RoboCabelos449 { Name = "RoboCabelos449" });
+			return;
+		}
+#endif
+
 		// A COR DO RASTRO, DA MIRAGEM E DO RABO: a copia que a corrida e o Zanzoken largam tem que sair na
 		// cor que o corpo TEM, e nao na da folha. Mora aqui em cima com as bancadas sem mundo -- ela so
 		// precisa do catalogo, das folhas e do `CharacterVisual` --, mas PRECISA de janela: o que ela mede e
@@ -1154,6 +1163,8 @@ public partial class Boot : Node2D
 		// (2026-10-19) OS CORPOS DAS FORMAS DO FROST DEMON, re-escolhidos em jogo -- o `Icer_Form_Settings` do DM, aberto pelo verb da
 		// aba Other. Vive montada e invisivel. Ver `TelaDeFormasDoFrost`.
 		AddChild(new TelaDeFormasDoFrost { Name = "FormasDoFrost" });
+		// (2026-12-18, o pedido 448) As seis paletas pertencem ao corpo do jogador que saiu do laboratorio.
+		AddChild(new TelaDeCoresBio448 { Name = "CoresDoBio" });
 		// (2026-10-23) A TELA DO KAI KAI: os planetas conhecidos, aberta pela lista que o servidor manda ao verbo sem destino. Vive montada
 		// e invisivel. Ver `TelaDoKaiKai`.
 		AddChild(new TelaDoKaiKai { Name = "KaiKai" });
@@ -1753,6 +1764,11 @@ public partial class Boot : Node2D
 		// degraus desenhando o mesmo boneco**: o caminho do desenho e outro, e a arte dos quatro
 		// passou meses importada sem um consumidor. Esta responde a metade que o dono ve.
 		// Sobe junto do `--biovivo` do servidor. Ver RoboDeBioRetrato.
+#if DEBUG
+		// (2026-12-18, o pedido 448) O editor de cores exercitado no host.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--cores448") >= 0)
+			AddChild(new RoboDasCoresBio448 { Name = "ProvaCores448" });
+#endif
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagbio") >= 0)
 			AddChild(new RoboDeBioRetrato { Name = "RoboDeBioRetrato" });
 
@@ -1952,6 +1968,10 @@ public partial class Boot : Node2D
 		// cai, o Kid Boo com a esfera rosa, a Terra condenada e o Kid no Ceu; foto de cada passo. Ver RoboDaSagaDoBuu.
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagbuu") >= 0)
 			AddChild(new RoboDaSagaDoBuu { Name = "RoboDaSagaDoBuu" });
+		// (2026-12-18, o pedido 429) As folhas novas na cena do jogo.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--diagartes429") >= 0)
+			AddChild(new RoboDasArtes429());
+
 		// --diagbabidi (2026-11-13, o pedido 232): A NAVE DO BABIDI E O COMECO DA SAGA DO BOO na tela -- o marco de 1,5 bi com a nave que aparece no
 		// aviso, os 7 dias, o Pui Pui e o Dabura saindo dela um de cada vez, o Fat Boo que desperta com o Babidi atras dele (que nada atinge e que o
 		// segue), a divisao que mata o Babidi, os tres lado a lado (as folhas, sem cabelo e sem olhos de gente) e a nave que vai embora no fim do

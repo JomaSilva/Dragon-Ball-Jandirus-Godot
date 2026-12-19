@@ -418,6 +418,7 @@ public sealed partial class GameServer
 		// o que muda e que o portao de assinatura do ALVO aceita NPC do mundo nesta fusao -- ver
 		// `Fusao.Avaliar` e `EhNamekNpcAbsorvivel`.
 		// =====================================================================================================
+		if (RecusarPredacao(pl, outro)) return;   // (2026-12-16, o pedido 404) A fusao Namek com NPC.
 		if (EhNamekNpcAbsorvivel(outro))
 		{
 			long agora = NowMs();
@@ -572,9 +573,7 @@ public sealed partial class GameServer
 	/// <summary>
 	/// A RECUSA DIZ O QUE FALTA -- mesmo criterio do `PorQueNaoVincula` e do `PorQueNaoEnsina`.
 	///
-	/// Aqui ela carrega uma carga a mais: **os dois portoes novos (raca e poder proximo) so existem
-	/// nestas frases**. Um "nao da" mudo mandaria o jogador procurar pra sempre uma condicao que
-	/// nunca foi escrita em lugar nenhum do jogo.
+	/// (2026-12-16, o pedido 412) A recusa por poder distante continua indicando a porcentagem exigida.
 	/// </summary>
 	/// <param name="tipo">
 	/// QUAL FUSAO FOI PEDIDA -- e ele entrou porque os portoes deixaram de ser um so: a distancia agora
@@ -609,9 +608,6 @@ public sealed partial class GameServer
 		RecusaDeFusao.SemSkill => "voce nao sabe a Danca da Fusao.",
 		RecusaDeFusao.OutroSemSkill =>
 			$"{outro.Name} nao sabe a Danca da Fusao -- a coreografia e A DOIS, e os dois precisam conhece-la.",
-		RecusaDeFusao.RacaDiferente =>
-			$"a Danca da Fusao so funciona entre a mesma raca: voce e {Fusao.RaizDaRaca(eu.Race)} "
-			+ $"e {outro.Name} e {Fusao.RaizDaRaca(outro.Race)}. (Os brincos Potara nao ligam pra isso.)",
 		RecusaDeFusao.NaoEhNamekuseijin =>
 			"a fusao permanente e coisa de Namekuseijin, e os DOIS precisam ser: voce e "
 			+ $"{Jandirus.Core.Races.NomeDaRaca.Bonito(eu.Race)} e {outro.Name} e "
@@ -1480,6 +1476,9 @@ public sealed partial class GameServer
 				// OS CORPOS CONTINUAM PRESOS -- ver `PrenderNaCenaDeFusao` sobre por que isto se
 				// renova em vez de ser escrito uma vez. Do que RESTA, e nao do prazo cheio: escrever
 				// os 7,0 s todo tique deixaria os dois plantados 7 s depois do fim da cena.
+				// (2026-12-16, o pedido 404) O novo laco cancela a cena antes da consumacao, sem cobrar a fusao.
+				if (c.Tipo == TipoDeFusao.Namek && ProtegidoDeAbsorcao(c.Dono, c.Passageiro))
+				{ AbortarACenaDeFusao(c, RecusaDePredacao); continue; }
 				PrenderNaCenaDeFusao(c, Math.Max(0, (c.Acaba - agora) / 1000.0));
 
 				// ============================ A VIRADA -- AQUI A FUSAO PASSA A EXISTIR ============================

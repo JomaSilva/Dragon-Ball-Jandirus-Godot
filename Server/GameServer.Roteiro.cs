@@ -79,7 +79,8 @@ public partial class GameServer
 			// ANTES dos `continue` de morte e nocaute: ver um chefe caido tambem e te-lo visto -- e o
 			// caido e, quase sempre, o instante em que mais gente esta olhando.
 			// ================================================================================================
-			AnotarChefesVistos(npc);
+			// (2026-12-16, o pedido 412) O chefe da sala so existe com o grupo que determina o BP dele.
+			if (!Jandirus.Core.World.AtlasDeAventura412.Eh(npc.Zone)) AnotarChefesVistos(npc);
 
 			if (npc.Ficha.dead) continue;
 

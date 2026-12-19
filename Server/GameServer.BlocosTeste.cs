@@ -79,9 +79,9 @@ public sealed partial class GameServer
 			AfirmarBl("...cega (o mapa de visao barra a mesma celula)", vista.BlockedCell(wx, wy));
 			AfirmarBl("...esta sob teto, e por isso barra quem voa (`ClasseDePredio.BarraQuemVoa`)",
 					  CelulaSobTeto(terra, wx, wy) && ClasseDePredio.BarraQuemVoa(mapa, wx, wy));
-			AfirmarBl("...com a resistencia de quem ergueu: o `intBPcap`, nunca menos que o 20 do cenario",
+			AfirmarBl("...com o dobro da resistencia estrutural de quem ergueu, respeitando o minimo do cenario",
 					  w != null && w.Resistencia >= Empurrao.ResistenciaPadrao
-					  && Math.Abs(w.Resistencia - Math.Max(Empurrao.ResistenciaPadrao,
+					  && Math.Abs(w.Resistencia - 2 * Math.Max(Empurrao.ResistenciaPadrao,
 						  TetoDeTecnologia.De(dono.Ficha.relBPmax, dono.Ficha.techskill, dono.Ficha.techmod))) < 1e-6,
 					  $"resistencia {w?.Resistencia:0.##}, relBPmax {dono.Ficha.relBPmax:0.##}");
 

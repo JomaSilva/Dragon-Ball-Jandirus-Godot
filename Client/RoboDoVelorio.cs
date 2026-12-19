@@ -512,9 +512,10 @@ public partial class RoboDoVelorio : Node
 					   + $"[pose do corpo: {vis?.AnimacaoDeTeste}]");
 				List<ObraDesenhada> obras = [.. Todos<ObraDesenhada>(World.Instancia)];
 				ObraDesenhada? juiz = obras.FirstOrDefault(o => o.Tipo == Alem.TipoDoEnma);
-				Conferir(juiz is { ZIndex: 1 },
-						 "e o ENMA e desenhado POR CIMA do trono (z acima do jogador, como a macieira) -- "
-					   + $"o dono: 'o enma ta abaixo da cadeira' [{(juiz == null ? $"obra nao achada entre {obras.Count}: {string.Join(",", obras.Select(o => o.Tipo))}" : $"z={juiz.ZIndex}")}]");
+				// (2026-12-18, o pedido 429) O trono ja vem junto do Enma. Nao pode cobrir quem chegou pela frente.
+				Conferir(juiz is { ZIndex: 0, Arte: "res://Assets/Sprites/Saga429/enma.tres" }
+						 && juiz.GetParent() is Node2D { YSortEnabled: true },
+						 "E429.2. o juiz e o trono sao a mesma obra e a base decide quem aparece a frente da mesa");
 				// E AGORA A SETA, segurada de verdade: o resto desta fase mede a posicao no servidor.
 				_passoDaSeta = 1;
 				_deOnde = meu.Pos;
@@ -667,8 +668,7 @@ public partial class RoboDoVelorio : Node
 						   + "`PassoDaMorte` de quem ja esta no alem) -- de pe e sem auréola seria o "
 						   + "par que nunca deve existir junto");
 					Conferir(srv.PagarOEnmaNoVelorioDeTeste(cli.LocalId),
-							 "PAGUEI O ENMA na mesa dele (o preco da volta, `Alem.PrecoDoReviveDoEnma`) -- o caminho de producao "
-						   + "da volta, `EnmaReviverPorZeni`");
+							 "Aguardei o prazo e voltei pela mesa do Enma.");
 					_pagouOEnma = true;
 					_t = 0;
 					return;
@@ -689,7 +689,7 @@ public partial class RoboDoVelorio : Node
 					return;
 				}
 
-				Conferir(true, $"A VOLTA E PAGA -- o Enma me devolve vivo ao berco ({f.Zona})");
+				Conferir(true, $"A VOLTA E GRATUITA -- o Enma me devolve vivo ao berco ({f.Zona})");
 				Conferir(!NoFio(cli.LocalId), "...sem auréola");
 				Conferir(f.FaltamMs <= 0, "...e com o relogio da morte zerado (o funil nao reexamina "
 										+ "um corpo vivo)");
@@ -818,7 +818,7 @@ public partial class RoboDoVelorio : Node
 				// A VOLTA E PAGA (2026-09-04): vencer o relogio de novo so o trancaria (fase 6a); quem
 				// me tira do alem e o Enma, e a pergunta desta borda e ONDE ele me poe.
 				Conferir(srv.PagarOEnmaNoVelorioDeTeste(cli.LocalId),
-						 "...e de la eu pago o Enma (a unica volta que nao depende de um vivo ao lado)");
+						 "...e de la eu volto pelo Enma depois da espera");
 				Passar();
 				break;
 			}

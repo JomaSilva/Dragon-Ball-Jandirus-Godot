@@ -864,7 +864,9 @@ public partial class RoboDaV021 : Node
 		Jandirus.Core.Forms.FormaDef? orange = Jandirus.Core.Forms.Catalogo.Def(Jandirus.Core.Forms.Catalogo.IdOrange);
 		string sufixo = ssj?.SufixoDoCabelo ?? "";
 		var cabelos = VistosDeGente.Catalogo?.Cabelos ?? [];
-		(string Nome, string? Sprite) semArte = cabelos.FirstOrDefault(c => c.Sprite is { Length: > 0 } s && CabelosDeForma.De(s, sufixo) == null);
+		// (2026-12-18, o pedido 450) O Zelos conserva o desenho e agora recebe o dourado na propria folha.
+		(string Nome, string? Sprite) semArte = cabelos.FirstOrDefault(c =>
+			c.Nome == "Zelos" && c.Sprite is { Length: > 0 } s && CabelosDeForma.De(s, sufixo) == null);
 		(string Nome, string? Sprite) comArte = cabelos.FirstOrDefault(c => c.Sprite is { Length: > 0 } s && CabelosDeForma.De(s, sufixo) != null);
 		string? dourado = Jandirus.Core.Forms.Catalogo.CorDoCabeloSemArte(ssj);
 		Checa("(montagem) o catalogo tem o Super Saiyajin e o Orange, um penteado SEM a arte de Super Saiyajin e um COM",
@@ -894,23 +896,25 @@ public partial class RoboDaV021 : Node
 			string folhaDeAntes = Vis(comA)!.CabeloDeTeste;
 			(Vector3 Tinta, int Modo)? tintaDeAntes = Vis(semA)!.TintaDoCabeloDeTeste;
 			bool virou = srv.PalcoV21_Forma(semA, "ssj1") == "ssj1" && srv.PalcoV21_Forma(comA, "ssj1") == "ssj1";
-			bool dourou = await Ate(() => Vis(semA)?.TintaDoCabeloDeTeste is { Modo: 0 } t && Perto(t.Tinta, V3(dourado))
+			bool dourou = await Ate(() => Vis(semA)?.CabeloDeTeste == "res://Assets/Sprites/Cabelos449/Hair_Zelos.png"
+										  && Vis(semA)?.TintaDoCabeloDeTeste is { Modo: 0 } t && t.Tinta.Length() < 0.02f
 										  && Vis(comA)?.CabeloDeTeste is { Length: > 0 } f && f != folhaDeAntes, 4);
 			(Vector3 Tinta, int Modo)? daArte = Vis(comA)?.TintaDoCabeloDeTeste;
-			Checa("**O PENTEADO SEM A ARTE DE SUPER SAIYAJIN FICA DOURADO**: virando Super Saiyajin, ele continua na mesma folha e ganha o dourado somado; o que TEM a arte troca de folha e nao leva tinta nenhuma",
+			Checa("**O PENTEADO SEM A ARTE DE SUPER SAIYAJIN FICA DOURADO**. O Zelos conserva o desenho e os dois recebem a paleta sem tinta por cima",
 				  virou && dourou && tintaDeAntes is { } ta && ta.Tinta.Length() < 0.02f && Vis(semA)!.CabeloDeTeste.GetFile().GetBaseName() == semArte.Sprite!.GetFile().GetBaseName()
 				  && daArte is { } da && da.Tinta.Length() < 0.02f,
 				  $"sem a arte: {tintaDeAntes?.Tinta} -> {Vis(semA)?.TintaDoCabeloDeTeste} na folha {Vis(semA)?.CabeloDeTeste.GetFile()}; com a arte: {folhaDeAntes.GetFile()} -> {Vis(comA)?.CabeloDeTeste.GetFile()}, tinta {daArte?.Tinta}");
 
 			srv.PalcoV21_Forma(semA, "");
-			await Ate(() => Vis(semA)?.TintaDoCabeloDeTeste is { } t && t.Tinta.Length() < 0.02f, 3);
+			await Ate(() => Vis(semA)?.CabeloDeTeste == semArte.Sprite && Vis(semA)?.TintaDoCabeloDeTeste is { } t && t.Tinta.Length() < 0.02f, 3);
 			Jandirus.Core.Forms.Catalogo.CabeloSemArteNaoPintaDeTeste = true;
 			try
 			{
 				bool virouDeNovo = srv.PalcoV21_Forma(semA, "ssj1") == "ssj1";
 				await Segundos(1.0);
 				Injeta("(o cabelo sem arte nao pinta) o Super Saiyajin deixa o penteado sem arte na cor de sempre -- a v0.2.0",
-					   virouDeNovo && Vis(semA)?.TintaDoCabeloDeTeste is { } t && t.Tinta.Length() < 0.02f, $"{Vis(semA)?.TintaDoCabeloDeTeste}");
+					   virouDeNovo && Vis(semA)?.CabeloDeTeste == semArte.Sprite && Vis(semA)?.TintaDoCabeloDeTeste is { } t && t.Tinta.Length() < 0.02f,
+					   $"{Vis(semA)?.CabeloDeTeste} {Vis(semA)?.TintaDoCabeloDeTeste}");
 			}
 			finally { Jandirus.Core.Forms.Catalogo.CabeloSemArteNaoPintaDeTeste = false; }
 

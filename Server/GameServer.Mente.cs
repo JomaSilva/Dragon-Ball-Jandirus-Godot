@@ -306,6 +306,11 @@ public partial class GameServer
 		// ================================================================================================
 		bool visitando = vizinho != null;
 		ZoneKey mente = vizinho?.Zone ?? DimensaoMental.De(pl.Id);
+		if (_replays417.ContainsKey(mente.Hash))
+		{
+			Avisar(pl, "Essa mente já está repetindo uma saga. Aguarde o fim do combate.");
+			return;
+		}
 
 		// O CORPO NAO VEM JUNTO -- o mecanismo unico da Camada 1 (`GameServer.CorpoLargado.cs`), o
 		// mesmo que o leme da nave grande usa. Ele deixa o corpo aqui, com a MESMA ficha (entao a pose
@@ -416,6 +421,7 @@ public partial class GameServer
 		// tique da lembranca, entao a marca da derrota (o foco abalado) e desta porta. Ver `GameServer.MenteLista.cs`.
 		if (pl.Ficha.KO && LutandoNaMente(pl)) motivo = MarcarADerrotaNaMente(pl);
 
+		CancelarReplay417(pl);
 		DesfazerOOponente(pl, "");
 		// (2026-10-27, o pedido 124c) E A LISTA DA MENTE FECHA, por qualquer porta que tenha sido
 		MandarOponentesDaMente(pl, abrir: false);
@@ -572,6 +578,7 @@ public partial class GameServer
 	/// </summary>
 	private void ComecarAVoltaDaMente(ServerPlayer dono, string motivo)
 	{
+		CancelarReplay417(dono);
 		DesfazerOOponente(dono, "");
 		if (NaOnda(dono.Id)) return;
 		ComecarAOnda(dono, entrando: false, motivo);

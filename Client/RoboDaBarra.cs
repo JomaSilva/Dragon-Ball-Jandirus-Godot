@@ -169,6 +169,11 @@ public partial class RoboDaBarra : Node
 		("R22", "Saibaman e Neo Tuffle conservam o rosto da propria folha"),
 		("R23", "GoldIcer conserva o rosto mesmo sem a camada de olhos"),
 		("R24", "a base Frost de 40 px e a forma de 32 px alinham o corpo e a camada de olhos"),
+		("R25", "HUD442.1 o chapeu fica sobre o cabelo no retrato, sem apagar o penteado"),
+		("R26", "HUD442.2 o bone do Jotaro e o turbante continuam debaixo do cabelo"),
+		("R27", "HUD442.3 Naraku, capacete e Henshin escondem o cabelo no boneco e no retrato"),
+		("R28", "HUD442.4 sem o capacete voltam a assinatura, as folhas e os pixels do penteado inicial"),
+		("R29", "HUD442.5 as duas pranchas do painel e do personagem foram gravadas"),
 	];
 
 	private int _ok, _falhou, _eu, _fichas;
@@ -237,6 +242,106 @@ public partial class RoboDaBarra : Node
 	private sealed record Amostra(string Nome, GrupoDeFoto Grupo, RostoNoPainel Rosto, Rect2I Janela, string Folha, int Topo, int Largura)
 	{
 		public Rect2I Corpo, Olhos;
+	}
+
+	// (2026-12-18, o pedido 442) Reutiliza o mesmo boneco e os mesmos espelhos do painel nas oito trocas.
+	// Os arquivos esperados independem da classificacao de roupas. A ficha do jogador continua intacta.
+	private async Tarefa AcessoriosNoRetrato442()
+	{
+		const string pasta = "res://Assets/Sprites/Clothes/";
+		const string cabelo = "res://Assets/Sprites/Hair/Hair_Spiked2right.png";
+		const int largura = 504, altura = 128;
+		var cat = VisualCatalog.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/visual.json"));
+		var tela = new SubViewport { Name = "Retratos442", World2D = new World2D() };
+		AddChild(tela);
+		try
+		{
+			tela.Size = new Vector2I(largura, altura);
+			tela.Disable3D = true;
+			tela.CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Nearest;
+			tela.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+			tela.AddChild(new ColorRect { Color = new Color("192b43"), Size = tela.Size });
+			tela.AddChild(new ColorRect { Color = new Color("41627b"), Position = new Vector2(2, 2), Size = new Vector2(largura - 4, altura - 4) });
+			var painel = new PainelDeLuta { Position = new Vector2(12, 14) };
+			tela.AddChild(painel);
+			painel.Vida.Valor = 1;
+			painel.Ki.Valor = 0.85;
+			painel.Vigor.Valor = 0.94;
+			painel.Nutricao.Valor = 0.72;
+			var rosto = painel.Rosto;
+			var janela = new Rect2I((Vector2I)(painel.Position + rosto.Position), (Vector2I)RostoNoPainel.Janela);
+			var modelo = new CharacterVisual { Position = new Vector2(444, 64), Scale = Vector2.One * 3 };
+			tela.AddChild(modelo);
+			modelo.SetProcess(false);
+
+			(string Titulo, string Arquivo, bool Relogio)[] casos =
+			[
+				("Penteado original", "", false), ("Chapéu", "ClothesPimpHat", false),
+				("Boné do Jotaro", "Clothes_JotaroCap", false), ("Turbante", "Clothes_Turban", false),
+				("Naraku", "ClothesNaraku", false), ("Capacete", "Clothes Helmet", false),
+				("Henshin!", "Clothes Helmet", true), ("Sem capacete", "", false)
+			];
+			using var prancha = Image.CreateEmpty(2 * largura, 2 * altura, false, Image.Format.Rgba8);
+			var folhas = new List<string>[casos.Length];
+			var assinaturas = new long[casos.Length];
+			var pixels = new byte[casos.Length][];
+			var ordemCerta = new bool[casos.Length];
+			int salvas = 0;
+			for (int i = 0; i < casos.Length; i++)
+			{
+				var (titulo, arquivo, relogio) = casos[i];
+				var ficha = new Appearance { Cabelo = "Spiked2", CapaceteDoRelogio = relogio };
+				ficha.Roupa.Add(new PecaDeRoupa(pasta + "Clothes_TankTopandPants.tres"));
+				if (!relogio && arquivo.Length != 0) ficha.Roupa.Add(new PecaDeRoupa(pasta + arquivo + ".tres"));
+				modelo.Vestir(cat, ficha, "Saiyan", "Male");
+				modelo.SetMotion(Jandirus.Core.World.Facing.South, false);
+				painel.Nome.Text = titulo;
+				rosto.PosarDeTeste(modelo);
+				await Desenhados(3);
+				assinaturas[i] = modelo.AssinaturaDeFrente();
+				folhas[i] = rosto.FolhasDeTeste;
+				int penteado = folhas[i].IndexOf(cabelo);
+				int peca = folhas[i].IndexOf(pasta + arquivo + ".png");
+				bool fechado = i is 4 or 5 or 6;
+				bool ordem = i switch
+				{
+					1 => peca > penteado,
+					2 or 3 => peca >= 0 && peca < penteado,
+					4 or 5 or 6 => peca >= 0,
+					_ => true
+				};
+				ordemCerta[i] = ordem && (penteado >= 0) == !fechado && modelo.TemCabeloVisivelDeTeste == !fechado;
+
+				using var foto = tela.GetTexture().GetImage();
+				foto.Convert(Image.Format.Rgba8);
+				using var recorte = foto.GetRegion(janela);
+				pixels[i] = recorte.GetData();
+				prancha.BlitRect(foto, new Rect2I(Vector2I.Zero, tela.Size), new Vector2I(i % 2 * largura, i % 4 / 2 * altura));
+				if (i is 3 or 7)
+				{
+					string nome = i == 3 ? "1-chapeus" : "2-fechados";
+					string caminho = ProjectSettings.GlobalizePath($"user://dbarra-442-{nome}.png");
+					using var ampliada = prancha.GetRegion(new Rect2I(0, 0, 2 * largura, 2 * altura));
+					ampliada.Resize(4 * largura, 4 * altura, Image.Interpolation.Nearest);
+					if (ampliada.SavePng(caminho) == Error.Ok) { salvas++; Nota($"foto {caminho}"); }
+				}
+			}
+
+			bool Mudou(int i) => assinaturas[i] != assinaturas[0] && !pixels[i].SequenceEqual(pixels[0]);
+			void Comparar(string id, params int[] indices)
+			{
+				var erros = indices.Where(i => !ordemCerta[i] || !Mudou(i))
+					.Select(i => $"{casos[i].Titulo} [{Nomes(folhas[i])}], ordem e visibilidade {ordemCerta[i]}, mudou {Mudou(i)}").ToList();
+				Regua(id, ordemCerta[0] && erros.Count == 0, $"base [{Nomes(folhas[0])}] {string.Join(", ", erros)}");
+			}
+			Comparar("R25", 1);
+			Comparar("R26", 2, 3);
+			Comparar("R27", 4, 5, 6);
+			Regua("R28", ordemCerta[0] && ordemCerta[7] && assinaturas[7] == assinaturas[0] && folhas[7].SequenceEqual(folhas[0])
+				&& pixels[7].SequenceEqual(pixels[0]), $"antes [{Nomes(folhas[0])}], depois [{Nomes(folhas[7])}]");
+			Regua("R29", salvas == 2, $"{salvas}/2 pranchas");
+		}
+		finally { tela.QueueFree(); }
 	}
 
 	private async Tarefa FotosDasBases()
@@ -434,6 +539,113 @@ public partial class RoboDaBarra : Node
 	// =====================================================================
 	// O ROTEIRO
 	// =====================================================================
+	// (2026-12-18, o pedido 437) O alvo vem do servidor. As cores sao lidas no quadro desenhado, nao na ficha.
+	private async Tarefa Silhuetas437(GameClient cli, GameServer srv, Hud hud)
+	{
+		if (hud.FindChild("Mira", true, false) is not ZonePicker mira || hud.FindChild("Corpo", true, false) is not BodyDoll corpo)
+		{
+			Afirmar("HUD437.0 o par de paineis", false);
+			return;
+		}
+		bool CorEm(Image? img, Control painel, int x, int y, string hex)
+		{
+			if (img == null) return false;
+			Vector2 ponto = painel.GetGlobalTransformWithCanvas() * new Vector2(3 * x + 1.5f, 3 * y + 1.5f) * Fator(img);
+			if (!new Rect2I(Vector2I.Zero, img.GetSize()).HasPoint((Vector2I)ponto)) return false;
+			return Distancia(img.GetPixelv((Vector2I)ponto), new Color(hex)) < 0.035f;
+		}
+		int meio = 0, majin = 0;
+		try
+		{
+			cli.SendAlvo(0);
+			cli.SendAim(0);
+			srv.InteiroNaFoto(_eu);
+			await Ate(() => CenaDaChegada.NaTelaDeTeste == null && corpo.CaudaNaTelaDeTeste && mira.PodeMirarRabo, 8);
+			await Segundos(.35);
+			using var livre = await Foto("437-1-livre");
+			Afirmar("HUD437.1 o rabo solto e azul e sua vida e verde", CorEm(livre, mira, 27, 20, "8cd2eb") && CorEm(livre, corpo, 27, 20, "22ee22"));
+
+			meio = srv.PalcoV21_Figurante(_eu, "Halfbreed", "", 3);
+			majin = srv.PalcoV21_Figurante(_eu, "Majin", "", -3);
+			await Ate(() => World.Instancia?.VisualDe(meio) != null && World.Instancia?.VisualDe(majin) != null, 6);
+			cli.SendAlvo(meio);
+			await Ate(() => mira.PodeMirarRabo, 4);
+			mira.ClicarDeTeste(28, 12);
+			srv.FerirNaFoto(_eu, "Braco direito", .50);
+			srv.FerirNaFoto(_eu, "Mao direita", .50);
+			srv.FerirNaFoto(_eu, "Perna esquerda", .70);
+			srv.FerirNaFoto(_eu, "Pe esquerdo", .70);
+			srv.FerirNaFoto(_eu, "Rabo", .30);
+			await Ate(() => cli.Corpo.Exists(p => p.Nome == "Rabo" && p.Vida < 40), 3);
+			using var alvo = await Foto("437-2-cauda");
+			Afirmar("HUD437.2 a cauda do mestico acende sozinha", cli.ZonaMirada == 6 && CorEm(alvo, mira, 27, 20, "ff453d")
+				&& CorEm(alvo, mira, 15, 14, "8cd2eb"));
+			Afirmar("HUD437.3 cauda ferida tem sua propria cor", CorEm(alvo, corpo, 27, 20, "ff2200") && CorEm(alvo, corpo, 15, 14, "22ee22"));
+			Afirmar("HUD437.4 lados anatomicos e faixas independentes", CorEm(alvo, corpo, 9, 16, "ff8a00") && CorEm(alvo, corpo, 22, 16, "22ee22")
+				&& CorEm(alvo, corpo, 12, 25, "22ee22") && CorEm(alvo, corpo, 19, 25, "ffe400"));
+
+			cli.SendAlvo(majin);
+			await Ate(() => !mira.PodeMirarRabo && cli.ZonaMirada == 0, 2);
+			mira.ClicarDeTeste(28, 12);
+			bool semCauda = !mira.PodeMirarRabo && cli.ZonaMirada == 0;
+			mira.ClicarDeTeste(16, 30);
+			using var outro = await Foto("437-3-majin");
+			Afirmar("HUD437.5 troca para o Majin limpa a cauda e permite mirar na antena sem mudar o dono", semCauda && cli.ZonaMirada == 1
+				&& CorEm(outro, mira, 15, 2, "ff453d") && CorEm(outro, mira, 15, 14, "ff453d") && corpo.CaudaNaTelaDeTeste);
+
+			cli.SendAlvo(meio);
+			mira.ClicarDeTeste(28, 12);
+			bool comRabo = cli.ZonaMirada == 6;
+			bool perdeu = srv.PalcoV30_RaboPerdido(meio, 600);
+			bool soltou = await Ate(() => !mira.PodeMirarRabo && cli.ZonaMirada == 0, 4);
+			mira.ClicarDeTeste(28, 12);
+			Afirmar("HUD437.6 o alvo perde a cauda sem perder a trava", comRabo && perdeu && soltou && cli.AlvoId == meio && cli.ZonaMirada == 0);
+			using var inimigo = await Foto("438-8-inimigo");
+			Afirmar("HUD438.4 a cauda do inimigo some da mira sem tirar a minha", soltou && CorEm(inimigo, mira, 27, 20, "172435")
+				&& CorEm(inimigo, mira, 15, 14, "8cd2eb") && CorEm(inimigo, corpo, 27, 20, "ff2200"));
+			cli.SendAlvo(0);
+			srv.InteiroNaFoto(_eu);
+			// (2026-12-18, o pedido 438) Dois cortes no mesmo jogador. So o que regenera aparece roxo.
+			bool SemTexto() => !corpo.GetChildren().OfType<Label>().Any(l => l.Visible);
+			await Ate(() => mira.PodeMirarRabo, 3);
+			bool cortou = srv.PalcoV30_RaboPerdido(_eu, 0, definitivo: false);
+			bool temporaria = await Ate(() => cli.Corpo.Exists(p => p.Nome == "Rabo" && p.Decepado && !p.Perdido) && !mira.PodeMirarRabo, 3);
+			mira.ClicarDeTeste(28, 12);
+			using var roxa = await Foto("438-6-temporaria");
+			Afirmar("HUD438.1 cauda recuperavel fica roxa sem texto e nao recebe clique", cortou && temporaria && corpo.CaudaNaTelaDeTeste
+				&& SemTexto() && cli.ZonaMirada == 0 && CorEm(roxa, corpo, 27, 20, "9b30ff") && CorEm(roxa, mira, 27, 20, "172435"));
+			bool regenerou = srv.PalcoV30_TentarRegenerarRabo(_eu);
+			bool voltou = await Ate(() => mira.PodeMirarRabo && corpo.CaudaNaTelaDeTeste, 3);
+			using var inteira = await Foto("438-7-regenerada");
+			Afirmar("HUD438.2 cauda volta a 70% e recebe mira", regenerou && voltou && CorEm(inteira, corpo, 27, 20, "ffe400")
+				&& CorEm(inteira, mira, 27, 20, "8cd2eb"));
+			srv.InteiroNaFoto(_eu);
+			mira.ClicarDeTeste(28, 12);
+			bool propria = cli.ZonaMirada == 6 && srv.PalcoV30_RaboPerdido(_eu, 600);
+			bool aberta = await Ate(() => cli.Corpo.Exists(p => p.Nome == "Rabo" && p.Decepado) && !mira.PodeMirarRabo, 4);
+			using var corte = await Foto("437-4-corte");
+			Afirmar("HUD438.3 cauda definitiva ja some com ferida aberta", aberta && cli.Corpo.Exists(p => p.Nome == "Rabo" && p.Perdido)
+				&& !srv.PalcoV30_TentarRegenerarRabo(_eu) && !corpo.CaudaNaTelaDeTeste && SemTexto()
+				&& CorEm(corte, corpo, 27, 20, "192739") && CorEm(corte, mira, 27, 20, "172435"));
+			srv.PalcoV30_PassarOTempoDaFerida(601);
+			bool fechou = await Ate(() => SemTexto() && !cli.Corpo.Exists(p => p.Nome == "Rabo"), 4);
+			srv.InteiroNaFoto(_eu);
+			await Segundos(.35);
+			using var fim = await Foto("437-5-cicatriz");
+			Afirmar("HUD437.7 a cauda perdida de vez nao volta ao curar", propria && aberta && fechou && !mira.PodeMirarRabo && !corpo.CaudaNaTelaDeTeste
+				&& cli.ZonaMirada == 0 && CorEm(fim, mira, 27, 20, "172435") && CorEm(fim, corpo, 27, 20, "192739"));
+		}
+		finally
+		{
+			cli.SendAlvo(0);
+			cli.SendAim(0);
+			srv.PalcoV30_DevolverORabo(_eu);
+			srv.InteiroNaFoto(_eu);
+			if (meio != 0) srv.PalcoV21_TirarOFigurante(meio);
+			if (majin != 0) srv.PalcoV21_TirarOFigurante(majin);
+		}
+	}
+
 	private async Tarefa Percurso()
 	{
 		bool pronto = await Ate(() => C is { Connected: true, LocalId: > 0 } && World.Instancia?.PosicaoLocal != null && Hud.Instancia != null, 60);
@@ -482,7 +694,9 @@ public partial class RoboDaBarra : Node
 		await AForma(cli, srv, p);
 		await OMacaco(cli, srv, p);
 		await FotosDasBases();
+		await AcessoriosNoRetrato442();
 		await RelogioDoTreino(srv, hud);
+		await Silhuetas437(cli, srv, hud);
 	}
 
 	// (2026-12-15, o pedido 390) Mesmo jogador, sem reenviar a ficha nem reconstruir o HUD.

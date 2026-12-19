@@ -114,11 +114,15 @@ public sealed partial class GameServer
 			 [.. Jandirus.Core.Npc.FolhasDaTropa.Folhas.Select((f, i) => new Figurino(f, H, Corpo: Jandirus.Core.Npc.FolhasDaTropa.PrimeiroCorpo + i))]),
 			("o Cui e as Forcas Ginyu",
 			 [.. Jandirus.Core.Npc.CapangasDoFreeza.Folhas.Select((f, i) => new Figurino(f, H, Corpo: Jandirus.Core.Npc.CapangasDoFreeza.PrimeiroCorpo + i))]),
-			("o Pui Pui, o Dabura e o Babidi",
+			("o Pui Pui, o Dabura, o Babidi e o Yakon",
 			 [.. Jandirus.Core.Npc.CapangasDoBabidi.Folhas.Select((f, i) => new Figurino(f, H, Corpo: Jandirus.Core.Npc.CapangasDoBabidi.PrimeiroCorpo + i))]),
 			("os degraus do bio-androide e o Cell Jr",
 			 [.. Jandirus.Core.Races.BioAndroids.Corpos.Select((f, i) => new Figurino(f, Bio, Corpo: i)),
 			  new(Jandirus.Core.Npc.TorneioDoCell.FolhaDoCellJr, Bio, Corpo: Jandirus.Core.Npc.TorneioDoCell.CorpoDoCellJr)]),
+			// (2026-12-16, o pedido 403) As folhas reservadas tambem passam pelo desfile.
+			("as tres evolucoes do Demon",
+			 [.. Jandirus.Core.Races.EvolucaoDemonio.Corpos.Select((f, i) =>
+				new Figurino(f, "Demon", Corpo: Jandirus.Core.Races.EvolucaoDemonio.PrimeiroCorpo + i))]),
 			("o Majin da saga e o Kid Boo",
 			 [.. Jandirus.Core.Races.SagaDoMajin.Corpos.Select((f, i) => new Figurino(f, H, Corpo: Jandirus.Core.Races.SagaDoMajin.PrimeiroCorpo + i)),
 			  new(Jandirus.Core.Races.SagaDoMajin.FolhaDaFormaPura, H, Corpo: Jandirus.Core.Npc.SagaDoBuu.CorpoDoKidBoo)]),

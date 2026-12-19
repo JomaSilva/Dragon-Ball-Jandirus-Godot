@@ -609,9 +609,8 @@ public sealed partial class GameServer
 		// M4. O MORTO DO PASSE DO ENMA, ENTRE OS VIVOS (Vegeta, 10x)
 		Por(vegeta, emVegeta, viajou: true, comPasse: true);
 		var comPasse = UmSegundo();
-		AfirmarGm("M4. **...E EM TODO LUGAR**: o morto com o passe do Enma em Vegeta (de pe entre os vivos) fica preso e se machuca como o vivo de la "
-				  + "(o pedido 311: o nucleo perde 0,225, o alivio do novato)",
-				  pl.MortoDePe && pl.EmVisita && Esmagamento.Gravidade(f) == 10 && comPasse.Preso && Math.Abs(comPasse.Perdeu - 0.225) < 1e-9,
+		AfirmarGm("M4. Um passe antigo nao ativa a gravidade como se o morto estivesse de pe",
+				  !pl.MortoDePe && !pl.EmVisita && !comPasse.Preso && Math.Abs(comPasse.Perdeu) < 1e-9,
 				  $"de pe {pl.MortoDePe}; passe {pl.EmVisita}; gravidade {Esmagamento.Gravidade(f)}; preso {comPasse.Preso}; nucleo -{comPasse.Perdeu:0.######}");
 
 		// M5. O PESO: o fantasma na mesa do Enma (1x), com o peso a 5x o limite do corpo. SO o verbo de producao (ele roda o tique inteiro): um
@@ -908,8 +907,9 @@ public sealed partial class GameServer
 					  + "299,9999x, cinco passes de ficha (`GravGain`) param em 300x",
 					  Math.Abs(peloPasse - 300) < 1e-9, $"{peloPasse:0.######}x");
 			AfirmarGm("Y2. ...e cinquenta socos (`AttackGain`) tambem param em 300x", Math.Abs(peloSoco - 300) < 1e-9, $"{peloSoco:0.######}x");
-			AfirmarGm("Y3. **A MAQUINA CONTINUA EM 500x** (*\"mantenha o cap de gravidade em si em 500x\"*): o teto da acao \"Ajustar gravidade\"",
-					  Jandirus.Core.Tech.Interacoes.TetoDeGravidade == 500, $"{Jandirus.Core.Tech.Interacoes.TetoDeGravidade}x");
+			AfirmarGm("Y3. A CAMARA CHEGA A 500x E A MAQUINA COMUM A 100x (pedido 420)",
+					  Jandirus.Core.Tech.Interacoes.TetoDeGravidade == 500 && Jandirus.Core.Tech.Interacoes.TetoDaMaquinaComum == 100,
+					  $"{TetoDaSala420(100)}x");
 
 			pl.Combate.Curar();
 			f.Planetgrav = 500;

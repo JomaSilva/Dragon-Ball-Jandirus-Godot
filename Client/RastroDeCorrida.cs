@@ -118,7 +118,9 @@ public partial class RastroDeCorrida : Node2D, IFicaNoChao
 
 		// O RUMO SAI DO DESLOCAMENTO REAL entre duas fotos. Meio pixel de piso: perto de zero a
 		// normalizacao vira ruido e o borrao apontaria pra qualquer lado.
-		Vector2 desl = _corpo.GlobalPosition - _posAnterior;
+		// (2026-12-18, o pedido 447) O borrao continua no rumo do passo ao cruzar a emenda.
+		Vector2 atual = _corpo.GlobalPosition;
+		Vector2 desl = (World.Instancia?.Perto447(_posAnterior, atual) ?? atual) - _posAnterior;
 		if (desl.LengthSquared() > 0.25f) _ultimoRumo = desl.Normalized();
 		_posAnterior = _corpo.GlobalPosition;
 

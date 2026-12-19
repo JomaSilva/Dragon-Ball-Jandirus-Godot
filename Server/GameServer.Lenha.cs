@@ -276,7 +276,8 @@ public sealed partial class GameServer
 
 	/// <summary>A ARVORE QUE O MAPA TROUXE nesta celula esta de pe? (E arvore, e parede do arquivo, e nao caiu.)</summary>
 	private bool ArvoreDoMapaDePe(ZoneKey zona, ZoneCollision mapa, int cx, int cy) =>
-		ArvoresDa(zona) is { } arvores && arvores.Tem(cx, cy, out _)
+		// (2026-12-18, o pedido 441) Nao colher um tronco encoberto pelo palco nem deixar toco ou rebrota no piso.
+		mapa.TerrenoDoCell429?.Contem(cx, cy) != true && ArvoresDa(zona) is { } arvores && arvores.Tem(cx, cy, out _)
 		&& mapa.BloqueadaNoArquivo(cx, cy) && !CenarioJaCaiu(zona, cx, cy);
 
 	/// <summary>HA UMA ARVORE DE PE NESTA CELULA -- a do mapa, ou uma que rebrotou?</summary>
@@ -649,6 +650,7 @@ public sealed partial class GameServer
 
 	/// <summary>Ha nesta celula um bloco de base, uma maquina, uma nave parada ou uma rocha de minerio?</summary>
 	private bool EstaNoChaoDeAlguem(ZoneKey zona, int cx, int cy) =>
+		(zona.Equals(ArenaCell429.Terra) && ArenaCell429.Terreno(_sagas.ClareiraDoCell429)?.Contem(cx, cy) == true) ||
 		BlocoEm(zona, cx, cy) != null || ObraNaCelula(zona, cx, cy) != null
 		|| NaveNaCelula(zona, cx, cy) != null || RochaNaCelula(zona, cx, cy);
 

@@ -292,7 +292,8 @@ public partial class Visao : Node2D
 	/// <summary>DEFEITO INJETADO: a tela NAO e alargada ate conter o olho (o leque dobra com o olho fora dela).</summary>
 	public static bool TelaSemOlhoDeTeste;
 
-	private readonly List<Raio> _raios = [];
+	// (2026-12-18, o pedido 446) A lista de visao continua disponivel depois do desenho das cupulas.
+	private List<Raio> _raios = [];
 	private Vector2[] _pontos = [];
 	private Color[] _cores = [];
 	private int[] _indices = [];
@@ -331,6 +332,8 @@ public partial class Visao : Node2D
 		uniform vec2 tamanho;   // celulas cobertas
 		uniform float abertura = 0.0;   // 0 = veu fechado; 1 = aberto pela altura (so a sombra comum)
 		uniform float cego = 0.0;       // 1 = a cortina da cegueira: preto em tudo
+		// (2026-12-18, o pedido 446) Centro em pixels do mundo e raios da parede curva da casa aberta.
+		uniform vec4 corte446 = vec4(0.0);
 		varying vec2 mundo;
 		void vertex() { mundo = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
 		void fragment() {
@@ -341,6 +344,11 @@ public partial class Visao : Node2D
 				float m = 0.0;
 				if (c.x >= 0.0 && c.y >= 0.0 && c.x < tamanho.x && c.y < tamanho.y)
 					m = texture(mascara, (c + 0.5) / tamanho).r;
+				if (corte446.z > 0.0 && m <= 0.25) {
+					vec2 d = floor(mundo) + vec2(0.5) - corte446.xy;
+					float soleira = ceil(corte446.y / 32.0) * 32.0 + 64.0;
+					if (length(d / corte446.zw) <= 1.0 || (abs(d.x) <= 23.0 && d.y > 0.0 && mundo.y < soleira)) discard;
+				}
 				if (m > 0.75) discard;                               // a parede clara
 				if (m > 0.25) COLOR = vec4(0.0, 0.0, 0.0, 1.0);      // o interior que nao se ve: breu
 				else COLOR.a *= 1.0 - abertura;                      // a sombra comum, que a altura abre
@@ -504,7 +512,11 @@ public partial class Visao : Node2D
 	internal Func<int, int, bool>? NaCasaRevelada;
 
 	// (2026-12-15, o pedido 393) O bairro tem uma fachada de verdade para tapar o interior. O teto erguido por jogador e separado.
-	private bool CasaDoCenario(int x, int y) => Colisao is { } mapa && mapa.CasaDoBairro(x, y) && !mapa.Coberta(x, y);
+	private bool CasaDoCenario(int x, int y)
+	{
+		Celula447(ref x, ref y);
+		return Colisao is { } mapa && mapa.CasaDoBairro(x, y) && !mapa.Coberta(x, y);
+	}
 
 	/// <summary>
 	/// O retangulo em que a sombra e calculada: a camera mais uma margem -- e SEMPRE contendo o
@@ -585,7 +597,7 @@ public partial class Visao : Node2D
 		}
 
 		if (_raios.Count < 3) return;
-		Montar(p, tela);
+		Projetar446(p, tela);
 	}
 
 	/// <summary>
@@ -814,8 +826,11 @@ public partial class Visao : Node2D
 	/// REGRA e vale pra qualquer celula do mapa; o que de fato vai pro desenho e <see cref="Breu"/>.
 	/// </summary>
 	public bool Escondida(int cx, int cy)
-		=> !InteriorSemBreuDeTeste && _sobTeto != null && _sobTeto(cx, cy) && NoComodo(cx, cy) == 0
-		   && !(CasaDoCenario(cx, cy) && NaCasaRevelada?.Invoke(cx, cy) == true);
+	{
+		Celula447(ref cx, ref cy);
+		return !InteriorSemBreuDeTeste && _sobTeto != null && _sobTeto(cx, cy) && NoComodo(cx, cy) == 0
+			&& !(CasaDoCenario(cx, cy) && NaCasaRevelada?.Invoke(cx, cy) == true);
+	}
 
 	/// <summary>
 	/// QUEM TEM OS PES AQUI NAO E DESENHADO? -- numa celula <see cref="Escondida"/>, e fora do leque.
@@ -897,7 +912,9 @@ public partial class Visao : Node2D
 		if (limite <= 0.5f) return;
 
 		float dist = Marchar(p, d, limite);
-		if (dist < limite - 0.01f && !_paradaNaFace) ParadasForaDeFace++;
+		// (2026-12-18, o pedido 446) O desenho para na primeira sombra. A consulta de jogo ainda mede a parede.
+		if (_desenhando446) dist = Sombra446(p, d, dist);
+		else if (dist < limite - 0.01f && !_paradaNaFace) ParadasForaDeFace++;
 		_raios.Add(new Raio(d, dist, Angulo(d), _raios.Count));
 	}
 
@@ -1041,7 +1058,8 @@ public partial class Visao : Node2D
 					Breus++;
 				}
 
-		var img = Image.CreateFromData(_furosLarg, _furosAlt, false, Image.Format.L8, _furos);
+		// (2026-12-18, o pedido 446) O mesmo byte de breu ainda tem precedencia sobre as fachadas.
+		var img = Image.CreateFromData(_furosLarg, _furosAlt, false, Image.Format.L8, PrepararCupulas446(tela));
 		if (_mascara == null || _mascara.GetWidth() != _furosLarg || _mascara.GetHeight() != _furosAlt)
 		{
 			_mascara = ImageTexture.CreateFromImage(img);
@@ -1086,7 +1104,147 @@ public partial class Visao : Node2D
 	/// tela cegas e todo raio gastando o teto de 256 passos do DDA, por uma parede que nem chega a
 	/// projetar sombra.
 	/// </summary>
-	private bool Cega(int cx, int cy) => _mapa!.BlockedCell(cx, cy);
+	// (2026-12-18, o pedido 447) Raios, faces e mascara ficam junto ao olho. So a leitura da celula volta ao retangulo.
+	internal bool Planeta447;
+	private void Celula447(ref int cx, ref int cy)
+	{
+		if (!Planeta447 || _mapa == null) return;
+		cx = MoveRules.Celula447(cx, _mapa.Width);
+		cy = MoveRules.Celula447(cy, _mapa.Height);
+	}
+
+	private bool Cega(int cx, int cy)
+	{
+		Celula447(ref cx, ref cy);
+		return _mapa!.BlockedCell(cx, cy) && !(_desenhando446 && _paredes446.Contains((cx, cy)));
+	}
+
+	// (2026-12-18, o pedido 446) A vista de jogo continua nas paredes. So o leque que desenha o veu
+	// troca os obstaculos das casas inteiras pela silhueta da folha. O resto do mapa continua no DDA.
+	internal Func<PlanetaPreFeito?>? Planeta446;
+	private readonly List<Raio> _luz446 = [];
+	private readonly List<Projecao446> _projecoes446 = [];
+	private readonly HashSet<(int, int)> _paredes446 = [];
+	private bool _desenhando446;
+	private byte[] _furos446 = [];
+	private Vector4 _corte446;
+
+	private readonly record struct Projecao446(Vector2[] Pontos, Vector2 Rumo, float Raio, bool SobBeiral);
+
+	private byte[] PrepararCupulas446(Rect2 tela)
+	{
+		_paredes446.Clear();
+		_projecoes446.Clear();
+		Vector4 curva = Vector4.Zero;
+		var planeta = Planeta446?.Invoke();
+		if (planeta != null && planeta.Perfis446.Count > 0 && !_semLeque)
+		{
+			var corte = planeta.Corte446;
+			if (corte != null)
+			{
+				var centro = corte.GetShaderParameter("inicio").AsVector2() + corte.GetShaderParameter("centro").AsVector2();
+				var raio = corte.GetShaderParameter("externo").AsVector2();
+				curva = new(centro.X, centro.Y, raio.X, raio.Y);
+			}
+			foreach (var perfil in planeta.Perfis446.Values)
+			{
+				if (!tela.Intersects(perfil.Area.Grow(32))) continue;
+				var c = perfil.Lote;
+				if (planeta.CasaRevelada == c) continue;
+				for (int y = c.Y; y < c.Y + c.Altura; y++)
+					for (int x = c.X; x < c.X + c.Largura; x++)
+						if (c.Contem(x, y) && CasaDoCenario(x, y)) _paredes446.Add((x, y));
+
+				// (2026-12-18, o pedido 446) O pe pode passar sob uma saliencia da torre. Nessa situacao
+				// a sombra continua para o lado do centro da casa, sem escurecer o circulo inteiro em volta do olho.
+				bool sob = perfil.Area.HasPoint(_olho) && Geometry2D.IsPointInPolygon(_olho, perfil.Pontos);
+				_projecoes446.Add(new(perfil.Pontos, perfil.Area.GetCenter() - _olho, perfil.Area.Size.Length() * 0.5f, sob));
+			}
+		}
+		if (_corte446 != curva)
+		{
+			_corte446 = curva;
+			_tinta.SetShaderParameter("corte446", curva);
+		}
+		if (_projecoes446.Count == 0 && curva.Z == 0) return _furos;
+
+		// (2026-12-18, o pedido 446) O furo quadrado da parede nao pertence ao telhado nem a curva.
+		// Manter a mascara logica, o breu e os furos de todos os demais objetos.
+		if (_furos446.Length != _furos.Length) _furos446 = new byte[_furos.Length];
+		Array.Copy(_furos, _furos446, _furos.Length);
+		for (int i = 0; i < _furos446.Length; i++)
+		{
+			if (_furos446[i] != ValorDoFuro) continue;
+			int x = _furosX0 + i % _furosLarg, y = _furosY0 + i / _furosLarg;
+			if (_paredes446.Contains((x, y)) || (curva.Z > 0 && NaCasaRevelada?.Invoke(x, y) == true && CasaDoCenario(x, y)))
+				_furos446[i] = 0;
+		}
+		return _furos446;
+	}
+
+	private void Projetar446(Vector2 olho, Rect2 tela)
+	{
+		if (_projecoes446.Count == 0) { Montar(olho, tela); return; }
+		var vista = _raios;
+		try
+		{
+			_raios = _luz446;
+			_desenhando446 = true;
+			Mirar(olho, tela);
+			foreach (var casa in _projecoes446)
+			{
+				var pontos = casa.Pontos;
+				for (int i = 0; i < pontos.Length; i++)
+				{
+					var v = pontos[i] - olho;
+					var a = pontos[(i + pontos.Length - 1) % pontos.Length] - olho;
+					var b = pontos[(i + 1) % pontos.Length] - olho;
+					// (2026-12-18, o pedido 446) Nas tangentes ha um raio de cada lado. No arco basta o proprio vertice.
+					if (v.Cross(a) * v.Cross(b) >= 0) Quina(olho, tela, pontos[i]);
+					else Lancar(olho, tela, v);
+				}
+				if (casa.SobBeiral)
+				{
+					var lado = casa.Rumo.Orthogonal().Normalized() * casa.Raio;
+					Quina(olho, tela, olho + lado);
+					Quina(olho, tela, olho - lado);
+				}
+			}
+			Ordenar();
+			Montar(olho, tela);
+		}
+		finally
+		{
+			_desenhando446 = false;
+			_raios = vista;
+		}
+	}
+
+	// (2026-12-18, o pedido 446) A sombra comeca na SAIDA do raio pelo desenho, para deixar o proprio
+	// telhado claro. Cada casa pode ter varias intersecoes (torres). A mais proxima das casas vence.
+	private float Sombra446(Vector2 olho, Vector2 d, float limite)
+	{
+		foreach (var casa in _projecoes446)
+		{
+			float eixo = d.Dot(casa.Rumo);
+			if (eixo - casa.Raio >= limite || eixo + casa.Raio < 0 || Math.Abs(d.Cross(casa.Rumo)) > casa.Raio) continue;
+			if (casa.SobBeiral && eixo <= 0) continue;
+			float saida = 0;
+			Vector2 a = casa.Pontos[^1] - olho;
+			float ladoA = a.Cross(d);
+			foreach (var ponto in casa.Pontos)
+			{
+				Vector2 b = ponto - olho;
+				float ladoB = b.Cross(d);
+				if ((ladoA <= 0 && ladoB >= 0 || ladoA >= 0 && ladoB <= 0) && ladoA != ladoB)
+					saida = Math.Max(saida, a.Cross(b) / (ladoA - ladoB));
+				a = b;
+				ladoA = ladoB;
+			}
+			if (saida > 0) limite = Math.Min(limite, saida + 0.5f);
+		}
+		return limite;
+	}
 
 	private static float Angulo(Vector2 d)
 	{

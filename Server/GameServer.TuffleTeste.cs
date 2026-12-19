@@ -281,14 +281,44 @@ public sealed partial class GameServer
 			bool viaOSairAntes = VeOVerb(baby, "hab:tuffle_sair");
 			// ...e um corpo com o que mostrar: o Vegeta sabe a Afterimage e despertou o Super Saiyajin, e o Baby nao
 			vegeta.Livro.Dar(PathDoZanzoken);
+			// (2026-12-15, o pedido 396) Uma compra real e 26 livres, com BP ainda por conferir.
+			void PrepararHospede396(ServerPlayer alvo)
+			{
+				alvo.Livro.MarcosTotais = alvo.Livro.MarcosLivres = 27;
+				Aprender(alvo, ArvTraining);
+				alvo.Livro.MarcosPorBp = 0;
+			}
+			PrepararHospede396(vegeta);
+			var desejo396 = new SetDeEsferas { Id = 990, NomeDoDragao = "SHENRON" };
 			int redeDoSsj1 = Jandirus.Core.Forms.Catalogo.Rede(Jandirus.Core.Forms.Catalogo.IdSsj1);
 			vegeta.Forma.Liberadas.Add(redeDoSsj1);
 			bool babySabiaAntes = livroDoBaby.Sabe(PathDoZanzoken) || formaDoBaby.Liberadas.Contains(redeDoSsj1);
 			double bpDoDisco = mesa.NoDisco(ContasDaBancadaDoTuffle[0])?.Ficha.BP ?? -1;
+			// (2026-12-15, o pedido 396) Saldos distintos para o Tuffle e o hospede, mesmo quando ambos podem pagar.
+			static (double Bolso, double Cofre, double Recursos) Saldos396(Jandirus.Core.Stats.Fighter f) => (f.Zeni, f.ZeniBanco, f.Recursos);
+			void Banco396(ServerPlayer jogador, string quantia, bool depositar)
+			{
+				var caixa = new Obra { Id = IdDoPalcoDoTuffle + 90, Tipo = "Bank", X = jogador.Pos.X, Y = jogador.Pos.Y, Aparafusada = true };
+				caixa.PorZona(jogador.Zone);
+				_noChao.Insert(0, caixa);
+				try { BancoMover(jogador, quantia, depositar); }
+				finally { _noChao.Remove(caixa); }
+			}
+			(baby.Ficha.Zeni, baby.Ficha.ZeniBanco, baby.Ficha.Recursos) = (500_000, 923, 1000);
+			(vegeta.Ficha.Zeni, vegeta.Ficha.ZeniBanco, vegeta.Ficha.Recursos) = (4001, 8001, 650);
+			var doVegeta396 = Saldos396(vegeta.Ficha);
 			ServerPlayer? hospede = Possuir(baby, out List<string> entrou);
 			AfirmarTf("A POSSE: o Neo Tuffle entra no Vegeta nocauteado e ouve que o corpo e dele ate cair",
 				hospede == vegeta && entrou.Any(x => x.Contains("você entra no corpo de Vegeta")), Ultimos(entrou));
 			if (hospede == null) return;
+			AfirmarTf("Z396.1. na posse temporaria o bolso, o banco e os recursos sao os do Tuffle",
+				Saldos396(baby.Ficha) == (500_000, 923, 1000) && Saldos396(vegeta.Ficha) == doVegeta396, $"{Saldos396(baby.Ficha)}");
+			bool pagou396 = Cobrar(baby, 75, Moeda.Zeni);
+			Banco396(baby, "28", true);
+			DarRecursos(baby, 17);
+			AfirmarTf("Z396.2. gasto, deposito e ganho durante a posse nao tocam nos saldos do hospede",
+				pagou396 && Saldos396(baby.Ficha) == (499_897, 951, 1017) && Saldos396(vegeta.Ficha) == doVegeta396,
+				$"{Saldos396(baby.Ficha)}, hospede {Saldos396(vegeta.Ficha)}");
 			AfirmarTf("...COM O PODER DELE: a ficha que o Baby carrega e uma copia da do Vegeta -- o BP (5.000.000) e os oito stats --, e nao a dele",
 				!ReferenceEquals(baby.Ficha, fichaDoBaby) && !ReferenceEquals(baby.Ficha, vegeta.Ficha) && baby.Ficha.BP == vegeta.Ficha.BP
 				&& StatsDe(baby.Ficha).SequenceEqual(StatsDe(vegeta.Ficha)),
@@ -316,6 +346,28 @@ public sealed partial class GameServer
 				baby.Ficha.BPBoost == 1, $"bonus {baby.Ficha.BPBoost:0.###}x");
 			AfirmarTf("...E O BOTAO DE SAIR (o pedido 144): dentro do Vegeta o Baby ve \"Sair do corpo\" na aba Other -- e no proprio corpo, nao",
 				VeOVerb(baby, "hab:tuffle_sair") && !viaOSairAntes, $"dentro {VeOVerb(baby, "hab:tuffle_sair")}; antes de entrar {viaOSairAntes}");
+
+			// (2026-12-15, o pedido 396) O pedido so deve gastar um desejo se ha uma compra feita na propria posse.
+			bool reset396 = DesejoDeResetarAsSkills(baby, desejo396);
+			AfirmarTf("M396.1. sem compras proprias o desejo e recusado e nem os 26 marcos nem a compra do hospede mudam de dono",
+				!reset396 && baby.Livro.Sabe(ArvTraining) && !baby.Livro.FoiComprada(ArvTraining)
+				&& baby.Livro.MarcosTotais == 0 && baby.Livro.MarcosLivres == 0
+				&& vegeta.Livro.MarcosLivres == 26 && vegeta.Livro.FoiComprada(ArvTraining),
+				$"reset {reset396}, livres {baby.Livro.MarcosLivres}, hospede {vegeta.Livro.MarcosLivres}");
+			TicarNiveisDe(baby);
+			AfirmarTf("M396.2. o primeiro tique nao paga pelo BP emprestado mesmo que o hospede ainda nao tenha recebido",
+				baby.Livro.MarcosLivres == 0 && baby.Livro.MarcosPorBp > 0 && vegeta.Livro.MarcosPorBp == 0,
+				$"livres {baby.Livro.MarcosLivres}, limiares {baby.Livro.MarcosPorBp}");
+			var antigo396 = new HospedeiroSalvo
+			{
+				Skills = [ArvTraining], SkillsCompradas = [ArvTraining], MarcosTotais = 27, MarcosLivres = 26,
+				Ficha = new() { BP = 500_000, tuffle_bp_roubado = 5_000_000 },
+			};
+			var legado396 = LivroDaPosseSalva(baby, antigo396);
+			AfirmarTf("M396.3. a posse antiga guarda as tecnicas sem duplicar marcos pelo desejo ou pela recuperacao do dominio",
+				legado396.Sabe(ArvTraining) && !legado396.FoiComprada(ArvTraining) && legado396.MarcosTotais == 0 && legado396.MarcosLivres == 0
+				&& Jandirus.Core.Skills.MarcosDeBp.Devidos(5_000_000, legado396.MarcosPorBp, baby.ModDeMarcos) == 0,
+				$"livres {legado396.MarcosLivres}, limiares {legado396.MarcosPorBp}");
 
 			var visto = Look(baby);
 			AfirmarTf("O QUE O MUNDO VE: o corpo do Baby vai pro mundo como o Vegeta -- o nome, a raca, o corpo (sem a folha do Baby) -- e com o CABELO "
@@ -445,6 +497,9 @@ public sealed partial class GameServer
 			AfirmarTf("CONTRA-EXEMPLO (defeito injetado: a posse que nao acaba no nocaute): o corpo cai e o Tuffle continua dentro -- a regua do fim REPROVA",
 				PosseDoTuffleDe(baby.Id) != null);
 			List<string> expulso = Ouvir(TickDasPosses);
+			AfirmarTf("Z396.3. a expulsao por nocaute conserva o saldo liquido do Tuffle e a carteira do hospede",
+				Saldos396(baby.Ficha) == (499_897, 951, 1017) && Saldos396(vegeta.Ficha) == doVegeta396,
+				$"{Saldos396(baby.Ficha)}, hospede {Saldos396(vegeta.Ficha)}");
 			AfirmarTf("O CORPO POSSUIDO CAI E O TUFFLE E EXPULSO: de volta a PROPRIA ficha (Neo Tuffle, BP dele), de pe, sem a cara do Vegeta, um tile ao lado",
 				PosseDoTuffleDe(baby.Id) == null && ReferenceEquals(baby.Ficha, fichaDoBaby) && baby.Ficha.NeoTuffle && !baby.Ficha.KO
 				&& baby.CorpoDaPosse == null && Vec2.Distance(baby.Pos, ondeCaiu) is > 1 and <= 2 * T && expulso.Any(x => x.Contains("você é expulso")),
@@ -469,7 +524,14 @@ public sealed partial class GameServer
 			Vec2 ondeOVegetaEsta = vegeta.Pos;
 			ServerPlayer? possuidoDeNovo = Possuir(baby, out _);
 			bool dentroComOBotao = possuidoDeNovo == vegeta && VeOVerb(baby, "hab:tuffle_sair");
+			AfirmarTf("Z396.4. entrar outra vez nao repoe o que foi gasto",
+				possuidoDeNovo == vegeta && Saldos396(baby.Ficha) == (499_897, 951, 1017), $"{Saldos396(baby.Ficha)}");
+			Banco396(baby, "10", false);
+			bool consumiu396 = CobrarRecursos(baby, 27);
 			List<string> saiuPeloBotao = Ouvir(() => UsarHabilidade(baby, "tuffle_sair"));
+			AfirmarTf("Z396.5. a saida voluntaria mantem o saque e o consumo de recursos sem mexer no hospede",
+				consumiu396 && Saldos396(baby.Ficha) == (499_907, 941, 990) && Saldos396(vegeta.Ficha) == doVegeta396,
+				$"{Saldos396(baby.Ficha)}, hospede {Saldos396(vegeta.Ficha)}");
 			AfirmarTf("O BOTAO \"SAIR DO CORPO\" (o pedido 144: *\"permita o neotuffle ter uma opçao de sair do corpo de quem ele invadiu quando quiser\"*): "
 				+ "dentro do Vegeta, de pe, o aperto devolve o Baby ao proprio corpo -- a ficha, a raca, as tecnicas e as formas dele -- e o Vegeta fica "
 				+ "caido onde estava; o botao some",
@@ -629,6 +691,13 @@ public sealed partial class GameServer
 			LadoALado(baby2, chichi);
 			chichi.Combate.Nocautear(600);
 			chichi.Livro.Dar(PathDoZanzoken);   // uma tecnica dela, que a copia leva e o disco tem de guardar
+			// (2026-12-15, o pedido 396) O livro proprio atravessa a posse, o desejo e o login sem receber marcos da copia.
+			PrepararHospede396(chichi);
+			ConferirMarcosDoBp(baby2);
+			var proprio396 = (baby2.Livro.MarcosTotais, baby2.Livro.MarcosLivres, baby2.Livro.MarcosPorBp);
+			// (2026-12-15, o pedido 396) O saldo da copia e o do Tuffle durante todo o percurso pelo disco.
+			(baby2.Ficha.Zeni, baby2.Ficha.ZeniBanco, baby2.Ficha.Recursos) = (1200, 350, 40);
+			(chichi.Ficha.Zeni, chichi.Ficha.ZeniBanco, chichi.Ficha.Recursos) = (8000, 6400, 400);
 			double physoffDoBaby = baby2.Ficha.physoff;
 			LigarBuff(baby2, "bancada_tuffle", "Bancada", new() { ["physoff"] = 1000 });
 			bool buffNele = baby2.Ficha.physoff > physoffDoBaby + 500;
@@ -640,7 +709,24 @@ public sealed partial class GameServer
 				$"buff nele {buffNele}; physoff guardado {naChichi?.FichaDoTuffle.physoff:0.##} (era {physoffDoBaby:0.##}); buffs de pe {BuffsDe(baby2.Id).Count}");
 			if (naChichi is not { Permanente: true }) return;
 			string nomeDaChichi = naChichi.Corpo.Nome;
+			ConferirMarcosDoBp(baby2);
+			baby2.Livro.Conceder(2);
+			Aprender(baby2, ArvEvasive);
+			AfirmarTf("M396.4. a copia permanente so gasta os proprios marcos e pode usar um pre-requisito herdado",
+				baby2.Livro.MarcosTotais == 2 && baby2.Livro.MarcosLivres == 1 && baby2.Livro.FoiComprada(ArvEvasive)
+				&& !baby2.Livro.FoiComprada(ArvTraining) && chichi.Livro.FoiComprada(ArvTraining) && chichi.Livro.MarcosLivres == 26,
+				$"livres {baby2.Livro.MarcosLivres}, hospede {chichi.Livro.MarcosLivres}");
 			double bpDaCopia = baby2.Ficha.BP, bpDoProprio = naChichi.FichaDoTuffle.BP, physoffDaCopia = baby2.Ficha.physoff;
+			AfirmarTf("Z396.6. a posse permanente tambem entra com os tres saldos do Tuffle",
+				Saldos396(baby2.Ficha) == (1200, 350, 40) && Saldos396(chichi.Ficha) == (8000, 6400, 400),
+				$"{Saldos396(baby2.Ficha)}, hospede {Saldos396(chichi.Ficha)}");
+			bool cobrou396 = Cobrar(baby2, 107, Moeda.Zeni);
+			DarRecursos(baby2, 22);
+			var semBuff396 = SaveDoHospedeiro(baby2, naChichi);
+			AfirmarTf("Z396.7. sem buffs, salvar grava so na raiz sem esvaziar a ficha ativa",
+				cobrou396 && BuffsDe(baby2.Id).Count == 0 && Saldos396(semBuff396.Ficha) == (1093, 350, 62)
+				&& semBuff396.Hospedeiro is { } foto396 && !ReferenceEquals(foto396.Ficha, baby2.Ficha) && Saldos396(foto396.Ficha) == (0, 0, 0)
+				&& Saldos396(baby2.Ficha) == (1093, 350, 62), $"salvo {Saldos396(semBuff396.Ficha)}, ativo {Saldos396(baby2.Ficha)}");
 			LigarBuff(baby2, "bancada_tuffle", "Bancada", new() { ["physoff"] = 1000 });   // e um aceso NA copia, que o save tira dela
 			// ...e a copia sem a perna esquerda, com as tecnicas dela: os dois voltam do disco como estavam
 			if (baby2.Combate.Corpo.Achar("Perna esquerda") is { } pernaDaCopia) { pernaDaCopia.Decepado = true; pernaDaCopia.Vida = 0; }
@@ -652,8 +738,13 @@ public sealed partial class GameServer
 			// tem de migra-la sem tirar poder (o T5, la embaixo).
 			baby2.Ficha.tuffle_bp_roubado = 0;
 			baby2.Ficha.tuffle_dominio = 0;
+			Banco396(baby2, "93", true);
+			bool antesDoLogout396 = CobrarRecursos(baby2, 9) && BuffsDe(baby2.Id).Count > 0;
 			bool saiuDentro = mesa.SaiDoJogo(c[0], ContasDaBancadaDoTuffle[0]);
 			CharacterSave? disco = mesa.NoDisco(ContasDaBancadaDoTuffle[0]);
+			AfirmarTf("Z396.8. no logout com buff, o disco guarda os gastos e o deposito uma vez so",
+				antesDoLogout396 && saiuDentro && disco?.Hospedeiro is { } salva396 && Saldos396(disco.Ficha) == (1000, 443, 53)
+				&& Saldos396(salva396.Ficha) == (0, 0, 0), $"saiu {saiuDentro}, saldo {disco?.Ficha.Zeni}, cofre {disco?.Ficha.ZeniBanco}");
 			AfirmarTf("(o pedido 180) **O DISCO GUARDA OS DOIS CORPOS**: o do Tuffle (Neo Tuffle, Tsufurujin, sem o buff) e a copia da Chichi por cima "
 					  + "(Humana, sem o buff aceso nela) -- e a posse sai do mapa com o id que saiu do jogo",
 				saiuDentro && disco is { Raca: "Tsujin", Hospedeiro: { Raca: "Human" } h } && disco.Ficha.NeoTuffle && Perto(disco.Ficha.physoff, physoffDoBaby)
@@ -664,6 +755,8 @@ public sealed partial class GameServer
 			ServerPlayer? baby3 = mesa.EntraNoMundo(c[0], ContasDaBancadaDoTuffle[0], "Baby");
 			if (baby3 == null) { AfirmarTf("(montagem) o Baby volta ao jogo", false, c[0].Recusa ?? ""); return; }
 			var deVoltaNaCopia = Look(baby3);
+			AfirmarTf("Z396.9. de volta na copia, o login usa a carteira da raiz",
+				Saldos396(baby3.Ficha) == (1000, 443, 53), $"{Saldos396(baby3.Ficha)}");
 			AfirmarTf("(o pedido 201) T5. **A COPIA GRAVADA ANTES DA REGRA NOVA NAO PERDE PODER NO LOGIN**: o BP do roubo vira o dela sobre 0,9, e o "
 					  + "dominio, o que rende os mesmos 90% (80%, na linha reta ate 110% do adendo 201d)",
 				Math.Abs(baby3.Ficha.tuffle_bp_roubado - bpDaCopia / 0.9) <= Math.Max(bpDaCopia, 1) * 1e-6
@@ -680,8 +773,23 @@ public sealed partial class GameServer
 				$"posse {PosseDoTuffleDe(baby3.Id)?.Permanente}; {deVoltaNaCopia.Nome} branco {deVoltaNaCopia.CabeloBranco}; raca {baby3.Race}; BP "
 				+ $"{baby3.Ficha.BP:N0} de {bpDaCopia:N0}; sem a perna {semAPerna}; tecnicas {baby3.Livro.Aprendidas.Count} de {tecnicasDaCopia}; "
 				+ $"ganchos {baby3.Combate.AoDecepar != null}; cadaveres {antesDoLogout} -> {CadaveresDaChichi()}");
+			AfirmarTf("M396.5. o login distingue a compra do Tuffle da tecnica herdada",
+				baby3.Livro.MarcosTotais == 2 && baby3.Livro.MarcosLivres == 1 && baby3.Livro.FoiComprada(ArvEvasive)
+				&& baby3.Livro.Sabe(ArvTraining) && !baby3.Livro.FoiComprada(ArvTraining), $"livres {baby3.Livro.MarcosLivres}");
+			bool primeiro396 = DesejoDeResetarAsSkills(baby3, desejo396);
+			bool segundo396 = DesejoDeResetarAsSkills(baby3, desejo396);
+			AfirmarTf("M396.6. o desejo devolve so a compra da copia uma unica vez e mantem as tecnicas do hospede",
+				primeiro396 && !segundo396 && baby3.Livro.MarcosLivres == 2 && baby3.Livro.MarcosTotais == 2
+				&& baby3.Livro.Sabe(ArvTraining) && baby3.Livro.Sabe(PathDoZanzoken) && !baby3.Livro.Sabe(ArvEvasive)
+				&& chichi.Livro.FoiComprada(ArvTraining) && chichi.Livro.MarcosLivres == 26,
+				$"reset {primeiro396}, repetido {segundo396}, livres {baby3.Livro.MarcosLivres}");
 			LigarBuff(baby3, "bancada_tuffle", "Bancada", new() { ["physoff"] = 1000 });
+			bool posLogin396 = Cobrar(baby3, 111, Moeda.Zeni);
+			DarRecursos(baby3, 28);
 			List<string> saiu3 = Ouvir(() => UsarHabilidade(baby3, "tuffle_sair"));
+			AfirmarTf("Z396.10. sair depois de gastar e ganhar na copia reaberta mantem os saldos atuais",
+				posLogin396 && Saldos396(baby3.Ficha) == (889, 443, 81) && Saldos396(chichi.Ficha) == (8000, 6400, 400),
+				$"{Saldos396(baby3.Ficha)}, hospede {Saldos396(chichi.Ficha)}");
 			AfirmarTf("(o pedido 180) **A SAIDA DEPOIS DO RELOG DEVOLVE O CORPO DELE INTEIRO**: o Neo Tuffle Tsufurujin, com o BP e o physoff dele "
 					  + "(o buff aceso na copia apagou NELA), e a copia cai morta",
 				PosseDoTuffleDe(baby3.Id) == null && baby3.CorpoDaPosse == null && baby3.Ficha.NeoTuffle && baby3.Race == "Tsujin"
@@ -690,6 +798,9 @@ public sealed partial class GameServer
 				$"raca {baby3.Race}; BP {baby3.Ficha.BP:N0} de {bpDoProprio:N0}; physoff {baby3.Ficha.physoff:0.##} (era {physoffDoBaby:0.##}); "
 				+ $"buffs de pe {BuffsDe(baby3.Id).Count}; cadaveres {CadaveresDaChichi()} | {Ultimos(saiu3)}");
 			baby2 = baby3;   // a familia de baixo segue com o Baby que voltou
+			AfirmarTf("M396.7. os marcos da copia nao voltam com o Tuffle ao proprio corpo",
+				proprio396 == (baby2.Livro.MarcosTotais, baby2.Livro.MarcosLivres, baby2.Livro.MarcosPorBp),
+				$"antes {proprio396}, depois {baby2.Livro.MarcosTotais}, {baby2.Livro.MarcosLivres}, {baby2.Livro.MarcosPorBp}");
 
 			// ============================================================ O) A FERA NAS TROCAS DE CORPO (2026-12-06, o pedido 301)
 			// O dono: *"ao virar oozaru e virar ssj type c o personagem volta pra base e staca os buffs do oozaru ... outras formas podem fazer

@@ -92,6 +92,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void AbsorverNamekuseijin(ServerPlayer dono, ServerPlayer absorvido)
 	{
+		if (RecusarPredacao(dono, absorvido)) return;   // (2026-12-16, o pedido 404) Antes do ganho e de apagar o NPC.
 		bool ehJogador = EhPessoa(absorvido);
 
 		// ---- 0. O ALVO E MESMO UMA DAS DUAS COISAS QUE SE ABSORVE? -------------------------------

@@ -131,6 +131,8 @@ public partial class GameServer
 			bool campoDentro = _camposLigados.Contains(grav);
 			var casco = new Vec2(a.X, a.Y);
 			EstragarNave(a, a.ArmaduraMax * 5, null);
+			checa("A pane deixa o interior, o casco e os moveis no mundo", EmPane417(a) && _naves.Contains(a) && _noChao.Contains(grav), "");
+			DestruirNave(a, null);
 			LerOsCampos();
 			ZoneCollision? mapaDeFora = MapaDaZonaOuCatalogo(zonaAntes);
 			(int mx, int my) = CatalogoDeObras.Celula(mesa.X, mesa.Y);
@@ -164,7 +166,7 @@ public partial class GameServer
 			_noChao.Add(presa);
 			obras.Add(presa);
 			ObrasFicamNaNaveDeTeste = true;
-			try { EstragarNave(b, b.ArmaduraMax * 5, null); }
+			try { DestruirNave(b, null); }
 			finally { ObrasFicamNaNaveDeTeste = false; }
 			checa("   DEFEITO INJETADO (o fim da nave sem tirar o que tem dentro -- o DM, cujo `testDestroy` so tira `mob`): a mesa fica presa no interior "
 				  + "de uma nave que nao existe mais, aparafusada -- a regua de cima reprovaria",

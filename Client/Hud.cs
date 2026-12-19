@@ -45,6 +45,9 @@ public partial class Hud : CanvasLayer
 	internal Label RelogioDoTreinoDeTeste => _aquecimento;
 	internal Rect2 EfetivoNaTelaDeTeste => _efetivo.GetGlobalRect();
 	private LuaNoCeu _lua = null!;
+	// (2026-12-18, o pedido 437) A tecla do rabo segue a mesma silhueta que o clique.
+	private ZonePicker _seletor = null!;
+	internal bool PodeMirarRabo => _seletor?.PodeMirarRabo == true;
 
 	/// <summary>O mostrador da lua. A bancada confere que ele so aparece com a lua no ceu.</summary>
 	public LuaNoCeu Lua => _lua;
@@ -176,11 +179,21 @@ public partial class Hud : CanvasLayer
 		MostrarCombate();
 		// OS DOIS PAINEIS DO TOPO EM ESCALA (o canto de cada um se arrasta; dono, 2026-10-10). Ver `Hud.Escala.cs`.
 		MontarAsEscalas(raiz);
+
+		// (2026-12-17, o pedido 426) A rota e informativa. O clique continua indo para o mundo ou para o menu.
+		_moldura426 = Tema.Caixa(new Color("11232ef2"), MapaDoLugarNaTela.CorDaPraca426, 0);
+		_rota426 = new Control { Name = "Rota426", AnchorRight = 1, AnchorBottom = 1, Visible = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+		_rota426.Draw += DesenharRota426;
+		raiz.AddChild(_rota426);
 	}
 
 	public override void _ExitTree()
 	{
-		if (Instancia == this) Instancia = null;
+		if (Instancia == this)
+		{
+			Instancia = null;
+			GameClient.Instance?.Marcar426(null);
+		}
 		SoltarAsEscalas();
 		if (GameClient.Instance is not { } cli) return;
 		cli.SheetUpdated -= Mostrar;
@@ -377,7 +390,7 @@ public partial class Hud : CanvasLayer
 		_lua = new LuaNoCeu { Name = "Lua" };
 		linha.AddChild(_lua);
 
-		linha.AddChild(new ZonePicker { Name = "Mira" });
+		linha.AddChild(_seletor = new ZonePicker { Name = "Mira" });
 		linha.AddChild(new BodyDoll { Name = "Corpo" });
 
 		_mira = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
@@ -597,8 +610,87 @@ public partial class Hud : CanvasLayer
 	private string Leitura(double bp) =>
 		double.IsNaN(bp) ? "???" : Numero(bp);
 
+	// (2026-12-17, o pedido 426) Uma bussola pequena fora do circulo da seta do Sense. A marca continua ao fechar o menu.
+	private Control _rota426 = null!;
+	private StyleBoxFlat _moldura426 = null!;
+	private int _distancia426 = -1;
+	private string _idioma426 = "", _legenda426 = "";
+	private Vector2 _tamanho426;
+	internal Rect2? RotaNaTela426 { get; private set; }
+	internal Vector2 RumoDaRota426 { get; private set; }
+	internal string TextoDaRota426 => RotaNaTela426 != null ? _legenda426 : "";
+
+	private void Acompanhar426()
+	{
+		if (GameClient.Instance is { Marca426: not null, Connected: false } fora) fora.Marcar426(null);
+		bool ativa = GameClient.Instance?.Marca426 != null;
+		if (_rota426.Visible != ativa) _rota426.Visible = ativa;
+		if (ativa) _rota426.QueueRedraw();
+		else { RotaNaTela426 = null; RumoDaRota426 = Vector2.Zero; }
+	}
+
+	private Rect2? EspacoDaRota426(Vector2 centro)
+	{
+		// Os paineis podem ser escalados pelo jogador. Tentar primeiro abaixo do corpo, depois acima ou nas laterais.
+		Rect2 tela = new(Vector2.Zero, _rota426.Size);
+		bool Livre(Rect2 candidato)
+		{
+			Rect2 faixa = candidato.Grow(5);
+			bool Toca(Rect2? area) => area is { } a && faixa.Intersects(a);
+			bool Cobre(Control? c) => c != null && c.IsVisibleInTree() && Toca(c.GetGlobalRect());
+			return tela.Encloses(faixa) && faixa.Position.Y >= 58 && faixa.End.Y <= tela.End.Y - 70
+				&& !Toca(RetanguloDasQuests) && !Toca(RetanguloDoCorpo) && !Toca(RetanguloDoStatus) && !Toca(RetanguloDasLetras)
+				&& !Toca(Chat.RetanguloNaTela) && !Cobre(_pilhaDoHud) && !Cobre(_torneio) && !Cobre(RadarNaTela.Instancia) && !Cobre(_ajuda);
+		}
+		Rect2 Em(Vector2 deslocamento) => new((centro + deslocamento - _tamanho426 / 2).Round(), _tamanho426);
+		float folga = RastroNaTela.RaioDaSeta + RastroNaTela.TamanhoDaSeta + 18;
+		Vector2 y = Vector2.Down * (folga + _tamanho426.Y / 2), x = Vector2.Right * (folga + _tamanho426.X / 2);
+		Rect2 r = Em(y);
+		if (Livre(r)) return r;
+		r = Em(-y);
+		if (Livre(r)) return r;
+		r = Em(x);
+		if (Livre(r)) return r;
+		r = Em(-x);
+		return Livre(r) ? r : null;
+	}
+
+	private void DesenharRota426()
+	{
+		RotaNaTela426 = null;
+		RumoDaRota426 = Vector2.Zero;
+		if (GameClient.Instance is not { Marca426: { } destino } cli || World.Instancia is not { } mundo
+			|| !mundo.LugarMontado.Zona.Equals(cli.Zone) || mundo.PosicaoLocal is not { } aqui) return;
+		// Mesmo raio de atendimento e arredondamento de NaPraca412 e MenuCidade412. O servidor ainda confere cada acao.
+		int distancia = Mathf.CeilToInt(aqui.DistanceTo(destino) / Jandirus.Core.World.ZoneCollision.TileSize);
+		bool chegou = distancia <= 6;
+		var fonte = ThemeDB.FallbackFont;
+		if (_distancia426 != distancia || _idioma426 != Idioma.Atual)
+		{
+			_distancia426 = distancia;
+			_idioma426 = Idioma.Atual;
+			_legenda426 = Idioma.Desenhar(chegou ? "Você chegou à praça." : $"Centro cívico · {distancia} células");
+			_tamanho426 = new Vector2(42 + Mathf.Ceil(fonte.GetStringSize(_legenda426, fontSize: 13).X), 28);
+		}
+		Transform2D tela = mundo.GetViewport().GetCanvasTransform();
+		Vector2 eu = tela * aqui;
+		if (EspacoDaRota426(eu) is not { } caixa) return;
+		RotaNaTela426 = caixa;
+		_rota426.DrawStyleBox(_moldura426, caixa);
+		Vector2 centro = caixa.Position + new Vector2(16, 14);
+		if (chegou)
+			_rota426.DrawPolyline([centro + new Vector2(-6, 0), centro + new Vector2(-2, 4), centro + new Vector2(6, -5)], MapaDoLugarNaTela.CorDaPraca426, 3, true);
+		else
+		{
+			RumoDaRota426 = (tela * destino - eu).Normalized();
+			MapaDoLugarNaTela.Agulha426(_rota426, centro, RumoDaRota426);
+		}
+		_rota426.DrawString(fonte, caixa.Position + new Vector2(32, 19), _legenda426, HorizontalAlignment.Left, -1, 13, Tema.Texto);
+	}
+
 	public override void _Process(double delta)
 	{
+		Acompanhar426();
 		// A HORA E O CLIMA. A FASE DA LUA NAO ENTRA AQUI: ela tem mostrador proprio no canto
 		// direito (ver `LuaNoCeu`), com o disco desenhado -- repetir o nome dela nesta linha seria
 		// dizer duas vezes a mesma coisa em dois cantos da tela.

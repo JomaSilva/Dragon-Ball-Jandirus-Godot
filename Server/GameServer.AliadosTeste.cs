@@ -898,6 +898,7 @@ public partial class GameServer
 			GD.Print("[aliados] -- 8) o rival que segue e ajuda: seguir, as zonas, a gravidade, a bordo, a ajuda, a aba (o pedido 366) --");
 			FamiliaDoRivalQueSegue(chao);
 			TreinarComPesosEVooDaCapsula(chao);
+			ProvarProtecaoDosAliados(chao);
 
 			AliadosState estado = EstadoDosAliados(pl);
 			AfirmarAmi("a aba cabe no fio e a leitura de producao devolve o que foi escrito",
@@ -1766,6 +1767,215 @@ public partial class GameServer
 			_proximaVoltaDosAliados = _relogioDosAliados;
 		}
 	}
+	// (2026-12-16, o pedido 404) Par novo em cada tentativa. Nem o defeito que consome uma vitima pode falsear a proxima recusa.
+	private void ProvarProtecaoDosAliados(Vec2 chao)
+	{
+		var longe = new List<(ServerPlayer Corpo, Vec2 Onde)>();
+		var fora = ForjarJogadorDeAliado("Outro404", 1, chao + new Vec2(6000, 0), 1000);
+		void Par(string nome, Func<ServerPlayer, ServerPlayer, bool> testar)
+		{
+			ServerPlayer pl = ForjarJogadorDeAliado("Teste404", 0, chao, 1_000_000);
+			ServerPlayer? npc = null;
+			try
+			{
+				AfastarQuemEstiverPerto(pl, longe);
+				npc = NascerHabitante("cidadao", chao + new Vec2(ZoneCollision.TileSize, 0));
+				if (npc == null) { AfirmarAmi(nome, false, "nao nasceu o cidadao"); return; }
+				npc.Pos = chao + new Vec2(ZoneCollision.TileSize, 0);
+				npc.Race = npc.Ficha.Race = "Human";
+				npc.Ficha.BP = 1000;
+				npc.Ficha.AndroideAbsorcao = false;
+				npc.Ficha.HasSoul = true;
+				npc.Ficha.Ki = npc.Ficha.MaxKi;
+				npc.Combate.Carencia = pl.Combate.Carencia = 0;
+				npc.Voando = false;
+				npc.Altitude = 0;
+				pl.Ficha.Ki = pl.Ficha.MaxKi * 0.25;
+				pl.Facing = Facing.East;
+				pl.AlvoId = npc.Id;
+				AfirmarAmi(nome, testar(pl, npc));
+			}
+			finally
+			{
+				if (npc != null)
+				{
+					_companheiros.Remove(npc.Id);
+					_corposDosRivais.Remove(npc.Id);
+					_amizades.Remove(npc.Id);
+					_treinosDeAmizade.Remove(npc.Id);
+					_folegoDoTreino.Remove((pl.Id, npc.Id));
+					_mortesPendentesG12.RemoveAll(m => m.Vitima == npc.Id);
+					_npcsPraTirar.Remove(npc);
+					if (_players.ContainsKey(npc.Id)) RemoverNpc(npc);
+				}
+				_drenoG12.Remove(pl.Id);
+				_execucoesDoBio.Remove(pl.Id);
+				RemoverNpc(pl);
+			}
+		}
+
+		void Rival(ServerPlayer dono, ServerPlayer n)
+		{
+			var r = new RivalDeTreino { Nome = n.Name, Raca = n.Race, BpAtual = n.Ficha.BP, Razao = 1, Desde = NowMs() };
+			_corposDosRivais[n.Id] = new CorpoDeRival { Dono = dono.Assinatura, Registro = r, Corpo = n };
+		}
+		void Amigo(ServerPlayer p, ServerPlayer n) => LacoNovo(n, p)!.Pontos = Amizade.Cheia;
+		void Caido(ServerPlayer p, ServerPlayer n)
+		{
+			Amigo(p, n);
+			n.Combate.Nocautear(600);
+		}
+		bool Recusa(Action gesto) => Disse(Ouvir(gesto), RecusaDePredacao);
+		bool SemMorte(ServerPlayer n) => !n.Ficha.dead && !n.SumiuAbsorvido && !_npcsPraTirar.Contains(n)
+			&& !_mortesPendentesG12.Any(m => m.Vitima == n.Id) && _players.ContainsKey(n.Id);
+
+		try
+		{
+			Par("A404.1. o rival de qualquer jogador fica protegido mesmo fora do treino", (p, n) =>
+			{
+				Rival(fora, n);
+				return ProtegidoDeAbsorcao(fora, n) && ProtegidoDeAbsorcao(p, n);
+			});
+			Par("A404.2. aliado e criatura de capsula de qualquer jogador", (p, n) =>
+			{
+				var solto = new CompanheiroSolto { Dono = fora.Id, Gaveta = 1 };
+				_companheiros[n.Id] = solto;
+				bool pet = ProtegidoDeAbsorcao(fora, n) && ProtegidoDeAbsorcao(p, n);
+				solto.Aliado = Aliados.DoHabitante(1, n.Name, n.Race, "Male", n.Visual.Copiar(), 1000, n.Zone.Name, NowMs(), Amizade.Cheia);
+				return pet && ProtegidoDeAbsorcao(fora, n) && ProtegidoDeAbsorcao(p, n);
+			});
+			Par("A404.3. a amizade vale desde o primeiro ponto e so para o amigo", (p, n) =>
+			{
+				LacoDeAmizade laco = LacoNovo(n, p)!;
+				bool livre = !ProtegidoDeAbsorcao(p, n);
+				laco.Pontos = 1;
+				return livre && ProtegidoDeAbsorcao(p, n) && !ProtegidoDeAbsorcao(fora, n) && !ProtegidoDeAbsorcao(p, fora);
+			});
+			Par("A404.4. o par em treino e no folego da queda, sem perpetuar o bloqueio", (p, n) =>
+			{
+				_treinosDeAmizade[n.Id] = new TreinoDeAmizade { Jogador = p, Npc = n, Ate = _relogioDosAliados + 30 };
+				bool par = ProtegidoDeAbsorcao(p, n) && !ProtegidoDeAbsorcao(fora, n);
+				_treinosDeAmizade.Remove(n.Id);
+				_folegoDoTreino[(p.Id, n.Id)] = _relogioDosAliados + 1;
+				bool folego = ProtegidoDeAbsorcao(p, n) && !ProtegidoDeAbsorcao(fora, n);
+				_folegoDoTreino[(p.Id, n.Id)] = _relogioDosAliados - 1;
+				return par && folego && !ProtegidoDeAbsorcao(p, n);
+			});
+			Par("A404.5. Life Suck no rival alheio nao da BP, tecnologia, Ki nem recarga", (p, n) =>
+			{
+				Rival(fora, n);
+				n.Combate.Nocautear(600);
+				n.Ficha.techskill = 70;
+				Fighter f = p.Ficha;
+				var antes = (f.BP, f.AbsorbBP, f.techskill, f.Ki);
+				return Recusa(() => SugarVidaG4(p)) && !_prontoSuccaoG4.ContainsKey(p.Id) && antes == (f.BP, f.AbsorbBP, f.techskill, f.Ki);
+			});
+			Par("A404.6. Soul Absorb nao leva a alma, nao agenda morte nem recarga", (p, n) =>
+			{
+				Caido(p, n);
+				return Recusa(() => AbsorverAlmaG12(p)) && n.Ficha.HasSoul && SemMorte(n) && !_absorvendoAteG12.ContainsKey(p.Id);
+			});
+			Par("A404.7. a absorcao do androide nao abre o dreno nem consome um androide aliado", (p, n) =>
+			{
+				Caido(p, n);
+				bool humano = Recusa(() => DrenoDeEnergiaG12(p)) && !_drenoG12.ContainsKey(p.Id);
+				n.Race = n.Ficha.Race = "Android";
+				return humano && Recusa(() => DrenoDeEnergiaG12(p)) && SemMorte(n) && !_absorvendoAteG12.ContainsKey(p.Id);
+			});
+			Par("A404.8. a estocada da cauda nao fere nem drena o parceiro", (p, n) =>
+			{
+				p.Race = p.Ficha.Race = Jandirus.Core.Races.BioAndroids.Raca;
+				Amigo(p, n);
+				var antes = (n.Ficha.HP, n.Ficha.Ki, n.Ficha.stamina, p.Ficha.Ki);
+				return Recusa(() => EstocadaDeAbsorcao(p, n)) && !_prontoEstocar.ContainsKey(p.Id)
+					&& antes == (n.Ficha.HP, n.Ficha.Ki, n.Ficha.stamina, p.Ficha.Ki);
+			});
+			Par("A404.9. o Bio nao inicia a execucao do amigo caido", (p, n) =>
+			{
+				p.Race = p.Ficha.Race = Jandirus.Core.Races.BioAndroids.Raca;
+				Caido(p, n);
+				return Recusa(() => AbsorverBio(p)) && !_execucoesDoBio.ContainsKey(p.Id) && SemMorte(n);
+			});
+			Par("A404.10. Majin nao leva o parceiro nem ganha poder ou digestao", (p, n) =>
+			{
+				p.Race = p.Ficha.Race = "Majin";
+				p.Livro.Dar(Jandirus.Core.Combat.AbsorcaoMajin.Skill);
+				Caido(p, n);
+				double antes = p.Ficha.majin_absorb_bp;
+				return Recusa(() => AbsorverMajin(p)) && SemMorte(n) && p.Ficha.majin_absorb_bp == antes
+					&& p.Ficha.majin_digestao_ate == 0 && !_prontoAbsorver.ContainsKey(p.Id);
+			});
+			Par("A404.11. o Namekuseijin amigo fica protegido no convite e na consumacao", (p, n) =>
+			{
+				p.Race = p.Ficha.Race = n.Race = n.Ficha.Race = "Namekian";
+				p.Livro.Dar(Jandirus.Core.Verbos.RequisitosDosVerbos.SkillDaFusaoNamek);
+				Amigo(p, n);
+				return Recusa(() => AbsorverNamekuseijin(p, n)) && Recusa(() => ConvidarParaAFusaoNamekuseijin(p)) && SemMorte(n);
+			});
+			Par("A404.12. um cidadao sem vinculo continua sendo alvo de Life Suck", (p, n) =>
+			{
+				n.Combate.Nocautear(600);
+				n.Ficha.techskill = 70;
+				p.Ficha.techskill = 1;
+				return !Recusa(() => SugarVidaG4(p)) && _prontoSuccaoG4.ContainsKey(p.Id) && p.Ficha.techskill > 1;
+			});
+			Par("A404.13. o Bio para se o alvo se torna protegido antes do fim", (p, n) =>
+			{
+				p.Race = p.Ficha.Race = Jandirus.Core.Races.BioAndroids.Raca;
+				n.Combate.Nocautear(600);
+				AbsorverBio(p);
+				if (!_execucoesDoBio.TryGetValue(p.Id, out ExecucaoDoBio? exec)) return false;
+				Rival(fora, n);
+				exec.FechaEm = 0;
+				return Recusa(TickDasExecucoesDoBio) && !_execucoesDoBio.ContainsKey(p.Id) && SemMorte(n) && !_prontoAbsorver.ContainsKey(p.Id);
+			});
+			Par("A404.14. o dreno em curso para sem levar Ki nem aumentar a base", (p, n) =>
+			{
+				n.Combate.Nocautear(600);
+				DrenoDeEnergiaG12(p);
+				if (!_drenoG12.TryGetValue(p.Id, out DrenoG12? dreno)) return false;
+				var antes = (p.Ficha.Ki, p.Ficha.baseKi, p.Ficha.AbsorbBP, n.Ficha.Ki);
+				Rival(fora, n);
+				dreno.ProximoEm = 0;
+				return Recusa(TickDoDrenoG12) && !_drenoG12.ContainsKey(p.Id)
+					&& antes == (p.Ficha.Ki, p.Ficha.baseKi, p.Ficha.AbsorbBP, n.Ficha.Ki);
+			});
+			Par("A404.15. a morte atrasada nao mata o amigo", (p, n) =>
+			{
+				Caido(p, n);
+				_mortesPendentesG12.Add((n.Id, p.Id, _relogioG12 - 1));
+				return Recusa(TickDasMortesPendentesG12) && SemMorte(n);
+			});
+			Par("A404.16. soltar manualmente o dreno no novo rival tambem nao rende Ki", (p, n) =>
+			{
+				n.Combate.Nocautear(600);
+				DrenoDeEnergiaG12(p);
+				if (!_drenoG12.ContainsKey(p.Id)) return false;
+				double antes = p.Ficha.baseKi;
+				Rival(fora, n);
+				return Recusa(() => DrenoDeEnergiaG12(p)) && !_drenoG12.ContainsKey(p.Id) && p.Ficha.baseKi == antes;
+			});
+			Par("A404.17. a amizade durante a fusao Namek solta os dois antes da consumacao", (p, n) =>
+			{
+				p.Race = p.Ficha.Race = n.Race = n.Ficha.Race = "Namekian";
+				ComecarACenaDaFusao(p, n, Jandirus.Core.Social.TipoDeFusao.Namek, estragada: false);
+				if (!_emCenaDeFusao.TryGetValue(p.Id, out CenaDeFusao? cena)) return false;
+				try
+				{
+					Amigo(p, n);
+					return Recusa(TickDaCenaDeFusao) && !cena.Fundiu && !_emCenaDeFusao.ContainsKey(p.Id)
+						&& !_emCenaDeFusao.ContainsKey(n.Id) && p.Combate.Stun == 0 && n.Combate.Stun == 0 && SemMorte(n);
+				}
+				finally { if (_emCenaDeFusao.ContainsKey(p.Id)) SoltarDaCenaDeFusao(cena); }
+			});
+		}
+		finally
+		{
+			RemoverNpc(fora);
+			foreach ((ServerPlayer corpo, Vec2 onde) in longe) if (_players.ContainsKey(corpo.Id)) corpo.Pos = onde;
+		}
+	}
+
 	// (2026-12-15, o pedido 387) O peso de treino passa pela ficha real. Cada par volta ao estado anterior antes da prova seguinte.
 	// (2026-12-15, o pedido 389) O Saibaman e o de fabrica, rebatizado e solto de novo depois do voo.
 	private void TreinarComPesosEVooDaCapsula(Vec2 chao)

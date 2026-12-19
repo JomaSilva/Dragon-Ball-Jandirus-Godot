@@ -48,6 +48,7 @@ public partial class GameClient
 		if (!Connected) return;
 		var w = Protocol.Begin(Protocol.C2S.TreinoTecla);
 		w.Put((byte)c);
+		if (Rodada420 != 0) w.Put(Rodada420);
 		_peer!.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
 
@@ -67,6 +68,7 @@ public partial class GameClient
 		FocoModo = reader.GetByte();
 		FocoPausado = reader.GetByte() != 0;
 		FocoBonus = reader.GetDouble();
+		if (FocoModo != TreinoFocado.ModoTreino) TerminarRobos420();
 		if (FocoModo == TreinoFocado.ModoNenhum)
 		{
 			FocoLetra = '\0';
@@ -78,9 +80,11 @@ public partial class GameClient
 
 	private void LerTreinoFocado(NetDataReader reader)
 	{
-		FocoLetra = (char)reader.GetByte();
+		char letra = (char)reader.GetByte();
 		FocoPrazoMs = reader.GetInt();
 		FocoVeredito = reader.GetByte();
+		LerRodada420(reader, letra);
+		FocoLetra = letra;
 		FocoGeracao++;
 		FocoMudou?.Invoke();
 	}

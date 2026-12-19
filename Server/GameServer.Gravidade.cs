@@ -25,6 +25,7 @@ public sealed class GravidadeDaObra
 	/// depois do ajuste -- uma sala de treino que as vezes sobrevivia ao reinicio e as vezes nao.
 	/// </summary>
 	[JsonIgnore] public double Grav;
+	[JsonIgnore] public bool DaSala420;
 
 	/// <summary>O teto DESTA maquina. Sobe 20% por melhoria de forca.</summary>
 	public double Max = 10;
@@ -144,26 +145,17 @@ public sealed partial class GameServer
 	/// </summary>
 	internal bool ForcaPassaDoTetoDoMundoDeTeste;
 
-	/// <summary>
-	/// ============================ ATE ONDE A FORCA DO CAMPO SOBE (dono, 2026-10-19) ============================
-	/// *"a gravidade ta dando pra dar upgrades alem do teto do server (nao da pra colocar acima do teto q no meu caso é 500x,
-	/// mas da pra da upgrades alem do teto, e fica estranho a maquina te a capacidade de 550x gravidae e n conseguir por conta
-	/// do teto do server, o certo seria capar o upgrade em 500x ou qualquer valor q o server tenha como teto)"*.
-	///
-	/// A melhoria multiplica por 1,2 e arredonda (`Gravity.dm:236`): 446x vira 535x, e o teto do mundo
-	/// (<see cref="Interacoes.TetoDeGravidade"/>) so cortava na hora de LIGAR. Agora o degrau que passaria dele para nele, e a
-	/// maquina no teto do mundo nao oferece mais a melhoria (`MelhoriasFeitas`). Por baixo do teto do mundo, o da tecnologia de
-	/// quem paga (<see cref="TetoPorTecnologia.ForcaDaGravidade"/>) -- os dois sao o mesmo aos 100 de tecnologia.
-	/// ============================================================================================================
-	/// </summary>
+	// (2026-12-17, o pedido 420) A mesma curva de 5x por ponto de tecnologia. So a maquina fixa passa de 100x.
 	private double TetoDaForca(ServerPlayer pl) =>
 		ForcaPassaDoTetoDoMundoDeTeste ? double.PositiveInfinity
-		: TetoPorTecnologia.ForcaDaGravidade(pl.Ficha.techskill, Interacoes.TetoDeGravidade);
+			: Math.Min(Interacoes.TetoDaMaquinaComum, TetoDaSala420(pl.Ficha.techskill));
 
-	/// <summary>A maquina melhorada alem do teto do mundo (antes do conserto) desce pra ele: e o que ela liga, e o que ela diz que aguenta.</summary>
 	private void ApararAoTetoDoMundo(GravidadeDaObra g)
 	{
-		if (!ForcaPassaDoTetoDoMundoDeTeste && g.Max > Interacoes.TetoDeGravidade) g.Max = Interacoes.TetoDeGravidade;
+		if (ForcaPassaDoTetoDoMundoDeTeste) return;
+		g.Max = Math.Clamp(g.Max, 0, Interacoes.TetoDaMaquinaComum);
+		g.Grav = Math.Clamp(g.Grav, 0, g.Max);
+		g.Pedida = Math.Clamp(g.Pedida, 0, g.Max);
 	}
 
 	/// <summary>Quantas vezes a bateria desta maquina ja dobrou desde a de fabrica (uma carga).</summary>
@@ -202,7 +194,7 @@ public sealed partial class GameServer
 		// TRES CORTES, na ordem do original: o teto da MAQUINA, o piso, e o teto do MUNDO. O do
 		// mundo e o cinto: desde 2026-10-19 a forca para nele (`TetoDaForca`), e a maquina melhorada
 		// alem dele antes disso desce pra ele no primeiro toque (`ApararAoTetoDoMundo`).
-		double teto = Math.Min(g.Max, Interacoes.TetoDeGravidade);
+		double teto = Math.Min(g.Max, Interacoes.TetoDaMaquinaComum);
 		g.Pedida = Math.Clamp(pedido, 0, teto);
 		if (g.Pedida < pedido) Avisar(pl, $"esta máquina não passa de {teto:0}x.");
 
@@ -277,7 +269,7 @@ public sealed partial class GameServer
 		string AteOnde(string escrito) => livre ? "" : $" (a sua tecnologia leva até {escrito})";
 
 		Avisar(pl, "-- melhorias (em zeni, ou o dobro em recursos) --");
-		Avisar(pl, g.Max >= Interacoes.TetoDeGravidade ? $"  força do campo: no teto do mundo ({Interacoes.TetoDeGravidade:0}x)"
+		Avisar(pl, g.Max >= Interacoes.TetoDaMaquinaComum ? $"  força do campo: no teto da máquina comum ({Interacoes.TetoDaMaquinaComum:0}x)"
 			: g.Max >= forca ? $"  força do campo: no teto da sua tecnologia ({forca:0}x)"
 			: $"  força do campo: {Recurso.DoisPrecos(CustoDeForca(g))}{AteOnde($"{forca:0}x")}");
 		Avisar(pl, DobrasDaBateria(g) >= dobras ? $"  bateria: no teto da sua tecnologia ({BateriaComDobras(dobras):N0})"
@@ -330,14 +322,19 @@ public sealed partial class GameServer
 		{
 			case "forca":
 				double forca = TetoDaForca(pl);
-				if (g.Max >= Interacoes.TetoDeGravidade && !ForcaPassaDoTetoDoMundoDeTeste)
-				{ Avisar(pl, $"a força do campo já está no teto do mundo ({Interacoes.TetoDeGravidade:0}x)."); return; }
-				if (g.Max >= forca) { Avisar(pl, TetoPorTecnologia.Recusa("a força do campo", tech, $"{forca:0}x", proporcional: true)); return; }
+				if (g.Max >= Interacoes.TetoDaMaquinaComum && !ForcaPassaDoTetoDoMundoDeTeste)
+				{ Avisar(pl, $"a força do campo já está no teto da máquina comum ({Interacoes.TetoDaMaquinaComum:0}x)."); return; }
+				if (g.Max >= forca)
+				{
+					Avisar(pl, $"Você chegou ao teto da sua tecnologia ({forca:0}x). A máquina comum chega a 100x com tecnologia 20.");
+					return;
+				}
 				custo = CustoDeForca(g);
 				if (!CobrarOuExplicar(pl, custo, moeda, "a força do campo")) return;
-				// O DEGRAU QUE PASSARIA DO TETO PARA NELE (446x vira 500x, e nao 535x) -- ver `TetoDaForca`.
-				g.Max = Math.Min(Math.Round(g.Max * 1.2), forca);
-				feito = g.Max >= Interacoes.TetoDeGravidade ? $"o campo aguenta {g.Max:0}x agora -- o teto do mundo" : $"o campo aguenta {g.Max:0}x agora";
+				// (2026-12-17, o pedido 420) A portatil para em 100x mesmo que a multiplicacao ultrapasse esse valor.
+				g.Max = ProximaForca420(g.Max, forca);
+				feito = g.Max >= Interacoes.TetoDaMaquinaComum
+					? $"o campo aguenta {g.Max:0}x agora -- o teto da máquina comum" : $"o campo aguenta {g.Max:0}x agora";
 				break;
 
 			case "bateria":
@@ -398,7 +395,7 @@ public sealed partial class GameServer
 
 		GravarMundo();
 		Avisar(pl, $"você melhora a máquina por {Recurso.PrecoEscrito(custo, moeda)}: {feito}. Restam {CarteiraEscrita(pl)}.");
-		// O MENU DE QUEM ESTA NA ZONA FICA SABENDO: a estabilizacao comprada, o alcance no teto e a forca no teto do mundo saem da lista.
+		// (2026-12-17, o pedido 420) O menu deixa de oferecer as melhorias concluidas.
 		MandarObras(obra.Zona);
 	}
 
@@ -425,9 +422,7 @@ public sealed partial class GameServer
 	/// =======================================================================================
 	///
 	/// ============================ OS CAMPOS SOMAM ============================
-	/// Duas maquinas sobrepostas somam a gravidade delas (`fieldgrav += GM.Grav` no DM), e nao vence
-	/// a maior. E o que permite montar uma sala de treino empilhando maquinas baratas em vez de
-	/// melhorar uma cara -- e o original deixa isso de pe de proposito.
+	/// (2026-12-17, o pedido 420) A soma das comuns vai ate 100x. Entre a soma e a maquina fixa vale a maior.
 	/// =========================================================================
 	/// </summary>
 	private void LerOsCampos()
@@ -447,18 +442,23 @@ public sealed partial class GameServer
 		}
 
 		// (1b) (2026-10-27, o pedido 139) o regenerador que um campo ligado alcanca explode -- ver `ExplodirOsRegeneradoresNoCampo`
+		LerSalas420(agora);
 		if (_camposLigados.Count > 0) ExplodirOsRegeneradoresNoCampo();
 
 		// (2) cada corpo, lido de onde esta
 		foreach (ServerPlayer pl in _players.Values)
 		{
-			double campo = 0;
+			double comum = 0, sala = 0;
 			foreach (Obra o in _camposLigados)
 			{
 				GravidadeDaObra g = o.Gravidade!;
 				if (o.Zona.Equals(pl.Zone) && CampoDeGravidade.Alcanca(o.X, o.Y, g.Range, pl.Pos, g.Cheias!))
-					campo += g.Grav;
+				{
+					if (g.DaSala420) sala = Math.Max(sala, g.Grav);
+					else comum += g.Grav;
+				}
 			}
+			double campo = CampoEfetivo420(comum, sala, CampoDaCrise412(pl));
 			// (2026-10-19) AO LEME O CAMPO NAO ALCANCA: o casco isola a gravidade de fora, a da maquina tambem -- ver `GameServer.Leme.cs`.
 			if (!LemeNoCampoDeTeste && CascoIsola(pl)) campo = 0;
 			// (2026-10-29, o pedido 164) NA ZONA SEGURA DE QUEM NASCE O CAMPO NAO PESA, venha de onde vier: a maquina posta logo do lado de fora
@@ -618,6 +618,7 @@ public sealed partial class GameServer
 
 			g.MudaEm = 0;
 			g.Grav = g.Pedida;
+			ApararAoTetoDoMundo(g);
 			g.Cheias = null;
 			mudou = true;
 			AnunciarAVista(o, g.Grav <= 0

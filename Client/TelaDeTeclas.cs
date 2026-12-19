@@ -109,7 +109,10 @@ public partial class TelaDeTeclas : CanvasLayer
 		MouseComoTecla.Traduzir(evento);
 
 		if (!_raiz.Visible) return;
-		if (evento is not InputEventKey { Pressed: true, Echo: false } k) return;
+		if (evento is not InputEventKey { Echo: false } k) return;
+		bool modificador = Teclas.Fisica(k) is Key.Ctrl or Key.Shift;
+		if (!k.Pressed && (!modificador || _capturando == null)) return;
+		if (modificador && k.Pressed && _capturando != null) { GetViewport().SetInputAsHandled(); return; }
 
 		if (_capturando is not { } alvo)
 		{
@@ -128,7 +131,7 @@ public partial class TelaDeTeclas : CanvasLayer
 		}
 
 		GetViewport().SetInputAsHandled();
-		Key t = Teclas.Fisica(k);
+		Key t = Teclas.Combinar417(k);
 
 		if (k.Keycode == Key.Escape) { _capturando = null; Redesenhar(); return; }
 
@@ -206,6 +209,7 @@ public partial class TelaDeTeclas : CanvasLayer
 			+ "fechar o jogo.", Tema.TextoFraco, 12));
 		// (2026-10-23) E O MOUSE: sem esta linha ninguem descobriria que a captura aceita o botao do meio e os laterais.
 		caixa.AddChild(Tema.Legenda(MouseComoTecla.Aviso, Tema.TextoFraco, 12));
+		caixa.AddChild(Tema.Legenda(Idioma.T("Segure Ctrl ou Shift ao escolher a tecla. Selecione um espaço para fixar uma ação na barra."), Tema.TextoFraco, 12));
 		caixa.AddChild(new HSeparator());
 
 		_busca = new LineEdit { PlaceholderText = "procurar acao, tecnica ou forma..." };
@@ -225,6 +229,7 @@ public partial class TelaDeTeclas : CanvasLayer
 
 		caixa.AddChild(new HSeparator());
 		_recado = Tema.Legenda("", Tema.Destaque, 13);
+		_recado.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 		caixa.AddChild(_recado);
 
 		var rodape = new HBoxContainer();
@@ -300,11 +305,13 @@ public partial class TelaDeTeclas : CanvasLayer
 		{
 			// (2026-10-23) A REGRA DA TECLA MUDOU (o adendo do dono): a divina ja usada vai direto, e a mortal pula degrau com 50% de
 			// maestria nela -- ver `EstadoDeForma.VaiDiretoPelaTecla`. O numero sai da constante, e nao de um "50" escrito aqui.
-			_lista.AddChild(Tema.Legenda(
+			var notaDasFormas417 = Tema.Legenda(
 				"Nenhuma ainda. As formas aparecem aqui conforme você as desperta. Uma tecla de forma PEDE aquela forma: "
 				+ "a divina já usada vai direto, e a mortal só pula os degraus de antes com "
 				+ $"{EstadoDeForma.MaestriaQuePulaDegrau:0}% de maestria nela -- abaixo disso, a subida é conferida "
-				+ "igualzinho ao toque duplo no C.", Tema.TextoFraco, 12));
+				+ "igualzinho ao toque duplo no C.", Tema.TextoFraco, 12);
+			notaDasFormas417.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+			_lista.AddChild(notaDasFormas417);
 		}
 		else
 		{
@@ -352,7 +359,7 @@ public partial class TelaDeTeclas : CanvasLayer
 		// sumir esconderia do jogador por que a tecla dele parou de funcionar, e faria a linha
 		// "reaparecer sozinha" no dia em que ele voltasse ao outro personagem. E a mesma regra que
 		// o menu ja aplica a verb indisponivel (ver `Verbo.Disponivel`).
-		var orfas = Teclas.Ligados
+		var orfas = Teclas.Vinculos417()
 			.Where(p => p.Value.Tipo == "forma"
 				? !FormasDespertas.Sei(p.Value.Chave)
 				: Verbos.PorChave(p.Value.Chave) == null)
@@ -364,13 +371,14 @@ public partial class TelaDeTeclas : CanvasLayer
 			foreach ((Key k, Atalho a) in orfas)
 			{
 				var h = new HBoxContainer();
-				Label rot = Tema.Legenda($"{a.Rotulo}   ({Teclas.Nome(k)})", Tema.TextoFraco, 13);
-				rot.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+				string onde = k == Key.None ? Idioma.T("Barra") + " " + Teclas.Posicao417(a.Tipo, a.Chave) : Teclas.Nome(k);
+				Label rot = Tema.Legenda($"{a.Rotulo}   ({onde})", Tema.TextoFraco, 13);
+				rot.AutowrapMode = TextServer.AutowrapMode.WordSmart; rot.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 				h.AddChild(rot);
 
 				var tirar = new Button { Text = "esquecer" };
 				string tipo = a.Tipo, chave = a.Chave;
-				tirar.Pressed += () => { Teclas.Desligar(tipo, chave); Redesenhar(); };
+				tirar.Pressed += () => { Teclas.Desligar(tipo, chave); Teclas.Fixar417(0, a); Redesenhar(); };
 				h.AddChild(tirar);
 				_lista.AddChild(h);
 			}
@@ -395,7 +403,7 @@ public partial class TelaDeTeclas : CanvasLayer
 
 		bool esperando = _capturando == alvo;
 		Label rot = Tema.Legenda(alvo.Rotulo, fixa ? Tema.TextoFraco : Tema.Texto, 13);
-		rot.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		rot.AutowrapMode = TextServer.AutowrapMode.WordSmart; rot.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 		h.AddChild(rot);
 
 		var botao = new Button
@@ -406,6 +414,15 @@ public partial class TelaDeTeclas : CanvasLayer
 		};
 		botao.Pressed += () => { _capturando = alvo; _confirmar = null; _recado.Text = ""; Redesenhar(); };
 		h.AddChild(botao);
+		if (alvo.Acao.Length == 0)
+		{
+			var pos = new OptionButton { CustomMinimumSize = new Vector2(90, 0), FocusMode = Control.FocusModeEnum.None };
+			pos.AddItem(Idioma.T("Sem barra"));
+			for (int i = 1; i <= Teclas.Total417; i++) pos.AddItem(Idioma.T("Barra") + " " + i);
+			pos.Select(Teclas.Posicao417(alvo.Tipo, alvo.Chave));
+			pos.ItemSelected += i => { Teclas.Fixar417((int)i, new Atalho(alvo.Tipo, alvo.Chave, alvo.Rotulo)); Redesenhar(); };
+			h.AddChild(pos);
+		}
 
 		// LIMPAR: a acao volta ao PADRAO (ela precisa de tecla pra existir), o atalho do jogador
 		// some. Sao dois verbos diferentes na mesma coluna porque a coluna diz a mesma coisa nos

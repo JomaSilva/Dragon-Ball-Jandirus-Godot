@@ -229,7 +229,7 @@ public static class CabelosDeForma
 			foreach (string? t in tentativas)
 			{
 				string caminho = $"{Pasta}{t}.tres";
-				if (ResourceLoader.Exists(caminho)) return caminho;
+				if (ResourceLoader.Exists(Cabelos449.NomeDaFolha(caminho))) return caminho;
 			}
 		}
 		return null;

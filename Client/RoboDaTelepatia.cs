@@ -79,6 +79,7 @@ public partial class RoboDaTelepatia : Node
 			await AIdade(srv, cli, tela);
 			await AJanelaDireta(srv, cli, tela);
 			await OsContraExemplos(tela, ouvinte);
+			await AEvolucaoDoDemonio(srv, cli, tela);
 		}
 		catch (Exception e)
 		{
@@ -375,6 +376,209 @@ public partial class RoboDaTelepatia : Node
 	/// <summary>A opcao da escolha aberta que manda este pedido (-1 = nenhuma).</summary>
 	private static int IndiceDoPedido(TelaDeEscolha tela, string pedido) =>
 		tela.Escolha is { } e ? e.Opcoes.FindIndex(o => o.Pedido == pedido) : -1;
+
+	// (2026-12-16, o pedido 403) Do desbloqueio ao novo PeerLook. O mesmo botao da lista responde ao ESC e ao clique.
+	private async Tarefa AEvolucaoDoDemonio(Jandirus.Server.GameServer srv, GameClient cli, TelaDeEscolha tela)
+	{
+		tela.Fechar();
+		var mundo = World.Instancia!;
+		int id = cli.LocalId;
+		bool Corpo(int indice) => mundo.LookDeTeste(id) is { } l && l.Raca == "Demon" && l.Ap.Corpo == indice;
+		var devolver = srv.PalcoTele_Demonio(id);
+		try
+		{
+			bool pronta = await Ate(() => Corpo(3) && Verbos.PorChave("hab:evoluir") != null, 8);
+			Conferir(pronta, "ED1. ao atingir o milhao o servidor acende Evoluir");
+			if (!pronta) return;
+			bool lista = await Apertar("evoluir", tela);
+			await Quadros(5);
+			Conferir(lista && tela.ListaNaTela && tela.Botoes.Count == 1 && IndiceDoPedido(tela, "evoluir:sim") == 0,
+				"ED2. a tecla abre so a confirmacao do Janemba");
+			Fotografar("user://telepatia-demon-1-escolha.png");
+			Tecla(Key.Escape);
+			await Quadros(5);
+			Conferir(!tela.Visivel && Corpo(3) && mundo.CenaEmCursoDeTeste(id) == null, "ED3. sair da lista nao transforma");
+			if (!await Apertar("evoluir", tela)) { Conferir(false, "ED4. a lista reabre"); return; }
+			bool confirma = await Ate(() => tela.ListaNaTela && IndiceDoPedido(tela, "evoluir:sim") >= 0, 4);
+			await Quadros(5);
+			Conferir(confirma && Corpo(3) && tela.SubtituloNaTela.Contains("permanente"), "ED5. o jogador ve que e definitivo antes de confirmar");
+			if (!confirma) return;
+			Fotografar("user://telepatia-demon-2-confirmar.png");
+			tela.ClicarDeTeste(IndiceDoPedido(tela, "evoluir:sim"));
+			bool abriu = await Ate(() => mundo.CenaEmCursoDeTeste(id)?.CenaDeTeste == Jandirus.Core.Forms.Cinematicas.EvolucaoDoDemon, 6);
+			Conferir(abriu, "ED6. o clique de confirmacao inicia a cena no jogador");
+			if (!abriu) return;
+			var cena = mundo.CenaEmCursoDeTeste(id)!;
+			bool pedras = await Ate(() => cena.TempoDeTeste >= 11.3, 28);
+			Fotografar("user://telepatia-demon-3-pedras.png");
+			bool aura = await Ate(() => cena.TempoDeTeste >= 17.52, 18);
+			Fotografar("user://telepatia-demon-4-aura.png");
+			int anterior = cena.RaiosDaEstreiaDeTeste;
+			bool raio = await Ate(() => cena.RaiosDaEstreiaDeTeste > anterior, 3.5);
+			await Quadros(2);
+			Conferir(raio && anterior > 0, "ED9. descargas da estreia do SSJ1 nas duas fases da evolucao");
+			Fotografar("user://telepatia-demon-4-raio.png");
+			if (OS.GetEnvironment("JANDIRUS_FILMAR_406") == "1")
+			{
+				for (int descarga = 0; descarga < 3; descarga++)
+				{
+					int queda = cena.RaiosDaEstreiaDeTeste;
+					if (!await Ate(() => cena.RaiosDaEstreiaDeTeste > queda || cena.TempoDeTeste > 26, 3.5)) break;
+					if (cena.TempoDeTeste > 26) break;
+					for (int q = 0; q < 6; q++)
+					{
+						await Quadros(1);
+						Fotografar($"user://telepatia-demon-tempestade-{descarga}-{q}.png");
+					}
+				}
+			}
+			Conferir(pedras && aura && Corpo(3) && Verbos.PorChave("hab:evoluir") == null, "ED7. a aura ainda cobre o corpo antigo e o botao sumiu");
+			bool mudou = await Ate(() => Corpo(111), 30);
+			await Quadros(8);
+			Fotografar("user://telepatia-demon-5-virada.png");
+			Conferir(mudou && Verbos.PorChave("hab:evoluir") == null, "ED8. o PeerLook do Janemba so chega no fim");
+			await Ate(() => mundo.CenaEmCursoDeTeste(id) == null, 8);
+			await ToSignal(GetTree().CreateTimer(6), SceneTreeTimer.SignalName.Timeout);
+			Fotografar("user://telepatia-demon-6-final.png");
+			var visual430 = mundo.CorpoDeTeste(id)?.GetNodeOrNull<CharacterVisual>("Visual");
+			Conferir(visual430?.FolhaDoCorpoDeTeste == Jandirus.Core.Races.EvolucaoDemonio.Corpos[0]
+				&& !visual430.OlhosVisiveisDeTeste && !visual430.TemCabeloVisivelDeTeste, "ED430.1. a folha traz os olhos e os chifres");
+			if (mudou) await OPiscarDoDemonio(srv, cli, mundo);
+		}
+		finally { devolver(); }
+	}
+
+	// (2026-12-16, o pedido 406) O mesmo pedido do clique direito, da origem marcada ate a correcao no destino.
+	private async Tarefa OPiscarDoDemonio(Jandirus.Server.GameServer srv, GameClient cli, World mundo)
+	{
+		int id = cli.LocalId;
+		if (mundo.CorpoDeTeste(id) is not LocalPlayer local || local.GetNodeOrNull<CharacterVisual>("Visual") is not { } visual)
+		{
+			Conferir(false, "Z406.1. o corpo local do Janemba esta na tela");
+			return;
+		}
+
+		CubosDoDemonio? Cubos() => local.GetNodeOrNull<CubosDoDemonio>("CubosDoDemonio");
+		bool Folha(int indice) => mundo.LookDeTeste(id) is { } l && l.Raca == "Demon" && l.Ap.Corpo == indice;
+		uint camada = visual.VisibilityLayer;
+		bool Normal() => Cubos() == null && local.Visible && visual.Visible && visual.VisibilityLayer == camada && visual.Modulate.A > 0.99f
+			&& !visual.PoseTravadaDeTeste && visual.PoseDeTeste.Length > 0;
+		// (2026-12-16, o pedido 406) O filme so e gravado no passe de captura. Um passo por quadro do proprio efeito.
+		bool filmar = OS.GetEnvironment("JANDIRUS_FILMAR_406") == "1";
+		var hudDoFilme = Hud.Instancia;
+		var chatDoFilme = Chat.Instancia;
+		bool falava = chatDoFilme?.Visible == true;
+		bool mostrava = hudDoFilme?.Visible == true;
+		async Tarefa Gravar(string tomada, int quadros)
+		{
+			float anterior = CubosDoDemonio.FaseDeTeste;
+			for (int i = 0; i <= quadros; i++)
+			{
+				CubosDoDemonio.FaseDeTeste = Mathf.Min(i / (float)quadros, 0.9999f);
+				await Quadros(2);
+				Fotografar($"user://telepatia-filme-{tomada}-{i:000}.png");
+			}
+			CubosDoDemonio.FaseDeTeste = anterior;
+			await Quadros(2);
+		}
+		int zoom = Boot.Config.Zoom;
+		Vector2? foco = mundo.FocoDeTeste;
+		var palco = srv.PalcoTele_Piscar(id);
+		try
+		{
+			if (filmar && hudDoFilme != null) hudDoFilme.Visible = false;
+			if (filmar && chatDoFilme != null) chatDoFilme.Visible = false;
+			var de = new Vector2(palco.De.X, palco.De.Y);
+			var para = new Vector2(palco.Destino.X, palco.Destino.Y);
+			mundo.FocoDeTeste = (de + para) / 2 + Vector2.Down * (filmar ? 2 : 14);
+			Boot.Config.Zoom = Settings.ZoomMax;
+			mundo.AplicarZoom(Settings.ZoomMax);
+			await Quadros(5);
+			bool pronto = de.DistanceTo(para) >= 31 && local.GlobalPosition.DistanceTo(de) < 2 && Folha(111) && Normal();
+			Conferir(pronto, "Z406.1. o Janemba sai do ponto de partida livre com a pose normal");
+			if (!pronto) return;
+
+			int antes = CubosDoDemonio.CriadosDeTeste, miragens = Zanzoken.MiragensDeTeste;
+			CubosDoDemonio.FaseDeTeste = 0.29f;
+			local.MarcarSaida();
+			cli.SendZanzoken(palco.Destino);
+			bool saltou = await Ate(() => srv.PalcoTele_Chegou(id, palco.Destino) && local.GlobalPosition.DistanceTo(para) < 2
+				&& Cubos() is { CorpoDeTeste: 111, EsquivaDeTeste: false }, 5);
+			await Quadros(4);
+			Conferir(saltou && CubosDoDemonio.CriadosDeTeste == antes + 1 && Folha(111) && visual.VisibilityLayer == 0 && Zanzoken.MiragensDeTeste == miragens,
+				"Z406.2. o Zanzoken do cliente move o servidor e o corpo local ao destino e cria uma unica transicao do Janemba");
+			if (filmar && saltou) await Gravar("salto", 70);
+			Fotografar("user://telepatia-demon-7-saida.png");
+			CubosDoDemonio.FaseDeTeste = 0.72f;
+			await Quadros(4);
+			Fotografar("user://telepatia-demon-8-chegada.png");
+			CubosDoDemonio.FaseDeTeste = -1f;
+			bool voltou = await Ate(Normal, 3);
+			await Quadros(3);
+			Conferir(voltou && Normal() && local.GlobalPosition.DistanceTo(para) < 2 && Folha(111),
+				"Z406.3. o efeito se apaga e a pose normal reaparece no destino");
+			Fotografar("user://telepatia-demon-9-limpo.png");
+
+			// (2026-12-16, o pedido 406) A esquiva usa o mesmo caminho visual, sem mover o ator. O ultimo e o controle comum.
+			foreach (int indice in new[] { 111, 112, 113, 3 })
+			{
+				srv.PalcoTele_Folha(id, indice);
+				bool chegou = await Ate(() => Folha(indice) && Normal(), 4);
+				await Quadros(3);
+				int quantidade = CubosDoDemonio.CriadosDeTeste;
+				CubosDoDemonio.FaseDeTeste = 0.25f;
+				bool aceitou = chegou && mundo.EsquivarEmCubos(local);
+				await Quadros(3);
+				bool iniciou = aceitou && visual.VisibilityLayer == 0 && Cubos() is { EsquivaDeTeste: true } efeito && efeito.CorpoDeTeste == indice
+					&& CubosDoDemonio.CriadosDeTeste == quantidade + 1;
+				if (iniciou && filmar) await Gravar($"esquiva-{indice}", 38);
+				if (iniciou) Fotografar($"user://telepatia-demon-esquiva-{indice}.png");
+				bool comum = !aceitou && Cubos() == null && CubosDoDemonio.CriadosDeTeste == quantidade;
+				CubosDoDemonio.FaseDeTeste = -1f;
+				bool limpa = await Ate(Normal, 3) && local.GlobalPosition.DistanceTo(para) < 2;
+				if (indice == 111 && limpa)
+				{
+					CubosDoDemonio.FaseDeTeste = 0.87f;
+					bool repetiu = mundo.EsquivarEmCubos(local);
+					EsquivaZanzoken.Trocar(local);
+					bool listras = !visual.Visible;
+					await Quadros(2);
+					CubosDoDemonio.FaseDeTeste = -1f;
+					bool retornou = await Ate(Normal, 3);
+					Conferir(repetiu && listras && retornou, "Z406.8. a esquiva comum durante os cubos devolve o corpo no fim das listras");
+
+					CubosDoDemonio.FaseDeTeste = 0.43f;
+					bool outra = mundo.EsquivarEmCubos(local);
+					bool guardou = false;
+					try
+					{
+						// (2026-12-16, o pedido 406) A ficha do palco esta livre. Passar o quadro da gosma antes que
+						// o proximo retrato de rede tire essa ocupacao injetada apenas no cliente.
+						local.ReceberGosma(true);
+						Cubos()?._Process(1.0 / 60);
+						guardou = !visual.Visible && Cubos() == null;
+					}
+					finally { local.ReceberGosma(false); CubosDoDemonio.FaseDeTeste = -1f; }
+					bool retornouDaGosma = await Ate(Normal, 3);
+					Conferir(outra && guardou && retornouDaGosma, "Z406.9. a gosma interrompe os cubos sem deixar o corpo escapar ou sumir");
+				}
+				int item = indice == 3 ? 7 : indice - 107;
+				Conferir(chegou && limpa && (indice == 3 ? comum : iniciou), indice == 3
+					? "Z406.7. o corpo comum do Demon conserva a esquiva comum"
+					: $"Z406.{item}. a esquiva em cubos usa o corpo {indice}, nao o desloca e devolve a pose");
+			}
+		}
+		finally
+		{
+			CubosDoDemonio.FaseDeTeste = -1f;
+			if (filmar && hudDoFilme != null) hudDoFilme.Visible = mostrava;
+			if (filmar && chatDoFilme != null) chatDoFilme.Visible = falava;
+			mundo.FocoDeTeste = foco;
+			Boot.Config.Zoom = zoom;
+			mundo.AplicarZoom(zoom);
+			palco.Devolver();
+		}
+	}
 
 	private static bool ChatTem(string trecho) => Chat.LinhasDeTeste().Exists(l => l.Texto.Contains(trecho, StringComparison.Ordinal));
 

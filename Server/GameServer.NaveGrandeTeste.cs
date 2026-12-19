@@ -374,7 +374,8 @@ public partial class GameServer
 
 			// E O GOLPE QUE DERRUBA. `autor` nulo = "nao ha algoz": e o mesmo caminho do corpo
 			// arremessado contra uma obra.
-			EstragarNave(nave, nave.ArmaduraMax * 5, null);
+			// (2026-12-16, o pedido 417) A retirada definitiva ainda precisa liberar corpos e moveis em limpezas de bancada.
+			DestruirNave(nave, null);
 
 			Checa("o casco cedeu e a nave saiu do mundo", _naves.All(x => x.Id != idDaNave));
 			// O DETALHE DIZ **QUEM** FICOU, e nao so quantos. Esta linha dizia "1 preso(s)" enquanto o log

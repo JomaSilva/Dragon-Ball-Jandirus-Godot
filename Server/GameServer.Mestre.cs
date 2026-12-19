@@ -192,6 +192,7 @@ public partial class GameServer
 	{
 		if (!_mestreDe.TryGetValue(sigAluno, out string? sigMestre)) return;
 		_mestreDe.Remove(sigAluno);
+		AoRomperVinculo412(sigAluno, sigMestre);
 		SalvarMestres();
 
 		if (CorpoDaAssinatura(sigAluno) is { } aluno)
@@ -213,6 +214,7 @@ public partial class GameServer
 	private void PurgarAssinatura(string sig)
 	{
 		if (sig.Length == 0) return;
+		ReciclarMundo412(sig);
 		bool mudou = _mestreDe.Remove(sig);
 		foreach (string aluno in AlunosDe(sig).ToList()) { _mestreDe.Remove(aluno); mudou = true; }
 		_nomePorAssinatura.Remove(sig);

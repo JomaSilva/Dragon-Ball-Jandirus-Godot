@@ -98,6 +98,13 @@ public partial class RoboDaCapa : Node
 		("C22", "SO A CAPA ANDA NO LUGAR: no boneco das nove, o `Hair_Goku` (sem `default_east`, `walk_east` de 4 quadros) fica parado com a aura"
 				+ " -- tambem quando o boneco inteiro escolhe a animacao de novo com o vento ja aceso (quem vira segurando o C)"),
 		("C23", "AS DUAS CAPAS DE BALANCO DESENHADO NAO MUDAM: com a aura a `Clothes_HoodedCloak` e a `FlowingCape` ventam no `default_east` delas"),
+		("C24", "RABO440.1 cauda comum acima das roupas e abaixo das capas mesmo trocando, perdendo e recuperando"),
+		("C25", "RABO440.2 a roupa nao encobre a cauda, a capa cobre nos pixels em comum"),
+		("C26", "RABO440.3 sem a cauda comum vale a ordem original, inclusive na pelagem do SSJ4"),
+		("C27", "CH442.1 dos cinco chapeus, so o verde esconde o cabelo no personagem e no retrato"),
+		("C28", "CH442.2 os dezoito trajes de cabeca fechada ocultam o cabelo ate sair"),
+		("C29", "CH442.3 bone, turbante, bandana e capa sem capuz ficam sob o cabelo"),
+		("C30", "CH442.4 foto das quatro direcoes com e sem cobertura"),
 		("W1", "NO MUNDO, O MEU CORPO: o C com Ki Control acende a aura no servidor, a `CapaAoVento` no meu boneco e a capa venta"),
 		("W2", "NO MUNDO, EU SOLTO O C: a `CapaAoVento` apaga e a capa volta ao compasso do corpo parado"),
 		("W3", "NO MUNDO, O CORPO ALHEIO DE PE: o bit `Carregando` do snapshot acende a `CapaAoVento` dele e a capa venta"),
@@ -208,6 +215,8 @@ public partial class RoboDaCapa : Node
 			OLaboratorio();
 
 		await OMundo();
+		if (_cat != null) await Cauda440();
+		if (_cat != null) await Chapeus442();
 	}
 
 	// =====================================================================
@@ -312,10 +321,15 @@ public partial class RoboDaCapa : Node
 		try
 		{
 			b.SetPose(Protocol.Pose.Meditando);
+			// (2026-12-18, o pedido 442) Medir o traje original com o capuz e, sem ele, o traje de novo e o cabelo visivel.
+			(bool tampado, string detalhe) = Conferir(Medir(b, Traje), Traje, Ritmo.NoCorpo);
+			b.Vestir(_cat!, new Appearance { Corpo = 0, Cabelo = "Goku",
+				Roupa = [new PecaDeRoupa(Esvoacante), new PecaDeRoupa(Traje)] }, "Saiyan", "Male");
+			b.SetPose(Protocol.Pose.Meditando);
 			Dictionary<string, Medida> m = Medir(b, Cabelo, Traje);
 			(bool a, string da) = Conferir(m, Cabelo, Ritmo.NoCorpo);
 			(bool t, string dt) = Conferir(m, Traje, Ritmo.NoCorpo);
-			return (a && t, $"{da}; {dt}");
+			return (tampado && a && t, $"{detalhe}; {da}; {dt}");
 		}
 		finally { b.QueueFree(); }
 	}
@@ -947,6 +961,166 @@ public partial class RoboDaCapa : Node
 	/// <summary>O lado da cela da prancha em pixels do palco, o zoom dele (192 px a 3x mostram 64 px do mundo) e a faixa entre as celas.</summary>
 	private const int LadoDaCela = 192, FaixaDaPrancha = 8;
 	private const float ZoomDaPrancha = 3f;
+
+	// (2026-12-18, o pedido 440) A ordem real vem da arvore, inclusive quando uma peca troca de vaga.
+	// (2026-12-18, o pedido 442) A mesma vaga passa de chapeu para capuz e de volta a roupa comum.
+	private async Tarefa Chapeus442()
+	{
+		string[] chapeus = ["ClothesPimpHat", "Clothes_Heros_Hat", "Clothes_pantsuhat", "Hat", "Marisa Hat"];
+		string[] fechados =
+		[
+			"BobaFett", "Clothes Helmet", "ClothesAssassin", "ClothesNaraku", "Clothes_CelesRobe", "Clothes_Hood", "Clothes_Hooded Cloak 2",
+			"Clothes_HoodedCloak", "Clothes_WhiteandRedMask", "Clothing_WhiteandRedMask", "DarkJango", "Mandalorianhelmet",
+			"PredatorMask", "spacesuit", "TechHelm(1)", "Armor/Mandalorian/Boba Fett", "Armor/Mandalorian/Dark Jango", "Armor/Mandalorian/Mandalorian helmet"
+		];
+		string[] mantidos = ["Clothes_JotaroCap", "Clothes_Turban", "Bardock432/Bandana Bardock", "Clothes_HoodlessCloak"];
+		string Folha(string nome) => PastaDasCapas + nome + ".tres";
+		Appearance Ficha(string nome, string estilo) => new()
+		{
+			Corpo = 0, Cabelo = estilo, Roupa = nome == "" ? [new PecaDeRoupa(Traje)] : [new PecaDeRoupa(Traje), new PecaDeRoupa(Folha(nome))],
+		};
+		var b = Boneco();
+		try
+		{
+			foreach (var (grupo, acima, aparece, id) in new[] { (chapeus, true, true, "C27"), (fechados, false, false, "C28"), (mantidos, false, true, "C29") })
+			{
+				var erros = new List<string>();
+				foreach (string nome in grupo)
+				{
+					b.Vestir(_cat!, Ficha(nome, "Goku"), "Saiyan", "Male");
+					bool ok = _cat!.Roupas.Contains(Folha(nome)) || _cat.EhArmadura(Folha(nome));
+					// (2026-12-18, o pedido 444) O verde continua acima das roupas, mas cobre o penteado inteiro.
+					bool verCabelo = aparece && nome != "Clothes_Heros_Hat";
+					var fios = Camada(b, Cabelo);
+					var frente = new List<CharacterVisual.CamadaDeFrente>();
+					bool ComCabelo()
+					{
+						b.PilhaDeFrente(frente);
+						return frente.Any(c => c.Quadro is AtlasTexture a && a.Atlas?.ResourcePath == "res://Assets/Sprites/Hair/Hair_Goku.png");
+					}
+					ok &= ComCabelo() == verCabelo;
+					for (int i = 0; i < 4; i++)
+					{
+						b.SetMotion((Facing)i, i % 2 == 1);
+						b._Process(0.12);
+						ok &= Camada(b, Folha(nome)) is { Visible: true } p && fios != null && fios.Visible == verCabelo
+							&& p.ZIndex == fios.ZIndex && (p.GetIndex() > fios.GetIndex()) == acima;
+					}
+					b.Vestir(_cat!, Ficha("", "Goku"), "Saiyan", "Male");
+					if (!ok || !ComCabelo() || !ReferenceEquals(fios, Camada(b, Cabelo)) || fios is not { Visible: true }) erros.Add(nome);
+				}
+				Regua(id, erros.Count == 0, $"{grupo.Length} pecas nas quatro direcoes. Divergencias [{string.Join(", ", erros)}]");
+			}
+		}
+		finally { b.QueueFree(); }
+
+		string[] linhas = ["", "ClothesPimpHat", "Clothes_Heros_Hat", "Clothes_Hood", "Clothes Helmet", "ClothesNaraku"];
+		const int lado = 160;
+		var tela = new SubViewport { Name = "Chapeus442", World2D = new World2D() };
+		AddChild(tela);
+		try
+		{
+			tela.Size = new Vector2I(4 * lado, linhas.Length * lado);
+			tela.CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Nearest;
+			tela.Disable3D = true;
+			tela.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+			for (int j = 0; j < linhas.Length; j++)
+			for (int i = 0; i < 4; i++)
+			{
+				var canto = new Vector2(i * lado, j * lado);
+				tela.AddChild(new ColorRect { Position = canto, Size = new Vector2(lado, lado), Color = new Color((i + j) % 2 == 0 ? "496a83" : "537890") });
+				var vis = new CharacterVisual { Position = canto + new Vector2(lado / 2, lado / 2), Scale = Vector2.One * 4 };
+				tela.AddChild(vis);
+				vis.SetProcess(false);
+				vis.Vestir(_cat!, Ficha(linhas[j], "Spiked2"), "Saiyan", "Male");
+				vis.SetMotion((Facing)i, false);
+				vis.SetPose(Protocol.Pose.Normal);
+				vis._Process(0.4);
+			}
+			using var img = await FotoDoPalco(tela);
+			Regua("C30", img.SavePng("user://dcapa-442-roupas.png") == Error.Ok, "seis linhas nas quatro direcoes");
+		}
+		finally { tela.QueueFree(); }
+	}
+
+	private async Tarefa Cauda440()
+	{
+		const string roupa = "res://Assets/Sprites/Clothes/ClothesNaraku.tres";
+		const string capa = "res://Assets/Sprites/Clothes/ItemPiccoloCape.tres";
+		const string justa = "res://Assets/Sprites/Clothes/Clothes_TankTopandPants.tres";
+		const string cauda = CharacterVisual.SpriteDoRabo;
+		Appearance Ficha(params string[] pecas) => new() { Corpo = 0, Cabelo = "Spiked2", Roupa = pecas.Select(f => new PecaDeRoupa(f)).ToList() };
+		var b = Boneco();
+		bool com = true, sem = true;
+		bool Antes(string a, string z) => Camada(b, a) is { } x && Camada(b, z) is { } y && x.GetIndex() < y.GetIndex() && x.ZIndex == y.ZIndex;
+		try
+		{
+			foreach (string manto in VisualCatalog.Capas)
+			{
+				b.Vestir(_cat!, Ficha(manto, roupa, justa), "Saiyan", "Male");
+				b.MostrarRabo(true);
+				com &= Antes(roupa, justa) && Antes(justa, cauda) && Antes(cauda, manto);
+				b.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Ssj4);
+				sem &= Camada(b, cauda) is { Visible: false } && Antes(manto, roupa);
+				b.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Nenhum);
+				com &= Camada(b, cauda) is { Visible: true } && Antes(justa, cauda) && Antes(cauda, manto);
+				b.Vestir(_cat!, Ficha(justa, manto, roupa), "Halfbreed", "Male");
+				com &= Antes(justa, roupa) && Antes(roupa, cauda) && Antes(cauda, manto);
+				b.MostrarRabo(false);
+				sem &= Camada(b, cauda) == null && Antes(justa, manto) && Antes(manto, roupa);
+				b.MostrarRabo(true);
+				com &= Antes(roupa, cauda) && Antes(cauda, manto);
+			}
+		}
+		finally { b.QueueFree(); }
+		Regua("C24", com && VisualCatalog.Capas.Count > 0, $"{VisualCatalog.Capas.Count} capas");
+		Regua("C26", sem, "a pelagem e a perda da cauda");
+
+		// Seis linhas em quatro direcoes. Para cada roupa a linha impar nao tem cauda e a par tem.
+		const int lado = 200, zoom = 5;
+		var tela = new SubViewport { Name = "Cauda440", World2D = new World2D() };
+		AddChild(tela);
+		try
+		{
+			tela.Size = new Vector2I(4 * lado, 6 * lado);
+			tela.CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Nearest;
+			tela.Disable3D = true;
+			tela.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+			for (int j = 0; j < 6; j++)
+			for (int i = 0; i < 4; i++)
+			{
+				var canto = new Vector2(i * lado, j * lado);
+				tela.AddChild(new ColorRect { Position = canto, Size = new Vector2(lado, lado), Color = new Color(i % 2 == 0 ? "567894" : "64869e") });
+				var pai = new Node2D { Position = canto + new Vector2(lado / 2, lado / 2), Scale = new Vector2(zoom, zoom) };
+				tela.AddChild(pai);
+				var vis = new CharacterVisual();
+				pai.AddChild(vis);
+				vis.SetProcess(false);
+				vis.Vestir(_cat!, j < 2 ? Ficha(justa) : j < 4 ? Ficha(roupa) : Ficha(roupa, capa), "Saiyan", "Male");
+				vis.MostrarRabo(j % 2 == 1);
+				vis.SetMotion((Facing)i, false);
+				vis.SetPose(Protocol.Pose.Normal);
+				vis._Process(0.4);
+			}
+			using var img = await FotoDoPalco(tela);
+			bool salvo = img.SavePng("user://dcapa-440-pilha.png") == Error.Ok;
+			int porCima = 0, porBaixo = 0, erros = 0;
+			for (int i = 0; i < 4; i++)
+			for (int y = 0; y < 32; y++)
+			for (int x = 0; x < 32; x++)
+			{
+				uint Cor(int linha) => img.GetPixel(i * lado + 22 + x * zoom, linha * lado + 22 + y * zoom).ToRgba32();
+				if (Cor(0) == Cor(1) || Cor(0) == Cor(2) || Cor(1) == Cor(2)) continue;
+				porCima++;
+				if (Cor(3) != Cor(1)) erros++;
+				if (Cor(4) == Cor(2) || Cor(4) == Cor(1)) continue;
+				porBaixo++;
+				if (Cor(5) != Cor(4)) erros++;
+			}
+			Regua("C25", salvo && porCima > 0 && porBaixo > 0 && erros == 0, $"{porCima} sobre a roupa, {porBaixo} sob a capa, {erros} erros");
+		}
+		finally { tela.QueueFree(); }
+	}
 
 	/// <summary>
 	/// A PRANCHA `06_prancha_nove_capas.png`: uma capa por linha (na ordem de `AsNove`), o boneco de pe virado pro leste com a `CapaAoVento`.

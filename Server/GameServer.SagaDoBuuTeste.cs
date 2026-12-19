@@ -166,10 +166,11 @@ public partial class GameServer
 		EloDaSaga? elo = Array.Find(_cadeia, e => e.Id == "boo");
 		AfirmarBoo("A. **O DADO**: o Majin Boo e Majin, Corrupted Majin, com TRES degraus -- o Fat Boo com os 30 bilhoes de hoje, o Super Boo com 45 e o "
 				   + "Kid Boo com 55 (*\"45b de bp\"*, *\"55b de bp\"*) --, nenhum subindo por dano, e a validacao dos moldes nao reclama; o elo e o da Terra, "
-				   + "e o Boo e o ULTIMO chefe dele (desde o pedido 232 o Pui Pui e o Dabura vem antes)",
+				   + "e o Boo e o ULTIMO chefe dele (depois do Pui Pui, do Yakon e do Dabura)",
 				   m is { Tipo: TipoDeNpc.Chefe, Racas: ["Majin"], Classe: "Corrupted Majin" }
 				   && m.Estagios is [{ Bp: 30e9, GatilhoMembro: < 0, CorpoDoBoo: 1 }, { Bp: 45e9, GatilhoMembro: < 0, CorpoDoBoo: 2 }, { Bp: 55e9, CorpoDoBoo: 3 }]
-				   && m.Problemas().Count == 0 && elo is { Planeta: "Earth", Chefes: [.., { Molde: SagaDoBuu.Molde }] },
+				   && m.Problemas().Count == 0 && elo is { Planeta: "Earth" }
+				   && elo.Chefes is [{ Molde: "pui_pui" }, { Molde: "yakon" }, { Molde: "dabura" }, { Molde: SagaDoBuu.Molde, ChegaQuandoCair: "dabura" }],
 				   m == null ? "sem molde" : $"{string.Join(" / ", m.Estagios.Select(e => $"{e.Bp:N0} (corpoDoBoo {e.CorpoDoBoo})"))}; problemas: {string.Join(" | ", m.Problemas())}; "
 				   + $"chefes do elo: {string.Join(", ", elo?.Chefes.Select(c => c.Molde) ?? [])}");
 	}

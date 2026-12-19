@@ -116,6 +116,8 @@ public partial class GameServer
 		if (agressor.Id == vitima.Id) return;
 		long agora = NowMs();
 		_ultimoAtaque[(agressor.Id, vitima.Id)] = agora;
+		if (agressor.AlvoRival417 != 0 && agressor.AlvoRival417 != vitima.Id) LimparExtra417(agressor);
+		TrocaLiga412(agressor, vitima);
 		// (2026-10-28, o pedido 148) GOLPE ENTRE JOGADORES ESQUENTA A LUTA dos dois -- e so com ela quente a reserva enche
 		if (EhJogador(agressor) && EhJogador(vitima)) agressor.GolpeNaTrocaEm = vitima.GolpeNaTrocaEm = agora;
 		// So a janela importa: o que passou dela nao responde mais nada, e sai daqui pra a memoria nao crescer com toda
@@ -185,7 +187,8 @@ public partial class GameServer
 		alvo.FatorDoInimigoNoPvp = FatorDoInimigo(alvo, atacante);
 		// (2026-12-10, o pedido 364) ...vezes o aquecido de quem ganha (`AquecimentoDoTreino.Fator`)
 		double aquecidoNaTroca = AquecimentoDoTreino.Fator(ganha.Ficha, NowMs());
-		return GainKnobs.GanhoDaTrocaPvp * PoderEmUso.FatorDaTroca(ganha.Ficha) * FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo)) * aquecidoNaTroca;
+		return GainKnobs.GanhoDaTrocaPvp * PoderEmUso.FatorDaTroca(ganha.Ficha)
+			* FatorDoInimigo(ganha, InimigoDe(ganha, atacante, alvo)) * aquecidoNaTroca * FatorRival417(atacante, alvo);
 	}
 
 	/// <summary>
@@ -219,16 +222,24 @@ public partial class GameServer
 		if (agora - pl.TrocouEm > JanelaDaTrocaMs)
 		{
 			pl.ReservaDaLuta = 0;   // *"se passar mt tempo e acabarem saindo do combate, esse bp invisivel por tick é descartado"*
+			LimparExtra417(pl);
 			return;
 		}
 		// (2026-12-10, o pedido 364) ...e o aquecido de quem enche (`AquecimentoDoTreino.Fator`): armado, a reserva enche 1,25x
 		double aquecidoNaReserva = AquecimentoDoTreino.Fator(pl.Ficha, agora);
 		// (2026-12-07, o pedido 308) ...vezes o fator do inimigo da ultima troca: o muito mais fraco enche menos, o letal o dobro
+		bool rival = ReservaComRival417(pl, agora);
+		if (!rival) LimparExtra417(pl);
 		if (agora - pl.GolpeNaTrocaEm <= (long)(GainKnobs.SegundosDeLutaQuente * 1000))
-			pl.ReservaDaLuta += PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPvp * aquecidoNaReserva;
+		{
+			double parcela = PoderEmUso.ReservaPorSegundo(pl.Ficha, pl.Knockback) * SegundosPorFicha * pl.FatorDoInimigoNoPvp * aquecidoNaReserva;
+			pl.ReservaDaLuta += parcela;
+			if (rival) pl.ReservaRival417 += parcela * ExtraDoPar417;
+		}
 		if (pl.TrocouEm > pl.ReservaPagaEm && pl.ReservaDaLuta > 0)
 		{
-			pl.Ficha.AttackGain(_rng, pl.ReservaDaLuta, soOBp: true);   // *"ao trocarem golpe esse bp invisivel vira bp ganho no treino"*
+			pl.Ficha.AttackGain(_rng, pl.ReservaDaLuta + pl.ReservaRival417, soOBp: true);
+			pl.ReservaRival417 = 0;
 			pl.ReservaDaLuta = 0;
 			pl.ReservaPagaEm = agora;
 		}
@@ -282,6 +293,7 @@ public partial class GameServer
 		/// <summary>O peso do encosto que pagou o pacote; zero enquanto nada que conta foi tocado.</summary>
 		public double Fator;
 		public long EncostouEm;
+		public int ParDeKi417;
 	}
 
 	private readonly Dictionary<int, PacoteDeKi> _gestoDeKi = [];          // jogador -> o pacote do quadro de agora
@@ -343,12 +355,13 @@ public partial class GameServer
 	/// planeta (<see cref="GainKnobs.GanhoDeObjeto"/>). Paga o pacote dele. O jogador fora da troca (fator 0) nao paga
 	/// nem gasta o pacote: ele espera outro tiro do gesto encostar em algo que conte.
 	/// </summary>
-	private void AoTiroEncostar(Projetil p, ServerPlayer? dono, double fator)
+	private void AoTiroEncostar(Projetil p, ServerPlayer? dono, double fator, ServerPlayer? alvo = null)
 	{
-		if (dono == null || fator <= 0 || !_pacoteDoTiro.TryGetValue(p, out PacoteDeKi? pacote)) return;
+		if (dono == null || !_pacoteDoTiro.TryGetValue(p, out PacoteDeKi? pacote)) return;
 		// O PRIMEIRO ENCOSTO DA O PESO, e o pacote sai uma vez so: os outros tiros do gesto (a Barragem que acerta dez
 		// vezes) ja pagam o acerto deles no `Acertar`, e nao pagam o gesto de novo.
-		if (pacote.Fator <= 0) pacote.Fator = fator;
+		ContatoDeKi417(pacote, dono, alvo, fator);
+		if (fator <= 0) return;
 		pacote.EncostouEm = NowMs();
 		Pagar(pacote, dono);
 	}
@@ -363,8 +376,8 @@ public partial class GameServer
 			|| pacote.Quadro != Engine.GetProcessFrames() || pacote.Ganhos.Count == 0)
 			return;
 		double fator = FatorDaLuta(agressor, vitima);
+		ContatoDeKi417(pacote, agressor, vitima, fator);
 		if (fator <= 0) return;
-		if (pacote.Fator <= 0) pacote.Fator = fator;
 		pacote.EncostouEm = NowMs();
 		Pagar(pacote, agressor);
 	}
@@ -393,7 +406,8 @@ public partial class GameServer
 
 	private void Pagar(PacoteDeKi pacote, ServerPlayer dono)
 	{
-		foreach ((double mult, bool dePunho) in pacote.Ganhos) PagarUm(dono, mult * pacote.Fator, dePunho);
+		double fator = FatorDoKi417(pacote, dono);
+		foreach ((double mult, bool dePunho) in pacote.Ganhos) PagarUm(dono, mult * fator, dePunho);
 		pacote.Ganhos.Clear();
 	}
 
@@ -426,6 +440,21 @@ public partial class GameServer
 	/// comandos de admin; por isso o corte sai NO MESMO TIQUE em que o Vegeta cai), a limpeza total (`ZerarSagas`) e o topo do tique das sagas
 	/// (`TickDasSagas`, pra quem troca o estado sem gravar: as bancadas e os palcos de robo).
 	/// </summary>
-	private void AtualizarOCorteDaSaga() =>
-		CorteDaSaga.Ligado = CorteDaSagaValeNesteProcesso(ProcessoDeBancada.Value) && !Jandirus.Core.Npc.Sagas.PassouDoVegeta(_cadeia, _sagas);
+	private void AtualizarOCorteDaSaga()
+	{
+		// (2026-12-16, o pedido 407) As duas fases mudam no mesmo tique, inclusive ao carregar ou reiniciar a saga.
+		bool vale = CorteDaSagaValeNesteProcesso(ProcessoDeBancada.Value);
+		bool passou = Jandirus.Core.Npc.Sagas.PassouDoVegeta(_cadeia, _sagas);
+		CorteDaSaga.Ligado = vale && !passou;
+		CorteDaSaga.DepoisDeVegeta = vale && passou;
+	}
+
+	// (2026-12-16, o pedido 407) A propria janela da reserva cobre o folego entre golpes. Nunca contar dois corpos na mesma fusao.
+	private void ContarOPasseDeTreino(ServerPlayer pl)
+	{
+		if (!EhJogador(pl) || pl.PossuidoPor != 0 || FusaoDe(pl.Id)?.Passageiro == pl) return;
+		long agora = NowMs();
+		// (2026-12-16, o pedido 412) O evento muda o peso do mesmo passe da troca, sem somar outro relogio.
+		PasseDeAtividade412(pl, agora);
+	}
 }

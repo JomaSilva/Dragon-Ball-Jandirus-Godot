@@ -74,6 +74,8 @@ public partial class GameServer
 	/// </summary>
 	private void AMorteAconteceu(ServerPlayer pl)
 	{
+		pl.Viagens417.Visitante = false;
+		pl.Alma417.EnmaEm = NowMs() + EsperaEnma417;
 		pl.RelogioDaMorte = NowMs() + Alem.MsNoChao;
 
 		// ============================ E A VIAGEM COMECA DEVENDO -- ESTE CORPO E O CADAVER ============================
@@ -396,7 +398,7 @@ public partial class GameServer
 		// ============================================================================================================
 		OferecerORefugio(pl, podeAbrir: true);
 		GD.Print($"[server] {pl.Name} MORREU e foi pro Outro Mundo"
-				 + " (fica la ate alguem pagar a volta)");
+				 + " (o Enma informa a espera para voltar)");
 	}
 
 	/// <summary>
@@ -428,7 +430,7 @@ public partial class GameServer
 		{
 			pl.Ficha.passe_do_enma_ate = 0;
 			pl.AvisadoDoFimDoPasse = false;
-			Avisar(pl, "o seu passe do Enma se rasgou com a queda: a visita aos vivos acabou.");
+			Avisar(pl, "O passe antigo perdeu a validade. Sua alma volta ao Outro Mundo.");
 			MandarFicha(pl);
 		}
 		GD.Print($"[server] {pl.Name} caiu de vez no Outro Mundo: curado, de volta a mesa do Enma, em coma por {Alem.SegundosDeComaDoMortoDeNovo:0.#} s");
@@ -539,7 +541,7 @@ public partial class GameServer
 	/// com menu E (`Interacoes.De("Enma_Daioh")`), densa como o original (`density = 1`), e com a
 	/// armadura no infinito -- um arremesso que passe por cima da mesa nao derruba o juiz dos mortos.
 	/// A entrada do catalogo entra junto e nao vem do disco: o `tech.json` e extraido das construcoes
-	/// do DM, e o Enma nao e uma. O sprite e o `Enma.dmi` do DM (96x96), convertido pelo pipeline.
+	/// do DM, e o Enma nao e uma. O desenho ja inclui a mesa e a cadeira.
 	/// </summary>
 	private void SemearOEnma()
 	{
@@ -549,14 +551,13 @@ public partial class GameServer
 			{
 				Id = Alem.TipoDoEnma,
 				Nome = "Enma Daioh",
-				Desc = "O juiz dos mortos. Lê a sua ficha e cobra a volta.",
+				Desc = "O juiz dos mortos. Lê a sua ficha e informa o tempo de espera.",
 				Custo = -1,
-				Arte = "res://Assets/Sprites/NPCs/Enma.tres",
+				Arte = "res://Assets/Sprites/Saga429/enma.tres",
 				Estado = "default",
 				Densa = true,
-				// O icone tem 96 px de largura sobre um tile de 32: o DM centraliza com `pixel_x = -32`
-				// (`SkyNPCs.dm:36`); o desenho daqui ancora a obra na celula e desloca pelo mesmo `Pixel`.
-				PixelX = -32,
+				// (2026-12-18, o pedido 429) O E e a colisao ficam na frente da nova mesa.
+				PixelX = -48,
 				PixelY = 0,
 			});
 
@@ -569,9 +570,6 @@ public partial class GameServer
 			Id = _proximaObraId++,
 			Tipo = Alem.TipoDoEnma,
 			X = cadeira.X,
-			// NA CADEIRA, como o DM (176,134): quem o poe por cima do trono e o CLIENTE
-			// (`ObraDesenhada.AcimaDoJogador`, z acima do jogador, como a macieira) -- ver la o porque.
-			// Uma fileira abaixo com o sprite deslocado nao bastou: o trono tem tres fileiras.
 			Y = cadeira.Y,
 			DonoNome = "",
 			Aparafusada = true,
@@ -598,21 +596,7 @@ public partial class GameServer
 		// O JULGAMENTO VEM ANTES DE QUALQUER OFERTA (`enma_interact()`, `SkyNPCs.dm:159-161`): coracao
 		// negro nao ouve preco, ouve sentenca.
 		if (pl.Karma < 0) { JulgarProInferno(pl); return; }
-		if (pl.Ficha.aged_out)
-		{
-			// (v0.3.0) ...e a frase inteira do DM (`SkyNPCs.dm:166`): a reencarnacao e o que resta. (2026-12-02, o pedido 281) E o passe pros
-			// vivos tambem, que sempre esteve aberto a ele: *"morrer pela idade desativa a opcao de reviver do emna so podendo reencarnar ou
-			// ir pra algum planeta q ele escolher como morto"*.
-			Avisar(pl, "Enma Daioh: \"Sua ampulheta virou pela última vez -- morte de velhice não tem volta. Restam dois caminhos a essa alma: "
-					 + "reencarnar, ou um passe pra visitar os vivos como morto.\"");
-			return;
-		}
-		// O PRECO E O DESTA ALMA: quem foi apagado por Hakai le o dobro aqui, e nao so na recusa -- ver `PrecoDoEnmaPara`.
-		Avisar(pl, $"Enma Daioh lê a sua ficha: \"Uma alma equilibrada. Pode descansar no Outro Mundo -- ou voltar, por "
-				 + $"{PrecoDoEnmaPara(pl):N0} zeni. Você tem {pl.Ficha.Zeni:N0}.\"" + FraseDoHakaiNoEnma(pl));
-		// (v0.3.0) AS DUAS SAIDAS NOVAS DA MESA -- ver `GameServer.PasseEReencarnacao.cs`.
-		Avisar(pl, $"Enma Daioh: \"Ou, por {CustosDoAlem.PrecoDoPasse:N0} zeni, {CustosDoAlem.PrazoDoPasse} entre os vivos -- morto, de "
-				   + "auréola, e de volta pra cá no fim. E quem cansou de quem é pode REENCARNAR: começar de novo, com um eco de 10% do poder.\"");
+		Avisar(pl, PrazoEnma417(pl));
 	}
 
 	/// <summary>
@@ -728,22 +712,7 @@ public partial class GameServer
 		return false;
 	}
 
-	/// <summary>
-	/// O `enma_zeni_revive()` do DM (`SkyNPCs.dm:185-197`): o preco (`Alem.PrecoDoReviveDoEnma`, 200.000 zeni desde
-	/// 2026-10-23; o DM cobra 1.000.000) e a volta pro berco INTEIRO -- vida, membros, Ki e folego, que e o que
-	/// `Revive()` faz la (`Death.dm:163-173`) e o `Renascer` faz aqui.
-	///
-	/// SEM O DEBUFF DE BP (2026-10-23, o dono: *"faca com q ao reviver n tenha mais o debuff de bp"*): o DM arma aqui
-	/// uma hora de BP expresso a 25% (`zeni_revive_debuff_until`, `SkyNPCs.dm:194`, cortado em `base.dm:136`). Este
-	/// port nao arma mais, e o prazo que o save de quem pagou ate a v0.4.4 ainda traz nao corta nada
-	/// (`Fighter.PowerLevel`): as duas linhas da regra de antes so rodam com o defeito injetado
-	/// `Alem.DebuffDoEnmaComoAntesDeTeste`.
-	///
-	/// O DOBRO PRA QUEM FOI APAGADO POR HAKAI (`hakai_mark`, `:189`) sai do `PrecoDoEnmaPara`
-	/// (`GameServer.KitDoDeus.cs`), e a marca cai na volta a vida (`CombatState.Reviver`).
-	///
-	/// A REENCARNACAO A 10% E O PASSE PROS VIVOS (v0.3.0) moram em `GameServer.PasseEReencarnacao.cs`.
-	/// </summary>
+	// (2026-12-16, o pedido 417) A espera substitui o preco, inclusive depois de Hakai.
 	private void EnmaReviverPorZeni(ServerPlayer pl)
 	{
 		if (ObraQueAceita(pl, "enma_reviver") == null) { Avisar(pl, "o Enma não está ao alcance -- fale com ele na mesa dele."); return; }
@@ -754,23 +723,18 @@ public partial class GameServer
 			Avisar(pl, "Enma Daioh: \"Nem todo o zeni do universo compra mais um dia para quem já viveu todos os seus.\"");
 			return;
 		}
-		double custo = EnmaNaoCobraDeTeste ? 0 : PrecoDoEnmaPara(pl);
-		if (pl.Ficha.Zeni < custo)
+		if (EsperaRestante417(pl.Alma417, NowMs()) > 0 || pl.Ficha.hell_lockout_until > NowMs())
 		{
-			Avisar(pl, $"Enma Daioh: \"Você não tem como pagar a viagem de volta! Volte quando tiver {custo:N0} zeni.\""
-					 + FraseDoHakaiNoEnma(pl));
+			Avisar(pl, PrazoEnma417(pl));
 			return;
 		}
-		pl.Ficha.Zeni -= custo;
 		// SEM O DEBUFF (ver o cabecalho): o prazo de uma hora a 25% so se arma no defeito injetado da regra de antes.
 		if (Alem.DebuffDoEnmaComoAntesDeTeste) pl.Ficha.zeni_revive_debuff_until = NowMs() + Alem.MsDoDebuffDoEnma;
 		Avisar(pl, "Enma Daioh carimba a sua ficha: \"De volta à terra dos vivos!\"");
 		Renascer(pl);
 		MandarFicha(pl);
 		Persistir(pl);
-		GD.Print($"[server] {pl.Name} pagou o Enma ({custo:N0} zeni) e voltou a vida");
+		GD.Print($"[server] {pl.Name} voltou a vida pelo Enma depois da espera");
 	}
 
-	/// <summary>DEFEITO INJETADO (`--alemteste`): o Enma de graca -- a prova "sem o preco ele recusa" tem que ficar vermelha.</summary>
-	internal bool EnmaNaoCobraDeTeste;
 }

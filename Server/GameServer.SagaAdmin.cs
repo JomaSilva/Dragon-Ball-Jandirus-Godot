@@ -84,6 +84,9 @@ public partial class GameServer
 			_sagas.Elos.Add(est);
 		}
 		string antes = DescreverElo(est);
+		// (2026-12-17, o pedido 422) Retornar o grupo antes de tirar os chefes e a nave.
+		if (elo.Id == "boo") EncerrarDuelo422();
+		if (elo.Id == Namek429) CancelarRevanche429();
 
 		// OS CHEFES DESTE ELO QUE ESTAO NO MUNDO SAEM DELE -- a saga volta pro marco, e so quem passou dele a traz de novo, do comeco.
 		int tirados = 0;
@@ -188,6 +191,11 @@ public partial class GameServer
 		// sagas nao andam um dia por causa deste botao -- e o mesmo `soAsChegadasDeHoje` do disparo, que nao desconta nada.
 		if (chegam > 0 && !AgoraEsperaAViradaDeTeste) VirouODia(soAsChegadasDeHoje: true);
 		SalvarSagas();
+		if (elo.Id == "boo" && PrimeiroDaNave422(est) is { Fase: FaseDoChefe.ACaminho })
+		{
+			Avisar(pl, "A contagem terminou. Os combates começam pela nave do Babidi na Terra.");
+			return;
+		}
 
 		Avisar(pl, (chegam > 0 ? $"saga \"{elo.Nome}\": {chegam} chefe(s) chegando agora." : $"saga \"{elo.Nome}\": nenhum chefe a caminho -- quem é dela já está no mundo.")
 				 + $" Era: {antes}. Agora: {DescreverElo(est)}.");
@@ -222,6 +230,8 @@ public partial class GameServer
 			_sagas.Elos.Add(est);
 		}
 		string antes = DescreverElo(est);
+		if (elo.Id == "boo") EncerrarDuelo422();
+		if (elo.Id == Namek429) CancelarRevanche429();
 
 		int mortos = 0;
 		if (!PularSoAFaseDeTeste)
@@ -288,6 +298,7 @@ public partial class GameServer
 		};
 		string chefes = string.Join(", ", est.Chefes.Select(c => c.Fase switch
 		{
+			FaseDoChefe.ACaminho when est.Id == "boo" && c.DiasRestantes <= 0 && c.Molde != SagaDoBuu.Molde => $"{c.Molde} aguarda na nave",
 			FaseDoChefe.ACaminho => $"{c.Molde} a caminho ({c.DiasRestantes} dia(s))",
 			FaseDoChefe.NoMundo => $"{c.Molde} no mundo, forma {c.Degrau + 1}",
 			FaseDoChefe.Derrotado => $"{c.Molde} derrotado na forma {c.Degrau + 1}",

@@ -323,6 +323,9 @@ public static class Trilha
     /// </summary>
     public const string Fusao = E + "fusion.wav";
 
+    // (2026-12-16, o pedido 403) O toque da virada do Demon (aura.wav no DM), sem repeticao.
+    public const string AuraDaEvolucao = K + "Aura.ogg";
+
     /// <summary>
     /// O ESTALO DE COMECAR a reunir energia -- um toque so, no instante em que a tecla desce.
     /// E o `emit_Sound('chargeaura.wav')` do `Draw_Energy` (Meditate.dm:181).

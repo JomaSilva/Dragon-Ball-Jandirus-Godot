@@ -282,7 +282,8 @@
           "textos": [
             "Treino e luta aumentam o vigor máximo, ainda mais com pesos. No limite da exaustão, quem está vivo pode ganhar vigor máximo mesmo em repouso.",
             "Sobreviver à Água Ultra Divina aumenta o vigor máximo só na primeira vez. Sem resistência física, a água pode matar.",
-            "Majin, Androide de Energia Infinita e Bio com esse sangue têm vigor infinito. O morto comum gasta vigor e o recupera sem comer."
+            "Majins e Bios com DNA Majin recuperam o triplo de vigor fora de combate. Os mortos gastam vigor e o recuperam sem comer.",
+            "Androides de Energia Infinita e Bios com o motor deles têm vigor infinito, exceto se o Bio também tiver DNA Majin."
           ]
         },
         {
@@ -1573,8 +1574,9 @@
             "Server/GameServer.AbsorcaoMajin.cs"
           ],
           "textos": [
-            "Você vem de um Bio-Android Lab, com DNA colhido de nocauteados. Escolha onde fica o núcleo e quais habilidades raciais herdar.",
-            "Você herda a melhor regeneração dos doadores. O DNA pode dar vigor infinito e fôlego no espaço. Sem doadores, você se cura como um Humano.",
+            "Você nasce no Bio-Android Lab com DNA de nocauteados. Escolha habilidades raciais. Só quem não tem DNA Majin escolhe onde fica o núcleo.",
+            "Você herda a melhor cura dos doadores e pode respirar no espaço com o DNA certo. Sem doadores, você se cura como um Humano.",
+            "Com DNA Majin, você recupera o triplo de vigor fora de combate. Se também herdar o motor de energia infinita, só o Ki é infinito.",
             "Enterre-se pra sair da forma de larva. Pra absorver, fique parado junto ao alvo nocauteado. Ao concluir, ele morre sem deixar corpo.",
             "Com DNA Majin, Absorver como Majin prende outro jogador dentro de você. Ele pode escapar se derrotar sua cópia."
           ]
@@ -1622,7 +1624,7 @@
             "Server/GameServer.Quests.cs"
           ],
           "textos": [
-            "Peça entregas ao Oni da recepção, ao lado do Enma, pra ganhar zeni. A Princesa Serpente paga se você meditar no palácio dela.",
+            "O Oni da recepção oferece entregas. Missões de treino, meditação e luta também dão experiência de habilidade.",
             "Faça uma entrega ao Sr. Kaioh pra liberar o treino no planeta dele. Entregue o recado ao Oni do Inferno pra poder caçar os fujões.",
             "O painel de quests mostra a tarefa em andamento e o prazo. Na aba World, você vê o pagamento e pode desistir do serviço."
           ]
@@ -1638,21 +1640,21 @@
             "Server/GameServer.Tecnicas.G4.cs"
           ],
           "textos": [
-            "Esperar não traz você de volta. Junte zeni e fale com o Enma na mesa dele ou peça ajuda a quem reuniu as Esferas do Dragão.",
+            "Após quinze minutos de espera, fale com Enma para voltar à vida de graça. Também dá pra pedir ajuda a quem reuniu as Esferas do Dragão.",
             "Quem usa Ressuscitar precisa estar vivo e ao seu lado. Ao trazer você de volta, essa pessoa morre, mesmo que seja a primeira vez.",
             "Se você morreu de velhice, nem o Enma nem um desejo podem te trazer de volta."
           ]
         },
         {
-          "titulo": "Visitar os vivos ou reencarnar",
+          "titulo": "A vida seguinte",
           "fontes": [
             "Server/GameServer.PasseEReencarnacao.cs",
             "Server/GameServer.Alem.cs",
             "Core/Tech/Interacoes.cs"
           ],
           "textos": [
-            "O passe do Enma permite visitar um planeta de auréola. Você continua morto e volta ao Outro Mundo quando o passe vence.",
-            "Reencarnar apaga seu personagem pra sempre. O próximo que você criar na conta herda parte do poder dele e o potencial guardado."
+            "Enquanto estiver morto, você não pode visitar os vivos, nem por Transmissão. Cumpra qualquer pena no Inferno antes de voltar pela mesa.",
+            "Reencarnar apaga o personagem. O próximo herda o potencial guardado e parte do poder. Em conversões, vale o poder do criador, quando registrado."
           ]
         }
       ]
@@ -1890,7 +1892,8 @@
           ],
           "textos": [
             "As sagas seguem uma ordem. Quando a anterior termina, a próxima pode começar assim que alguém atingir o poder base necessário.",
-            "Algumas sagas só levam em conta jogadores de certa raça ou em certo planeta. Transformar-se não adianta pra atingir esse marco."
+            "No painel Mundo, repita uma saga vencida em meditação profunda. Para jogar em dupla, meditem lado a lado e aceitem o convite.",
+            "Algumas sagas exigem raça ou planeta específicos. A transformação não ajuda. Lutar contra chefes principais rende poder na vitória, uma vez por saga."
           ]
         },
         {
@@ -2188,7 +2191,7 @@
           ],
           "textos": [
             "Quem ocupa o cargo Geti Star King/Queen recebe Fusion Dance e pode ensiná-la. Quem aprende com outra pessoa não pode repassar a técnica.",
-            "Vocês precisam saber a dança e ser da mesma raça. Meio-Saiyajin conta como Saiyajin. Usem Igualar ao alvo pra aproximar os poderes.",
+            "Qualquer raça pode participar. Os dois precisam saber a dança. Usem Igualar ao alvo pra aproximar os poderes.",
             "Fique de frente pro parceiro e convide pra dança. Acertem a sequência de teclas. Errar um passo deixa a fusão fraca."
           ]
         },

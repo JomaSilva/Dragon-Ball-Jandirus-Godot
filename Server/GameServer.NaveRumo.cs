@@ -52,6 +52,8 @@ public partial class GameServer
 		// (2026-10-18) DE TANQUE SECO A NAVE NAO VAI A LUGAR NENHUM (o dono: sem combustivel ela para de vez) -- ver `GameServer.Combustivel.cs`.
 		if (TanqueVazio(n) && !TanqueVazioAndaDeTeste) { Avisar(pl, FraseDoTanqueVazio(n)); return; }
 
+		if (EmPane417(n)) return;
+		n.RumoVisitado417 = RotaVisitada417(pl, new Vec2(x, y));
 		n.TemRumo = true;
 		n.RumoX = x;
 		n.RumoY = y;
@@ -99,7 +101,7 @@ public partial class GameServer
 		}
 
 		Vec2 falta = rumo - aqui;
-		float passo = (float)(MoveRules.BaseSpeedPx * Naves.Fator(n.Velocidade) * Protocol.TickSeconds);
+		float passo = (float)(MoveRules.BaseSpeedPx * VelocidadeDeRumo417(n.Velocidade, n.RumoVisitado417) * Protocol.TickSeconds);
 		if (falta.Length > passo)
 		{
 			Vec2 d = falta.Normalized() * passo;
@@ -165,6 +167,7 @@ public partial class GameServer
 
 		ZoneKey antes = n.Zona;
 		n.PorZona(zona);
+		ViagemCidade412(n, antes);
 		n.X = ponto.X;
 		n.Y = ponto.Y;
 		n.TemRumo = false;

@@ -210,6 +210,7 @@ public partial class GameServer
 			// (2026-11-13, o pedido 232) A NAVE DO ELO (a do Babidi): de volta depois de um reinicio, fora quando o elo acaba -- ver
 			// `GameServer.NaveDaSaga.cs`
 			TickDasNavesDasSagas();
+			TicarRevanche429();
 			// (2026-10-18) A TROPA DEPOIS DOS CHEFES: o `MonitorarElos` acabou de dizer quem caiu, e a tropa de um chefe que caiu vai embora
 			// neste mesmo tique. Ver `GameServer.TropaDaSaga.cs`.
 			TickDaTropa();
@@ -370,6 +371,7 @@ public partial class GameServer
 	/// <summary>(2026-10-18) O disparo pelo NOME: quem bateu o marco pode estar fora do jogo agora (`EstadoDoElo.MarcoBatidoPor`).</summary>
 	private void DispararElo(EloDaSaga elo, EstadoDoElo est, string culpado, double bpDoCulpado)
 	{
+		if (elo.Id == Namek429) CancelarRevanche429();
 		est.Disparou = true;
 
 		// ============================ O PLANETA AINDA EXISTE? ============================
@@ -453,6 +455,13 @@ public partial class GameServer
 				// `GameServer.SagaGinyu.cs`
 				if (ChegaPelaQueda(elo, ec)) continue;
 				if (!soAsChegadasDeHoje) ec.DiasRestantes--;
+				// (2026-12-17, o pedido 422) Os tres esperam a opcao Entrar, inclusive no salto do admin.
+				if (PelaNave422(elo, ec))
+				{
+					ec.DiasRestantes = Math.Max(ec.DiasRestantes, 0);
+					if (ec.DiasRestantes > 0) menor = Math.Min(menor, ec.DiasRestantes);
+					continue;
+				}
 
 				// (2026-10-19) O CELL A CAMINHO DO TORNEIO DELE: o lembrete e o do torneio, e com a arena ocupada (o torneio de artes marciais
 				// aberto) ele espera ela vagar -- quem o poe la depois e a `ChegadaAdiadaDoCell` (`GameServer.TorneioDoCell.cs`).
@@ -468,13 +477,19 @@ public partial class GameServer
 				else menor = Math.Min(menor, ec.DiasRestantes);
 			}
 
+			AbrirANave422(elo, est);
+
 			// O LEMBRETE DIARIO, e nao um aviso unico. E do original, com a razao escrita nele: *"os
 			// dias in-game passam rapido e um aviso unico se perdia"* (BossEvents.dm:430). Um por elo e
 			// nao um por chefe -- tres androides a caminho nao sao tres lembretes.
 			if (!soAsChegadasDeHoje && menor != int.MaxValue && elo.AnuncioDiario.Length > 0)
 				AnunciarNoMundo(elo.AnuncioDiario.Replace("{dias}", menor.ToString()));
 		}
-		if (!soAsChegadasDeHoje) SalvarSagas();
+		if (!soAsChegadasDeHoje)
+		{
+			DiaDaRevanche429();
+			SalvarSagas();
+		}
 	}
 
 	/// <summary>Os chefes que ja disseram ao mundo que esperam o planeta deles voltar (o aviso sai uma vez por espera). So memoria.</summary>
@@ -533,7 +548,7 @@ public partial class GameServer
 	/// ele e alcancado por dano: e a mesma forma, entao e a mesma linha.
 	/// ======================================================================================================
 	/// </summary>
-	private enum ComoChegou { Agora, Retomando, Ressurgindo }
+	private enum ComoChegou { Agora, Retomando, Ressurgindo, PelaNave422 }
 
 	/// <summary>DEFEITO INJETADO (`--chefesteste`, familia L): o chefe de saga nasce nao-letal -- o jogo de antes. Falso em jogo, sempre.</summary>
 	internal static bool ChefeNaoLetalDeTeste;
@@ -542,9 +557,15 @@ public partial class GameServer
 								   ComoChegou como = ComoChegou.Agora)
 	{
 		// (2026-11-01, o pedido 218) O KID BOO QUE JA FUGIU volta de um reinicio NO CEU, e nao na Terra -- ver `GameServer.SagaDoBuu.cs`.
+		// (2026-12-17, o pedido 422) Somente Entrar cria os dois duelos e traz o Dabura, que depois pode voltar de um reinicio.
+		bool entrada = como == ComoChegou.PelaNave422;
+		if (PelaNave422(elo, ec) && !entrada && !(ec.Molde == "dabura" && como == ComoChegou.Retomando)) return;
+		bool arena = entrada && ec.Molde != "dabura";
+		bool yakon = ec.Molde == "yakon";
 		bool noCeu = NasceNoCeu(elo, ec);
-		var zona = noCeu ? ZoneKey.Premade(SagaDoBuu.ZonaDoKid) : ZoneKey.Premade(elo.Planeta);
-		if (_catalogo?.Get(zona) == null)
+		var zona = arena ? Arenas422.Zona(yakon) : noCeu ? ZoneKey.Premade(SagaDoBuu.ZonaDoKid) : ZoneKey.Premade(elo.Planeta);
+		if (arena && MapaDaZonaOuCatalogo(zona) == null) return;
+		if (!arena && _catalogo?.Get(zona) == null)
 		{
 			GD.PushError($"[server] saga '{elo.Id}': zona '{elo.Planeta}' sumiu do manifesto");
 			ec.Fase = FaseDoChefe.Consumido;
@@ -565,14 +586,14 @@ public partial class GameServer
 		Vec2? aoPeDeQuemPlantou = plantado != null && como != ComoChegou.Ressurgindo ? PontoDoPlantado(elo, est, plantado, zona) : null;
 		// (2026-11-13, o pedido 232) QUEM SAI DA NAVE DO ELO (o Pui Pui, o Dabura e o Boo, da do Babidi) nasce ao lado dela, na vaga dele -- na
 		// chegada e na volta de um reinicio. Quem volta do alem, e o Kid que ja esta no Ceu, nascem como sempre. Ver `GameServer.NaveDaSaga.cs`.
-		Vec2? aoLadoDaNave = !noCeu && como != ComoChegou.Ressurgindo && daFicha is { AoLadoDaNave: true }
+		Vec2? aoLadoDaNave = !arena && !noCeu && como != ComoChegou.Ressurgindo && daFicha is { AoLadoDaNave: true }
 			? PontoAoLadoDaNave(elo, est, daFicha, zona) : null;
 		ServerPlayer? npc = NascerNpc(ec.Molde, zona,
-			pod is { } p ? AoLadoDaPod(zona, p) : aoPeDeQuemPlantou ?? aoLadoDaNave ?? PontoDeHabitante(zona, lugar), lugar);
+			arena ? Arenas422.Centro(yakon) : pod is { } p ? AoLadoDaPod(zona, p) : aoPeDeQuemPlantou ?? aoLadoDaNave ?? PontoDeHabitante(zona, lugar), lugar);
 		if (npc?.Papel == null)
 		{
 			GD.PushError($"[server] saga '{elo.Id}': o chefe '{ec.Molde}' nao nasceu");
-			ec.Fase = FaseDoChefe.Consumido;
+			if (!entrada) ec.Fase = FaseDoChefe.Consumido;
 			return;
 		}
 
@@ -596,6 +617,11 @@ public partial class GameServer
 		ec.Engajou = false;
 		ec.Carregando = false;
 		est.Fase = FaseDaSaga.EmCurso;
+		// (2026-12-18, o pedido 429) O Cui em Namek ou a dupla na Terra. O pouso acompanha o primeiro corpo.
+		if (elo.Id is Namek429 or Extra429 && aoLadoDaNave != null && NaveDoEloNoMundo(elo) == null)
+			PorANaveDoElo(elo, est);
+		// (2026-12-18, o pedido 429) Sem aviso, noticia ou cena, mesmo ao voltar do save. Nenhum dos dois espera no banco.
+		if (elo.Id == Extra429) return;
 
 		// (2026-11-01, o pedido 210) A POD NO CHAO E A CRATERA, e o chefe que so observa enquanto o parceiro esta de pe (o Vegeta) -- ver
 		// `GameServer.SagaSaiyajin.cs`.
@@ -618,8 +644,10 @@ public partial class GameServer
 		if (como == ComoChegou.Ressurgindo) ChegarAoLadoDoMatador(npc, ec, zona);
 
 		ChefeDaSaga? ficha = Array.Find(elo.Chefes, c => c.Molde == ec.Molde);
+		string local = arena ? zona.Name : elo.Planeta;
 		string frase = como switch
 		{
+			ComoChegou.PelaNave422 when ficha is { AnuncioAoEntrarNaLuta.Length: > 0 } => ficha.AnuncioAoEntrarNaLuta,
 			ComoChegou.Retomando =>
 				noCeu ? $"{npc.Name} CONTINUA no Céu -- a ameaça não passou."
 					  : $"{npc.Name} CONTINUA em {NomeDoPlaneta(elo.Planeta)} -- a ameaça não passou.",
@@ -636,7 +664,7 @@ public partial class GameServer
 		if (plantado == null || como == ComoChegou.Agora) AnunciarNoMundo(frase);
 		// (2026-10-31, o pedido 198) O JORNAL GALACTICO conta o vilao de saga que chegou causando problema, e onde -- ver `GameServer.JornalGalactico.cs`.
 		if (como != ComoChegou.Retomando && plantado == null)
-			Noticiar(TipoDeNoticia.VilaoAtacando, $"{npc.Name} apareceu em {NomeDoPlaneta(elo.Planeta)} e ameaça o planeta.");
+			Noticiar(TipoDeNoticia.VilaoAtacando, $"{npc.Name} apareceu em {NomeDoPlaneta(local)} e ameaça o planeta.");
 
 		// (v0.3.0) A CENA DA CHEGADA, pra TODOS (*"uma cutscene q aparece pra todos quando um boss de saga aparece"*) -- a de quem
 		// chega e a de quem volta da morte. Quem RETOMA nao chegou: ele ja estava no mundo antes do reinicio. Ver
@@ -646,11 +674,11 @@ public partial class GameServer
 		if (como != ComoChegou.Retomando && plantado == null)
 		{
 			// (2026-11-13, o pedido 232) ...e a de quem saiu da nave tambem: o Pui Pui e o Dabura chegam na mesma virada do dia
-			if (pod != null || aoLadoDaNave != null) AnunciarChegadaDePod(npc, elo.Planeta, frase);
-			else AnunciarChegadaDoChefe(npc, elo.Planeta, frase);
+			if (pod != null || aoLadoDaNave != null && elo.Id != Namek429) AnunciarChegadaDePod(npc, elo.Planeta, frase);
+			else AnunciarChegadaDoChefe(npc, local, frase);
 		}
 
-		GD.Print($"[server] SAGA '{elo.Id}': '{npc.Name}' chegou em {elo.Planeta} | degrau "
+		GD.Print($"[server] SAGA '{elo.Id}': '{npc.Name}' chegou em {local} | degrau "
 			   + $"{npc.Papel.Estagio + 1}/{npc.Papel.Molde.Estagios.Length} | BP PINADO "
 			   + $"{npc.Ficha.BP:N0} (a ficha do arquivo diz {npc.Papel.Molde.Estagios[npc.Papel.Estagio].Bp:N0})");
 	}
@@ -699,10 +727,12 @@ public partial class GameServer
 	/// </summary>
 	private void RetomarSagas()
 	{
+		RetomarArenaCell429();
 		AuditarSagasNoBoot();
 		// (2026-11-13, o pedido 232) O ELO QUE JA TINHA DISPARADO ganha os chefes e a nave que o dado ganhou depois, e a nave volta ao lugar
 		// dela ANTES de os chefes voltarem (eles saem dela) -- ver `GameServer.NaveDaSaga.cs`
 		AlinharOsElosAoDadoNovo();
+		RetomarANave422();
 		TickDasNavesDasSagas();
 
 		int voltaram = 0;
@@ -946,6 +976,7 @@ public partial class GameServer
 			if (!pendente && est.Fase == FaseDaSaga.EmCurso)
 			{
 				est.Fase = FaseDaSaga.Vencida;
+				if (elo.Id == Namek429) MarcarRevanche429(est);
 				if (elo.AnuncioDaVitoria.Length > 0) AnunciarNoMundo(elo.AnuncioDaVitoria);
 				GD.Print($"[server] SAGA '{elo.Id}' VENCIDA -- o elo seguinte esta destravado");
 				SalvarSagas();
@@ -962,6 +993,14 @@ public partial class GameServer
 		// ====================================================================================
 		if (!_players.TryGetValue(ec.Corpo, out ServerPlayer? corpo) || corpo.Papel == null)
 		{
+			// (2026-12-17, o pedido 422) Perder o corpo de uma arena nao ganha a luta nem libera o proximo.
+			if (elo.Id == "boo" && ec.Molde is "pui_pui" or "yakon")
+			{
+				EsperarNaNave422(ec);
+				SalvarSagas();
+				EncerrarDuelo422();
+				return;
+			}
 			ec.Fase = FaseDoChefe.Derrotado;
 			ec.Corpo = 0;
 			SalvarSagas();
@@ -978,6 +1017,11 @@ public partial class GameServer
 		ec.Degrau = corpo.Papel.Estagio;
 		if (mudouDeForma && !DegrauSoNoProximoEventoDeTeste) SalvarSagas();
 
+		if (elo.Id == "boo" && ec.Molde == "pui_pui" && Arenas422.Eh(corpo.Zone) && VenceuODuelo422(corpo))
+		{
+			VitoriaDoDuelo422(elo, est, ec, corpo);
+			return;
+		}
 		if (corpo.Ficha.dead) { MorreuOChefe(elo, est, ec, corpo); return; }
 
 		// (2026-10-19) O CELL QUE CHEGOU NA FORMA DO TORNEIO anuncia o torneio e sai do mundo -- ver `GameServer.TorneioDoCell.cs`.
@@ -1240,6 +1284,8 @@ public partial class GameServer
 		// (2026-11-01, o pedido 214) quem foi PLANTADO (os Saibamen do Nappa) paga so a reputacao dele -- ver `PagarOHeroi`
 		PagarOHeroi(elo, ec, corpo, ficha?.Recompensa ?? Reputacao.HeroiPorChefe, soAFama: ficha is { PlantadoPor.Length: > 0 });
 		SalvarSagas();
+		// (2026-12-17, o pedido 422) So o elo global retorna o grupo. O replay e um combate separado.
+		if (elo.Id == "boo" && (ec.Molde is "pui_pui" or "yakon") && Arenas422.Eh(corpo.Zone)) EncerrarDuelo422();
 	}
 
 	/// <summary>
@@ -1290,7 +1336,8 @@ public partial class GameServer
 
 		AnunciarNoMundo($"{matador.Name} é aclamado(a) como HERÓI pelo povo de {NomeDoPlaneta(elo.Planeta)}!");
 		// (2026-10-31, o pedido 198) ...e o JORNAL GALACTICO conta quem derrotou o vilao de saga -- ver `GameServer.JornalGalactico.cs`.
-		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{matador.Name} derrotou {corpo.Name} em {NomeDoPlaneta(elo.Planeta)} e foi aclamado(a) como herói.");
+		string planeta = Arenas422.Eh(corpo.Zone) ? corpo.Zone.Name : elo.Planeta;
+		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{matador.Name} derrotou {corpo.Name} em {NomeDoPlaneta(planeta)} e foi aclamado(a) como herói.");
 	}
 
 	// =====================================================================

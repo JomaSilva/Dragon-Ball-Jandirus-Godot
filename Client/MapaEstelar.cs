@@ -301,7 +301,8 @@ public partial class MapaEstelar : Control
 	/// </summary>
 	private readonly record struct SeloDaCarta(
 		Vector2 Centro, float Escala, Vector2 Tamanho, Vector2? Eu, Jandirus.Core.World.Vec2? Rota,
-		string? Mundo, ulong SementeDoMundo, SistemaId? Sistema, int Blocos, ulong Universo, bool CasaRevelada, ulong CasaSemente);
+		string? Mundo, ulong SementeDoMundo, SistemaId? Sistema, int Blocos, ulong Universo, bool CasaRevelada, ulong CasaSemente,
+		List<Jandirus.Net.Capital417>? Capitais);
 
 	private SeloDaCarta Selo()
 	{
@@ -309,7 +310,8 @@ public partial class MapaEstelar : Control
 		Vector2? eu = MinhaPosicaoNaGalaxia() is { } m && !SeloSemEuDeTeste ? (ParaTela(m) * 2f).Round() / 2f : null;
 		return new SeloDaCarta(_centro, _escala, Size, eu, World.Instancia?.DestinoDoPiloto,
 			Selecionado?.Nome, Selecionado?.Seed ?? 0, SistemaSelecionado?.Id, _cache.Count,
-			cli?.SeedDoUniverso ?? 0, cli?.CasaDeBills.Revelada ?? false, cli?.CasaDeBills.Semente ?? 0);
+			cli?.SeedDoUniverso ?? 0, cli?.CasaDeBills.Revelada ?? false, cli?.CasaDeBills.Semente ?? 0,
+			Estado417(cli)?.Capitais417 is { Count: > 0 } naves ? naves : null);
 	}
 
 	private SeloDaCarta _seloDesenhado;
@@ -725,6 +727,7 @@ public partial class MapaEstelar : Control
 
 		Varrer();
 		_enquadradoEm = _centro;
+		if (Filtro417 is { } filtro) _naTela.RemoveAll(p => !filtro(p));
 		_enquadradoNa = _escala;
 		_blocosQuandoEnquadrei = _cache.Count;
 	}
@@ -999,6 +1002,7 @@ public partial class MapaEstelar : Control
 		// justamente no zoom em que ele acabou de aparecer.
 		foreach (SistemaSolar s in SistemasNaTela()) DesenharSistema(s);
 		foreach (PlanetaNoEspaco p in NaTela()) DesenharPlaneta(p, eu);
+		DesenharCapitais417();
 		DesenharSupersDoRadar();
 
 		DesenharRota(eu);
@@ -1047,7 +1051,7 @@ public partial class MapaEstelar : Control
 
 		if (nota.Length == 0) return;
 		// desenhado a mao nao passa pela traducao do Godot: a lingua da tela vem do `Idioma` (2026-10-22)
-		DrawString(ThemeDB.FallbackFont, new Vector2(8, Size.Y - 7), Idioma.T(nota),
+		DrawString(ThemeDB.FallbackFont, new Vector2(8, Size.Y - 7), Idioma.Desenhar(nota),
 				   HorizontalAlignment.Left, Size.X - 16, 10, Tema.TextoFraco);
 	}
 

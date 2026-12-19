@@ -35,6 +35,9 @@ public static class CorteDaSaga
 	/// </summary>
 	public static bool Ligado;
 
+	// (2026-12-16, o pedido 407) A curva de treino so entra quando a saga passou do Vegeta, mesmo com corte de 100%.
+	public static bool DepoisDeVegeta;
+
 	/// <summary>O fator da base de todo ganho de poder: a porcentagem enquanto o corte vale, 1 depois.</summary>
 	public static double Fator => Ligado ? Porcento / 100 : 1;
 

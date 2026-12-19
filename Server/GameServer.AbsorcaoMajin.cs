@@ -144,18 +144,22 @@ public partial class GameServer
 		// `VoltarProCorpo` nao conhece.
 		if (NaMente(pl)) { Avisar(pl, "aqui dentro nada e real: nao ha quem absorver."); return; }
 
-		// `usr.absorbing = 1` ... `sleep(20)` ... `usr.absorbing = 0` (`:82-86`): os dois segundos valem
-		// tenha a absorcao dado certo ou nao. E `usr.AbsorbDeterminesBP = 1` (`:80`), que o verb liga antes
-		// de olhar pra raca -- no Majin ele nao muda conta nenhuma enquanto o `AbsorbBP` for zero
-		// (`base.dm:110`: `if(AbsorbDeterminesBP&&AbsorbBP)`), e a absorcao dele nao escreve la.
-		_prontoAbsorver[pl.Id] = agora + AbsorcaoMajin.RecargaMs;
-		// (2026-12-08, o pedido 334; 2026-12-09, o 343) ...menos no bio de sangue Majin: o que ele ja absorveu pela regra de antes fica
-		// SOMADO no `AbsorbBP` (a execucao dele nao da mais poder), e a media o anularia.
-		if (!Jandirus.Core.Races.BioAndroids.EhBio(f.Race)) f.AbsorbDeterminesBP = true;
+		// (2026-12-16, o pedido 404) Mantem a recarga sem alvo e para a outra metade. O alvo protegido nao gasta a tentativa.
+		void CobrarTentativa()
+		{
+			// `usr.absorbing = 1` ... `sleep(20)` ... `usr.absorbing = 0` (`:82-86`): os dois segundos valem
+			// tenha a absorcao dado certo ou nao. E `usr.AbsorbDeterminesBP = 1` (`:80`), que o verb liga antes
+			// de olhar pra raca -- no Majin ele nao muda conta nenhuma enquanto o `AbsorbBP` for zero
+			// (`base.dm:110`: `if(AbsorbDeterminesBP&&AbsorbBP)`), e a absorcao dele nao escreve la.
+			_prontoAbsorver[pl.Id] = agora + AbsorcaoMajin.RecargaMs;
+			// (2026-12-08, o pedido 334; 2026-12-09, o 343) ...menos no bio de sangue Majin: o que ele ja absorveu pela regra de antes fica
+			// SOMADO no `AbsorbBP` (a execucao dele nao da mais poder), e a media o anularia.
+			if (!Jandirus.Core.Races.BioAndroids.EhBio(f.Race)) f.AbsorbDeterminesBP = true;
+		}
 
 		// (2026-10-16) A OUTRA METADE PRIMEIRO -- a primeira coisa do `majin_absorb` (`MajinSaga.dm:124-130`): vencida, ela volta pra
 		// dentro e a saga sobe; de pe, a recusa e dela e o verb para aqui. Ver `GameServer.SagaDoMajin.cs`.
-		if (TentarAbsorverAOutraMetade(pl)) return;
+		if (TentarAbsorverAOutraMetade(pl)) { CobrarTentativa(); return; }
 
 		// (2026-10-23) A COPIA DO SPLIT FORM NAO SE ABSORVE -- o dono: *"majin consegue absorver split forms"*. E a regra que as outras
 		// absorcoes ja tinham (`CorpoDerivado`, `GameServer.Validacoes.cs`): a copia e o proprio dono de novo, com metade do poder dele, e
@@ -168,6 +172,8 @@ public partial class GameServer
 		ServerPlayer? alvo = AlvoDeTecnica(pl, RaioDaAbsorcao, o => PodeSerAbsorvidoPeloMajin(o) && !CorpoDerivado(o)
 															  && (Jandirus.Core.Npc.BillsEWhis.DivinoSaiDoPlanetaDeTeste || DivinoDe(o) == null)
 															  && !ChefeQueNaoSeAbsorve(o));
+		if (alvo != null && RecusarPredacao(pl, alvo)) return;   // (2026-12-16, o pedido 404) O Majin.
+		CobrarTentativa();
 		if (alvo == null)
 		{
 			// O AVISO CLARO: com so a copia caida ao lado, o "precisa estar NOCAUTEADO" mentiria -- ela esta. O que falta e alguem de verdade.

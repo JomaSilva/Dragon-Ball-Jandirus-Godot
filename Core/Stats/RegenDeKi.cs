@@ -70,6 +70,7 @@ public static class RegenDeKi
 		if (dt <= 0) return;
 
 		double formRegen = drenoDaForma > 0 ? RegenEmFormaComDreno : 1;
+		double antes417 = f.Ki;
 		double sp = f.staminapercent;
 		double maxKi = Math.Max(f.MaxKi, 1e-9);
 
@@ -134,7 +135,7 @@ public static class RegenDeKi
 			// (2026-12-10, o pedido 378) ...E DA RESERVA do Demonic Saiyan, a unica excecao declarada: o tique racial a enche a 300% no
 			// comeco de cada janela (`GameServer.EscreverOEfeitoRacial`); o Mindless Beast a gasta e a janela que fecha corta o que sobrou
 			// dela. Este corte nao a toca: so roda com o Ki ABAIXO do tanque (o portao la em cima), e a regeneracao continua parando no `MaxKi`.
-			f.Ki = Math.Min(f.MaxKi, f.Ki);
+			f.Ki = Math.Min(f.MaxKi, f.Ki + Math.Max(0, f.Ki - antes417) * f.KiCampo417);
 		}
 
 		// ============================ O TROCO DA CARGA SAIU (dono, 2026-10-16) ============================

@@ -305,7 +305,7 @@ public partial class RadioOuvido : Node
 	private static void AvisarSeATeclaNaoPode()
 	{
 		if (Foco.AtalhosMudos || GameClient.Instance is not { Connected: true, LocalId: not 0 } cli) return;
-		if (!Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("falar_radio"))) return;
+		if (!Teclas.Apertou417("falar_radio")) return;
 
 		if (!cli.Atributos.Tem(Protocol.Poder.Scouter))
 			Chat.Sistema("o rádio é do scouter: ligue um (menu do jogo, aba Equip) pra transmitir.");

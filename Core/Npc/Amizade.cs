@@ -222,6 +222,10 @@ public static class Amizade
 	/// </summary>
 	public static readonly Interacoes.Acao[] AcoesDoHabitante = [Presente, Treino, Jandirus.Core.Races.Linguas.AprenderComONpc];
 
+	// (2026-12-15, o pedido 398) O povo de um planeta gerado oferece a lingua local e o treino.
+	public const string TipoDoPovo = "Habitante_Civilizacao";
+	public static readonly Interacoes.Acao[] AcoesDoPovo = [Treino, Jandirus.Core.Races.Linguas.AprenderComONpc];
+
 	// (2026-12-15, o pedido 387) Recrutados e criaturas de capsula ja tem dono. Seu menu so oferece o treino.
 	public const string TipoDoCompanheiro = "Treino_Companheiro", VerboComCompanheiro = "amizade_companheiro";
 	public static readonly Interacoes.Acao[] AcoesDoCompanheiro = [Treino with { Verbo = VerboComCompanheiro }];

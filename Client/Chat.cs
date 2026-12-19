@@ -168,6 +168,8 @@ public partial class Chat : CanvasLayer
 		// ---- o texto ----
 		_texto = new RichTextLabel
 		{
+			// (2026-12-17, o pedido 424) Texto misto de avisos ja localizados e fala livre. A traducao nao deve passar nele de novo.
+			AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
 			BbcodeEnabled = true,
 			ScrollFollowing = true,
 			SelectionEnabled = true,
@@ -483,7 +485,9 @@ public partial class Chat : CanvasLayer
 		// do chat, e o aviso e o que o jogador mais precisa ler (a recusa de um gesto, o que aconteceu com ele).
 		string hora = $"[color=#6c7690]{l.Hora}[/color] ";
 		string quem = Esc(l.Autor);
-		string oque = Esc(l.Texto);
+		// (2026-12-17, o pedido 424) O chat e desenhado em BBCode. Apenas os avisos do jogo, antes de escapar os colchetes.
+		bool aviso = l.Canal >= Protocol.Fala.Sistema && l.Canal != Protocol.Fala.AnuncioDoAdmin;
+		string oque = Esc(aviso ? Idioma.ParaExibir(l.Texto) : l.Texto);
 		// (2026-10-22) EM INGLES, OS VERBOS DO ORIGINAL (`Talking.dm`: "says", "yells", "whispers", "thinks to themselves"). Ficam
 		// aqui e nao no dicionario: a frase do meio e de quem falou, e o tradutor nao pode encostar nela. Ver `Idioma`.
 		bool en = Idioma.EmIngles;

@@ -765,6 +765,35 @@ public sealed partial class GameServer
 
 			// ---- (2026-10-17) A LARVA: vestir -> o enterrar aparece; amadurecer -> some ----
 			{
+				// (2026-12-18, o pedido 430) O fato acompanha a ficha. Abrir a janela nunca dispara a cena.
+				ServerPlayer demonio = Gente("EvolucaoDaBancada", "Demon");
+				demonio.Visual.Corpo = 3;
+				bool antesDaOferta = !VeChave(demonio, "hab:evoluir");
+				demonio.Ficha.demon_can_evolve = true;
+				Checa("E403.1. o fato e a tecla de Evoluir aparecem juntos",
+					  antesDaOferta && Tem(demonio, Fatos.EvolucaoDoDemonio) && VeChave(demonio, "hab:evoluir"));
+				var escutaAnterior = EscutaDaEscolha;
+				try
+				{
+					EscutaDaEscolha = [];
+					// (2026-12-18, o pedido 430) Confirmar sem ter aberto, ou reaproveitar o pedido de outro corpo, nao inicia a cena.
+					UsarHabilidade(demonio, "evoluir:sim");
+					Checa("E430.1. confirmar sem oferta nao inicia a cena", !EmCena(demonio) && demonio.CorpoDemonioAConfirmar == 0);
+					UsarHabilidade(demonio, "evoluir");
+					var janela = JanelaEscTec(demonio);
+					Checa("E403.2. Evoluir abre diretamente uma confirmacao para Janemba",
+						janela is { Direta: false, Opcoes: [{ Rotulo: "Confirmar", Detalhe: "Janemba", Pedido: "evoluir:sim" }] });
+					Checa("E403.3. ver a confirmacao nao muda nada",
+						demonio.CorpoDemonioAConfirmar == 111 && !EmCena(demonio) && demonio.Visual.Corpo == 3);
+					var recusa = Ouvir(() => UsarHabilidade(demonio, "evoluir:sim:shadow"));
+					UsarHabilidade(demonio, "evoluir:sim");
+					Checa("E403.4. a resposta antiga invalida a confirmacao e nao autoriza o proximo pedido",
+						Disse(recusa, "Abra Evoluir novamente") && !EmCena(demonio) && demonio.CorpoDemonioAConfirmar == 0);
+					demonio.Ficha.demon_evolved = true;
+					Checa("E403.5. a habilidade some depois da evolucao", !VeChave(demonio, "hab:evoluir"));
+				}
+				finally { EscutaDaEscolha = escutaAnterior; }
+
 				ServerPlayer casulo = Gente("CasuloDaBancada", Jandirus.Core.Races.BioAndroids.Raca);
 				casulo.Ficha.bio_lab_born = true;
 				casulo.Ficha.bio_stage = Jandirus.Core.Races.BioAndroids.SemiPerfeito;

@@ -33,6 +33,7 @@ public partial class CenaDaChegada : CanvasLayer
 	private ColorRect _faixaDeCima = null!, _faixaDeBaixo = null!;
 	private Control _miolo = null!;
 	private CharacterVisual? _retrato;
+	private float _porteDoYakon425;
 	private Label _nome = null!, _onde = null!, _frase = null!;
 
 	/// <summary>Quantas cenas de chegada nasceram neste processo, e a que esta na tela agora. So bancada.</summary>
@@ -76,6 +77,7 @@ public partial class CenaDaChegada : CanvasLayer
 			_retrato = new CharacterVisual { Name = "Retrato", Position = new Vector2(100, 150), Scale = new Vector2(6, 6) };
 			moldura.AddChild(_retrato);
 			_retrato.Vestir(Catalogo, Chegada.Visual, Chegada.Raca, Chegada.Genero);
+			_porteDoYakon425 = _retrato.PorteDoYakon425;
 		}
 
 		var textos = Ignorar(new VBoxContainer { CustomMinimumSize = new Vector2(540, 0), Alignment = BoxContainer.AlignmentMode.Center });
@@ -138,6 +140,17 @@ public partial class CenaDaChegada : CanvasLayer
 		_faixaDeBaixo.OffsetTop = -AlturaDaFaixa * a;
 		_miolo.Modulate = new Color(1, 1, 1, a);
 		if (_retrato != null && IsInstanceValid(_retrato))
-			_retrato.Scale = Vector2.One * (5.4f + 0.9f * (float)Math.Clamp(_t / Duracao, 0, 1));
+		{
+			float progresso = (float)Math.Clamp(_t / Duracao, 0, 1);
+			if (_porteDoYakon425 > 0)
+			{
+				// (2026-12-17, o pedido 425) Os 54 px de largura cabem nos 200 da moldura ate o fim.
+				// O meio da arte fica 24 px acima da base do quadro, que permanece em y = 16.
+				float zoom = (3f + .45f * progresso) / _porteDoYakon425;
+				_retrato.Scale = Vector2.One * zoom;
+				_retrato.Position = new Vector2(100, 125 + zoom * (24f * _porteDoYakon425 - 16f));
+			}
+			else _retrato.Scale = Vector2.One * (5.4f + .9f * progresso);
+		}
 	}
 }

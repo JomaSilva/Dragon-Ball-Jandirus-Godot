@@ -21,6 +21,95 @@ namespace Jandirus.Server;
 /// </summary>
 public sealed partial class GameServer
 {
+	// (2026-12-16, o pedido 413) O servidor compara o endereco da conexao, sem a porta. IPv4 mapeado e IPv4 nativo sao o mesmo IP.
+	private const string MotivoIp413 = "Já há um personagem em jogo neste IP. Desconecte o outro personagem e tente novamente.";
+
+	private static bool MesmoEndereco413(System.Net.IPAddress a, System.Net.IPAddress b) =>
+		(a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).Equals(b.IsIPv4MappedToIPv6 ? b.MapToIPv4() : b);
+
+	private bool RecusarSegundoCorpo413(LiteNetLib.NetPeer peer)
+	{
+#if DEBUG
+		// (2026-12-16, o pedido 413) Os clientes locais de outras provas rodam no mesmo processo do servidor de teste.
+		if (!_provaDeEntrada413 && ProcessoDeBancada.Value && System.Net.IPAddress.IsLoopback(peer.Address)) return false;
+#endif
+		// (2026-12-16, o pedido 413) O mesmo laco recebe a escolha e conclui a entrada. O Drop ja remove a conexao, inclusive na queda.
+		foreach (var ativo in _byPeer.Keys)
+		{
+			if (ativo == peer || !MesmoEndereco413(peer.Address, ativo.Address)) continue;
+			Recusar(peer, MotivoIp413);
+			return true;
+		}
+		return false;
+	}
+
+#if DEBUG
+	private bool _provaDeEntrada413;
+
+	// (2026-12-16, o pedido 413) Clientes reais no mesmo IP, contas e portas diferentes. A escolha do vencedor fica a cargo do servidor.
+	private void RodarPortaIp413(int porta)
+	{
+		int bons = 0, ruins = 0;
+		void Conferir(bool ok, string nome)
+		{
+			if (ok) { bons++; Godot.GD.Print($"[portaip] OK {nome}"); }
+			else { ruins++; Godot.GD.PrintErr($"[portaip] FALHA {nome}"); }
+		}
+		var a = new ClienteCruDeTeste();
+		var b = new ClienteCruDeTeste();
+		var mesa = new MesaDeClientesCrus(this, porta, a, b);
+		string sufixo = new(Enumerable.Range(0, 7).Select(_ => (char)('a' + Random.Shared.Next(26))).ToArray());
+		string primeira = "bancada_ipa_" + sufixo, segunda = "bancada_ipb_" + sufixo;
+		bool Selecionar(ClienteCruDeTeste c, string conta) => mesa.Entra(c) && mesa.Loga(c, conta, 8000) && c.Slots != null;
+		static bool Resolvido(ClienteCruDeTeste c) => c.NoMundo || c.Recusa != null;
+		int Quantos() => (mesa.CorpoDe(primeira) == null ? 0 : 1) + (mesa.CorpoDe(segunda) == null ? 0 : 1);
+		_provaDeEntrada413 = true;
+		try
+		{
+			var local = System.Net.IPAddress.Loopback;
+			var seis = System.Net.IPAddress.Parse("2001:db8::1");
+			Conferir(MesmoEndereco413(local, local.MapToIPv6()) && MesmoEndereco413(local.MapToIPv6(), local), "IP1. IPv4 mapeado nao duplica a vaga");
+			Conferir(MesmoEndereco413(seis, System.Net.IPAddress.Parse("2001:0db8:0:0:0:0:0:1"))
+				&& !MesmoEndereco413(seis, System.Net.IPAddress.Parse("2001:db8::2"))
+				&& !MesmoEndereco413(local, System.Net.IPAddress.Parse("127.0.0.2")), "IP2. IPs diferentes continuam livres");
+			bool pronto = Selecionar(a, primeira) && Selecionar(b, segunda) && a.PortaLocal != b.PortaLocal
+				&& mesa.ParDe(a) is { } um && mesa.ParDe(b) is { } dois && um.Address.Equals(dois.Address);
+			Conferir(pronto && Quantos() == 0, "IP3. selecao simultanea nao ocupa a vaga");
+			if (!pronto) throw new InvalidOperationException("selecao");
+			a.CriarPersonagem(0, FichaDeClienteCru("Um" + sufixo));
+			bool entrou = mesa.Bombeia(() => Resolvido(a), 8000) && a.NoMundo && Quantos() == 1;
+			Conferir(entrou, "IP4. o primeiro entra sozinho");
+			if (!entrou) throw new InvalidOperationException("primeiro");
+			var original = mesa.CorpoDe(primeira);
+			b.CriarPersonagem(0, FichaDeClienteCru("Dois" + sufixo));
+			bool respondeu = mesa.Bombeia(() => Resolvido(b), 8000);
+			Conferir(respondeu && b.Recusa == MotivoIp413 && !b.NoMundo && mesa.NoDisco(segunda) == null && Quantos() == 1
+				&& original == mesa.CorpoDe(primeira), "IP5. criacao barrada sem gravar nem expulsar o primeiro");
+			bool saiu = mesa.SaiDoJogo(a, primeira);
+			if (!b.NoMundo) b.CriarPersonagem(0, FichaDeClienteCru("Dois" + sufixo));
+			Conferir(saiu && mesa.Bombeia(() => b.NoMundo, 8000) && Quantos() == 1, "IP6. sair libera a criacao no mesmo cliente");
+			if (!Selecionar(a, primeira)) throw new InvalidOperationException("volta");
+			original = mesa.CorpoDe(segunda);
+			a.EscolherSlot(0);
+			respondeu = mesa.Bombeia(() => Resolvido(a), 8000);
+			Conferir(respondeu && a.Recusa == MotivoIp413 && !a.NoMundo && Quantos() == 1 && original == mesa.CorpoDe(segunda),
+				"IP7. personagem salvo tambem precisa de IP livre");
+			saiu = mesa.SaiDoJogo(b, segunda);
+			if (!a.NoMundo) a.EscolherSlot(0);
+			Conferir(saiu && mesa.Bombeia(() => a.NoMundo, 8000) && Quantos() == 1, "IP8. a vaga volta sem recomecar a sessao");
+			if (!mesa.SaiDoJogo(a, primeira) || !Selecionar(a, primeira) || !Selecionar(b, segunda)) throw new InvalidOperationException("dupla");
+			a.EscolherSlot(0);
+			b.EscolherSlot(0);
+			respondeu = mesa.Bombeia(() => Resolvido(a) && Resolvido(b), 8000);
+			Conferir(respondeu && (a.NoMundo ^ b.NoMundo) && (a.NoMundo ? b : a).Recusa == MotivoIp413 && Quantos() == 1,
+				"IP9. duas escolhas juntas deixam so um personagem conectado");
+		}
+		catch (Exception ex) { Conferir(false, "execucao   " + ex); }
+		finally { mesa.Fecha(); _provaDeEntrada413 = false; }
+		Godot.GD.Print($"[portaip] ================ {bons} OK, {ruins} FALHA(S) ================");
+	}
+#endif
+
 	/// <summary>SO PRA BANCADA: o endereco de um corpo forjado (que nao tem conexao). Vazio em jogo.</summary>
 	internal readonly Dictionary<int, string> IpDeTeste = [];
 

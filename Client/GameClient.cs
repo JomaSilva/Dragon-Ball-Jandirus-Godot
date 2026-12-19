@@ -1287,6 +1287,9 @@ public partial class GameClient : Node
 	/// </summary>
 	public ulong CenarioDaZona { get; private set; }
 
+	// (2026-12-18, o pedido 429) Faz parte do retrato de cenario. Nunca reaproveitar a arena de outro mundo.
+	internal int ClareiraDoCell429 { get; private set; }
+
 	/// <summary>O retrato do estrago de uma zona chegou (ver <see cref="CenarioDaZona"/>).</summary>
 	public event Action? CenarioChegou;
 
@@ -1301,6 +1304,7 @@ public partial class GameClient : Node
 	{
 		CenarioCaido.Clear();
 		CenarioDaZona = 0;
+		ClareiraDoCell429 = 0;
 		PortasAbertasNoMapa.Clear();
 		Blocos.Clear();
 		BlocosDaZona = 0;
@@ -1375,6 +1379,10 @@ public partial class GameClient : Node
 	/// ========================================================================================
 	/// </summary>
 	public static Func<string, string, bool>? EspiaoDeVerbos;
+
+	// (2026-12-18, o pedido 448) Uma confirmacao para as seis formas. A previa fica no cliente.
+	internal void SendCoresBio448(Jandirus.Core.Appearance.Appearance paleta) =>
+		SendVerbo("bio_cores", Protocol.PaletaBio448(paleta));
 
 	public void SendVerbo(string cmd, string arg = "")
 	{
@@ -1713,6 +1721,9 @@ public partial class GameClient : Node
 	/// ==================================================================================================
 	/// </summary>
 	public event Action<int>? FuriaIrrompeu;
+
+	// (2026-12-16, o pedido 403) Inicio ou cancelamento. Nao veste uma forma temporaria nem anuncia a escolha antes da hora.
+	public event Action<int, bool>? CenaDoDemonMudou;
 
 	/// <summary>
 	/// UMA CENA DO BIO-ANDROIDE COMECOU EM ALGUEM -- quem, e qual (ver
@@ -2181,6 +2192,9 @@ public partial class GameClient : Node
 				// dentro dela na tecla E, a barra, a pose sentada e a "nave pousada" que nao deixa o corpo andar. O dono: *"vc sair do jogo
 				// pilotando uma pod ou nave e entrando em outro slot, o jogo acha q vc ta em uma pod mesmo n estando no outro slot"*.
 				EsquecerANave();
+				TerminarRobos420();
+				Ofertas412 = null;
+				Aparencia412 = null;
 				EsquecerAsQuests();   // (2026-12-14, o pedido 377) Outro personagem pode entrar no mesmo cliente.
 				Sheet = SheetState.Read(reader);
 				// O GOLPE DO PERSONAGEM QUE ENTROU E O DELE: o corpo nasce nao-letal no servidor, e o palpite do personagem anterior
@@ -2343,6 +2357,9 @@ public partial class GameClient : Node
 				// pacote (`Core/Versao.cs`): sem este cuidado o cliente novo estouraria na primeira fala de um servidor velho.
 				// Sem marca, o recado se traduz e a fala fica como veio.
 				byte marca = reader.AvailableBytes > 0 ? reader.GetByte() : (byte)0;
+				// (2026-12-16, o pedido 403) Som so na abertura, antes da traducao. Relogar com a habilidade nao o repete.
+				if (canal == Protocol.Fala.Sistema && autor.Length == 0 && texto == Jandirus.Core.Races.EvolucaoDemonio.AvisoDeLiberacao)
+					AudioDirector.Instance?.Efeito(Trilha.PowerUp);
 				texto = Idioma.DoServidor(canal, texto, (marca & Protocol.MarcaDeFalaAutomatica) != 0);
 				autor = Idioma.AutorDoServidor(autor, (marca & Protocol.MarcaDeAutorNpc) != 0);
 				Falou?.Invoke(canal, autor, texto);
@@ -2389,6 +2406,12 @@ public partial class GameClient : Node
 				// reordena os parametros do evento.
 				// (v0.3.0) o byte e o ESTILO: 0 sem miragem, 1 a miragem, 2 a miragem longa da tecnica -- ver `GameServer.AnunciarZanzo`.
 				byte estilo = reader.GetByte();
+				// (2026-12-16, o pedido 406) Com aparencia atrasada, a mesma piscada ainda deixa o vulto normal.
+				if (estilo == 3)
+				{
+					Vec2 destinoDosCubos = reader.GetVec();
+					if (World.Instancia?.SaltoEmCubos(quem, de, destinoDosCubos) == true) break;
+				}
 				Piscou?.Invoke(quem, de, estilo != 0, estilo == 2);
 				break;
 			}
@@ -2507,9 +2530,13 @@ public partial class GameClient : Node
 
 			case Protocol.S2C.Efeito:
 			{
-				string efeito = reader.GetString(24);
+				// (2026-12-17, o pedido 421) A succao leva a fase e dois ids de ate 11 caracteres. E um pulso, sem estado permanente.
+				string efeito = reader.GetString(48);
 				long ms = reader.GetLong();
-				if (ms == 0) EfeitosAtivos.Remove(efeito); else EfeitosAtivos.Add(efeito);
+				if (!efeito.StartsWith("yakon421:", StringComparison.Ordinal))
+				{
+					if (ms == 0) EfeitosAtivos.Remove(efeito); else EfeitosAtivos.Add(efeito);
+				}
 				EfeitoCaiu?.Invoke(efeito, ms);
 				break;
 			}
@@ -2731,6 +2758,8 @@ public partial class GameClient : Node
 			// (2026-10-19) O CARTAO DOS SERVICOS DO OUTRO MUNDO -- ver `GameClient.ServicoDoAlem.cs`.
 			case Protocol.S2C.ServicoDoAlem: LerServicoDoAlem(reader); break;
 			case Protocol.S2C.Quests: LerQuests(reader); break;
+			case Protocol.S2C.Mundo412: ReceberMundo412(Quadro412.Ler(reader)); break;
+			case Protocol.S2C.Vestes412: Aparencia412 = Vestes412.Ler(reader); break;
 
 			// O REFUGIO: o planeta natal acabou, e estas sao as saidas (dominio, vizinhanca e, desde a v0.3.0, a Terra). Ver `S2C.Refugio`.
 			case Protocol.S2C.Refugio:
@@ -2795,6 +2824,7 @@ public partial class GameClient : Node
 					if (CenarioCaido.Capacity < n) CenarioCaido.Capacity = n;
 					for (int i = 0; i < n; i++) CenarioCaido.Add((reader.GetUShort(), reader.GetUShort()));
 					CenarioDaZona = zonaDoRetrato;
+					ClareiraDoCell429 = zonaDoRetrato == Jandirus.Core.World.ArenaCell429.Terra.Hash && reader.AvailableBytes >= 4 ? reader.GetInt() : 0;
 					RetratosDeCenarioDeTeste++;
 					CenarioChegou?.Invoke();
 					break;
@@ -3187,6 +3217,10 @@ public partial class GameClient : Node
 			// pacote e vazio e por que ele nao e o `S2C.Efeito`.
 			case Protocol.S2C.Furia:
 				FuriaIrrompeu?.Invoke(reader.GetInt());
+				break;
+
+			case Protocol.S2C.CenaDoDemon:
+				CenaDoDemonMudou?.Invoke(reader.GetInt(), reader.GetBool());
 				break;
 
 			// UMA CENA DO BIO-ANDROIDE COMECOU. Quem, e qual -- ver `Protocol.S2C.CenaDoBio`.

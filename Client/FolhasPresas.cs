@@ -95,7 +95,10 @@ public static class FolhasPresas
 	/// </summary>
 	public static void Adiantar(string caminho)
 	{
+		caminho = Cabelos449.NomeDaFolha(caminho);
 		if (SemSegurarDeTeste || _presas.ContainsKey(caminho) || _noAr.Contains(caminho)) return;
+		// (2026-12-18, o pedido 450) A folha destes cabelos e montada no cliente a partir de um PNG.
+		if (Cabelos449.Dourada(caminho)) { Carregar(caminho); return; }
 		if (ResourceLoader.HasCached(caminho)) return;
 		if (!ResourceLoader.Exists(caminho) || ResourceLoader.LoadThreadedRequest(caminho) != Error.Ok) return;
 		_noAr.Add(caminho);
@@ -128,6 +131,7 @@ public static class FolhasPresas
 	/// </returns>
 	public static SpriteFrames? Carregar(string caminho)
 	{
+		caminho = Cabelos449.NomeDaFolha(caminho);
 		// PEDIDA A THREAD DE CARGA E AINDA NAO RECOLHIDA? Entao quem entrega e o `LoadThreadedGet`: com a leitura ja
 		// acabada ele e uma entrega, e com ela em curso ele ESPERA por ela em vez de competir -- ver `Adiantar`.
 		if (_noAr.Remove(caminho))
@@ -140,19 +144,26 @@ public static class FolhasPresas
 			EsperaDeTeste += (Time.GetTicksUsec() - pedida) / 1000.0;
 			if (adiantada != null)
 			{
+				// (2026-12-18, o pedido 449) A cena de transformacao pode adiantar esta folha pela thread de carga.
+				Cabelos449.Aplicar(caminho, adiantada);
 				_presas[caminho] = adiantada;
 				return adiantada;
 			}
 			// (a carga falhou, ou outro a recolheu antes: segue pelo caminho de sempre)
 		}
 
-		if (SemSegurarDeTeste) return ResourceLoader.Load<SpriteFrames>(caminho);
-		if (_presas.TryGetValue(caminho, out SpriteFrames? presa)) return presa;
+		if (!SemSegurarDeTeste && _presas.TryGetValue(caminho, out SpriteFrames? presa)) return presa;
 
 		ulong t0 = Time.GetTicksUsec();
-		SpriteFrames? folha = ResourceLoader.Load<SpriteFrames>(caminho);
+		bool dourada = Cabelos449.Dourada(caminho);
+		SpriteFrames? folha = dourada ? Cabelos449.MontarForma(caminho) : ResourceLoader.Load<SpriteFrames>(caminho);
 		EsperaDeTeste += (Time.GetTicksUsec() - t0) / 1000.0;
-		if (folha != null) _presas[caminho] = folha;
+		if (folha != null)
+		{
+			// (2026-12-18, o pedido 449) O atlas pronto atende tambem o pente e a grade de criacao.
+			if (!dourada) Cabelos449.Aplicar(caminho, folha);
+			if (!SemSegurarDeTeste) _presas[caminho] = folha;
+		}
 		return folha;
 	}
 }

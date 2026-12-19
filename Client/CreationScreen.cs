@@ -175,13 +175,17 @@ public partial class CreationScreen : CanvasLayer
 		{
 			var b = new Button { Text = txt, CustomMinimumSize = new Vector2(46, 0) };
 			Jandirus.Core.World.Facing d = dir;
-			b.Pressed += () => _boneco.SetMotion(d, false);
+			b.Pressed += () =>
+			{
+				if (_previaDaEvolucao430) _facingAtual = d;
+				_boneco.SetMotion(d, _previaDaEvolucao430 && _andando430);
+			};
 			giro.AddChild(b);
 		}
 		caixa.AddChild(giro);
 
 		var andar = new CheckBox { Text = "andando", ButtonPressed = false };
-		andar.Toggled += on => _boneco.SetMotion(_facingAtual, on);
+		andar.Toggled += on => { _andando430 = on; _boneco.SetMotion(_facingAtual, on); };
 		caixa.AddChild(andar);
 
 		return caixa;
@@ -335,6 +339,9 @@ public partial class CreationScreen : CanvasLayer
 			"O corpo, a pele e o cabelo.", PaginaDeAparencia(),
 			() => !Jandirus.Core.Races.FormasDeFrost.EhFrost(_ficha.Race)));
 
+		// (2026-12-18, o pedido 430) O corpo DemonForm1 e o unico que tem Evoluir. Os demais pulam esta etapa.
+		_etapas.Add(new Etapa("CORES DA EVOLUÇÃO", "Esta é uma prévia. Você começa na forma inicial.", PaginaDaEvolucao430(), PodeEvoluir430));
+
 		// A ETAPA QUE SO O FROST DEMON VE, e ela SUBSTITUI a de aparencia.
 		_etapas.Add(new Etapa("AS SUAS FORMAS",
 			"Um Frost Demon não tem um corpo: tem vários. Escolha o de cada degrau.",
@@ -360,8 +367,15 @@ public partial class CreationScreen : CanvasLayer
 		for (int i = 0; i < _etapas.Count; i++) _etapas[i].Pagina.Visible = i == _passo;
 
 		_tituloEtapa.Text = e.Titulo;
-		_dicaEtapa.Text = e.Dica;
+		_dicaEtapa.Text = _ficha.Race == "Demon" && e.Titulo == "APARÊNCIA" ? "Escolha DemonForm1 para personalizar a evolução." : e.Dica;
 		_dicaEtapa.Visible = e.Dica.Length > 0;
+		bool evolucao = e.Pagina == _paginaDaEvolucao430;
+		if (_previaDaEvolucao430 != evolucao)
+		{
+			_previaDaEvolucao430 = evolucao;
+			_facingAtual = Jandirus.Core.World.Facing.South;
+			Previa();
+		}
 		_erro.Text = "";
 
 		// ============================ O BONECO SO APARECE QUANDO HA BONECO ============================
@@ -505,7 +519,12 @@ public partial class CreationScreen : CanvasLayer
 			h.AddChild(cor);
 
 			var x = new Button { Text = "tirar" };
-			x.Pressed += () => { _visual.Roupa.RemoveAll(p => p.Caminho == alvo); Repintar(); };
+			x.Pressed += () =>
+			{
+				_visual.Roupa.RemoveAll(p => p.Caminho == alvo);
+				if (_botoesRoupa433.TryGetValue(alvo, out var botao)) botao.ButtonPressed = false;
+				Repintar();
+			};
 			h.AddChild(x);
 			_listaRoupa.AddChild(h);
 		}
@@ -776,8 +795,14 @@ public partial class CreationScreen : CanvasLayer
 	{
 		VBoxContainer p = NovaPagina();
 
-		_corpo = new OptionButton();
-		_corpo.ItemSelected += i => { _visual.Corpo = (int)i; _visual.Tom = (int)i; Repintar(); };
+		_corpo = new OptionButton { Name = "CorpoDaCriacao" };
+		_corpo.ItemSelected += i =>
+		{
+			bool antes = PodeEvoluir430();
+			_visual.Corpo = _visual.Tom = (int)i;
+			Repintar();
+			if (antes != PodeEvoluir430()) MostrarEtapa();
+		};
 		_linhaCorpo = Linha("Corpo", _corpo);
 		p.AddChild(_linhaCorpo);
 
@@ -791,9 +816,7 @@ public partial class CreationScreen : CanvasLayer
 		// CABELO: grade de icones. Ver o penteado antes de escolher e o ponto todo -- um
 		// dropdown com 59 nomes ("Kylin 2"?) nao diz nada.
 		_blocoCabelo = new VBoxContainer();
-		_blocoCabelo.AddChild(Tema.Rotulo("Cabelo"));
-		_gradeCabelo = new GridContainer { Columns = 8 };
-		_blocoCabelo.AddChild(Rolagem(_gradeCabelo, 170));
+		_gradeCabelo = Grade433(_blocoCabelo, cabelo: true);
 		p.AddChild(_blocoCabelo);
 
 		(_linhaCorCabelo, _tingirCabelo, _corCabelo) = LinhaDeCor("Colorir o cabelo", new Color("8a4b2a"),
@@ -866,8 +889,7 @@ public partial class CreationScreen : CanvasLayer
 	private Control PaginaDeRoupa()
 	{
 		VBoxContainer p = NovaPagina();
-		_gradeRoupa = new GridContainer { Columns = 8 };
-		p.AddChild(Rolagem(_gradeRoupa, 200));
+		_gradeRoupa = Grade433(p, cabelo: false);
 		_listaRoupa = new VBoxContainer();
 		p.AddChild(_listaRoupa);
 		return p;
@@ -1078,6 +1100,160 @@ public partial class CreationScreen : CanvasLayer
 		return b;
 	}
 
+	// (2026-12-18, o pedido 433) Cada grupo usa a chave do catalogo. Reordenar as folhas nao muda a categoria.
+	// Uma peca nova sem grupo continua visivel na lista completa e na busca pelo nome.
+	private static int Grupo433(string nome) => nome switch
+	{
+		"Future Gohan" or "Teen Gohan" or "GT Trunks" or "GT Vegeta" or "Stylish" or "Trump" or "Kidd" or "Muse" or "Chie" or "Hope" or
+			"Headband" => 1,   // Curtos
+		"Cell Gohan" or "Yamcha" or "Messy" or "Wavy" or "Bangless" or "Shaggy" or "Afro" or "S17" or "Bushy" => 2,   // Medios
+		"Raditz" or "Long" or "Female Long" or "Female Long 2" or "Alucard" or "Raim" or "Raphtalia" or "Kylin" or "Mezu" or "Broly" => 3,   // Longos
+		"Goku" or "Vegeta" or "Kid Gohan" or "Mohawk" or "Spike" or "Lan" or "Cloud" or "Also Cloud" or "Roxas" or "Spiked2" or "Toushiro" or
+			"Zelos" or "Inferno" or "Caulifla" or "Kale" or "Vegito" or "Super" or "Hitsugaya" or "Bedhead" => 4,   // Espetados
+		"Lyndis" or "Ponytail" or "Ronin" or "Blue" or "Female Ponytail" or "Side-tail" or "Anime" or "Ren" or "FemBroly" => 5,   // Presos
+		"Bald" => 6,   // Sem cabelo
+		"Android17 Suit" or "Black Goku Suit Fixed" or "Blue suit" or "Clothes Daimaou" or "Clothes Elder Kaio" or "Clothes Guardian" or
+			"Clothes Tuxedo" or "Clothes, Kimono" or "ClothesAssassin" or "ClothesAssassinHoodless" or "ClothesFullYardrat" or
+			"ClothesGiFemale" or "ClothesKimono" or "ClothesNaraku" or "ClothesSaiyanSuit" or "ClothesTsurusennin" or "ClothesTuxedo" or
+			"ClothesWolfHermit" or "Clothes CelesRobe" or "Clothes CloudSOLDIER" or "Clothes GiCustom" or "Clothes GohanGi" or
+			"Clothes GokuDBSSuit" or "Clothes GokuJacketandPants" or "Clothes Hit" or "Clothes Jotaro" or "Clothes KaioSuit" or "Clothes Ronin" or
+			"Clothes RoshiSuit" or "Clothes SaiyanSuit" or "Clothes TankTopandPants" or "Clothes TurtleSuit" or "Crane Hermit suit" or
+			"DragonAkatsukiOutfit" or "El Hermano Suit" or "Gray suit" or "Jiraya Chill Clothe black + blue" or "Jumpsuit" or
+			"Pride Trooper Suit" or "Red cool Custom Suit(edited)" or "spacesuit" or "Suraya Gi Two Piece" or "Tien Clothes" or "TuffleTux" or
+			"Yellow suit" => 1,   // Conjuntos
+		"Blue Armor" or "BobaFett" or "Clothes FusionPads" or "DarkJango" or "GinsDynastyArmorRed" or "PhoenixFull" or "PhoenixFullMakyo" or
+			"PhoenixFullMoonlight" or "PhoenixFullNegative" or "PhoenixFullNegativeMakyo" or "PhoenixPauldrons" or "PhoenixPauldronsMakyo" or
+			"PhoenixTorso" or "PhoenixTorsoMakyo" or "Red Armor" or "TurlesArmor" or "Uncoloured Armour Plating" or "Armadura Bardock 3" => 2,   // Armaduras
+		"Clothes Kung Fu Shirt" or "ClothesFemaleShirt" or "ClothesKaioShirt" or "ClothesNamekJacket" or "ClothesNeroJacket" or
+			"Clothes Bustier" or "Clothes GiTop" or "Clothes Heros Tunic" or "Clothes Jacket" or "Clothes LongSleeveShirt" or
+			"Clothes ShortSleeveShirt" or "Clothes TankTop" or "Clothes TimePatrolCoat" or "Jacket2" or "Metamoran Vest" or "Nier Torso" or
+			"SSj4 Body" or "Tunic" => 3,   // Tronco
+		"BrolyWaistrobe" or "ClothesFemaleShorts" or "ClothesUnderwear" or "Clothes GiBottom" or "Clothes Pants" or "Clothes WaistRobe" or
+			"Clothes WarriorPants" or "Leather pants white strips" => 4,   // Pernas
+		"ClothesCape2" or "ClothesDaimaouCape" or "Clothes Cape" or "Clothes Cape2" or "Clothes Hooded Cloak 2" or "Clothes HoodedCloak" or
+			"Clothes HoodlessCloak" or "Clothes KingVegetaCape" or "FlowingCape" or "ItemPiccoloCape" or "Side Cape" => 5,   // Capas
+		"Chained Arms" or "Clothes Arm Pads" or "Clothes Armbands" or "Clothes, Demon Arm" or "Clothes, Saiyan Gloves" or
+			"ClothesSaiyanGloves" or "Clothes ArmBands" or "Clothes Gloves" or "Clothes Wristband" or "Mega Buster" or "PredatorWristBracerR" or
+			"VVGauntletBlack" or "Wristbands" => 6,   // Maos
+		"Clothes, Saiyan Shoes" or "ClothesSaiyanShoes" or "Clothes Boots" or "Clothes Shoes" or "Zangya Boots" => 7,   // Pes
+		"Clothes Helmet" or "Clothes, Neko" or "Clothes, Ninja Mask" or "ClothesGoggles" or "ClothesHorns" or "ClothesNeko" or
+			"ClothesNinjaMask" or "ClothesNinjaMask2" or "ClothesPimpHat" or "Clothes Bandana" or "Clothes Headband" or "Clothes Headband2" or
+			"Clothes Heros Hat" or "Clothes Hood" or "Clothes JotaroCap" or "Clothes pantsuhat" or "Clothes SaiyanMask" or "Clothes Shades" or
+			"Clothes ShadesCool" or "Clothes Turban" or "Clothes WhiteandRedMask" or "Clothing WhiteandRedMask" or "EyePatchL" or "EyePatchR" or
+			"Halo" or "Hat" or "ItemSunGlassess" or "Kitsune" or "Mandalorianhelmet" or "Marisa Hat" or "Mask" or "PredatorMask" or "ReibiFace" or
+			"stonemask" or "TechHelm(1)" or "Bandana Bardock" => 8,   // Cabeca
+		"Abdominal Machinegun" or "Angel Wings" or "Clothes Backpack" or "ClothesBook" or "Clothes Belt" or "Clothes BeltBuckle" or
+			"Clothes Book" or "Clothes NamekianScarf" or "Clothes Sash" or "Clothes Scarf" or "NekoCollar" or "Sword Trunks" or "ToSWingsBlack" or
+			"Turtle Shell" or "Turtle Shell 2" => 9,   // Acessorios
+		_ => 0,
+	};
+
+	private static string Chave433(string texto) =>
+		new string(texto.Normalize(System.Text.NormalizationForm.FormD).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+	private Action? _limparFiltros433;
+	private readonly Dictionary<string, Button> _botoesRoupa433 = new();
+
+	private GridContainer Grade433(VBoxContainer pagina, bool cabelo)
+	{
+		string tipo = cabelo ? "Cabelo" : "Roupa";
+		string[] categorias = cabelo
+			? ["Todos os estilos", "Curtos", "Médios", "Longos", "Espetados", "Presos", "Sem cabelo"]
+			: ["Todas as peças", "Conjuntos", "Armaduras", "Tronco", "Pernas", "Capas", "Mãos", "Pés", "Cabeça", "Acessórios"];
+		var barra = new HBoxContainer();
+		barra.AddThemeConstantOverride("separation", 8);
+		var busca = new LineEdit
+		{
+			Name = "Busca" + tipo + "433", PlaceholderText = cabelo ? "Buscar cabelo" : "Buscar roupa",
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MaxLength = 64, ClearButtonEnabled = true,
+		};
+		var grupo = new OptionButton { Name = "Grupo" + tipo + "433", CustomMinimumSize = new Vector2(164, 0) };
+		foreach (string nome in categorias) grupo.AddItem(nome);
+		grupo.Select(0);
+		var total = new Label
+		{
+			Name = "Total" + tipo + "433", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+			CustomMinimumSize = new Vector2(64, 0), AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
+		};
+		total.AddThemeFontSizeOverride("font_size", 12);
+		total.AddThemeColorOverride("font_color", Tema.TextoFraco);
+		barra.AddChild(busca);
+		barra.AddChild(grupo);
+		barra.AddChild(total);
+		pagina.AddChild(barra);
+
+		var grade = new GridContainer { Name = cabelo ? "Cabelos433" : "Roupas433", Columns = cabelo ? 5 : 4 };
+		grade.AddThemeConstantOverride("h_separation", 5);
+		grade.AddThemeConstantOverride("v_separation", 5);
+		const int altura = 154;
+		var rolagem = Rolagem(grade, altura);
+		rolagem.FollowFocus = true;
+		rolagem.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+		pagina.AddChild(rolagem);
+		var vazio = new Label
+		{
+			Name = "Vazio" + tipo + "433", Text = cabelo ? "Nenhum cabelo encontrado." : "Nenhuma roupa encontrada.",
+			HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+			CustomMinimumSize = new Vector2(0, altura), SizeFlagsVertical = Control.SizeFlags.ExpandFill, Visible = false,
+		};
+		vazio.AddThemeColorOverride("font_color", Tema.TextoFraco);
+		pagina.AddChild(vazio);
+
+		// Filtrar so esconde botoes. O penteado, as pecas vestidas e os seletores de cor ficam intactos.
+		void Filtrar()
+		{
+			string termo = Chave433(busca.Text);
+			int vistos = 0;
+			foreach (Button b in grade.GetChildren().OfType<Button>())
+			{
+				string nome = b.TooltipText;
+				int indice = Grupo433(nome);
+				string categoria = indice > 0 ? categorias[indice] : "";
+				b.Visible = (grupo.Selected == 0 || grupo.Selected == indice)
+					&& (termo.Length == 0 || Chave433(nome + categoria).Contains(termo)
+						|| Chave433((cabelo ? nome : Idioma.T(nome)) + Idioma.T(categoria)).Contains(termo));
+				if (b.Visible) vistos++;
+			}
+			total.Text = $"{vistos} / {grade.GetChildCount()}";
+			vazio.Visible = vistos == 0;
+			rolagem.Visible = vistos > 0;
+			rolagem.ScrollVertical = 0;
+		}
+		busca.TextChanged += _ => Filtrar();
+		grupo.ItemSelected += _ => Filtrar();
+		_limparFiltros433 += () => { busca.Text = ""; grupo.Select(0); Filtrar(); };
+		return grade;
+	}
+
+	// So o icone da criacao perde a margem transparente. O recorte aponta para o mesmo atlas,
+	// sem alterar o quadro original do personagem e sem esticar a largura ou a altura da peca.
+	private static Button Opcao433(Texture2D? icone, string nome, bool cabelo)
+	{
+		if (icone is AtlasTexture folha && folha.Atlas is { } atlas)
+		{
+			using var pixels = folha.GetImage();
+			if (pixels != null)
+			{
+				Rect2I tinta = pixels.GetUsedRect();
+				if (tinta.Size.X > 0 && tinta.Size.Y > 0 && folha.Region.Size == (Vector2)pixels.GetSize())
+					icone = new AtlasTexture
+					{
+						Atlas = atlas, Region = new Rect2(folha.Region.Position + (Vector2)tinta.Position, (Vector2)tinta.Size), FilterClip = true,
+					};
+			}
+		}
+		Button b = BotaoIcone(icone, nome);
+		b.CustomMinimumSize = new Vector2(cabelo ? 80 : 96, 72);
+		b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		b.TextureFilter = CanvasItem.TextureFilterEnum.Nearest;
+		if (cabelo && nome == "Bald")
+		{
+			b.Text = "Sem cabelo";
+			b.AddThemeFontSizeOverride("font_size", 10);
+		}
+		return b;
+	}
+
 	/// <summary>Monta as duas grades UMA VEZ. Trocar de raca so muda quais ficam visiveis.</summary>
 	private void MontarGrades()
 	{
@@ -1085,10 +1261,11 @@ public partial class CreationScreen : CanvasLayer
 
 		foreach ((string nome, string? sprite) in _cat.Cabelos)
 		{
-			Button b = BotaoIcone(sprite == null ? null : Miniatura(sprite), nome);
+			Button b = Opcao433(sprite == null ? null : Miniatura(sprite), nome, cabelo: true);
 			// (2026-12-06, o pedido 303) O NOME DO PENTEADO E NOME PROPRIO do catalogo ("Roxas", "Cloud", "Inferno") e nao se traduz: com o
 			// jogo em ingles a dica do penteado "Inferno" saia "Hell"
-			b.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
+			if (nome != "Bald") b.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
+			b.ButtonPressed = nome == _visual.Cabelo;
 			string estilo = nome;
 			b.Pressed += () =>
 			{
@@ -1101,7 +1278,8 @@ public partial class CreationScreen : CanvasLayer
 
 		foreach (string peca in _cat.Roupas)
 		{
-			Button b = BotaoIcone(Miniatura(peca), NomeDeArquivo(peca));
+			Button b = Opcao433(Miniatura(peca), NomeDeArquivo(peca), cabelo: false);
+			_botoesRoupa433[peca] = b;
 			string alvo = peca;
 			b.Pressed += () =>
 			{
@@ -1119,6 +1297,7 @@ public partial class CreationScreen : CanvasLayer
 			};
 			_gradeRoupa.AddChild(b);
 		}
+		_limparFiltros433?.Invoke();
 	}
 
 	/// <summary>Grade de escolha unica: so um botao fica apertado.</summary>
@@ -1303,6 +1482,8 @@ public partial class CreationScreen : CanvasLayer
 		_blocoCabelo.Visible = temCabelo;
 		_linhaCorCabelo.Visible = temCabelo && !VisualCatalog.CabeloNatural(_ficha.Race);
 		if (!temCabelo) _visual.Cabelo = "Bald";
+		foreach (Button botao in _gradeCabelo.GetChildren().OfType<Button>())
+			botao.ButtonPressed = botao.TooltipText == _visual.Cabelo;
 		if (VisualCatalog.CabeloNatural(_ficha.Race))
 		{
 			_tingirCabelo.ButtonPressed = false;
@@ -1357,8 +1538,15 @@ public partial class CreationScreen : CanvasLayer
 			mostrar.FormasDeFrost[0] = _visual.FormasDeFrost[slotAberto];
 		}
 
+		// (2026-12-18, o pedido 430) Somente a copia da previa evolui. O personagem sempre nasce com o corpo escolhido.
+		if (_previaDaEvolucao430 && PodeEvoluir430())
+		{
+			mostrar = _visual.Copiar();
+			mostrar.Corpo = EvolucaoDemonio.PrimeiroCorpo;
+			mostrar.Tom = 0;
+		}
 		_boneco.Vestir(_cat, mostrar, _ficha.Race, Genero());
-		_boneco.SetMotion(_facingAtual, false);
+		_boneco.SetMotion(_facingAtual, _previaDaEvolucao430 && _andando430);
 	}
 
 	/// <summary>O que da pra dizer sem entregar a classe (que e sorteio cego).</summary>
@@ -1418,6 +1606,7 @@ public partial class CreationScreen : CanvasLayer
 
 		// sanear ANTES de mandar: o servidor vai rodar a mesma conferencia, e e melhor o
 		// jogador ver o ajuste aqui do que descobrir depois que a roupa nao veio
+		if (!PodeEvoluir430()) _visual.CorJanemba = _visual.CorJanemba2 = null;
 		_cat?.Sanear(_visual, _ficha.Race, _ficha.Gender);
 
 		Visible = false;
@@ -1500,6 +1689,9 @@ public partial class CreationScreen : CanvasLayer
 		// `Appearance` dela e um campo unico: sem isto, criar um segundo personagem comecava com a
 		// roupa, as cores e os botoes marcados do primeiro.
 		_visual.Roupa.Clear();
+		// (2026-12-18, o pedido 430) Outra vaga comeca com as cores originais. ReabrirComOMotivo preserva o rascunho.
+		RestaurarCores430();
+		_limparFiltros433?.Invoke();
 		foreach (Node n in _gradeRoupa.GetChildren()) if (n is Button b) b.ButtonPressed = false;
 		RedesenharRoupa();
 

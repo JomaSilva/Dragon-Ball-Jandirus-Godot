@@ -123,6 +123,7 @@ public partial class GameServer
 		// depois de um reinicio, a saida de uma nave) o acorda aqui. Ver `GameServer.MundoFrio.cs`.
 		AcordarOMundoGerado(pl.Zone);
 
+		RegistrarPouso417(pl);
 		AnotarDescoberta(pl);
 		MandarBatismos(pl);
 	}
@@ -140,6 +141,8 @@ public partial class GameServer
 		if (n.AssinaturaDoDescobridor.Length > 0) return;
 
 		n.Descobridor = pl.Name;
+		// (2026-12-16, o pedido 412) A primeira visita e do livro, mesmo sem batismo. Nenhuma orbita secreta sai no jornal.
+		NoticiaDeDescoberta412(pl, n);
 		n.AssinaturaDoDescobridor = pl.Assinatura;
 		SalvarBatismos();
 

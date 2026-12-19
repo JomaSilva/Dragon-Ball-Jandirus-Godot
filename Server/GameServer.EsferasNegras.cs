@@ -647,7 +647,7 @@ public sealed partial class GameServer
 	/// <summary>
 	/// (2026-10-23) "Aprender a Danca da Fusao" -- o desejo que so as Black Star tem (dono: *"faca ter a opcao de aprender a danca da fusao
 	/// como um pedido da black star dragon ball"*; a linha mora em `Desejos.DaBlackStar`). Ensina a skill da Danca a quem pede; as portas
-	/// da Danca (os dois sabendo, a mesma raca, poder parecido -- `Fusao.Avaliar`) continuam as de sempre, na hora de fundir.
+	/// da Danca continuam cobrando a skill e o poder proximo. (2026-12-16, o pedido 412)
 	/// </summary>
 	private bool DesejoDaDancaDaFusao(ServerPlayer pl, SetDeEsferas s)
 	{
@@ -667,8 +667,7 @@ public sealed partial class GameServer
 		MandarSkills(pl, forcar: true);
 		Persistir(pl);
 		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} os passos da Dança da Fusão!");
-		Avisar(pl, "você aprende a Dança da Fusão. Pra fundir, a outra pessoa também precisa saber a dança, ser da mesma raça "
-				 + "e ter um poder parecido com o seu.");
+		Avisar(pl, "você aprende a Dança da Fusão. Pode dançar com qualquer raça. Os dois precisam saber a dança e ter poderes parecidos.");
 		return true;
 	}
 

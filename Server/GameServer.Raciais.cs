@@ -171,6 +171,7 @@ public partial class GameServer
 	/// </summary>
 	private void UsarHabilidade(ServerPlayer pl, string id)
 	{
+		if (NaLiga412(pl) && (ContagemLiga412(pl) || Artes412(pl) || !TecnicaLiga412(id))) return;
 		// A AREA DE ESPERA DO TORNEIO (`canfight = 0` do `apply_hold`) fecha as habilidades tambem.
 		if (PresoNoTorneio(pl.Id)) { Avisar(pl, "voce esta na area de espera do torneio: sem tecnicas ate a sua vez."); return; }
 		// (2026-10-18) QUEM DORME E APERTA OUTRA COISA ACORDA ANTES -- e o sono se perde. Ver `GameServer.SonoDoMajin.cs`.
@@ -247,6 +248,7 @@ public partial class GameServer
 			// `GameServer.Larva.cs`.
 			case "larva": VirarLarva(pl); break;
 			case "enterrar": AlternarEnterrar(pl); break;
+			case "evoluir": EscolherEvolucaoDoDemonio(pl, ""); break;
 			// (2026-10-17) O NUCLEO DO BIO (o adendo do dono): `nucleo:<membro>` escolhe; o `nucleo` sozinho e o aperto de quem nao tem o botao.
 			case "nucleo": EscolherNucleo(pl, ""); break;
 			// AS TECNICAS DE SKILL entram pelo mesmo cano, pelo nome do verb do DM
@@ -261,6 +263,8 @@ public partial class GameServer
 				// (2026-10-27, o pedido 124c) A ESCOLHA DA LISTA DA MENTE -- ver `GameServer.MenteLista.cs`
 				if (id.StartsWith(Jandirus.Core.Npc.MenteOponentes.Prefixo, StringComparison.Ordinal))
 				{ ChamarOponenteDaMente(pl, id[Jandirus.Core.Npc.MenteOponentes.Prefixo.Length..]); break; }
+				if (id.StartsWith("evoluir:", StringComparison.Ordinal))
+				{ EscolherEvolucaoDoDemonio(pl, id["evoluir:".Length..]); break; }
 				if (id.StartsWith("nucleo:", StringComparison.Ordinal))
 				{ EscolherNucleo(pl, id["nucleo:".Length..]); break; }
 				// (2026-10-17) AS SKILLS DO DNA DO BIO (o adendo do dono): `dna:<skill>` escolhe uma. Ver `GameServer.SkillsDoDna.cs`.

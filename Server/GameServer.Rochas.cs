@@ -328,6 +328,8 @@ public sealed partial class GameServer
 	private bool LugarDeRochaServe(CampoDeRochas campo, ZoneCollision mapa, Habitat? terra,
 								   List<ServerPlayer>? gente, int cx, int cy)
 	{
+		// (2026-12-18, o pedido 441) O gramado vira palco somente durante a construcao dos Jogos.
+		if (mapa.TerrenoDoCell429?.Contem(cx, cy) == true) return false;
 		if (terra != null && !terra.Navegavel(cx, cy)) return false;
 		if (!RochaDeMinerio.ChaoServe(mapa, cx, cy)) return false;
 

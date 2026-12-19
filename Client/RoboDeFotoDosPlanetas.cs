@@ -102,11 +102,136 @@ public partial class RoboDeFotoDosPlanetas : Node
 		return lista;
 	}
 
+	// (2026-12-18, o pedido 445) Conferir a folha que esta em cena, incluindo os lotes longe da camera.
+	private static bool Cobertura445(CidadeProcedural.Casa[] casas)
+	{
+		// (2026-12-18, o pedido 445) Medir na folha importada. Uma parede invisivel tambem barra os pes.
+		var mundo = World.Instancia!;
+		using var imagem = mundo.CupulaDeTeste445(casas[0])?.Texture?.GetImage();
+		if (imagem == null) return false;
+		foreach (var c in casas)
+		{
+			if (mundo.CupulaDeTeste445(c) is not { } s) return false;
+			for (int y = c.Y; y < c.Y + c.Altura; y++)
+				for (int x = c.X; x < c.X + c.Largura; x++)
+				{
+					if (!c.Contem(x, y)) continue;
+					var pixel = s.ToLocal(new Vector2(x + 0.5f, y + 0.5f) * T) - s.Offset;
+					if (pixel.X < 0 || pixel.Y < 0 || pixel.X >= 224 || pixel.Y >= 192) return false;
+					var xy = (Vector2I)(pixel + s.RegionRect.Position);
+					if (imagem.GetPixel(xy.X, xy.Y).A < 0.5f) return false;
+				}
+		}
+		return true;
+	}
+
+	private static bool Perfil445(CidadeProcedural.Casa c, TileMapLayer? camada)
+	{
+		// (2026-12-18, o pedido 445) Nos centros das celulas o recorte real precisa bater com a colisao do servidor.
+		if (camada?.Material is not ShaderMaterial material) return false;
+		var centro = material.GetShaderParameter("centro").AsVector2();
+		var raio = material.GetShaderParameter("raio").AsVector2();
+		var externo = material.GetShaderParameter("externo").AsVector2();
+		for (int y = 0; y < c.Altura; y++)
+			for (int x = 0; x < c.Largura; x++)
+			{
+				var delta = new Vector2(x + 0.5f, y + 0.5f) * T - centro;
+				bool vao = (c.X + x, c.Y + y) == c.Porta;
+				bool piso = (delta / raio).LengthSquared() <= 1 || (delta.Y > 0 && Math.Abs(delta.X) < 16);
+				bool parte = (delta / externo).LengthSquared() <= 1 || (delta.Y > 0 && Math.Abs(delta.X) < 23);
+				if (piso != (vao || c.Interior(c.X + x, c.Y + y)) || parte != c.Contem(c.X + x, c.Y + y)) return false;
+			}
+		return true;
+	}
+
+	private static bool Fachada445(CidadeProcedural.Casa c)
+	{
+		var mundo = World.Instancia!;
+		int i = c.Cupula445 - 1;
+		return i is >= 0 and < 28 && mundo.CupulaDeTeste445(c) is { RegionEnabled: true, ZIndex: 0, Texture: { } folha } s
+			&& s.IsVisibleInTree() && !s.IsQueuedForDeletion() && s.Scale.X > 0 && s.Scale.X == s.Scale.Y
+			&& folha.GetWidth() == 5 * 224 && folha.GetHeight() == 6 * 192
+			&& s.RegionRect == new Rect2(i % 5 * 224, i / 5 * 192, 224, 192)
+			&& s.Position == new Vector2((c.Porta.X + 0.5f) * T, c.Soleira.Y * T)
+			&& mundo.PortaDoMapaDeTeste(c.Porta.X, c.Porta.Y) is { Visible: false } && !mundo.CorteDeTeste445(c);
+	}
+
+	// (2026-12-18, o pedido 446) Medir o quadro de dia na camera da foto, com o veu ligado.
+	// Cada amostra cobre nove pixels. Se ficar fora da tela, nenhuma das comparacoes passa.
+	private void ConferirLuz446(CidadeProcedural.Casa c, Camera2D foto, string etapa)
+	{
+		using var imagem = GetViewport().GetTexture().GetImage();
+		var casa = World.Instancia!.CupulaDeTeste445(c)!;
+		var soleira = (Vector2)imagem.GetSize() * 0.5f + (casa.Position - foto.Position) * foto.Zoom;
+		float Luz(Vector2 detalhe)
+		{
+			var xy = (Vector2I)(soleira + detalhe * foto.Zoom).Round();
+			if (xy.X < 1 || xy.Y < 1 || xy.X >= imagem.GetWidth() - 1 || xy.Y >= imagem.GetHeight() - 1) return float.NaN;
+			float total = 0;
+			for (int y = xy.Y - 1; y <= xy.Y + 1; y++)
+				for (int x = xy.X - 1; x <= xy.X + 1; x++)
+				{
+					var cor = imagem.GetPixel(x, y);
+					total += Math.Max(cor.R, Math.Max(cor.G, cor.B));
+				}
+			return total / 9;
+		}
+		if (etapa == "interior")
+		{
+			// (2026-12-18, o pedido 446) Dois pontos na parte curva que antes caiam em quadrados escuros.
+			float x = c.Largura == 5 ? 53 : 67;
+			float a = Luz(new Vector2(-x, -131)), b = Luz(new Vector2(x, -131));
+			Afirmar("CID446.3. os dois arcos da parede recebem luz", a > 0.28f && b > 0.28f, $"{c.Porta}, arcos {a:F2}/{b:F2}");
+			return;
+		}
+		float NaFolha(int x, int y) => Luz((casa.Offset + new Vector2(x, y)) * casa.Scale);
+		float parede = NaFolha(112, 88), teto = NaFolha(114, 38);
+		float torre = c.Cupula445 is >= 5 and <= 12 ? NaFolha(41, 20) : teto;
+		Afirmar("CID446.1. a frente, o teto e a torre ficam claros na rua",
+			parede > 0.40f && teto > 0.25f && torre > 0.25f, $"{etapa} {c.Porta}, frente {parede:F2}, teto {teto:F2}, torre {torre:F2}");
+		if (etapa != "exterior") return;
+		float fundo = Luz(new Vector2(0, -183));
+		Afirmar("CID446.2. a sombra continua atras da cupula", fundo < 0.20f, $"{c.Porta}, fundo {fundo:F2}");
+
+		// (2026-12-18, o pedido 446) Dos pes na soleira ate a calcada lateral, as inclinacoes sao 1,23 e 2,37.
+		// A tangente do sprite fica entre as duas. Com os degraus da planta antiga era 1 na pequena e 3 na grande.
+		float dentroE = Luz(new Vector2(-128, -88)), dentroD = Luz(new Vector2(128, -88));
+		float foraE = Luz(new Vector2(-128, -38)), foraD = Luz(new Vector2(128, -38));
+		Afirmar("CID446.4. as duas bordas da sombra na calcada acompanham o sprite",
+			dentroE < 0.20f && dentroD < 0.20f && foraE > 0.28f && foraD > 0.28f,
+			$"{c.Porta}, dentro {dentroE:F2}/{dentroD:F2}, fora {foraE:F2}/{foraD:F2}");
+	}
+
+	// (2026-12-18, o pedido 445) Mesmo enquadramento da rua ao centro da sala, com o veu e o jogador presentes.
+	private IEnumerable Foto445(CidadeProcedural.Casa c, int n, string etapa)
+	{
+		var anterior = GetViewport().GetCamera2D();
+		var foto = World.NovaCamera(3);
+		foto.Position = new Vector2((c.Porta.X + 0.5f) * T, (c.Y + 2.9f) * T);
+		World.Instancia!.AddChild(foto);
+		try
+		{
+			foto.MakeCurrent();
+			yield return 0.35;
+			// (2026-12-18, o pedido 446) Conferir os mesmos pixels que serao salvos.
+			if (etapa is "exterior" or "saida" or "interior") ConferirLuz446(c, foto, etapa);
+			if (Fotografar($"planeta-{n:00}-445-{c.Largura}x{c.Altura}-{etapa}")) yield return 0.15;
+		}
+		finally
+		{
+			if (anterior != null && IsInstanceValid(anterior)) anterior.MakeCurrent();
+			foto.QueueFree();
+		}
+	}
+
 	// (2026-12-15, o pedido 393) Entrar e sair com as teclas de andar. O teleporte so leva o fotografo ate a rua.
 	private IEnumerable Visitar(GameServer srv, GameClient cli, string zona, CidadeProcedural.Casa c, int n, string nome)
 	{
 		var p = c.Porta;
-		var outra = Bairros.De(zona)[0].Casas.First(t => t.Porta != p).Porta;
+		// (2026-12-18, o pedido 445) Mesmo com a porta da vizinha aberta, so a casa do jogador se revela.
+		var vizinha = Bairros.De(zona)[0].Casas.First(t => t.Porta != p);
+		var outra = vizinha.Porta;
+		bool terra = zona == "Earth";
 		srv.AbrirPortaDoBairroDeTeste(zona, outra);
 		srv.MoveToZone(cli.LocalId, ZoneKey.Premade(zona), new Vec2((p.X + 0.5f) * T, (p.Y + 1.5f) * T - MoveRules.FeetOffsetY));
 		yield return 1.0;
@@ -122,6 +247,21 @@ public partial class RoboDeFotoDosPlanetas : Node
 		bool livre = mundo.CasaAbertaDeTeste == null && mobilia?.GetUsedCells().Count == 0;
 		int Linha() => (int)Math.Floor(((mundo.PosicaoLocal?.Y ?? 0) + MoveRules.FeetOffsetY) / T);
 		StringName cima = Teclas.NomeNoMotor("move_up"), baixo = Teclas.NomeNoMotor("move_down");
+		// (2026-12-18, o pedido 445) Parar no vao antes de caminhar ate o centro do piso.
+		bool Dentro445() => mundo.CasaAbertaDeTeste == p && porta is { Visible: true } && mundo.CorteDeTeste445(c)
+			&& mundo.CupulaDeTeste445(c)?.IsVisibleInTree() != true && Fachada445(vizinha);
+		string lote = $"{c.Largura}x{c.Altura}, porta {p}, vizinha {outra}";
+		if (terra)
+		{
+			Afirmar("CID445.5. na soleira as duas fachadas ainda aparecem", livre && Linha() == c.Soleira.Y && Fachada445(c) && Fachada445(vizinha), lote);
+			foreach (var pausa in Foto445(c, n, "exterior")) yield return pausa;
+			Input.ActionPress(cima);
+			try { for (int i = 0; i < 120 && Linha() > p.Y; i++) yield return 0.01; }
+			finally { Input.ActionRelease(cima); }
+			yield return 0.25;
+			Afirmar("CID445.6. ao cruzar a porta so o lote visitado abre o corte", Linha() == p.Y && Dentro445(), $"{lote}, linha {Linha()}");
+			foreach (var pausa in Foto445(c, n, "soleira")) yield return pausa;
+		}
 		Input.ActionPress(cima);
 		try { for (int i = 0; i < 120 && Linha() > p.Y - 2; i++) yield return 0.03; }
 		finally { Input.ActionRelease(cima); }
@@ -143,6 +283,14 @@ public partial class RoboDeFotoDosPlanetas : Node
 				}
 		Afirmar($"CID22. {zona} so a casa visitada mostra o piso e a mobilia", certa && esperados >= 2 && mobilia?.GetUsedCells().Count == esperados,
 			$"{mobilia?.GetUsedCells().Count}/{esperados}, piso e pecas {certa}");
+		// (2026-12-18, o pedido 445) O piso antigo e os moveis de CID22 continuam sob o corte arredondado.
+		if (terra)
+		{
+			Afirmar("CID445.7. no centro da casa a vizinha segue fechada e o corte acompanha o piso",
+				Linha() == p.Y - 2 && Dentro445() && certa && esperados >= 2, $"{lote}, linha {Linha()}");
+			Afirmar("CID445.11. a curva do piso e da parede coincide com a planta", Perfil445(c, camada), lote);
+			foreach (var pausa in Foto445(c, n, "interior")) yield return pausa;
+		}
 		var camera = GetViewport().GetCamera2D()!;
 		camera.Zoom = Vector2.One * 4;
 		yield return 0.6;
@@ -158,7 +306,83 @@ public partial class RoboDeFotoDosPlanetas : Node
 		var material = Bairros.De(zona)[0].Fachadas![c.Material];
 		Afirmar($"CID23. {zona} sai pela porta e a fachada volta sem deixar moveis na rua",
 			fechou && Linha() > p.Y && !mundo.EuEstouSobTeto && mundo.CasaAbertaDeTeste == null && mobilia?.GetUsedCells().Count == 0
-			&& Bate(camada, new Vector2I(p.X, p.Y - 1), material.Telhado), $"fechou {fechou}, porta {p}, linha {Linha()}, casa {mundo.CasaAbertaDeTeste}");
+			&& (terra ? Fachada445(c) : Bate(camada, new Vector2I(p.X, p.Y - 1), material.Telhado)),
+			$"fechou {fechou}, porta {p}, linha {Linha()}, casa {mundo.CasaAbertaDeTeste}");
+		// (2026-12-18, o pedido 445) A porta pode continuar aberta no servidor. Nenhum piso sobra na rua.
+		if (terra)
+		{
+			bool limpo = camada != null;
+			for (int y = c.Y; y < c.Y + c.Altura; y++)
+				for (int x = c.X; x < c.X + c.Largura; x++)
+					if (c.Contem(x, y)) limpo &= camada?.GetCellSourceId(new Vector2I(x, y)) == -1;
+			Afirmar("CID445.8. ao sair voltam a cupula e a porta desenhada na folha", limpo && Fachada445(c) && Fachada445(vizinha), lote);
+			foreach (var pausa in Foto445(c, n, "saida")) yield return pausa;
+		}
+	}
+
+	// (2026-12-16, o pedido 402) O mesmo NPC e o mesmo mapa nas duas fotos. O nome vem do cliente.
+	private IEnumerable RetratosDeVampa(GameServer srv, GameClient cli)
+	{
+		Action? voltar = null;
+		int id = 0;
+		for (int i = 0; i < 320 && voltar == null; i++)
+		{
+			voltar = srv.VampaDeFoto_Pousar(cli.LocalId, out id);
+			if (voltar == null) yield return 0.25;
+		}
+		var mundo = World.Instancia!;
+		List<CanvasLayer> apagadas = [];
+		Camera2D? anterior = null, retrato = null;
+		CanvasLayer? ficha = null;
+		Node2D? fotografo = null;
+		try
+		{
+			bool Pronto() => cli.Zone.Equals(Espaco.ZonaDe(Sistemas.Vampa)) && mundo.ZonaMontadaDeTeste == cli.Zone.Hash
+				&& TelaDeCarregamento.Instancia?.NoAr != true
+				&& mundo.CorpoDeTeste(id) is { } corpo && corpo.IsVisibleInTree() && mundo.NomesVisiveis().Contains("Broly")
+				&& corpo.GetNodeOrNull<CharacterVisual>("Visual") is { TemCabeloDeTeste: true };
+			for (int i = 0; i < 320 && id != 0 && !Pronto(); i++) yield return 0.25;
+			Afirmar("V402.1. Broly chegou ao cliente em Vampa", id != 0 && Pronto(), $"zona {cli.Zone.Name}, chefe {id}");
+			if (id == 0 || !Pronto() || mundo.CorpoDeTeste(id) is not { } broly) yield break;
+			string nome = mundo.NomesVisiveis().First(n => n == "Broly");
+			var visual = broly.GetNode<CharacterVisual>("Visual");
+			string baseDoCabelo = visual.CabeloDeTeste;
+			foreach (var c in GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>())
+				if (c.Visible && Transformacao.EhDeInterface(c)) { apagadas.Add(c); c.Visible = false; }
+			fotografo = mundo.CorpoDeTeste(cli.LocalId);
+			if (fotografo != null) fotografo.Visible = false;
+			anterior = GetViewport().GetCamera2D();
+			retrato = World.NovaCamera(10);
+			retrato.Position = new Vector2(0, -4);
+			broly.AddChild(retrato);
+			retrato.MakeCurrent();
+			ficha = new CanvasLayer { Layer = 120 };
+			AddChild(ficha);
+			var titulo = Tema.Legenda(nome, tamanho: 32);
+			titulo.Position = new Vector2(36, 28);
+			ficha.AddChild(titulo);
+			var legenda = Tema.Legenda(cli.Zone.Name + "  /  Base", tamanho: 19);
+			legenda.Position = new Vector2(36, 73);
+			ficha.AddChild(legenda);
+			yield return 1.5;
+			Afirmar("V402.2. foto da base", Fotografar("planeta-06-vampa-broly-base") && visual.IsVisibleInTree(), baseDoCabelo);
+
+			string? fase = srv.VampaDeFoto_UltimaForma(id);
+			for (int i = 0; i < 100 && visual.CabeloDeTeste == baseDoCabelo; i++) yield return 0.1;
+			legenda.Text = cli.Zone.Name + "  /  " + fase;
+			yield return 0.8;
+			Afirmar("V402.3. foto de Full Power com o cabelo da forma", Fotografar("planeta-06-vampa-broly-full-power")
+				&& fase != null && visual.IsVisibleInTree() && visual.CabeloDeTeste != baseDoCabelo, $"{fase}, cabelo {visual.CabeloDeTeste}");
+		}
+		finally
+		{
+			if (anterior != null && IsInstanceValid(anterior)) anterior.MakeCurrent();
+			if (retrato != null && IsInstanceValid(retrato)) retrato.QueueFree();
+			ficha?.QueueFree();
+			if (fotografo != null && IsInstanceValid(fotografo)) fotografo.Visible = true;
+			foreach (var c in apagadas) if (IsInstanceValid(c)) c.Visible = true;
+			voltar?.Invoke();
+		}
 	}
 
 	private IEnumerable Roteiro()
@@ -196,6 +420,19 @@ public partial class RoboDeFotoDosPlanetas : Node
 				var camada = World.Instancia!.CamadasDoCenarioDeTeste.FirstOrDefault(l => l.Name == "Bairros");
 				int desenhadas = camada == null ? 0 : cidades.SelectMany(c => c.Celulas()).Count(t => camada.GetCellSourceId(new Vector2I(t.X, t.Y)) >= 0);
 				int pedidas = cidades.Sum(c => c.Celulas().Count());
+				// (2026-12-18, o pedido 445) Na Terra a camada guarda so ruas e cada casa tem seu proprio desenho.
+				if (zona == "Earth")
+				{
+					var ruas = cidades.SelectMany(b => b.Estradas.Select(i => new Vector2I(i % b.Largura, i / b.Largura))).ToHashSet();
+					var casas = cidades.SelectMany(b => b.Casas).ToArray();
+					int completas = casas.Count(Fachada445);
+					Afirmar("CID445.10. todos os centros ocupados tem desenho na folha", casas.Length == 205 && Cobertura445(casas), $"{casas.Length} casas");
+					pedidas = ruas.Count + casas.Length;
+					desenhadas = ruas.Count(xy => camada?.GetCellSourceId(xy) >= 0) + completas;
+					Afirmar("CID445.4. quatro bairros com 205 cupulas e so as ruas na camada",
+						cidades.Count == 4 && completas == 205 && casas.Length == completas && camada != null && ruas.SetEquals(camada.GetUsedCells()),
+						$"{completas}/{casas.Length} cupulas, {camada?.GetUsedCells().Count}/{ruas.Count} ruas");
+				}
 				Afirmar($"CID8. {zona} mostra todas as ruas e fachadas", pedidas > 0 && desenhadas == pedidas, $"{desenhadas}/{pedidas}");
 				// (2026-12-15, o pedido 393) Conferir os atlas de todas as casas, incluindo as que a camera nao visita.
 				bool atlas = true;
@@ -245,9 +482,34 @@ public partial class RoboDeFotoDosPlanetas : Node
 				var modelo = Bairros.De(zona)[0];
 				var c = modelo.Casas.Where(t => t.Largura == 7).MinBy(t => Math.Abs(t.X - cx) + Math.Abs(t.Y - cy));
 				foreach (var pausa in Visitar(srv, cli, zona, c, n, nome)) yield return pausa;
+				// (2026-12-18, o pedido 445) Repetir tambem no lote pequeno, sem substituir a visita ao de sete.
+				if (zona == "Earth")
+				{
+					var pequena = modelo.Casas.Where(t => t.Largura == 5).MinBy(t => Math.Abs(t.X - cx) + Math.Abs(t.Y - cy));
+					foreach (var pausa in Visitar(srv, cli, zona, pequena, n, nome + "-5x5")) yield return pausa;
+					// (2026-12-18, o pedido 445) Reaplicar duas quedas, inclusive a primeira, e cobrar que a outra casa continue inteira.
+					var mundo445 = World.Instancia!;
+					var camada445 = mundo445.CamadasDoCenarioDeTeste.FirstOrDefault(l => l.Name == "Bairros");
+					var parede445 = new Vector2I(c.PortaX, c.Y);
+					cli.CenarioCaido.Add((parede445.X, parede445.Y));
+					mundo445.ReaplicarEstragoDeTeste();
+					bool parte = mundo445.CupulaDeTeste445(c) == null && camada445?.GetCellSourceId(parede445) == -1
+						&& camada445.GetCellSourceId(parede445 + Vector2I.Down) >= 0 && mundo445.PortaDoMapaDeTeste(c.Porta.X, c.Porta.Y)?.Visible == true;
+					cli.CenarioCaido.Add(c.Porta);
+					mundo445.ReaplicarEstragoDeTeste();
+					Afirmar("CID445.9. a cupula cai uma vez, sem repor parede ou porta nem afetar a vizinha",
+						parte && camada445?.GetCellSourceId(parede445) == -1 && mundo445.PortaDoMapaDeTeste(c.Porta.X, c.Porta.Y) == null
+						&& Fachada445(pequena), $"parede {parede445}, porta {c.Porta}, primeira queda {parte}");
+					// (2026-12-18, o pedido 446) A mesma casa de duas torres vista do passeio a oeste, com o personagem no mapa.
+					var lado = No(pequena.PortaX - 4, pequena.Porta.Y - 2);
+					srv.MoveToZone(cli.LocalId, ZoneKey.Premade(zona), lado);
+					yield return 1.0;
+					foreach (var pausa in Foto445(pequena, n, "lateral")) yield return pausa;
+				}
 				camera.Zoom = zoom;
 			}
 			foreach (var c in apagadas) if (IsInstanceValid(c)) c.Visible = true;
 		}
+		if (n == 5) foreach (var pausa in RetratosDeVampa(srv, cli)) yield return pausa;
 	}
 }

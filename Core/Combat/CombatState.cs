@@ -87,6 +87,9 @@ public sealed class CombatState
 	/// <summary>(v0.4.0) INVULNERAVEL -- a animacao da Legendary Resurrection. Entra no <see cref="Intocavel"/>.</summary>
 	public bool Invulneravel;
 
+	// (2026-12-17, o pedido 422) A plateia nao e alvo e Yakon so se fere pela propria sobrecarga.
+	public Func<bool>? ProtecaoDaNave422;
+
 	/// <summary>
 	/// (2026-10-31, o pedido 205) O CORPO QUE NAO SE FERE NEM CAI -- o Whis, que *"so serve de treino e n da pra derrotar"* (o dono).
 	/// Diferente do <see cref="Invulneravel"/> (escudo: o golpe nem encosta): aqui o golpe ENCOSTA -- a esquiva, o bloqueio e o soco
@@ -373,7 +376,7 @@ public sealed class CombatState
 	/// tecnica cobra de quem a soltou (`EspalharDanoG3` com autor = vitima) e o sorteio da Final Explosion -- e o <see cref="Ferir"/> com
 	/// `doMundo`; o golpe de outro corpo continua no <see cref="Intocavel"/>.
 	/// </summary>
-	public bool Blindado => Carencia > 0 || Desfeito || Invulneravel || Enterrado || Possuido || EmCinematica?.Invoke() == true
+	public bool Blindado => ProtecaoDaNave422?.Invoke() == true || Carencia > 0 || Desfeito || Invulneravel || Enterrado || Possuido || EmCinematica?.Invoke() == true
 							|| AoLeme?.Invoke() == true || ModoDeus?.Invoke() == true;
 
 	/// <summary>
@@ -800,7 +803,7 @@ public sealed class CombatState
 	{
 		// (2026-10-31, o pedido 205) o corpo de treino nao cai -- nem pelo golpe, nem pela morte negada, nem pelo peteleco
 		// (2026-11-26, o pedido 257) ...nem quem esta no modo deus do admin
-		if (NaoSeFere || ModoDeus?.Invoke() == true) return;
+		if (NaoSeFere || ProtecaoDaNave422?.Invoke() == true || ModoDeus?.Invoke() == true) return;
 
 		// ============================ O NOCAUTE DISPERSA A SOBRECARGA ============================
 		// *"Nocaute reseta o ki: ao ser nocauteado, se o ki estiver acima de 100%, ele volta para 100%. Com
@@ -1013,7 +1016,7 @@ public sealed class CombatState
 			if (MortoDePe?.Invoke(this) == true) AoMorrerDeNovo?.Invoke(this);
 			return false;
 		}
-		if (!ignorarSeguro && NegarMorte?.Invoke(this) == true) return false;
+		if (!ignorarSeguro && (ProtecaoDaNave422?.Invoke() == true || NegarMorte?.Invoke(this) == true)) return false;
 
 		F.dead = true;
 		F.KO = false;

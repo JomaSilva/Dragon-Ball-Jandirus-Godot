@@ -17,6 +17,43 @@ public enum Facing : byte { South = 0, North = 1, East = 2, West = 3 }
 /// </summary>
 public static class MoveRules
 {
+	// (2026-12-18, o pedido 447) A posicao no fio e unica. A imagem mais proxima serve para medir e validar o passo.
+	private static float Dentro447(float x, int periodo)
+	{
+		if (x >= 0 && x < periodo) return x;
+		float r = x % periodo;
+		if (r < 0) r += periodo;
+		return r < periodo ? r : 0;
+	}
+
+	public static int Celula447(int i, int tamanho)
+	{
+		if (i >= 0 && i < tamanho) return i;
+		int n = i % tamanho;
+		return n < 0 ? n + tamanho : n;
+	}
+
+	private static float Vizinha447(float de, float ate, int periodo)
+	{
+		float d = ate - de;
+		return MathF.Abs(d) <= periodo * 0.5f ? ate : ate - MathF.Round(d / periodo) * periodo;
+	}
+
+	public static Vec2 Perto447(ZoneCollision mapa, Vec2 origem, Vec2 p) =>
+		new(Vizinha447(origem.X, p.X, mapa.Width * ZoneCollision.TileSize), Vizinha447(origem.Y, p.Y, mapa.Height * ZoneCollision.TileSize));
+
+	public static Vec2 NoPlaneta447(ZoneCollision mapa, Vec2 p)
+	{
+		int altura = mapa.Height * ZoneCollision.TileSize;
+		float y = p.Y >= -FeetOffsetY && p.Y < altura - FeetOffsetY ? p.Y : Dentro447(p.Y + FeetOffsetY, altura) - FeetOffsetY;
+		return new Vec2(Dentro447(p.X, mapa.Width * ZoneCollision.TileSize), y);
+	}
+
+	// (2026-12-18, o pedido 447) As quinas ja estao em coordenadas dos pes. Cada uma pode estar numa margem diferente.
+	private static Vec2 Ponto447(ZoneCollision mapa, Vec2 p, bool planeta) => planeta
+		? new Vec2(Dentro447(p.X, mapa.Width * ZoneCollision.TileSize), Dentro447(p.Y, mapa.Height * ZoneCollision.TileSize))
+		: p;
+
 	/// <summary>
 	/// OS OITO RUMOS DO BYOND -- N, S, L, O e as quatro diagonais normalizadas. E a tabela de todo
 	/// `pick(NORTH,SOUTH,EAST,WEST,NORTHWEST,...)` e `rand(1,8)` de direcao do DM (o Scattershot,
@@ -177,7 +214,14 @@ public static class MoveRules
 	public static Vec2 Advance(Vec2 pos, Vec2 dir, float dtSeconds, float speedStat,
 							   ZoneCollision? mapa, out bool blocked, bool correndo = false,
 							   ModoDeTravessia modo = ModoDeTravessia.APe,
-							   Vizinhanca vizinhos = default)
+							   Vizinhanca vizinhos = default, bool planeta = false)
+	{
+		Vec2 fim = Passo447(pos, dir, dtSeconds, speedStat, mapa, out blocked, correndo, modo, vizinhos, planeta);
+		return planeta && mapa != null ? NoPlaneta447(mapa, fim) : fim;
+	}
+
+	private static Vec2 Passo447(Vec2 pos, Vec2 dir, float dtSeconds, float speedStat,
+		ZoneCollision? mapa, out bool blocked, bool correndo, ModoDeTravessia modo, Vizinhanca vizinhos, bool planeta)
 	{
 		blocked = false;
 		if (dtSeconds <= 0) return pos;
@@ -222,9 +266,9 @@ public static class MoveRules
 		// Agora o passo do preso tem que cumprir as DUAS coisas: aproximar do refugio E nao entrar em
 		// ninguem. Isso nao prende quem esta em cima de alguem (o `jaSobrepondo` continua valendo) e
 		// nao prende quem esta enterrado sem saida nenhuma (o `SemRefugio` logo acima nem chega aqui).
-		if (Occupied(mapa, pos, modo))
+		if (Occupied(mapa, pos, modo, planeta))
 		{
-			Escape esc = Escapar(mapa, pos, modo, out Vec2 refugio);
+			Escape esc = Escapar(mapa, pos, modo, out Vec2 refugio, planeta);
 
 			// MAPA QUEBRADO: nao ha lugar valido em `RaioDoEscape` tiles. Vale o comportamento antigo
 			// -- passo cheio, sem consultar nada --, porque o defeito ali e do mapa e prender o corpo
@@ -272,18 +316,21 @@ public static class MoveRules
 			// ================================================================================================================
 		}
 
-		if (!Occupied(mapa, alvo, modo) && vizinhos.Barra(pos, alvo, modo) == 0) return alvo;
+		// (2026-12-18, o pedido 447) No passo longo da costura, verificar tambem as celulas entre as duas posicoes.
+		bool Ocupado(Vec2 fim) => planeta && step.LengthSquared > 256
+			? PathOccupied(mapa, pos, fim, modo, true) : Occupied(mapa, fim, modo, planeta);
+		if (!Ocupado(alvo) && vizinhos.Barra(pos, alvo, modo) == 0) return alvo;
 
 		blocked = true;
 		if (step.X != 0)
 		{
 			var sx = new Vec2(alvo.X, pos.Y);
-			if (!Occupied(mapa, sx, modo) && vizinhos.Barra(pos, sx, modo) == 0) return sx;
+			if (!Ocupado(sx) && vizinhos.Barra(pos, sx, modo) == 0) return sx;
 		}
 		if (step.Y != 0)
 		{
 			var sy = new Vec2(pos.X, alvo.Y);
-			if (!Occupied(mapa, sy, modo) && vizinhos.Barra(pos, sy, modo) == 0) return sy;
+			if (!Ocupado(sy) && vizinhos.Barra(pos, sy, modo) == 0) return sy;
 		}
 		return pos;   // encostou de frente: para
 	}
@@ -360,12 +407,12 @@ public static class MoveRules
 	/// </summary>
 	/// <param name="modo">Como este corpo atravessa AGORA -- e o que separa a pergunta 1 da 2.</param>
 	/// <param name="refugio">Onde por o centro do sprite. So vale com <see cref="Escape.Dirigido"/>.</param>
-	public static Escape Escapar(ZoneCollision mapa, Vec2 pos, ModoDeTravessia modo, out Vec2 refugio)
+	public static Escape Escapar(ZoneCollision mapa, Vec2 pos, ModoDeTravessia modo, out Vec2 refugio, bool planeta = false)
 	{
 		refugio = pos;
 
 		// 1. A GEOMETRIA TE PARA? `Nadando` responde so por ela -- ver o cabecalho.
-		if (!Occupied(mapa, pos, ModoDeTravessia.Nadando))
+		if (!Occupied(mapa, pos, ModoDeTravessia.Nadando, planeta))
 		{
 			// ============================ **UM PE EM TERRA FIRME**, e este caso e uma medicao ============================
 			// A caixa dos pes tem 16x10 px e encosta em ate QUATRO celulas, entao o corpo que a exaustao
@@ -384,12 +431,12 @@ public static class MoveRules
 			// dono. Isto nao vira travessia por construcao: o refugio e uma celula que ele JA ESTA
 			// TOCANDO, entao o total que se anda com ele e menos de um tile.
 			// ========================================================================================================
-			if (QuinaValida(mapa, pos, modo) is { } quina) { refugio = quina; return Escape.Dirigido; }
+			if (QuinaValida(mapa, pos, modo, planeta) is { } quina) { refugio = quina; return Escape.Dirigido; }
 			return Escape.Nenhum;
 		}
 
 		// 2. UM LUGAR EM QUE ESTE CORPO, DO JEITO QUE ELE ESTA, CONSEGUE FICAR.
-		if (RefugioPerto(mapa, pos, modo) is { } bom) { refugio = bom; return Escape.Dirigido; }
+		if (RefugioPerto(mapa, pos, modo, planeta: planeta) is { } bom) { refugio = bom; return Escape.Dirigido; }
 
 		// 3. NAO HA -- e ele esta dentro da pedra. Entao vale sair da PEDRA, ainda que o destino seja
 		//    agua: la ele deixa de estar preso pela geometria e passa a estar preso pelo modo, que e
@@ -397,7 +444,7 @@ public static class MoveRules
 		//    do oceano -- sem esta segunda busca ele cairia no `SemRefugio` e ganharia o passe livre
 		//    de volta, que e exatamente o que esta funcao existe pra tirar.
 		if (modo != ModoDeTravessia.Nadando
-			&& RefugioPerto(mapa, pos, ModoDeTravessia.Nadando) is { } qualquer)
+			&& RefugioPerto(mapa, pos, ModoDeTravessia.Nadando, planeta: planeta) is { } qualquer)
 		{ refugio = qualquer; return Escape.Dirigido; }
 
 		return Escape.SemRefugio;
@@ -411,7 +458,7 @@ public static class MoveRules
 	/// Escolhe a mais proxima (e nao a primeira) porque um corpo com duas quinas secas tem que sair
 	/// pelo lado em que ele ja esta mais fora -- pelo outro ele andaria mais dentro antes de sair.
 	/// </summary>
-	public static Vec2? QuinaValida(ZoneCollision mapa, Vec2 pos, ModoDeTravessia modo)
+	public static Vec2? QuinaValida(ZoneCollision mapa, Vec2 pos, ModoDeTravessia modo, bool planeta = false)
 	{
 		float y = pos.Y + FeetOffsetY;
 		Vec2? melhor = null;
@@ -430,7 +477,8 @@ public static class MoveRules
 			var quina = new Vec2(qx, qy);
 			int cx = (int)MathF.Floor(quina.X / ZoneCollision.TileSize);
 			int cy = (int)MathF.Floor(quina.Y / ZoneCollision.TileSize);
-			if (mapa.NaBorda(cx, cy) || mapa.Bloqueia(cx, cy, modo)) continue;
+			if (planeta ? mapa.Bloqueia(Celula447(cx, mapa.Width), Celula447(cy, mapa.Height), modo)
+				: mapa.NaBorda(cx, cy) || mapa.Bloqueia(cx, cy, modo)) continue;
 
 			Vec2 c = mapa.CentroDaCelula(cx, cy);
 			var corpo = new Vec2(c.X, c.Y - FeetOffsetY);
@@ -449,7 +497,7 @@ public static class MoveRules
 	/// assim (a caixa encosta na vizinha), e nesse caso recentrar nela ja resolve.
 	/// </summary>
 	public static Vec2? RefugioPerto(ZoneCollision mapa, Vec2 pos, ModoDeTravessia modo,
-									 int raioMax = RaioDoEscape)
+									 int raioMax = RaioDoEscape, bool planeta = false)
 	{
 		// PELOS PES e nao pelo centro do sprite: e a caixa dos pes que ocupa chao, e e dela que a
 		// celula de referencia tem que sair (a cabeca passa por cima do muro no desenho).
@@ -464,12 +512,12 @@ public static class MoveRules
 					if (r > 0 && Math.Abs(dx) != r && Math.Abs(dy) != r) continue;
 
 					int tx = cx + dx, ty = cy + dy;
-					if (mapa.NaBorda(tx, ty)) continue;
+					if (!planeta && mapa.NaBorda(tx, ty)) continue;
 
 					// O corpo fica com os PES no centro desta celula: o centro do sprite sobe.
 					Vec2 c = mapa.CentroDaCelula(tx, ty);
 					var corpo = new Vec2(c.X, c.Y - FeetOffsetY);
-					if (!Occupied(mapa, corpo, modo)) return corpo;
+					if (!Occupied(mapa, corpo, modo, planeta)) return corpo;
 				}
 
 		return null;
@@ -506,13 +554,13 @@ public static class MoveRules
 	/// correcao em jogo honesto. Regra compartilhada so vale se for a MESMA regra.
 	/// </summary>
 	public static bool PathOccupied(ZoneCollision mapa, Vec2 from, Vec2 to,
-									ModoDeTravessia modo = ModoDeTravessia.APe)
+									ModoDeTravessia modo = ModoDeTravessia.APe, bool planeta = false)
 	{
 		Vec2 d = to - from;
 		float dist = d.Length;
 		int passos = Math.Max(1, (int)MathF.Ceiling(dist / (ZoneCollision.TileSize * 0.5f)));
 		for (int i = 1; i <= passos; i++)
-			if (Occupied(mapa, from + d * (i / (float)passos), modo)) return true;
+			if (Occupied(mapa, from + d * (i / (float)passos), modo, planeta)) return true;
 		return false;
 	}
 
@@ -525,13 +573,13 @@ public static class MoveRules
 	/// parede. Quem passa pela agua tem que DIZER que passa.
 	/// </summary>
 	public static bool Occupied(ZoneCollision mapa, Vec2 centro,
-								ModoDeTravessia modo = ModoDeTravessia.APe)
+								ModoDeTravessia modo = ModoDeTravessia.APe, bool planeta = false)
 	{
 		float y = centro.Y + FeetOffsetY;
-		return mapa.BloqueiaEm(new Vec2(centro.X - BodyHalfW, y - BodyHalfH), modo)
-			|| mapa.BloqueiaEm(new Vec2(centro.X + BodyHalfW, y - BodyHalfH), modo)
-			|| mapa.BloqueiaEm(new Vec2(centro.X - BodyHalfW, y + BodyHalfH), modo)
-			|| mapa.BloqueiaEm(new Vec2(centro.X + BodyHalfW, y + BodyHalfH), modo);
+		return mapa.BloqueiaEm(Ponto447(mapa, new Vec2(centro.X - BodyHalfW, y - BodyHalfH), planeta), modo)
+			|| mapa.BloqueiaEm(Ponto447(mapa, new Vec2(centro.X + BodyHalfW, y - BodyHalfH), planeta), modo)
+			|| mapa.BloqueiaEm(Ponto447(mapa, new Vec2(centro.X - BodyHalfW, y + BodyHalfH), planeta), modo)
+			|| mapa.BloqueiaEm(Ponto447(mapa, new Vec2(centro.X + BodyHalfW, y + BodyHalfH), planeta), modo);
 	}
 
 	/// <summary>
@@ -550,13 +598,13 @@ public static class MoveRules
 	/// dentro do lago, um arremesso), e nao um efeito colateral de andar ate a praia.
 	/// ============================================================================================
 	/// </summary>
-	public static bool NaAgua(ZoneCollision mapa, Vec2 centro)
+	public static bool NaAgua(ZoneCollision mapa, Vec2 centro, bool planeta = false)
 	{
 		float y = centro.Y + FeetOffsetY;
-		return mapa.EhAguaEm(new Vec2(centro.X - BodyHalfW, y - BodyHalfH))
-			|| mapa.EhAguaEm(new Vec2(centro.X + BodyHalfW, y - BodyHalfH))
-			|| mapa.EhAguaEm(new Vec2(centro.X - BodyHalfW, y + BodyHalfH))
-			|| mapa.EhAguaEm(new Vec2(centro.X + BodyHalfW, y + BodyHalfH));
+		return mapa.EhAguaEm(Ponto447(mapa, new Vec2(centro.X - BodyHalfW, y - BodyHalfH), planeta))
+			|| mapa.EhAguaEm(Ponto447(mapa, new Vec2(centro.X + BodyHalfW, y - BodyHalfH), planeta))
+			|| mapa.EhAguaEm(Ponto447(mapa, new Vec2(centro.X - BodyHalfW, y + BodyHalfH), planeta))
+			|| mapa.EhAguaEm(Ponto447(mapa, new Vec2(centro.X + BodyHalfW, y + BodyHalfH), planeta));
 	}
 
 	/// <summary>
@@ -622,7 +670,25 @@ public static class MoveRules
 	/// </remarks>
 	public static bool ValidateStep(Vec2 from, Vec2 claimed, float dtSeconds, float speedStat,
 		ZoneCollision? mapa, ref float orcamentoPx, out Vec2 corrected, bool correndo = false,
-		ModoDeTravessia modo = ModoDeTravessia.APe)
+		ModoDeTravessia modo = ModoDeTravessia.APe, bool planeta = false)
+	{
+		// (2026-12-18, o pedido 447) Aceitar uma unica volta no fio. Distancia, paredes e credito usam o mesmo trecho curto.
+		if (!planeta || mapa == null)
+			return Validar447(from, claimed, dtSeconds, speedStat, mapa, ref orcamentoPx, out corrected, correndo, modo, false);
+
+		if (!float.IsFinite(claimed.X) || !float.IsFinite(claimed.Y) || !NoPlaneta447(mapa, claimed).Equals(claimed))
+		{
+			corrected = from;
+			return false;
+		}
+		Vec2 perto = Perto447(mapa, from, claimed);
+		bool aceito = Validar447(from, perto, dtSeconds, speedStat, mapa, ref orcamentoPx, out Vec2 fim, correndo, modo, true);
+		corrected = aceito ? claimed : NoPlaneta447(mapa, fim);
+		return aceito;
+	}
+
+	private static bool Validar447(Vec2 from, Vec2 claimed, float dtSeconds, float speedStat,
+		ZoneCollision? mapa, ref float orcamentoPx, out Vec2 corrected, bool correndo, ModoDeTravessia modo, bool planeta)
 	{
 		if (!ValidateStep(from, claimed, dtSeconds, speedStat, ref orcamentoPx, out corrected, correndo))
 		{
@@ -642,8 +708,8 @@ public static class MoveRules
 			// ESTA PRESO (o corpo dentro do muro, empurrado) fica de fora: o caminho dele pra fora tambem passa por
 			// parede, e prende-lo ali por um pacote rapido trocaria um defeito por outro -- ele segue o de sempre.
 			// =====================================================================================================
-			if (mapa != null && !PassoRapidoAtravessaParedeDeTeste && !Occupied(mapa, from, modo)
-				&& PathOccupied(mapa, from, corrected, modo)) corrected = from;
+			if (mapa != null && !PassoRapidoAtravessaParedeDeTeste && !Occupied(mapa, from, modo, planeta)
+				&& PathOccupied(mapa, from, corrected, modo, planeta)) corrected = from;
 			return false;
 		}
 		if (mapa == null) return true;
@@ -659,7 +725,7 @@ public static class MoveRules
 		// pacote de correcao POR QUADRO pra corrigir nada: correcao em jogo honesto, que e o corpo
 		// tremendo. Por isso a folga de <see cref="MinCorrectionPx"/> antes de qualquer recusa.
 		// ==============================================================================================================
-		if (Occupied(mapa, from, modo))
+		if (Occupied(mapa, from, modo, planeta))
 		{
 			// "NAO ME MEXI" TEM QUE SER UMA MEDIDA APERTADA, E ISSO CUSTOU UMA MEDICAO. A primeira
 			// versao aceitava qualquer coisa dentro de `MinCorrectionPx` (6 px) -- e um passo de UM
@@ -671,7 +737,7 @@ public static class MoveRules
 			// posicao em que ja estava -- bit a bit a mesma que o servidor guardou. O epsilon so existe
 			// pra o float, e nao pra dar folga a passo nenhum.
 			bool parado = (corrected - from).LengthSquared <= 1e-4f;
-			Escape esc = Escapar(mapa, from, modo, out Vec2 refugio);
+			Escape esc = Escapar(mapa, from, modo, out Vec2 refugio, planeta);
 
 			if (esc == Escape.SemRefugio) return true;   // mapa quebrado: o comportamento antigo
 
@@ -696,7 +762,7 @@ public static class MoveRules
 		// O `modo` TEM QUE SER O MESMO NAS DUAS PONTAS. Quem decide se o corpo esta nadando e o
 		// SERVIDOR (como ja decide se esta correndo) -- se fosse a afirmacao do cliente, "estou
 		// nadando" seria atravessar todo lago do mapa de graca.
-		if (PathOccupied(mapa, from, corrected, modo))
+		if (PathOccupied(mapa, from, corrected, modo, planeta))
 		{
 			corrected = from; // fica onde estava
 			return false;

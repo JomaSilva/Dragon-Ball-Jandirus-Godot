@@ -36,7 +36,7 @@ public static class CamposDaFicha
 		new("physoff", 0.01, 1e6), new("physdef", 0.01, 1e6), new("technique", 0.01, 1e6), new("speed", 0.01, 1e6),
 		new("kioff", 0.01, 1e6), new("kidef", 0.01, 1e6), new("kiskill", 0.01, 1e6), new("magiskill", 0.01, 1e6),
 		new("baseKi", 1, 1e12), new("KiMod", 0.01, 1000), new("Ki", 0, 1e15), new("stamina", 0, 1e9), new("CurrentNutrition", 0, 1e6),
-		new("Idade", 0, 1000), new("GravMastered", 0, 1e6), new("techskill", 0, 1e6), new("ZeniBanco", 0, 1e15),
+		new("Idade", 0, 1000), new("GravMastered", 0, 1e6), new("techskill", 0, Jandirus.Core.Tech.CatalogoDeObras.TechMaximoDoDm), new("ZeniBanco", 0, 1e15),
 		new("flightability", 0, 1e6), new("swimmastery", 0, 1e6), new("ResurrectedCount", 0, 1000), new("planetasDestruidos", 0, 1000),
 		new("KeepsBody", 0, 1),
 		// os tres do vigor tem PISO: com zero o `Statify` leva o teto do vigor a zero, a conta do ganho de treino divide zero por zero, e o
@@ -121,6 +121,12 @@ public static class CamposDaFicha
 					: fi.FieldType == typeof(long) ? (object)(long)numero
 					: (object)numero;
 		fi.SetValue(f, novo);
+		// (2026-12-15, o pedido 401) A edicao no teto nao deixa XP guardado nem informa um valor que a ficha descartou.
+		if (fi.Name is nameof(Fighter.techskill) or nameof(Fighter.techXp))
+		{
+			f.NormalizarTecnologia();
+			novo = fi.GetValue(f)!;
+		}
 		nome = fi.Name;
 		dito = $"{fi.Name}: {antes} -> {Escrito(novo)}" + (faixa == null ? " (este campo nao e de base: o jogo pode recalcular por cima)" : "");
 		return null;

@@ -82,7 +82,8 @@ public static class BorraoDirecional
 	/// zero com ele apagado: o rastro de quem corre avermelhado e vermelho como o corpo. Pela mesma razao da tinta.
 	/// </param>
 	public static void Aplicar(Sprite2D s, Vector2 rumo, float forca,
-							   Vector3 tinta = default, int tintaModo = 0, Vector3? brilho = null, Color rubro = default)
+							   Vector3 tinta = default, int tintaModo = 0, Vector3? brilho = null, Color rubro = default,
+							   Texture2D? pele = null, Vector3? segunda = null, Vector3[]? bio = null)
 	{
 		ShaderMaterial m = s.Material is ShaderMaterial velho && velho.Shader == Sh
 			? velho
@@ -95,8 +96,16 @@ public static class BorraoDirecional
 		// SO QUANDO HA COR PRA LEVAR: a camada sem tinta nenhuma (a maioria) fica com os valores de fabrica do
 		// shader, que sao a arte crua -- tres chamadas a menos por camada por foto, e sao ~120 fotos de camada
 		// por segundo por corpo correndo.
-		bool comCor = !SemACorDoCorpoDeTeste && (tinta != Vector3.Zero || tintaModo != 0 || brilho is { } br && br != Vector3.One);
-		if (comCor)
+		bool comCor = !SemACorDoCorpoDeTeste && (pele != null || tinta != Vector3.Zero || tintaModo != 0 || brilho is { } br && br != Vector3.One);
+		bool limpar = !comCor && PeleNeutra419.Ler(m) != null;
+		PeleNeutra419.Aplicar(m, comCor ? pele : null, comCor ? segunda : null, comCor ? bio : null);
+		if (limpar)
+		{
+			m.SetShaderParameter(NomeDaTinta, Vector3.Zero);
+			m.SetShaderParameter(NomeDoModo, 0);
+			m.SetShaderParameter(NomeDoBrilho, Vector3.One);
+		}
+		else if (comCor)
 		{
 			m.SetShaderParameter(NomeDaTinta, tinta);
 			m.SetShaderParameter(NomeDoModo, tintaModo);

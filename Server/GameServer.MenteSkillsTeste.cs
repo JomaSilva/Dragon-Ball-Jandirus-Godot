@@ -367,7 +367,25 @@ public partial class GameServer
 	{
 		GD.Print("[mente] -- 4) O ALCANCE: quem da pra comprar, e o que acende cada uma");
 
+		// (2026-12-16, o pedido 402) O novato escolhe comprar mesmo sem nenhum marco. O reset preserva a raiz e o saldo.
+		ServerPlayer novo = ForjarComSkills("Sem marcos", CorredorLivre(4), bp: 50_000);
+		MnLogin(novo);
+		SkillCatalog cat = _skills!;
+		Veredito oferta = novo.Livro.Avaliar(cat, MnRaiz, novo.Race, novo.Class, false);
+		bool semKi = !novo.Livro.Sabe(MnRaiz) && novo.Livro.MarcosLivres == 0 && novo.Ficha.MeditateGivesKiRegen == 0;
+		Aprender(novo, MnRaiz);
+		AfirmarMn("K402.1. sem marcos, Ki Unlocked exige compra, libera a carga e recusa uma segunda compra",
+			semKi && oferta.Motivo == Recusa.Pode && oferta.Custo == 0 && novo.Livro.FoiComprada(MnRaiz)
+			&& novo.Ficha.MeditateGivesKiRegen == 1 && novo.Livro.MarcosLivres == 0 && novo.Livro.MarcosTotais == 0
+			&& novo.Livro.PodeAprender(cat, MnRaiz, novo.Race, novo.Class, false) == Recusa.JaSabe,
+			$"oferta {oferta.Motivo}, custo {oferta.Custo}, saldo {novo.Livro.MarcosLivres}");
+		var (sairam, voltaram) = ResetarAsSkills(novo);
+		AfirmarMn("K402.2. o reset conserva a raiz e nao cria credito",
+			sairam.Count == 0 && voltaram == 0 && novo.Livro.Sabe(MnRaiz) && novo.Livro.MarcosLivres == 0,
+			$"sairam {sairam.Count}, voltaram {voltaram}, saldo {novo.Livro.MarcosLivres}");
+
 		ServerPlayer pl = ForjarComSkills("Aprendiz da Mente", CorredorLivre(4), bp: 50_000);
+		// (2026-12-16, o pedido 402) Historico do orcamento antes da raiz gratuita. Hoje as dezessete custam 49.
 		// CINQUENTA MARCOS E O PRECO DAS DEZESSETE, e o numero e do catalogo: o custo cresce com o
 		// tier (1 na raiz e nas cinco Basic, 3 nas Advanced, 4 na Targeted, 5 nas Perfect) --
 		// 1 + 5 + 15 + 4 + 25 = 50. A primeira versao desta bancada concedia 40 e as tres ultimas
@@ -388,6 +406,9 @@ public partial class GameServer
 		Aprender(pl, MnRaiz);
 		AfirmarMn("comprar a Ki Unlocked pelo FUNIL passa", pl.Livro.Sabe(MnRaiz), Ultimos(EscutaDeAvisos));
 		EscutaDeAvisos = null;
+		AfirmarMn("K402.3. com marcos, a raiz nao gasta nem investe e as Basic ainda dependem dos degraus",
+			pl.Livro.MarcosLivres == 80 && pl.Livro.Arvore(MnArvore)?.Investido == 0 && !Pode("Basic_Ki_Awareness"),
+			$"saldo {pl.Livro.MarcosLivres}, investido {pl.Livro.Arvore(MnArvore)?.Investido}");
 
 		// ---- os cinco acendedores das Basic, cada um no nivel do DM ----
 		// `Mind.dm:11-31`: kiawarenessskill>=1, kigatheringskill>=5, kicirculationskill>=1,
@@ -474,6 +495,9 @@ public partial class GameServer
 		AfirmarMn("...e as DEZESSETE estao no livro deste corpo, todas compradas pelo funil",
 				  MnAsDezessete.All(c => pl.Livro.Sabe(MnPath(c))),
 				  string.Join(",", MnAsDezessete.Where(c => !pl.Livro.Sabe(MnPath(c)))));
+		AfirmarMn("K402.4. as outras dezesseis compras continuam custando 49 marcos ao todo",
+			pl.Livro.MarcosLivres == 80 - 49 && pl.Livro.Arvore(MnArvore)?.Investido == 49,
+			$"saldo {pl.Livro.MarcosLivres}, investido {pl.Livro.Arvore(MnArvore)?.Investido}");
 	}
 
 	// =====================================================================

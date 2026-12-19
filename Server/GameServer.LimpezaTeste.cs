@@ -654,6 +654,7 @@ public partial class GameServer
 		RefazerColisaoDeTudo();
 		CarregarSagas();
 		CarregarReputacao();
+		GarantirMundo412();
 		CarregarCampeaoDoWipe();   // (2026-10-26) o campeao guardado e a fase dele: o leitor zera antes de ler e nao grava nada
 		CarregarPlanetasMortos();
 		// AS RESERVAS DE RECURSO, depois dos mortos como no boot (planeta destruido nao tem reserva). O leitor
@@ -828,6 +829,8 @@ public partial class GameServer
 		SalvarOJornal();
 		// (2026-10-31, o pedido 198g) os viloes de saga soltos: em producao vao pro disco quando um chefe vence; a mesma antecipacao.
 		SalvarOsSoltos();
+		// (2026-12-16, o pedido 412) Forcar o mesmo save que a administracao e a parada do servidor usam.
+		GravarLivroDoMundo412();
 		// AS CONTAS NAO TEM ESCRITOR COLETIVO -- cada uma e gravada por `Persistir`/`_store.Gravar`,
 		// e o `Persistir` esta medido na secao 3. Quem semeia conta aqui grava na hora.
 	}

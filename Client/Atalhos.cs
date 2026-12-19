@@ -54,7 +54,7 @@ public partial class Atalhos : Node
 		if (Foco.AtalhosMudos) return;
 		if (evento is not InputEventKey { Pressed: true, Echo: false } k) return;
 
-		if (Teclas.AtalhoDe(Teclas.Fisica(k)) is not { } a) return;
+		if (Teclas.AtalhoDe(Teclas.Resolver417(k)) is not { } a) return;
 		GetViewport().SetInputAsHandled();
 		Disparar(a);
 	}

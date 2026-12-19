@@ -19,7 +19,7 @@ namespace Jandirus.Server;
 /// Cada familia e um item do pedido do dono, medido pela porta de PRODUCAO e com o defeito injetado do jogo de antes:
 ///
 ///   K. O EMPURRAO NO MORTO DE PE -- o fantasma do Outro Mundo voa com o golpe como um vivo; so o cadaver nao (item 1).
-///   V. O VIGOR E O KI QUE NAO ACABAM -- o Majin com o vigor travado no cheio; o androide perpetuo com o vigor e o Ki
+///   V. O VIGOR E O KI QUE NAO ACABAM -- (2026-12-18, o pedido 448) o Majin cansa, o androide perpetuo conserva vigor e Ki
 ///      (item 12); e o MORTO, que desde o pedido 220 (2026-11-01) so tem o vigor infinito da raca (item 29).
 ///   W. OS PESOS QUE LEMBRAM A PORCENTAGEM -- o "ajustar" guarda, o "tirar" nao apaga, o "equipar" veste (item 28).
 ///   Q. O SCOUTER QUE VOLTA LIGADO -- o save leva o bit e o login o devolve, so com o aparelho na mochila (item 27).
@@ -614,7 +614,7 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void OPasseDoEnmaV30()
 	{
-		GD.Print("[v030] --- J) o passe do Enma: 100.000 zeni, um dia entre os vivos, morto e de pe (item 11) ---");
+		GD.Print("[v030] --- J) o passe antigo nao da acesso aos vivos ---");
 		LimparTudoDaBancada();
 		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo), terra = ZoneKey.Premade("Earth");
 		Obra? enma = _noChao.Find(o => o.Tipo == Alem.TipoDoEnma && o.Zona.Equals(alem));
@@ -638,87 +638,21 @@ public sealed partial class GameServer
 		}
 		try
 		{
-			// A LISTA E AS RECUSAS: sem destino o Enma abre o livro (os pre-feitos pelo nome que se le); sem o dinheiro, nada;
-			// e mundo que ele nao conhece, tambem nao
-			NaMesa(Alem.PrecoDoPasseDoEnma - 1);
-			List<string> livro = Ouvir(() => EnmaPasse(pl, ""));
-			List<string> pobre = Ouvir(() => EnmaPasse(pl, "Terra"));
-			List<string> ninguem = Ouvir(() => EnmaPasse(pl, "Mundo Que Nao Existe"));
-			// (adendo 18) A MESMA LISTA VAI PRO MENU (`S2C.Escolhas`): um botao por mundo, e o clique manda o nome -- nada de digitar
-			var escolhas = new List<(int Quem, string Verbo, List<string> Itens)>();
-			EscutaDeEscolhas = escolhas;
-			try { Ouvir(() => EnmaPasse(pl, "")); }
-			finally { EscutaDeEscolhas = null; }
-			List<string> nomes = [.. DestinosDoPasse().Select(x => x.Nome)];
-			bool lista = escolhas.Count == 1 && escolhas[0].Quem == pl.Id && escolhas[0].Verbo == "enma_passe"
-							  && escolhas[0].Itens.SequenceEqual(nomes) && nomes.Contains("Terra") && nomes.Contains("Namek");
-			var semLista = new List<(int Quem, string Verbo, List<string> Itens)>();
-			EscutaDeEscolhas = semLista;
-			PasseSemListaDeTeste = true;
-			try { Ouvir(() => EnmaPasse(pl, "")); }
-			finally { PasseSemListaDeTeste = false; EscutaDeEscolhas = null; }
-			AfirmarV30("**A LISTA DOS MUNDOS VAI PRO MENU** (*\"deveria ser uma lista e nao ter q digitar o nome\"*): a pergunta sem nome manda as escolhas (`S2C.Escolhas`) -- exatamente os destinos do passe, a Terra e Namek entre eles",
-						   lista, escolhas.Count == 0 ? "nada saiu" : string.Join(", ", escolhas[0].Itens));
-			AfirmarV30("   DEFEITO INJETADO (o livro so no chat, o jogo de antes): nenhuma lista sai -- a afirmacao de cima ficaria vermelha (defeito injetado: o passe sem lista)",
-						   semLista.Count == 0);
-			AfirmarV30("o Enma abre o livro dos mundos (a Terra pelo nome que se le, Namek) e cobra em zeni: sem os 100.000 ninguem desce -- e mundo desconhecido e recusado",
-					   Disse(livro, "Terra") && Disse(livro, "Namek") && Disse(livro, "zeni") && Disse(pobre, "custa") && Disse(ninguem, "Não conheço")
-					   && Alem.EhOAlem(pl.Zone) && pl.Ficha.passe_do_enma_ate == 0 && pl.Ficha.Zeni == Alem.PrecoDoPasseDoEnma - 1,
-					   $"{Ultimos(livro)} / {Ultimos(pobre)} / {Ultimos(ninguem)}");
-
-			// O PASSE: pago, desce na Terra MORTO e DE PE, com a aureola, por um dia do jogo (2026-12-06, o pedido 299: eram sete)
-			NaMesa(Alem.PrecoDoPasseDoEnma + 5);
-			long antes = NowMs();
-			List<string> desce = Ouvir(() => EnmaPasse(pl, "terra"));
-			long prazo = pl.Ficha.passe_do_enma_ate - antes;
-			AfirmarV30("**O PASSE DO ENMA**: 100.000 zeni e o morto desce na Terra -- CONTINUA MORTO, de auréola, mas DE PE: anda (o funil do passo), nao e cadaver (os golpes e as tecnicas o enxergam) e o cliente sabe (o bit da ficha)",
-					   pl.Zone.Equals(terra) && pl.Ficha.dead && pl.MortoDePe && !EhCadaver(pl) && PodeMexerOCorpo(pl) && !pl.Deitado
-					   && Alem.TemAureola(pl.Ficha.dead, pl.MorteJaViajou) && pl.Sheet().EmVisita && Math.Abs(pl.Ficha.Zeni - 5) < 1e-6,
-					   $"zona {pl.Zone.Name}; morto {pl.Ficha.dead}; de pe {pl.MortoDePe}; cadaver {EhCadaver(pl)}; anda {PodeMexerOCorpo(pl)}; zeni {pl.Ficha.Zeni} | {Ultimos(desce)}");
-			// (2026-12-06, o pedido 299) UM DIA, e nao mais sete -- o dono: *"seja 1 dia (24 mins)"*. O 1 vai escrito a mao, como ia o 7.
-			AfirmarV30("...por UM DIA DO JOGO (24 min de relogio; eram 7 dias ate 2026-12-06, o pedido 299) -- e quem reloga no meio volta de auréola e "
-					   + "de pe (o palpite do login le o passe)",
-					   Math.Abs(prazo - Alem.MsDoPasseDoEnma) < 2000 && Alem.MsDoPasseDoEnma == (long)(1 * Espaco.SegundosPorDiaInGame * 1000)
-					   && JaViajouAoEntrar(pl),
-					   $"prazo {prazo} ms (esperado {Alem.MsDoPasseDoEnma})");
-
-			PasseDeitaDeTeste = true;
-			bool deitado = !pl.MortoDePe && EhCadaver(pl) && !PodeMexerOCorpo(pl) && pl.Deitado;
-			PasseDeitaDeTeste = false;
-			AfirmarV30("   DEFEITO INJETADO (o passe nao levanta o morto, o jogo de antes): entre os vivos ele seria o cadaver deitado -- a afirmacao de cima ficaria vermelha (defeito injetado: o morto do passe deitado)",
-					   deitado);
-
-			// FALTANDO UM DIA, o aviso; VENCIDO, de volta a mesa do Enma (morto, de auréola, sem passe)
-			pl.Ficha.passe_do_enma_ate = NowMs() + Alem.MsDoPasseDoEnma / Alem.DiasDoPasseDoEnma - 1000;
-			List<string> falta = Ouvir(() => CumprirOPasseDoEnma(pl));
-			pl.Ficha.passe_do_enma_ate = NowMs() - 1;
-			PasseSemVoltaDeTeste = true;
+			NaMesa(1_000_000);
+			var recusas = Ouvir(() => { EnmaPasse(pl, ""); EnmaPasse(pl, "Earth"); });
+			AfirmarV30("Nem o livro nem a compra aceitam um morto, com ou sem zeni",
+				pl.Zone.Equals(alem) && pl.Ficha.Zeni == 1_000_000 && !pl.EmVisita && Disse(recusas, "Não há visitas"), Ultimos(recusas));
+			pl.Ficha.passe_do_enma_ate = NowMs() + 600_000;
+			MoveToZone(pl.Id, terra, TerraFirmeG12(4));
 			CumprirOPasseDoEnma(pl);
-			bool ficou = pl.Zone.Equals(terra) && pl.Ficha.passe_do_enma_ate != 0;
-			PasseSemVoltaDeTeste = false;
-			List<string> volta = Ouvir(() => CumprirOPasseDoEnma(pl));
-			AfirmarV30("**VENCIDO, A ALMA VOLTA**: faltando um dia, o aviso; no fim do prazo o morto e puxado de volta pra mesa do Enma -- morto, de auréola, sem passe (e de pe, agora pelo lugar)",
-					   Disse(falta, "falta um dia") && Alem.EhOAlem(pl.Zone) && pl.Ficha.dead && pl.Ficha.passe_do_enma_ate == 0 && pl.MortoDePe && Disse(volta, "venceu"),
-					   $"zona {pl.Zone.Name}; passe {pl.Ficha.passe_do_enma_ate} | {Ultimos(falta)} / {Ultimos(volta)}");
-			AfirmarV30("   DEFEITO INJETADO (o passe que nunca vence): o morto ficaria entre os vivos pra sempre -- a afirmacao de cima ficaria vermelha (defeito injetado: o passe sem volta)",
-					   ficou);
-
-			// VOLTAR A VIDA NO MEIO: o passe some calado; CAIR entre os vivos: a mesa do Enma, e o passe acaba
-			NaMesa(Alem.PrecoDoPasseDoEnma);
-			EnmaPasse(pl, "Terra");
+			AfirmarV30("Passe legado ainda no prazo devolve a alma a mesa do Enma",
+				pl.Zone.Equals(alem) && pl.Ficha.passe_do_enma_ate == 0 && !pl.EmVisita, pl.Zone.Name);
+			pl.Ficha.passe_do_enma_ate = NowMs() + 600_000;
 			pl.Ficha.dead = false;
+			MoveToZone(pl.Id, terra, TerraFirmeG12(4));
 			CumprirOPasseDoEnma(pl);
-			bool vivoSemPasse = pl.Ficha.passe_do_enma_ate == 0 && pl.Zone.Equals(terra);
-			NaMesa(Alem.PrecoDoPasseDoEnma);
-			EnmaPasse(pl, "Terra");
-			bool desceu = pl.Zone.Equals(terra);
-			_ = pl.Combate!.Morrer();   // o fantasma "morre" de novo entre os vivos -- o `else if(dead)` do `Death()`
-			AfirmarV30("...quem VOLTA A VIDA no meio perde o passe calado (e fica onde esta); quem CAI entre os vivos acorda na mesa do Enma, e o passe acabou",
-					   vivoSemPasse && desceu && Alem.EhOAlem(pl.Zone) && pl.Ficha.passe_do_enma_ate == 0,
-					   $"vivo sem passe {vivoSemPasse}; desceu {desceu}; zona {pl.Zone.Name}; passe {pl.Ficha.passe_do_enma_ate}");
+			AfirmarV30("O mesmo legado em vivo nao o arrasta pro alem", pl.Zone.Equals(terra) && pl.Ficha.passe_do_enma_ate == 0, pl.Zone.Name);
 
-			// UM MUNDO GERADO: fora do livro o Enma nao o conhece; DESCOBERTO por um jogador, o morto desce nele (frio, na
-			// ORBITA dele, de pe -- quem pousa e o `TickDoEspaco`)
 			if (MundoGeradoForaDoLivroV30() is { } g)
 			{
 				string chave = ChaveDePlaneta.De(g).Texto;
@@ -728,12 +662,8 @@ public sealed partial class GameServer
 				n.Descobridor = "Pioneira";
 				n.AssinaturaDoDescobridor = "bancada_v030";
 				List<string> descoberto = Ouvir(() => EnmaPasse(pl, g.Nome));
-				ZoneKey zonaG = ZoneKey.Procedural(g.Nome, g.Seed);
-				bool laOuEmCima = pl.Zone.Equals(zonaG)
-								  || (Espaco.EhEspaco(pl.Zone) && Espaco.PlanetaSob(SeedDoUniverso, pl.Pos) is { } sob && sob.Seed == g.Seed);
-				AfirmarV30("**OS MUNDOS DESCOBERTOS TAMBEM**: o mundo gerado que nenhum jogador pisou nao esta no livro do Enma; descoberto, o morto desce nele (frio, na ORBITA dele, de pe -- o pouso e do `TickDoEspaco`)",
-						   Disse(semDescobrir, "Não conheço") && laOuEmCima && pl.MortoDePe && pl.Ficha.passe_do_enma_ate != 0,
-						   $"{g.Nome} ({chave}); zona {pl.Zone.Name}; {Ultimos(semDescobrir)} / {Ultimos(descoberto)}");
+				AfirmarV30("Nem um planeta gerado oferece a visita, antes ou depois de descoberto",
+					Disse(semDescobrir, "Não há visitas") && Disse(descoberto, "Não há visitas") && pl.Zone.Equals(alem) && !pl.EmVisita, pl.Zone.Name);
 			}
 			else AfirmarV30("(montagem) ha um mundo gerado fora do livro, perto da Terra", false);
 		}
@@ -1506,11 +1436,11 @@ public sealed partial class GameServer
 		// PELO RELOGIO DO CORPO DE PRODUCAO: os relogios de todo corpo, e o cadeado por ultimo.
 		Gastar();
 		TickDosRelogiosDoCorpo(Protocol.TickSeconds);
-		bool majinCheio = m.stamina >= m.maxstamina - 1e-9;
+		bool majinCansa = m.stamina < m.maxstamina * .05 && !Nutricao.VigorSempreCheio(m);
 		bool droideCheio = dr.stamina >= dr.maxstamina - 1e-9 && dr.Ki >= dr.MaxKi - 1e-9;
 		bool humanoNao = h.stamina < h.maxstamina * 0.5 && h.Ki < h.MaxKi * 0.5;
-		AfirmarV30("**O MAJIN TRAVA O VIGOR NO CHEIO** (e nao cai a 50% pra travar), e **o androide perpetuo trava o vigor E o Ki** -- num tique do corpo, de 3% e de 10%/30% pra 100%; o Humano continua onde estava",
-				   majinCheio && droideCheio && humanoNao,
+		AfirmarV30("**O MAJIN GASTA VIGOR**. So o androide perpetuo recupera vigor e Ki no tique do corpo",
+				   majinCansa && droideCheio && humanoNao,
 				   $"majin vigor {m.stamina / m.maxstamina:P0}; droide vigor {dr.stamina / dr.maxstamina:P0} ki {dr.Ki / dr.MaxKi:P0}; humano vigor {h.stamina / h.maxstamina:P0} ki {h.Ki / h.MaxKi:P0}");
 
 		// O KI ACIMA DE 100% DO ANDROIDE NAO E CORTADO: o cadeado so segura o piso.
@@ -1520,7 +1450,7 @@ public sealed partial class GameServer
 				   Math.Abs(dr.Ki / dr.MaxKi - 1.3) < 1e-9, $"{dr.Ki / dr.MaxKi:P1}");
 
 		// MORTO (item 29, e desde 2026-11-01 o pedido 220): o vigor infinito do MORTO comum saiu -- *"faça com q pessoas mortas nao tenham
-		// mais stamina infinita"* -- e o de RACA fica: o Majin e o androide mortos continuam travados no cheio, e o Humano morto queima o
+		// mais stamina infinita"* -- e o de RACA fica: o androide morto continua travado no cheio. O Majin e o Humano queimam o
 		// vigor como um vivo. E o Ki do androide morto TAMBEM trava (dono, 2026-10-20: *"eles mortos ficam sem energia infinita"* -- o motor
 		// perpetuo parava com a morte, e isso era o bug); o Humano morto continua com o Ki onde estava. O bio com o motor no sangue vai junto.
 		m.dead = true;
@@ -1532,7 +1462,7 @@ public sealed partial class GameServer
 		Nutricao.ManterOsInfinitos(m);
 		Nutricao.ManterOsInfinitos(dr);
 		Nutricao.ManterOsInfinitos(h);
-		bool mortosDeRacaCheios = m.stamina >= m.maxstamina - 1e-9 && dr.stamina >= dr.maxstamina - 1e-9;
+		bool mortosDeRaca = Math.Abs(m.stamina / m.maxstamina - .03) < 1e-9 && dr.stamina >= dr.maxstamina - 1e-9;
 		bool humanoMortoQueima = h.stamina < humanoAntes && h.stamina < h.maxstamina * 0.5;
 		string vigoresMortos = $"majin {m.stamina / m.maxstamina:P0}; droide vigor {dr.stamina / dr.maxstamina:P0} ki {dr.Ki / dr.MaxKi:P0}; "
 							   + $"humano {humanoAntes / h.maxstamina:P3} -> {h.stamina / h.maxstamina:P3}";
@@ -1566,8 +1496,8 @@ public sealed partial class GameServer
 		m.dead = false;
 		dr.dead = false;
 		h.dead = false;
-		AfirmarV30("**O MORTO NAO TEM MAIS VIGOR INFINITO; A RACA TEM** (item 29 e o pedido 220: *\"faça com q pessoas mortas nao tenham mais stamina infinita\"*): o Majin e o androide mortos ficam com o vigor no CHEIO, e o Humano morto queima como um vivo",
-				   mortosDeRacaCheios && humanoMortoQueima, vigoresMortos);
+		AfirmarV30("**O MORTO COMUM AINDA CANSA**. So o androide perpetuo tem vigor infinito, mesmo morto",
+				   mortosDeRaca && humanoMortoQueima, vigoresMortos);
 		AfirmarV30("**O MOTOR PERPETUO NAO PARA COM A MORTE** (dono, 2026-10-20: *\"eles mortos ficam sem energia infinita\"*): o androide de energia infinita morto -- e o bio com o motor dele no sangue -- volta ao Ki CHEIO no cadeado do corpo; o Humano morto, nao",
 				   motorDosMortos, kisMortos);
 		AfirmarV30("(defeito injetado: o motor para com a morte, o jogo de antes) o Ki do androide morto e o do bio com o motor ficam nos 30% -- a regua de cima REPROVA",
@@ -2057,8 +1987,9 @@ public sealed partial class GameServer
 				   && Jandirus.Core.Races.SangueDoBio.RacaComSangue(bio, antigo) == bio + "+Saiyan", comSangue);
 		AfirmarV30("**SOZINHO O BIO NAO TEM NADA**: sem sangue Saiyajin, sem Zenkai; com ele, Zenkai (*\"zenkai se tiver saiyajin\"*) -- inclusive o bio de antes, pelo bit",
 				   !sozinho.HasZenkai() && saiyajinMajin.HasZenkai() && antigo.HasZenkai());
-		AfirmarV30("**O MAJIN NO SANGUE**: nao sangra, nao manca do ferimento e o vigor trava no cheio -- e o bio sozinho, nada disso",
-				   Feridas.NaoSangra(comSangue) && DebuffsDeMembro.SemAtrasoDeFerimento(comSangue) && Nutricao.VigorSempreCheio(saiyajinMajin)
+		AfirmarV30("**O MAJIN NO SANGUE**: nao sangra, nao manca e recupera vigor mais depressa que o bio sozinho",
+				   Feridas.NaoSangra(comSangue) && DebuffsDeMembro.SemAtrasoDeFerimento(comSangue) && !Nutricao.VigorSempreCheio(saiyajinMajin)
+				   && Nutricao.VigorQueVoltaPorSegundo(saiyajinMajin) > Nutricao.VigorQueVoltaPorSegundo(sozinho)
 				   && !Feridas.NaoSangra(bio) && !DebuffsDeMembro.SemAtrasoDeFerimento(bio) && !Nutricao.VigorSempreCheio(sozinho));
 		Fighter motor = Bio("Android");
 		motor.bio_dna_infinito = true;
@@ -2089,7 +2020,7 @@ public sealed partial class GameServer
 		try
 		{
 			semSangue = !saiyajinMajin.HasZenkai() && Jandirus.Core.Races.SangueDoBio.RacaComSangue(bio, saiyajinMajin) == bio
-								&& !Nutricao.VigorSempreCheio(saiyajinMajin);
+								&& Nutricao.VigorQueVoltaPorSegundo(saiyajinMajin) == Nutricao.VigorQueVoltaPorSegundo(sozinho);
 		}
 		finally { Jandirus.Core.Races.SangueDoBio.SangueNaoPassaDeTeste = false; }
 		AfirmarV30("(defeito injetado: o sangue nao passa) o bio de Saiyajin e Majin volta a nao herdar nada -- nem Zenkai, nem a arvore, nem o vigor", semSangue);

@@ -342,7 +342,12 @@ public sealed class VisualCatalog
         // (`Races.SagaDoMajin.PrimeiroCorpo`): zera-lo aqui devolveria o Majin da forma 4 ao corpo de criacao em todo
         // saneamento. Quem impede um cliente de NASCER com ele e a criacao (`GameServer`), e nao este saneamento.
         bool daSaga = raca == "Majin" && Races.SagaDoMajin.EhCorpoDaSaga(ap.Corpo);
-        if (!daSaga && (ap.Corpo < 0 || ap.Corpo >= quantos))
+        bool evoluido = raca == "Demon" && Races.EvolucaoDemonio.EhCorpoEvoluido(ap.Corpo);
+        // (2026-12-18, o pedido 430) Guarda as duas escolhas antes e depois da evolucao.
+        if (!evoluido && (raca != "Demon" || ap.Corpo != Races.EvolucaoDemonio.CorpoInicial))
+            ap.CorJanemba = ap.CorJanemba2 = null;
+        ap.SanearCoresBio448(raca);
+        if (!daSaga && !evoluido && (ap.Corpo < 0 || ap.Corpo >= quantos))
         {
             if (ap.Corpo != 0) erros.Add("corpo fora da lista da raca");
             ap.Corpo = 0;
@@ -454,6 +459,7 @@ public sealed class VisualCatalog
         // que ele escolheu na criacao continua tingindo por cima (`icon += majin_color`), pelo canal de sempre (`TintaDoCorpo`).
         // ======================================================================================================================
         if (Races.SagaDoMajin.FolhaDoCorpo(ap.Corpo) is { } folhaDaSaga) return folhaDaSaga;
+        if (Races.EvolucaoDemonio.FolhaDoCorpo(ap.Corpo) is { } folhaDoDemonio) return folhaDoDemonio;
 
         // (2026-11-01, o pedido 218) E O KID BOO DA SAGA, pelo mesmo caminho: a folha da Forma Pura num indice reservado -- ver `Npc.SagaDoBuu`.
         if (Npc.SagaDoBuu.FolhaDoCorpo(ap.Corpo) is { } folhaDoKid) return folhaDoKid;
@@ -520,6 +526,7 @@ public sealed class VisualCatalog
         yield return Npc.TorneioDoCell.FolhaDoCellJr;
         foreach (string degrau in Races.BioAndroids.Corpos) yield return degrau;
         foreach (string forma in Races.SagaDoMajin.Corpos) yield return forma;
+        foreach (string forma in Races.EvolucaoDemonio.Corpos) yield return forma;
         yield return Races.SagaDoMajin.FolhaDaFormaPura;
         yield return Npc.Patriarca.Folha;
         yield return Npc.Androides.FolhaDa18;
@@ -565,6 +572,7 @@ public sealed class VisualCatalog
         // (2026-11-13, o pedido 232) E AS FOLHAS DO PUI PUI, DO DABURA E DO BABIDI, que ja trazem o rosto: os olhos de gente cairiam em cima dos
         // olhos amarelos do Pui Pui e acima dos verdes do Dabura -- ver `Npc.CapangasDoBabidi`.
         && !Npc.CapangasDoBabidi.EhCorpoReservado(ap.Corpo)
+        && !Races.EvolucaoDemonio.EhCorpoEvoluido(ap.Corpo)
         && (!Races.BioAndroids.EhBio(raca) || Races.BioAndroids.CorpoTemRosto(ap.Corpo));
 
     /// <summary>

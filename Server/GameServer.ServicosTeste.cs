@@ -182,7 +182,7 @@ public sealed partial class GameServer
 		List<string> itens = EscutaDeEscolhas.LastOrDefault(e => e.Quem == pl.Id).Itens ?? [];
 		EscutaDeEscolhas = null;
 		AfirmarSv("E. o Oni da recepcao lista os quatro servicos dele, com o pagamento, e a lista sobe pro menu",
-				  itens.SequenceEqual(ServicosDoAlem.De(DoadorDoAlem.Recepcao).Select(s => s.Nome)) && DisseSv(lista, "40.000 zeni"),
+				  itens.SequenceEqual(ServicosDoAlem.De(DoadorDoAlem.Recepcao).Select(s => s.Nome)) && DisseSv(lista, "15.000 zeni"),
 				  string.Join(", ", itens));
 
 		// O Sr. Kaioh ainda nao conhece o morto
@@ -207,8 +207,8 @@ public sealed partial class GameServer
 		double zeni = pl.Ficha.Zeni;
 		AoLadoSv(pl, Alem.ZonaDoOutroMundo, NpcsDeConversa.SrKaiohX, NpcsDeConversa.SrKaiohY);
 		List<string> entregue = VerboSv(pl, ServicosDoAlem.VerboEntregar);
-		AfirmarSv("E. **A ENTREGA PAGA**: o Sr. Kaioh recebe, o servico acaba, e 40.000 zeni entram no bolso",
-				  FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 40_000) < 0.5 && DisseSv(entregue, "+40.000 zeni"),
+		AfirmarSv("E. **A ENTREGA PAGA**: o Sr. Kaioh recebe, o servico acaba, e 15.000 zeni entram no bolso",
+				  FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 15_000) < 0.5 && DisseSv(entregue, "+15.000 zeni"),
 				  $"{pl.Ficha.Zeni - zeni:N0} | {string.Join(" | ", entregue)}");
 		VerboSv(pl, ServicosDoAlem.VerboPedir, "Treino na gravidade");
 		AfirmarSv("E. **...E APRESENTA**: agora o Sr. Kaioh da o treino na gravidade", FichaSv(pl).Atual == "treino_kaioh", FichaSv(pl).Atual);
@@ -262,7 +262,7 @@ public sealed partial class GameServer
 		AfirmarSv("L. no planeta do Sr. Kaioh cada segundo de treino conta (299 de 300)", FichaSv(pl).Progresso == 299 && FichaSv(pl).Atual == "treino_kaioh",
 				  $"{FichaSv(pl).Progresso}");
 		List<string> pago = Ouvir(TickDosServicosDoAlem);
-		AfirmarSv("L. **5 MINUTOS DE TREINO NA GRAVIDADE PAGAM 50.000**", FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 50_000) < 0.5,
+		AfirmarSv("L. **5 MINUTOS DE TREINO NA GRAVIDADE PAGAM 15.000**", FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 15_000) < 0.5,
 				  $"{pl.Ficha.Zeni - zeni:N0} | {string.Join(" | ", pago)}");
 		pl.Ficha.train = false;
 
@@ -272,8 +272,8 @@ public sealed partial class GameServer
 		VerboSv(pl, ServicosDoAlem.VerboPedir, "Chá da Princesa");
 		pl.Ficha.med = true;
 		for (int i = 0; i < 180; i++) TickDosServicosDoAlem();
-		AfirmarSv("L. **3 MINUTOS MEDITANDO NO PALACIO DA PRINCESA PAGAM 20.000**",
-				  FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 20_000) < 0.5, $"{pl.Ficha.Zeni - zeni:N0}");
+		AfirmarSv("L. **3 MINUTOS MEDITANDO NO PALACIO DA PRINCESA PAGAM 15.000**",
+				  FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 15_000) < 0.5, $"{pl.Ficha.Zeni - zeni:N0}");
 		pl.Ficha.med = false;
 	}
 
@@ -314,8 +314,8 @@ public sealed partial class GameServer
 		double zeni = pl.Ficha.Zeni;
 		AoPerderALuta(a2, pl, false);
 		AoPerderALuta(a3, pl, true);
-		AfirmarSv("N. **TRES ALMAS DIFERENTES PAGAM 30.000** (a derrubada e a morta contam pelo mesmo funil)",
-				  FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 30_000) < 0.5, $"{pl.Ficha.Zeni - zeni:N0}");
+		AfirmarSv("N. **TRES ALMAS DIFERENTES PAGAM 15.000** (a derrubada e a morta contam pelo mesmo funil)",
+				  FichaSv(pl).Atual.Length == 0 && Math.Abs(pl.Ficha.Zeni - zeni - 15_000) < 0.5, $"{pl.Ficha.Zeni - zeni:N0}");
 	}
 
 	// =====================================================================
@@ -352,7 +352,7 @@ public sealed partial class GameServer
 		List<NetDataWriter> pacotes = [.. EscutaDeServicosDoAlem.Where(e => e.Quem == pl.Id).Select(e => e.Pacote)];
 		ServicoDoAlemState? lido = pacotes.Count > 0 ? LerCartaoSv(pacotes[0]) : null;
 		AfirmarSv("C. **O CARTAO DO MORTO PELO FIO**: o servico em curso, o andamento, o pagamento e a rede dos sete -- lido com o leitor do cliente",
-				  lido is { Mostrar: true, Titulo: "Recado do Inferno" } s && s.Andamento.Contains("Oni do Inferno") && s.Recompensa == 30_000
+				  lido is { Mostrar: true, Titulo: "Recado do Inferno" } s && s.Andamento.Contains("Oni do Inferno") && s.Recompensa == 15_000
 				  && s.Rede.Count == ServicosDoAlem.Todos.Length && s.Rede.Any(l => l.Estado == "em curso"),
 				  lido is { } x ? $"{x.Titulo} | {x.Andamento} | {x.Rede.Count}" : "(nada)");
 		AfirmarSv("C. o cartao so sai quando muda (dois tiques, um pacote)", pacotes.Count == 1, $"{pacotes.Count}");

@@ -1669,6 +1669,7 @@ public sealed partial class GameServer
 		int n = 0;
 		foreach (ServerPlayer p in Jogadores.ToList()) { Persistir(p); n++; }
 		GravarMundo();
+		GravarLivroDoMundo412();
 		GravarBasesSeMudou();
 		SalvarCargos();
 		SalvarSagas();   // (2026-10-18) e as sagas -- ver `GameServer.Sagas.cs`

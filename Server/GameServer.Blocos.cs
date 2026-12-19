@@ -571,7 +571,9 @@ public sealed partial class GameServer
 			DonoNome = pl.Name,
 
 			// A FOTO DO `intBPcap` (`buildable.dm:405`, `:453`), com o piso de todo turf (20).
-			Resistencia = Math.Max(Empurrao.ResistenciaPadrao, TetoDeTecnologia.De(f.relBPmax, f.techskill, f.techmod)),
+			// (2026-12-16, o pedido 417) Reforco estrutural da parede na hora em que ela sobe.
+			Resistencia = (def.Classe == ClasseDeBloco.Parede ? 2 : 1)
+				* Math.Max(Empurrao.ResistenciaPadrao, TetoDeTecnologia.De(f.relBPmax, f.techskill, f.techmod)),
 			Pago = pago,
 			PagoEm = (byte)moeda,
 			Senha = def.Classe == ClasseDeBloco.Porta ? RegrasDeBloco.SenhaLimpa(senhaCrua) : "",

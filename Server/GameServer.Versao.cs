@@ -256,6 +256,9 @@ public partial class GameServer
 		if (Array.IndexOf(args, "--passorapidoteste") >= 0) RodarBancadaDoPassoRapido();
 		// `--adminlocalteste`: o admin de quem HOSPEDA (a prova do anfitriao) e o `--admin`. Ver `GameServer.AdminLocalTeste.cs`.
 		if (Array.IndexOf(args, "--adminlocalteste") >= 0) RodarBancadaDoAdminLocal(porta);
+#if DEBUG
+		if (Array.IndexOf(args, "--portaipteste") >= 0) RodarPortaIp413(porta);
+#endif
 		// `--penavivoteste`: (2026-10-19) quem volta a vida com a pena do Inferno correndo fica livre, e a proxima morte o leva a cumprir o
 		// resto -- cada porta de revive (a tecnica, as esferas, o Enma, o admin) e o save de antes do conserto. O jogador entra pela porta.
 		// Ver `GameServer.PenaDoVivoTeste.cs`.

@@ -116,7 +116,7 @@ public partial class Chat
 		_painelDasSugestoes.Visible = _sugestoes.Count > 0 || lido != null;
 		if (!_painelDasSugestoes.Visible) return;
 		if (lido != null)
-			_linhasDasSugestoes.AddChild(LetraDaSugestao($"{ComandosDoChat.Uso(lido)}  --  {Idioma.T(lido.Descricao)}", Tema.TextoFraco, 12));
+			_linhasDasSugestoes.AddChild(LetraDaSugestao($"{ComandosDoChat.Uso(lido)}  --  {Idioma.T(lido.Descricao)}", Tema.TextoFraco, 12, doJogo: true));
 
 		foreach (Sugestao s in _sugestoes)
 		{
@@ -126,7 +126,7 @@ public partial class Chat
 			// o nome de um comando leva os argumentos dele ao lado (na lingua da tela); um valor vai como e
 			dentro.AddChild(LetraDaSugestao(s.Comando is { } doNome ? s.Texto + ComandosDoChat.Argumentos(doNome) : s.Texto, Tema.Texto, 14));
 			// a explicacao de um comando e texto do jogo (passa pelo tradutor); a dica de um valor ja vem pronta (a zona, o nome de um planeta)
-			if (s.Detalhe.Length > 0) dentro.AddChild(LetraDaSugestao(noNome ? Idioma.T(s.Detalhe) : s.Detalhe, Tema.TextoFraco, 12));
+			if (s.Detalhe.Length > 0) dentro.AddChild(LetraDaSugestao(noNome ? Idioma.T(s.Detalhe) : s.Detalhe, Tema.TextoFraco, 12, doJogo: noNome));
 			caixa.AddChild(dentro);
 			_linhasDasSugestoes.AddChild(caixa);
 		}
@@ -136,10 +136,12 @@ public partial class Chat
 		CallDeferred(nameof(PorAsSugestoesNoLugar));
 	}
 
-	private static Label LetraDaSugestao(string texto, Color cor, int tamanho)
+	private static Label LetraDaSugestao(string texto, Color cor, int tamanho, bool doJogo = false)
 	{
 		// TEXTO PRONTO: o nome de um jogador nao e pra o tradutor da engine mexer
 		var l = new Label { Text = texto, AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled, MouseFilter = Control.MouseFilterEnum.Ignore };
+		// (2026-12-17, o pedido 424) So o uso e a descricao do comando permitem ajustar a pontuacao. Os nomes permanecem literais.
+		if (doJogo) l.AutoTranslateMode = Node.AutoTranslateModeEnum.Inherit;
 		l.AddThemeColorOverride("font_color", cor);
 		l.AddThemeFontSizeOverride("font_size", tamanho);
 		return l;

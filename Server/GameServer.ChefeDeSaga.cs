@@ -121,6 +121,7 @@ public partial class GameServer
 
 	/// <summary>Este molde e o de um chefe que alguma saga da cadeia poe no mundo (os `"chefes"` das sagas no `npcs.json`)?</summary>
 	private bool EhMoldeDeChefeDeSaga(string molde) =>
+		molde is Mecha429 or Cold429 ||
 		Array.Exists(_cadeia, e => Array.Exists(e.Chefes, c => string.Equals(c.Molde, molde, StringComparison.OrdinalIgnoreCase)));
 
 	/// <summary>DEFEITO INJETADO (`--torneiocellteste`, familias P e Q): o chefe de saga na cena segue pensando e segurando o raio -- o jogo de antes.</summary>

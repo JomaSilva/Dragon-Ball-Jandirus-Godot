@@ -59,7 +59,7 @@ public readonly record struct Cadeira(int X, int Y)
 /// A bancada confere que os dois retangulos sao chao livre no `.col` de verdade.
 ///
 /// A CELESTE E O PALCO INTEIRO, E NAO O RETANGULO DO DM (2026-10-17, divergencia declarada). O piso claro do palco no mapa vai
-/// de (110, 346) a (125, 360) -- 16 x 15 celulas --, e o retangulo do DM e so o canto de baixo-direita dele (10 x 9): divide o
+/// de (109, 345) a (126, 361) com a borda (2026-12-18, o pedido 441), e o retangulo do DM e so o canto de baixo-direita dele (10 x 9): divide o
 /// canto e erra o tamanho. Com ele a roda de espera (2 a 5 celulas fora da linha) caia EM CIMA do palco pelos lados norte e
 /// oeste, e o lutador levava ring-out pisando no piso claro. O dono: *"so os dois q estao lutando estao dentro dela"*.
 ///
@@ -67,7 +67,7 @@ public readonly record struct Cadeira(int X, int Y)
 /// volta do palco, todas viradas pra arena (o `New()` do `datum/tournament/heaven`, `Tournament.dm:650-654`, e o `rest_place`,
 /// `:256`); o port tinha so a roda sorteada, a da Terra, e o dono viu: *"coloque os participantes do torneio do outro mundo pra
 /// esperarem onde tem os bancos ali"*. Pela mesma conta, a fileira esquerda do DM (x 109, y 154..140) e a coluna 108 de 346 a 360,
-/// e assim por diante (`CadeirasDoCeu`) -- e as cadeiras do proprio DM cercam o palco INTEIRO, a 2 celulas da beirada dele: mais
+/// e assim por diante (`CadeirasDoCeu`) -- e as cadeiras do proprio DM cercam o palco INTEIRO, a 1 celula da beirada dele: mais
 /// uma prova de que o `TRNH_ARENA` e que estava errado.
 /// ==================================================================================
 /// </summary>
@@ -107,7 +107,7 @@ public sealed class TorneioConfig
 	public string MoldeDoNpc = "lutador_de_torneio";
 
 	public PalcoDeTorneio Terra = new() { Zona = "Earth", Arena = new Arena(219, 432, 275, 489) };
-	public PalcoDeTorneio Alem = new() { Zona = "Afterlife", Arena = new Arena(110, 346, 125, 360), Cadeiras = CadeirasDoCeu() };   // o palco inteiro (ver o cabecalho)
+	public PalcoDeTorneio Alem = new() { Zona = "Afterlife", Arena = new Arena(109, 345, 126, 361), Cadeiras = CadeirasDoCeu() };   // o palco inteiro (ver o cabecalho)
 
 	/// <summary>
 	/// AS 32 CADEIRAS DO CEU como o DM as monta (`Tournament.dm:650-654`), em coordenada BYOND e pela conta do cabecalho (`x - 1`,

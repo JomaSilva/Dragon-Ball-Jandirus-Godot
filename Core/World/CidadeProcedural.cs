@@ -37,6 +37,9 @@ public sealed class CidadeProcedural
 
 		public Planta Formato { get; init; }
 		public int Material { get; init; }
+
+		// (2026-12-18, o pedido 445) Numero do desenho na folha, de 1 a 28. Zero conserva a planta do lugar.
+		public int Cupula445 { get; init; }
 		public string Tema { get; init; } = "";
 
 		// (2026-12-15, o pedido 393) So o contorno e parede. A porta pertence ao contorno e abre como as outras do mapa.
@@ -49,6 +52,13 @@ public sealed class CidadeProcedural
 		{
 			if (x < X || x >= X + Largura || y < Y || y >= Y + Altura) return false;
 			int coluna = x - PortaX, linha = y - Y, lado = Math.Abs(coluna);
+			// (2026-12-18, o pedido 445) A curva afunila ate a porta. Os quatro vizinhos de Interior
+			// recortam tambem o piso: tres, tres e um na pequena, tres, cinco e tres na larga.
+			if (Cupula445 != 0)
+			{
+				int raio = Largura == 5 ? linha switch { 0 or 3 => 1, 4 => 0, _ => 2 } : 3 - Math.Abs(linha - 2);
+				return lado <= raio;
+			}
 			return Formato switch
 			{
 				Planta.EmL => coluna <= 1 || linha >= Altura / 2,

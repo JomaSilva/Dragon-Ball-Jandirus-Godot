@@ -26,6 +26,34 @@ public partial class GameServer
 	/// </summary>
 	internal static HashSet<int>? MentesDoPalcoDeTeste;
 
+	// (2026-12-18, o pedido 430) Uma confirmacao de uso unico. O pedido antigo com nome de corpo nao inicia a cena.
+	private void EscolherEvolucaoDoDemonio(ServerPlayer pl, string pedido)
+	{
+		int anterior = pl.CorpoDemonioAConfirmar;
+		pl.CorpoDemonioAConfirmar = 0;
+		if (!PodeEvoluirDemonio(pl))
+		{
+			Avisar(pl, "Você não pode evoluir neste corpo.");
+			return;
+		}
+
+		const int corpo = Jandirus.Core.Races.EvolucaoDemonio.PrimeiroCorpo;
+		if (pedido.Length == 0)
+		{
+			pl.CorpoDemonioAConfirmar = corpo;
+			MandarEscolhaDeTecnica(pl, new EscolhaDeTecnica("evoluir", "Confirmar evolução",
+				"A mudança é permanente e concede 1 milhão de BP base. Feche para cancelar.", false,
+				[OpcaoDeTecnica.Simples("Confirmar", "Janemba", "evoluir:sim", detalheCru: true)]), "Confirme a evolução para Janemba.");
+			return;
+		}
+		if (pedido == "sim" && anterior == corpo)
+		{
+			IniciarEvolucaoDoDemonio(pl, corpo);
+			return;
+		}
+		Avisar(pl, "Abra Evoluir novamente para confirmar.");
+	}
+
 	/// <summary>A janela vai pra quem apertou, e uma linha no chat diz onde ela esta (o primeiro aperto continua respondendo).</summary>
 	private void MandarEscolhaDeTecnica(ServerPlayer pl, EscolhaDeTecnica e, string aviso)
 	{

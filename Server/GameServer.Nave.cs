@@ -108,6 +108,8 @@ public sealed class Nave
 	/// reinicio, como a tripulacao dentro dela. Ver `GameServer.NaveRumo.cs`.
 	/// </summary>
 	public bool TemRumo;
+	public bool RumoVisitado417;
+	public HashSet<string> Invasores417 = [];
 	public float RumoX, RumoY;
 
 	/// <summary>A CONTA de quem largou o leme com o rumo: ouve a chegada mesmo fora da nave, como o dono.</summary>
@@ -126,6 +128,9 @@ public sealed class Nave
 	/// PERSISTE como a velocidade, e vai junto pra mochila (a gaveta do `MaquinaGuardada`). Quem le e o `CapacidadeDe`.
 	/// </summary>
 	public int DegrausDoTanque;
+
+	// (2026-12-17, o pedido 420) A camara fixa pertence ao casco. O campo nunca volta ligado.
+	public GameServer.Sala417? Camara420;
 
 	/// <summary>O que a nave gastou desde a ultima volta de um segundo (`TickDoCombustivel`). Sessao, nao disco.</summary>
 	[JsonIgnore] public double GastoNoSegundo;
@@ -515,7 +520,7 @@ public partial class GameServer
 		// (2026-10-23) E QUEM SO A GRAVIDADE SEGURA SE ARRASTA: um quarto do passo que daria sem ela -- o freio do esmagamento sai e o
 		// quarto entra no lugar dele, nao por cima (dono). O bit da ficha sai daqui, junto do passo que ele explica. Ver `GameServer.Rastejo.cs`.
 		pl.SoRasteja = SoAGravidadeSegura(pl);
-		pl.SpeedStat = MoveRules.SpeedStatFrom(pl.Ficha.Espeed)
+		pl.SpeedStat = MoveRules.SpeedStatFrom(pl.Ficha.Espeed) * (float)pl.Ficha.Porunga417
 					 * (float)(pl.SoRasteja
 						 ? Jandirus.Core.Stats.Esmagamento.PassoDoRastejo(pl.Ficha, FatorDeVidaNoPasso(pl))
 						 : Jandirus.Core.Stats.Esmagamento.FatorDePasso(pl.Ficha, FatorDeVidaNoPasso(pl)));
@@ -536,7 +541,8 @@ public partial class GameServer
 		// ele anda bem mais devagar enquanto toma o dano"*). Penalidade do CORPO, antes da nave -- como o nado.
 		if (NowMs() < pl.SobORaioAteMs) pl.SpeedStat *= (float)Jandirus.Core.Combat.KiContraCorpo.AndarSobORaio;
 
-		if (NaveDoPiloto(pl) is { } n) pl.SpeedStat = Naves.FatorDoPiloto(pl.SpeedStat, n.Velocidade);
+		if (NaveDoPiloto(pl) is { } n)
+			pl.SpeedStat = Math.Max(pl.SpeedStat, VelocidadeDeRumo417(n.Velocidade, RumoAtivo417(pl, n)));
 	}
 
 	// =====================================================================
@@ -594,6 +600,7 @@ public partial class GameServer
 	private void PegarNave(ServerPlayer pl)
 	{
 		Nave? n = NavePerto(pl);
+		if (n != null && CascoDanificado417(n)) { Avisar(pl, "Repare o casco antes de recolher a nave."); return; }
 		if (n == null) { Avisar(pl, "não há nenhuma nave parada por perto."); return; }
 		// (2026-10-25) o dono, o Neo Tuffle no corpo dele, ou quem chegar se ele a liberou -- ver `MexeNaNaveComoDono`
 		if (!MexeNaNaveComoDono(n, pl, semDonoEDeTodos: true))
@@ -722,6 +729,7 @@ public partial class GameServer
 
 	private void Desembarcar(ServerPlayer pl, Nave n)
 	{
+		_rotas417.Remove(pl.Id);
 		if (n.LancaEm > 0)
 		{
 			// ABORTA O LANCAMENTO, e o original faz igual: `if(!pilot || pilot != expilot)` depois do
@@ -926,6 +934,7 @@ public partial class GameServer
 				continue;
 			}
 
+			AtualizarRumo417(pl, n);
 			ZoneKey zonaAntes = n.Zona;
 			// (2026-10-18) O QUE A NAVE ANDOU NESTE TIQUE PAGA O TANQUE -- so dentro da mesma zona: trocar de zona (decolar, pousar, a
 			// reentrada) e salto, e nao viagem. Ver `GameServer.Combustivel.cs`.
@@ -965,6 +974,7 @@ public partial class GameServer
 			// precisa parar de ver. O pacote de construcoes so sai quando algo muda -- e isto muda.
 			if (!zonaAntes.Equals(n.Zona))
 			{
+				ViagemCidade412(n, zonaAntes, pl);
 				MandarObras(zonaAntes);
 				MandarObras(n.Zona);
 				mudouAlgo = true;

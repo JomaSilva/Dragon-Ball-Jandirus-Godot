@@ -38,6 +38,9 @@ public partial class GameServer
 		// (2026-12-15, o pedido 393) Conferir a expansao em cada nucleo, inclusive nas ilhas menores.
 		int[][] porCidade = [[56, 60, 41, 48], [59, 55, 46], [42, 48], [55, 48], [58, 45]];
 		bool tamanho = true, separadas = true;
+		// (2026-12-18, o pedido 445) Conferir a folha, o perfil e a mobilia em todas as casas da Terra.
+		bool desenhos445 = true, curvas445 = true, quartos445 = true;
+		int total445 = 0;
 		// (2026-12-15, o pedido 393) As assinaturas sao das 661 portas da versao anterior da planta (ej1).
 		ulong[] enderecos = [0xF2B2DCA875D7B81D, 0x04D2F82ED56A3F1B, 0x3226502A9C0321ED, 0x211AF54A6F3D9729, 0xEE2EBBD8F7E2CC49];
 		bool entradas = true;
@@ -82,6 +85,10 @@ public partial class GameServer
 				}
 				ruas &= vistos.Count == bairro.Estradas.Count;
 				var plantasDaRua = new HashSet<CidadeProcedural.Planta>();
+				// (2026-12-18, o pedido 445) As duas larguras compartilham os mesmos 28 desenhos.
+				bool terra445 = zona.Name == "Earth";
+				var cupulas445 = new HashSet<int>();
+				int anterior445 = 0;
 				var telhados = new HashSet<TileVisual>();
 				var fachadas = new HashSet<TileVisual>();
 				foreach (var c in bairro.Casas)
@@ -123,7 +130,43 @@ public partial class GameServer
 								if (tile == estilo.Parede) fachadas.Add(estilo.Parede);
 							}
 						}
-					formas &= (recortes == 0) == (c.Formato == CidadeProcedural.Planta.Retangular);
+					// (2026-12-18, o pedido 445) Medidas tiradas do lote e da porta, independentes da formula de Contem.
+					if (terra445)
+					{
+						total445++;
+						formas &= recortes > 0;
+						cupulas445.Add(c.Cupula445);
+						desenhos445 &= c.Cupula445 is >= 1 and <= 28 && c.Cupula445 != anterior445;
+						anterior445 = c.Cupula445;
+						bool pequena = c.Largura == 5;
+						int[] largura = pequena ? [3, 5, 5, 3, 1] : [3, 5, 7, 5, 3];
+						int[] faixa = pequena ? [0, 3, 3, 1, 0] : [0, 3, 5, 3, 0];
+						curvas445 &= c.Largura is 5 or 7 && c.Altura == 5 && c.X + c.Largura / 2 == porta.X;
+						for (int j = 0; j < 5; j++)
+							for (int dx = -3; dx <= 3; dx++)
+							{
+								int x = porta.X + dx, y = c.Y + j;
+								curvas445 &= c.Contem(x, y) == (2 * Math.Abs(dx) < largura[j])
+									&& sala.Contains((x, y)) == (2 * Math.Abs(dx) < faixa[j]);
+							}
+						int coluna = pequena ? 1 : 2, linha = c.Y + coluna;
+						bool Quarto(int lado) =>
+							Bairros.Movel(c, porta.X + lado * coluna, linha)?.Estado == "bed"
+							&& Bairros.Movel(c, porta.X - lado * coluna, linha)?.Estado == "table1"
+							&& Bairros.Movel(c, porta.X - lado, linha + 1)?.Estado == "stool"
+							&& Bairros.Movel(c, porta.X + lado, linha + 1)?.Estado is "shelves" or "bookcase";
+						quartos445 &= c.Cupula445 switch
+						{
+							1 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 => Quarto(-1),
+							3 or 21 or 22 or 23 or 24 or 25 or 26 or 27 or 28 => Quarto(1),
+							_ => Quarto(-1) || Quarto(1),
+						};
+					}
+					else
+					{
+						desenhos445 &= c.Cupula445 == 0;
+						formas &= (recortes == 0) == (c.Formato == CidadeProcedural.Planta.Retangular);
+					}
 					moveis &= mobiliario >= 2;
 					internos &= sala.Count >= 7 && Enumerable.Range(1, 3).All(d => sala.Contains((porta.X, porta.Y - d)));
 					var onda = new Queue<(int, int)>();
@@ -134,6 +177,8 @@ public partial class GameServer
 					internos &= sala.Count == 0;
 				}
 				formas &= plantasDaRua.Count == 7;
+				// (2026-12-18, o pedido 445) Nenhum bairro da Terra fica com uma colecao parcial.
+				if (terra445) desenhos445 &= cupulas445.Count == 28;
 				estilos &= telhados.Count == 5 && fachadas.Count >= 4;
 			}
 			int nasRuas = 0;
@@ -151,7 +196,11 @@ public partial class GameServer
 		checa("CID4. cada planeta tem habitantes nas ruas", moradores, detalhe);
 		checa("CID9. cada cidade cresceu nos dois eixos e tem o numero combinado de casas", tamanho, detalhe);
 		checa("CID10. lotes, calcadas e avenidas nao se sobrepoem", separadas, detalhe);
-		checa("CID11. os sete formatos aparecem em cada bairro com recortes de verdade", formas, detalhe);
+		// (2026-12-18, o pedido 445) A cupula recorta inclusive os lotes antes retangulares.
+		checa("CID11. sete formatos por bairro, com recortes em todos os lotes da Terra e nas demais plantas nao retangulares", formas, detalhe);
+		checa("CID445.1. os 28 desenhos em cada bairro, sem repeticao seguida, so nas 205 casas da Terra", desenhos445 && total445 == 205, detalhe);
+		checa("CID445.2. a parede e o piso seguem a curva nas duas larguras, com a porta no eixo", curvas445, detalhe);
+		checa("CID445.3. quarto na torre, mesa do outro lado e assento e estante na curva", quartos445, detalhe);
 		checa("CID12. cinco telhados e pelo menos quatro paredes em cada bairro", estilos, detalhe);
 		checa("CID13. telhado, parede, janela e porta acompanham as alas", faces, detalhe);
 		checa("CID14. todas as entradas no mesmo endereco com porta publica do mapa", portas, detalhe);

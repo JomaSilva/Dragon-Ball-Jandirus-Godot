@@ -245,10 +245,10 @@ public partial class RoboDosServicos : Node
 			_ditas.Clear();
 			bool viuEntrega = await Ate(() => QuestVisivel("Entrega ao Sr. Kaioh"), 5);
 			menuE.ApertarDesenhado(ServicosDoAlem.RotuloEntregar);
-			bool pago = await Ate(() => _ditas.Any(t => t.Contains("+40.000 zeni", StringComparison.Ordinal)), 5)
+			bool pago = await Ate(() => _ditas.Any(t => t.Contains("+15.000 zeni", StringComparison.Ordinal)), 5)
 						&& await Ate(() => cli.CartaoDoAlem.Titulo.Length == 0, 3);
 			await Segundos(0.6);
-			Conferir(pago, $"S6b. Entregar no Sr. Kaioh paga 40.000 e o servico sai do cartao [ouvi: {string.Join(" | ", _ditas.TakeLast(2))}]");
+			Conferir(pago, $"S6b. Entregar no Sr. Kaioh paga 15.000 e o servico sai do cartao [ouvi: {string.Join(" | ", _ditas.TakeLast(2))}]");
 			Fotografar("user://servicos-6-entregue.png");
 			if (menuE.NaTela) Apertar(Key.Escape);
 

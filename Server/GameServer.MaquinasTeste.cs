@@ -549,6 +549,60 @@ public sealed partial class GameServer
 	// =====================================================================
 	// 4) A MAQUINA DE GRAVIDADE, DE PE NO MUNDO
 	// =====================================================================
+	// (2026-12-17, o pedido 420) Usar o proprio anel da bancada e restaurar a carteira e o livro ao fim.
+	private void TestarCamara420(ServerPlayer dono, ServerPlayer dentro, ServerPlayer fora, int x, int y, Action abrir)
+	{
+		var sala = new Sala417 { Funcao = 2, Grau = 1, Zona = dono.Zone.Hash, X = x, Y = y };
+		var g = sala.Gravidade420 = new GravidadeDaObra();
+		var anterior = _m412;
+		double saldo = dono.Ficha.Zeni;
+		_m412 = new();
+		try
+		{
+			ViajanteDe412(dono).Campo.Salas["teste420"] = sala;
+			dono.Ficha.Zeni = 49;
+			bool semSaldo = !ComprarDaSala420(dono, g, false) && dono.Ficha.Zeni == 49 && g.Max == 10;
+			dono.Ficha.Zeni = 50;
+			bool pagou = ComprarDaSala420(dono, g, false) && dono.Ficha.Zeni == 0 && g.Max == 12;
+			AfirmarMq("420.2 10x para 12x custa 50 zeni. Sem saldo nao altera a maquina", semSaldo && pagou);
+			g.Max = 446;
+			dono.Ficha.Zeni = 2230 + CustoDaTravaDeSeguranca;
+			bool subiu = ComprarDaSala420(dono, g, false) && g.Max == 500 && dono.Ficha.Zeni == CustoDaTravaDeSeguranca;
+			bool parou = !ComprarDaSala420(dono, g, false) && dono.Ficha.Zeni == CustoDaTravaDeSeguranca;
+			AfirmarMq("420.3 446x para 500x custa 2230 zeni. Nao vende acima do teto", subiu && parou && TetoDaSala420(25) == 125);
+			bool trava = ComprarDaSala420(dono, g, true) && g.Trava && dono.Ficha.Zeni == 0;
+			AfirmarMq("420.4 trava e limites da entrada", trava && LerPedido420("500", 500, out _) && !LerPedido420("501", 500, out _)
+				&& !LerPedido420("11", 10, out _) && !LerPedido420("-1", 10, out _) && !LerPedido420("NaN", 500, out _));
+			ProgramarSala420(dono, sala, g, 500);
+			bool espera = g.Grav == 0 && g.MudaEm > NowMs();
+			g.MudaEm = NowMs() - 1;
+			LerOsCampos();
+			AfirmarMq("420.5 Sala com porta aberta cobre apenas o piso, sem empilhar com a portatil",
+				espera && g.Cheias?.Count == 16 && dentro.Ficha.gravmult == 500 && fora.Ficha.gravmult == 0 && CampoEfetivo420(110, 500, 5) == 505,
+				$"dentro {dentro.Ficha.gravmult}, fora {fora.Ficha.gravmult}, piso {g.Cheias?.Count}");
+			string json = JsonSerializer.Serialize(sala, Opcoes412);
+			var gravada = JsonSerializer.Deserialize<Sala417>(json, Opcoes412)?.Gravidade420;
+			AfirmarMq("420.6 O livro guarda as melhorias e nunca religa a sala", gravada is { Max: 500, Trava: true, Grav: 0, MudaEm: 0, Cheias: null });
+			AoDesmaiarNaGravidade(dentro.Combate);
+			bool desarmou = g.Grav == 0 && g.MudaEm == 0 && dentro.Ficha.gravmult == 10;
+			ProgramarSala420(dono, sala, g, 300);
+			DesligarSalas420(dono);
+			AfirmarMq("420.7 A trava desliga a camara. A saida do dono cancela tambem a espera",
+				desarmou && g.Grav == 0 && g.MudaEm == 0 && !_salasLigadas420.ContainsKey(sala));
+			ProgramarSala420(dono, sala, g, 200);
+			g.MudaEm = NowMs() - 1;
+			LerOsCampos();
+			bool estava = dentro.Ficha.gravmult == 200;
+			abrir();
+			AfirmarMq("420.8 A abertura na parede desliga a maquina fixa", estava && g.Grav == 0 && g.MudaEm == 0 && !_salasLigadas420.ContainsKey(sala));
+		}
+		finally
+		{
+			DesligarSala420(sala);
+			_m412 = anterior;
+			dono.Ficha.Zeni = saldo;
+		}
+	}
 	private void MqDoCampo(ZoneKey terra, int px, int py)
 	{
 		GD.Print("[maquinas] -- 4) a maquina de gravidade: cinco segundos, quem entra e quem sai, e a sala (`Gravity.dm`) --");
@@ -670,6 +724,16 @@ public sealed partial class GameServer
 			Passa(0.25);
 			bool somou = maq2.Gravidade is { Grav: 7, Range: 2 } && v.Ficha.gravmult == 17;
 			double naSoma = v.Ficha.gravmult;
+			// (2026-12-17, o pedido 420) O teto vale mesmo com mais de uma maquina comum.
+			if (maq2.Gravidade is { } adicional420)
+			{
+				adicional420.Max = adicional420.Grav = 100;
+				LerOsCampos();
+				AfirmarMq("420.1 DUAS PORTATEIS nao passam de 100x juntas", v.Ficha.gravmult == 100);
+				adicional420.Max = 10;
+				adicional420.Grav = 7;
+				LerOsCampos();
+			}
 
 			ComandoDeInteracao(dono, "pegar", "");
 			Passa(0.25);
@@ -742,8 +806,11 @@ public sealed partial class GameServer
 		v.Pos = No(x0 + 1, y0 + 1);
 
 		// A PAREDE QUE CAI: o campo acompanha em ate um segundo, sem ninguem mexer na maquina.
-		ComandoDeBloco(dono, Protocol.BlocoDesmanchar, x1, my + 1, 0, "");
-		Passa(1.2);
+		TestarCamara420(dono, v, fora, mx, my, () =>
+		{
+			ComandoDeBloco(dono, Protocol.BlocoDesmanchar, x1, my + 1, 0, "");
+			Passa(1.2);
+		});
 		AfirmarMq("abrir um BURACO na parede derrama o campo por ele em ate um segundo: agora o vizinho pesa",
 				  BlocoEm(terra, x1, my + 1) == null && fora.Ficha.gravmult == 10 && g.Cheias is { Count: > 16 },
 				  $"gravmult {fora.Ficha.gravmult}, {g.Cheias?.Count} tiles");

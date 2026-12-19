@@ -185,6 +185,7 @@ public partial class PedacosDoMajin : Node2D
 			Jandirus.Core.Combat.CombatState.SegundosDesfeito - SegundosDoLaco - SegundosDaEntrada);
 
 		if (FolhasPresas.Carregar(FolhaDosPedacos) is not { } folha) return;
+		var tintaDosPedacos = CharacterVisual.TintaDosPedacos(Tinta);
 		var sorte = new RandomNumberGenerator { Seed = (ulong)Math.Max(Semente, 1) };
 		float tile = Jandirus.Core.World.ZoneCollision.TileSize;
 		for (int i = 0; i < Quantos; i++)
@@ -199,7 +200,7 @@ public partial class PedacosDoMajin : Node2D
 				Animation = $"chunk{1 + i % 3}",
 				Centered = true,
 				Position = Vector2.Zero,
-				Material = Tinta,
+				Material = tintaDosPedacos,
 				SelfModulate = Pele,
 			};
 			AddChild(pedaco);
@@ -314,7 +315,7 @@ public partial class PedacosDoMajin : Node2D
 			SpriteFrames = folha,
 			Animation = AnimDaReconstrucao,
 			Centered = true,
-			Material = Tinta,
+			Material = ReferenceEquals(folha, FolhaDoCorpo) ? Tinta : CharacterVisual.TintaDosPedacos(Tinta),
 			SelfModulate = Pele,
 		};
 		// ANCORADO COMO O BONECO: folha maior que a celula encosta pela base e pela esquerda (`CharacterVisual.Ancorar`).

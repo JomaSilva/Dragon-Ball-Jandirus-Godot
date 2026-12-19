@@ -18,13 +18,13 @@ namespace Jandirus.Server;
 /// do dia pelo relogio do ceu, a morte do chefe, o `TickDoBoo`, o tique da IA de um corpo (`TicarUmCorpo`), o tique dos relogios do corpo, o
 /// primeiro tique depois do boot (`RetomarSagas`) e os verbos do admin. O palco so arma o estado e encurta as esperas.
 ///
-///   A. O DADO: o elo do Boo com os tres chefes na ordem, a nave, os poderes do dono (lidos do molde do Cell), as tres folhas, a validacao;
+///   A. O DADO: o elo do Boo com os quatro chefes na ordem, a nave, os poderes, as quatro folhas e a validacao;
 ///   B. O MARCO E A NAVE: abaixo do marco nada; com ele, o aviso dos 7 dias e a nave na Terra -- obra de cenario, em terra firme, gravada
 ///      (e o lugar sorteado nunca e o palco do torneio nem o entorno do nascimento: a B5);
 ///   C. A NAVE NAO QUEBRA NEM SE LEVA;
-///   D. O SETIMO DIA: o Pui Pui e o Dabura saem da nave, cada um na vaga dele, as cenas em fila, o Dabura so observa -- e o Boo nao veio;
-///   E. O DABURA ESPERA A VEZ AO LADO DA NAVE;
-///   F. UM DE CADA VEZ: caido o Pui Pui, o Dabura entra na luta;
+///   D. (2026-12-17, o pedido 422) O SETIMO DIA: a nave libera Pui Pui e espera a entrada. Nada de chegada antecipada.
+///   E. A vaga fica reservada na nave enquanto o grupo enfrenta o adversario da vez.
+///   F. Entrar de novo depois de cada queda. O terceiro chamado traz Dabura para a Terra.
 ///   G. O DABURA CAI E O BOO DESPERTA: a chegada se arma, e no prazo o Fat Boo nasce ao lado da nave, neutro;
 ///   H. O BABIDI: nasce atras do Fat Boo (o mundo ouve uma vez), nada o atinge (o escudo e, por baixo, o corpo que nao se fere -- nem pelo
 ///      baque de um corpo arremessado), nao ataca, nao vira lembranca nem presa de fera, segue o Boo a pe e no ar, pousa pelo pouso de
@@ -32,13 +32,14 @@ namespace Jandirus.Server;
 ///      o mar tambem), o Ki dele nao acaba -- e sem o Fat Boo sai calado;
 ///   I. A DIVISAO: o Boo mata o Babidi (o mundo ouve antes da frase da divisao), e ele nao volta;
 ///   L. O FIM: acabado o elo a nave sai e a celula dela abre; resetar a saga nao deixa duas naves;
-///   J. O REINICIO: a nave volta no mesmo lugar; o Pui Pui e o Dabura voltam ao lado dela; o Babidi volta calado;
+///   J. O REINICIO: a nave volta no mesmo lugar; o duelo volta a esperar na nave; o Babidi volta calado;
 ///   N. O PLANETA RESTAURADO: a Terra destruida na contagem e restaurada depois do setimo dia -- a nave volta ANTES de quem sai dela; os
-///      dois caidos no mesmo tique (o morto nao "entra na luta"); e o Boo que espera a Terra voltar (uma frase e uma linha de log por
+///      tres caem em ordem, sem anunciar um morto na entrada; e o Boo que espera a Terra voltar (uma frase e uma linha de log por
 ///      espera) desperta ao lado da nave quando ela volta;
-///   K. O SAVE DE ANTES DO PEDIDO: o elo que ja tinha disparado so com o Boo ganha os dois e a nave (ou os ganha consumidos) -- e o de
+///   K. O SAVE DE ANTES DO PEDIDO: o elo so com o Boo ganha os tres anteriores e a nave (ou os ganha consumidos) -- e o de
 ///      Namek de antes do pedido 230 ganha o Cui e as Forcas Ginyu;
 ///   M. O INGLES de tudo o que a saga passou a dizer.
+///   Y. O DRENO do Yakon.
 ///
 /// A CAMINHADA (B a I, e a L1) e uma so, como a da `--ginyuteste`; o que nao depende dela (A, J, K, M, a L2) arma o proprio estado. Se a
 /// caminhada nao chega ao Fat Boo (uma regra de antes quebrada), as familias do Babidi rodam com um Boo armado pela bancada.
@@ -64,7 +65,7 @@ public partial class GameServer
 		if (_babRodando || _babJaRodou) return;
 		_babRodando = _babJaRodou = true;
 		_bbOk = _bbFalhou = 0;
-		GD.Print("[babidi] ================ A SAGA MAJIN MELHORADA: A NAVE DO BABIDI, O PUI PUI, O DABURA E O BABIDI (dono, 2026-11-13, o pedido 232) ================");
+		GD.Print("[babidi] ================ A SAGA MAJIN MELHORADA: A NAVE DO BABIDI, O PUI PUI, O YAKON, O DABURA E O BABIDI ================");
 
 		EstadoDasSagas guardado = _sagas;
 		long cenaGuardada = UltimaCenaDePodMs;
@@ -104,7 +105,11 @@ public partial class GameServer
 			FamiliaBab("J e L2 (os reinicios)", () => OsReiniciosDoBabidi(eu, doBoo));
 			FamiliaBab("N (o planeta restaurado)", () => OPlanetaRestauradoDoBabidi(eu, doBoo));
 			FamiliaBab("K (o save de antes)", () => OSaveDeAntesDoBabidi(eu, doBoo));
+			FamiliaBab("K7 a K11 (o Yakon nos saves)", () => OSaveDaNave421(eu, doBoo));
 			FamiliaBab("M (o ingles)", () => OsTextosDoBabidiEmIngles(doBoo));
+			FamiliaBab("Y (o dreno de Yakon)", () => ProvarDreno421(eu));
+			FamiliaBab("422 (os planetas da nave)", () => ProvarPlanetas422(eu));
+			FamiliaBab("422 (o duelo pela nave)", () => ProvarDuelo422(eu));
 		}
 		catch (Exception e)
 		{
@@ -349,17 +354,18 @@ public partial class GameServer
 		string chefes = string.Join(", ", elo.Chefes.Select(c => c.Molde));
 		ChefeDaSaga? fp = Array.Find(elo.Chefes, c => c.Molde == "pui_pui"), fd = Array.Find(elo.Chefes, c => c.Molde == "dabura"),
 					 fb = Array.Find(elo.Chefes, c => c.Molde == SagaDoBuu.Molde);
+		ChefeDaSaga? fy = Array.Find(elo.Chefes, c => c.Molde == "yakon");
 		bool pelosDias = fp is { DiasMin: 7, DiasMax: 7, ChegaQuandoCair.Length: 0, ChegaDePod: false }
+						 && fy is { DiasMin: 7, DiasMax: 7, ChegaQuandoCair.Length: 0, ChegaDePod: false, Recompensa: 100 }
 						 && fd is { DiasMin: 7, DiasMax: 7, ChegaQuandoCair.Length: 0, ChegaDePod: false };
-		AfirmarBab("A2. **ANTES DO BOO, O PUI PUI E O DABURA** (*\"antes de enfrentar o majin boo tera a luta contra pui pui, dabura etc\"*): os tres chefes do "
-				   + "elo nesta ordem, e os dois primeiros chegam pelos 7 dias do aviso, sem pod",
-				   chefes == "pui_pui, dabura, majin_boo" && pelosDias, $"{chefes}; os dois pelos 7 dias {pelosDias}");
+		AfirmarBab("A2. As tres etapas usam a mesma contagem de sete dias, antes do Boo",
+				   chefes == "pui_pui, yakon, dabura, majin_boo" && pelosDias, $"{chefes}; os tres pelos 7 dias {pelosDias}");
 
-		bool umDeCadaVez = fp is { ObservaAteCair.Length: 0 } && fd is { ObservaAteCair: "pui_pui", AnuncioAoEntrarNaLuta.Length: > 0 };
+		bool umDeCadaVez = fp is { ObservaAteCair.Length: 0 }
+			&& fy is { ObservaAteCair: "pui_pui", AnuncioAoEntrarNaLuta.Length: > 0, AnuncioDaQueda.Length: > 0 }
+			&& fd is { ObservaAteCair: "yakon", AnuncioAoEntrarNaLuta.Length: > 0 };
 		bool pelaQueda = fb is { ChegaQuandoCair: "dabura", SegundosAposAQueda: > 0, ObservaAteCair.Length: 0, ChegaDePod: false };
-		AfirmarBab("A3. **UM DE CADA VEZ, E O BOO SO DEPOIS DOS DOIS** (*\"Um de cada vez\"*; *\"ao derrota-los o majin boo desperta como fat boo\"*): o Pui Pui "
-				   + "luta desde a chegada, o Dabura observa ate ele cair (e tem a fala de entrada), e o Boo nao vem pelos dias -- chega pela queda do "
-				   + "Dabura, alguns segundos depois",
+		AfirmarBab("A3. O dado ordena as entradas. So o Boo desperta pela queda do Dabura",
 				   umDeCadaVez && pelaQueda,
 				   $"um de cada vez {umDeCadaVez}; o Boo pela queda do Dabura {pelaQueda} ({fb?.SegundosAposAQueda:0.#} s depois); quem observa quem: "
 				   + string.Join(", ", elo.Chefes.Select(c => $"{c.Molde}<-'{c.ObservaAteCair}'")));
@@ -367,11 +373,10 @@ public partial class GameServer
 		NaveDaSaga? nave = elo.Nave;
 		bool todosDaNave = elo.Chefes.Length > 0 && Array.TrueForAll(elo.Chefes, c => c.AoLadoDaNave);
 		bool arteExiste = nave != null && ResourceLoader.Exists(nave.Arte);
-		AfirmarBab("A4. **A NAVE DO BABIDI E DO DADO, E OS TRES SAEM DELA** (*\"esses inimigos vao aparecer primeiro perto da nave do babidi\"*; perguntado, a "
-				   + "arte e a *\"Puran Ship\"*): o elo tem a nave com o nome dela e a folha da Puran Ship (que existe no jogo), e os tres chefes sao de "
-				   + "`aoLadoDaNave`",
-				   nave is { Nome: "Nave do Babidi" } && nave.Arte.EndsWith("Puran Ship.tres", StringComparison.Ordinal) && arteExiste && todosDaNave,
-				   nave == null ? "o elo nao tem nave" : $"'{nave.Nome}', {nave.Arte} (existe {arteExiste}), pixelX {nave.PixelX}; os tres da nave {todosDaNave}");
+		AfirmarBab("A4. A nave do Babidi usa a folha propria e os quatro chefes saem dela",
+				   nave is { Nome: "Nave do Babidi", Arte: "res://Assets/Sprites/Capangas421/NaveBabidi.tres", PixelX: -29 }
+				   && arteExiste && todosDaNave,
+				   nave == null ? "o elo nao tem nave" : $"'{nave.Nome}', {nave.Arte} (existe {arteExiste}), pixelX {nave.PixelX}; os quatro da nave {todosDaNave}");
 
 		MoldeDeNpc? cell = moldes.Get("cell"), mp = moldes.Get("pui_pui"), md = moldes.Get("dabura");
 		double semi = cell?.Estagios.FirstOrDefault(e => e.Nome == "Semi-Perfeito")?.Bp ?? -1;
@@ -385,7 +390,17 @@ public partial class GameServer
 				   semi > 0 && superPerfeito > semi && Math.Abs(doPuiPui - semi) < 1 && Math.Abs(doDabura - superPerfeito) < 1 && fichas,
 				   $"Pui Pui {doPuiPui:N0} (Cell Semi-Perfeito {semi:N0}); Dabura {doDabura:N0} (Cell Super Perfeito {superPerfeito:N0}); fichas {fichas}");
 
-		// OS TRES NASCEM COM A FOLHA DELES pela porta dos NPCs, em varios lugares (o penteado e a roupa de uma raca sairiam do sorteio da semente)
+		AfirmarBab("A5b. Yakon e um chefe Alien de 3 bilhoes",
+			moldes.Get("yakon") is { Tipo: TipoDeNpc.Chefe, Racas: ["Alien"], Corpo: "Yakon", Estagios: [{ Bp: 3e9 }] } y && y.Problemas().Count == 0);
+
+		// (2026-12-17, o pedido 421) A mesma ordem no replay solo e em dupla, sem reordenar o elo de producao.
+		var solo = new Replay417(elo, 1, 0, 10);
+		var dupla = new Replay417(elo, 1, 2, 10);
+		AfirmarBab("421.R o replay passa pelos quatro na mesma ordem",
+			string.Join(", ", solo.Ordem.Select(c => c.Molde)) == "pui_pui, yakon, dabura, majin_boo"
+			&& solo.Ordem.SequenceEqual(dupla.Ordem) && solo.Ordem.SequenceEqual(elo.Chefes) && !ReferenceEquals(elo.Chefes, solo.Ordem));
+
+		// Cada um nasce pela porta dos NPCs em varias sementes.
 		const int Nascimentos = 8;
 		Vec2 onde = pl.Pos + new Vec2(6 * T, 0);
 		(string Rotulo, string Molde, string Quem, string Raca, string Arquivo, string Texto)[] corpos =
@@ -393,12 +408,13 @@ public partial class GameServer
 			("A6", "pui_pui", "Pui Pui", "Alien", "/Aliens/Alien 6.tres",
 			 "**O PUI PUI DE FOLHA PROPRIA** (*\"o sprite do pui pui fica no [Character Icons/Aliens/Alien 6.png]\"*): em todo nascimento pela porta dos NPCs, a "
 			 + "folha `Aliens/Alien 6` num indice reservado, raca Alien, careca, sem roupa por cima e sem os olhos de gente (a folha ja traz os dela)"),
-			("A7", "dabura", "Dabura", "Demon", "/Demons/Demon - Form 1.tres",
-			 "**O DABURA DE FOLHA PROPRIA** (*\"e do dabura [Character Icons/Demons/Demon - Form 1.png]\"*): em todo nascimento pela porta dos NPCs, a folha "
-			 + "`Demons/Demon - Form 1` num indice reservado, raca Demon, careca, sem roupa por cima e sem os olhos de gente"),
+			("A7", "dabura", "Dabura", "Demon", "/Capangas421/Dabura.tres",
+			 "Dabura usa sua folha de chefe sem cabelo, roupa ou olhos do jogador"),
 			("A8", SagaDoBuu.MoldeDoBabidi, "Babidi", "Alien", "/Misc/Babidi.tres",
 			 "**O BABIDI DE FOLHA PROPRIA, E FORA DA CADEIA**: a folha `Misc/Babidi` num indice reservado, careca, sem roupa e sem os olhos de gente -- e o "
 			 + "molde dele e do tipo chefe (a ficha pronta) sem ser chefe de elo nenhum: quem o poe no mundo e o Fat Boo"),
+			("A8b", "yakon", "Yakon", "Alien", "/Capangas421/Yakon.tres",
+			 "Yakon usa sua folha de chefe no corpo 224, sem cabelo, roupa ou olhos do jogador"),
 		];
 		for (int i = 0; i < corpos.Length; i++)
 		{
@@ -432,19 +448,19 @@ public partial class GameServer
 					   + $"{Nascimentos} nascimentos: {string.Join(" || ", vistos)}");
 		}
 
-		// O CONTRA-EXEMPLO: a MESMA folha do Dabura, pela lista de corpos da raca Demon (a que um jogador escolhe na criacao), continua com os
-		// olhos de gente -- quem tira os olhos e o indice reservado, e nao a folha; e o povo Alien continua sorteando o penteado dele
+		// O Demon jogavel mantem a base antiga e a camada do rosto. A folha do chefe nao e selecionavel.
+		const string demon = "res://Assets/Sprites/Character Icons/Demons/Demon - Form 1.tres";
 		List<string> daRaca = _visual!.CorposDe("Demon").Para("Male");
-		int naLista = daRaca.FindIndex(f => f == CapangasDoBabidi.Folhas[1]);
+		int naLista = daRaca.FindIndex(f => f == demon);
 		var demonComum = new Jandirus.Core.Appearance.Appearance { Corpo = Math.Max(naLista, 0) };
-		bool comRosto = naLista >= 0 && _visual.CorpoSprite(demonComum, "Demon", "Male") == CapangasDoBabidi.Folhas[1]
-						&& Jandirus.Core.Appearance.VisualCatalog.CorpoTemRosto(demonComum, "Demon");
+		bool comRosto = naLista >= 0 && _visual.CorpoSprite(demonComum, "Demon", "Male") == demon
+						&& Jandirus.Core.Appearance.VisualCatalog.CorpoTemRosto(demonComum, "Demon")
+						&& !daRaca.Contains(CapangasDoBabidi.Folhas[1]) && CapangasDoBabidi.IndiceReservado("Yakon") == 224;
 		var doPovo = new List<string>();
 		if (moldes.Get(MoldeDoHabitanteComum) is { } comum)
 			for (int n = 0; n < 24; n++) doPovo.Add(AparenciaDeNpc(comum, "Alien", "Male", (ulong)(23_900 + 41 * n)).Cabelo);
 		int penteados = doPovo.Distinct().Count(c => c != "Bald");
-		AfirmarBab("A9. CONTRA-EXEMPLO: um Demon comum com a MESMA folha `Demon - Form 1` (a da lista de corpos da raca) continua com os olhos de gente -- quem "
-				   + "os tira e o indice reservado do Dabura, e nao a folha --, e o povo Alien continua sorteando o penteado dele (o careca e do molde)",
+		AfirmarBab("A9. O Demon jogavel conserva a Form 1 com rosto. A folha do Dabura e exclusiva e o povo Alien ainda sorteia penteados",
 				   comRosto && penteados >= 8,
 				   $"a folha na lista da raca Demon: posicao {naLista}; com rosto {comRosto}; povo Alien: {penteados} penteados diferentes em {doPovo.Count}");
 
@@ -474,11 +490,7 @@ public partial class GameServer
 		if (OMarcoEANaveDoBabidi(pl, elo))
 		{
 			FamiliaBab("C (a nave nao quebra nem se leva)", () => ANaveNaoQuebraNemSeLeva(pl));
-			if (OSetimoDiaDoBabidi(pl, elo) is { } dupla)
-			{
-				FamiliaBab("E (o Dabura espera ao lado da nave)", () => ODaburaEsperaNaNave(pl, dupla.PuiPui, dupla.Dabura));
-				if (OPuiPuiCaiEODaburaEntra(pl, elo, dupla.PuiPui, dupla.Dabura)) boo = ODaburaCaiEOBooDesperta(pl, elo, dupla.Dabura);
-			}
+			if (OSetimoDiaDoBabidi(pl, elo) is { } dabura) boo = ODaburaCaiEOBooDesperta(pl, elo, dabura);
 		}
 
 		// O BABIDI, A DIVISAO E O FIM: com o Boo da caminhada; sem ele, com um Boo armado pela bancada
@@ -542,12 +554,12 @@ public partial class GameServer
 				   : $"celula ({cx},{cy}); cenario {cenario} (do mapa {nave.DoMapa}, aparafusada {nave.Aparafusada}, armadura {nave.Armadura}/{nave.ArmaduraMax}); "
 					 + $"gravada {gravada} (estado {est.NaveX:0},{est.NaveY:0}; obra {nave.X:0},{nave.Y:0}); solida {solida}; terra firme {terraFirme}; do dado {doDado}");
 
-		bool aCaminho = est.Chefes.Count == 3 && est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho)
-						&& string.Join(",", est.Chefes.Select(c => c.Molde)) == "pui_pui,dabura,majin_boo"
-						&& est.Chefes[0].DiasRestantes == 7 && est.Chefes[1].DiasRestantes == 7;
-		AfirmarBab("B4. **NO AVISO NINGUEM SAIU DA NAVE AINDA**: os tres a caminho no estado (o Pui Pui e o Dabura com 7 dias), nenhum chefe no mundo e nenhum "
+		bool aCaminho = est.Chefes.Count == 4 && est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho)
+						&& string.Join(",", est.Chefes.Select(c => c.Molde)) == "pui_pui,yakon,dabura,majin_boo"
+						&& est.Chefes[0].DiasRestantes == 7 && est.Chefes[1].DiasRestantes == 7 && est.Chefes[2].DiasRestantes == 7;
+		AfirmarBab("B4. **NO AVISO NINGUEM SAIU DA NAVE AINDA**: os quatro a caminho (os tres primeiros com 7 dias), nenhum chefe no mundo e nenhum "
 				   + "Babidi",
-				   aCaminho && ChefesNoMundo().Count == 0 && BabidiDeTeste == 0,
+				   aCaminho && ChefesNoMundo().Count == 0 && BabidiDeTeste == 0 && EtapaDaNave422() == "" && ChamarChefe422("pui_pui") == null,
 				   $"{string.Join(" | ", est.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))}; chefes no mundo {ChefesNoMundo().Count}");
 
 		// (palco) a clareira da nave sem povo: daqui pra frente as cenas sao em volta dela
@@ -640,130 +652,88 @@ public partial class GameServer
 	// =====================================================================
 	// D. O SETIMO DIA
 	// =====================================================================
-	private (ServerPlayer PuiPui, ServerPlayer Dabura)? OSetimoDiaDoBabidi(ServerPlayer pl, EloDaSaga elo)
+	// (2026-12-17, o pedido 422) O calendario deixa a nave pronta. Cada chegada real passa pela entrada.
+	private ServerPlayer? OSetimoDiaDoBabidi(ServerPlayer pl, EloDaSaga elo)
 	{
 		const int T = ZoneCollision.TileSize;
 		ZoneKey terra = ZoneKey.Premade(elo.Planeta);
 		EstadoDoElo est = Elo(EloDaBancadaBabidi);
-		Vec2? ondeANave = NaveDaSagaDeTeste(EloDaBancadaBabidi)?.Onde;
-		if (ondeANave is { } n0) PorOJogadorBab(pl, new Vec2(n0.X, n0.Y - 3 * T));   // ao norte da nave, fora das vagas de quem sai dela
-
+		if (NaveDaSagaDeTeste(EloDaBancadaBabidi) is not { } nave) { AfirmarBab("D1. A nave esta na Terra", false); return null; }
+		var n = nave.Onde;
+		PorOJogadorBab(pl, n + new Vec2(0, 2 * T));
+		bool SemCorpo(string nome) => ChefeBab(nome) is { Fase: FaseDoChefe.ACaminho } c && Corpo(c) == null;
+		bool Selado() => ChefeBab(SagaDoBuu.Molde) is { ChegadaArmada: false } && SemCorpo(SagaDoBuu.Molde);
+		bool Luta(ServerPlayer c) => !ObservandoDeTeste(c.Id) && !c.Combate.NaoSeFere && c.Combate.Letal && c.Papel is { DaSaga: true };
+		bool NaArena(ServerPlayer c, bool escura) => c.Zone.Equals(Arenas422.Zona(escura)) && (c.Pos - Arenas422.Centro(escura)).Length < 1;
+		string Entrada(string id) => elo.Chefes.First(c => c.Molde == id).AnuncioAoEntrarNaLuta;
+		string Queda(string id) => elo.Chefes.First(c => c.Molde == id).AnuncioDaQueda;
 		for (int d = 0; d < 6; d++) AvancarUmDia();
-		bool noSexto = est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho) && ChefesNoMundo().Count == 0;
-
+		bool noSexto = est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho) && ChefesNoMundo().Count == 0
+			&& EtapaDaNave422() == "" && ChamarChefe422("pui_pui") == null;
 		List<string> ouvido = [];
 		EscutaDasSagas = ouvido;
 		var chegadas = new List<(string Nome, string Planeta, string Frase, int Para)>();
 		EscutaDeChegadas = chegadas;
 		UltimaCenaDePodMs = long.MinValue / 2;
 		AvancarUmDia();
-		EstadoDoChefe? ep = ChefeBab("pui_pui"), ed = ChefeBab("dabura"), eb = ChefeBab(SagaDoBuu.Molde);
-		ServerPlayer? puiPui = ep == null ? null : Corpo(ep), dabura = ed == null ? null : Corpo(ed);
-		AfirmarBab("D1. **PASSADOS OS 7 DIAS, O PUI PUI E O DABURA APARECEM NA TERRA -- E O BOO NAO**: no sexto dia ninguem; no setimo os dois estao no mundo, e o "
-				   + "Majin Boo continua a caminho (ele nao vem pelos dias)",
-				   noSexto && puiPui != null && dabura != null && puiPui.Zone.Equals(terra) && dabura.Zone.Equals(terra)
-				   && eb is { Fase: FaseDoChefe.ACaminho } && Corpo(eb) == null && est.Fase == FaseDaSaga.EmCurso,
-				   $"sexto dia: {noSexto}; {string.Join(" | ", est.Chefes.Select(c => $"{c.Molde} {c.Fase}"))}; saga {est.Fase}");
-		if (puiPui == null || dabura == null) return null;
+		AvancarUmDia();
+		AfirmarBab("D1. No sexto dia fechada, no setimo dia aberta uma vez. Mesmo no oitavo dia ninguem sai sem Entrar",
+			noSexto && est.Fase == FaseDaSaga.EmCurso && EtapaDaNave422() == "pui_pui" && est.Chefes.Count == 4
+			&& est.Chefes.TrueForAll(c => c.DiasRestantes == 0 && c.Fase == FaseDoChefe.ACaminho) && ChefesNoMundo().Count == 0 && Selado()
+			&& ouvido.Count(s => s == PortaDoBabidi422) == 1 && chegadas.Count == 0 && ChamarChefe422("yakon") == null && ChamarChefe422("dabura") == null,
+			$"etapa {EtapaDaNave422()}, cenas {chegadas.Count}, sexto dia {noSexto}, avisos: {string.Join(" | ", ouvido)}");
 
-		Vec2 n = ondeANave ?? default;
-		float doPuiPui = (puiPui.Pos - n).Length / T, doDabura = (dabura.Pos - n).Length / T, entre = (puiPui.Pos - dabura.Pos).Length / T;
-		AfirmarBab("D2. **OS DOIS SAEM DA NAVE, CADA UM NA VAGA DELE** (*\"esses inimigos vao aparecer primeiro perto da nave do babidi\"*): o Pui Pui e o Dabura "
-				   + "nascem a ate 3,5 tiles dela, o primeiro a esquerda e o segundo a direita, a pelo menos 2 tiles um do outro",
-				   ondeANave != null && doPuiPui <= 3.5f && doDabura <= 3.5f && entre >= 2f && puiPui.Pos.X < n.X && dabura.Pos.X > n.X,
-				   ondeANave == null ? "a nave nao esta no mundo"
-				   : $"Pui Pui a {doPuiPui:0.##} tiles da nave, Dabura a {doDabura:0.##}; {entre:0.##} tiles entre os dois; nave em ({n.X:0},{n.Y:0}), "
-					 + $"Pui Pui em ({puiPui.Pos.X:0},{puiPui.Pos.Y:0}), Dabura em ({dabura.Pos.X:0},{dabura.Pos.Y:0})");
+		if (ChamarChefe422("pui_pui") is not { } pui) { AfirmarBab("D2. Entrar chama Pui Pui", false); return null; }
+		AfirmarBab("D2. O primeiro chamado abre a arena de Pui Pui. Outro chamado encontra o mesmo corpo e conserva a fila",
+			NaArena(pui, false) && SemCorpo("yakon") && SemCorpo("dabura") && Selado() && Luta(pui)
+			&& ReferenceEquals(pui, ChamarChefe422("pui_pui")) && ChamarChefe422("yakon") == null && ChefesNoMundo().Count == 1);
+		string chegada = elo.Chefes.First(c => c.Molde == "pui_pui").AnuncioDaChegada;
+		AfirmarBab("D3. Uma unica chegada do Pui Pui com o nome do planeta da luta",
+			chegada.Length > 0 && ouvido.Contains(chegada) && chegadas.Count == 1 && chegadas[0].Nome == pui.Name
+			&& chegadas[0].Planeta == pui.Zone.Name && chegadas[0].Para > 0);
 
-		string chegada = Array.Find(elo.Chefes, c => c.Molde == "pui_pui")?.AnuncioDaChegada ?? "";
-		AfirmarBab("D3. **O MUNDO OUVE A CHEGADA**: a fala da chegada do Pui Pui (a do dado, que conta os dois saindo da nave) vai pra todos",
-				   chegada.Length > 0 && ouvido.Contains(chegada), $"ouvido: {string.Join(" | ", ouvido)}");
+		// O grupo se afasta. Os seguintes ficam na nave, sem IA e sem corpo exposto na Terra.
+		if (MapaDaZonaOuCatalogo(terra) is { } mapa)
+		{
+			var (_, longe) = RumoComLongeBab(mapa, n);
+			PorOJogadorBab(pl, longe);
+			for (int s = 0; s < 6; s++) TickDasSagas();
+			AfirmarBab("E1. Longe do jogador, a nave fica na mesma vaga e os que esperam nao saem atras dele",
+				(longe - n).Length >= 8 * T && NaveDaSagaDeTeste(elo.Id) is { } vista && (vista.Onde - n).Length < 1
+				&& SemCorpo("yakon") && SemCorpo("dabura") && EtapaDaNave422() == "pui_pui");
+			PorOJogadorBab(pl, n + new Vec2(0, 2 * T));
+		}
+		else AfirmarBab("E1. A Terra tem mapa", false);
 
-		bool soADoPuiPui = chegadas.Count == 1 && chegadas[0].Nome == puiPui.Name;
-		UltimaCenaDePodMs -= (long)(SegundosEntreCenasDePod * 1000);   // a cena do Pui Pui acabou
+		pui.UltimoAgressor = pl.Id;
+		pui.Combate.Nocautear(MeleeResolver.TetoDoNocaute, porVital: true);
+		bool nocaute = pui.Ficha.KO && !pui.Ficha.dead;
 		TickDasSagas();
-		AfirmarBab("D4. **AS CENAS DE CHEGADA SAEM UMA DE CADA VEZ**: os dois chegam na mesma virada do dia; na hora so sai a cena do Pui Pui, e a do Dabura "
-				   + "espera ela acabar (uma cena nova tiraria a anterior da tela)",
-				   soADoPuiPui && chegadas.Count == 2 && chegadas[1].Nome == dabura.Name,
-				   $"na chegada: {(soADoPuiPui ? "so a do Pui Pui" : "nao foi so a do Pui Pui")}; depois: {string.Join(" | ", chegadas.Select(c => c.Nome))}");
-
-		bool daburaObserva = ObservandoDeTeste(dabura.Id) && dabura.Combate.NaoSeFere;
-		bool puiPuiLuta = !ObservandoDeTeste(puiPui.Id) && !puiPui.Combate.NaoSeFere;
-		AfirmarBab("D5. **UM DE CADA VEZ: O PUI PUI LUTA E O DABURA SO OBSERVA** (*\"Um de cada vez\"*) -- e o Dabura nao se fere enquanto espera a vez",
-				   daburaObserva && puiPuiLuta,
-				   $"Dabura observa {ObservandoDeTeste(dabura.Id)}, nao se fere {dabura.Combate.NaoSeFere}; Pui Pui observa {ObservandoDeTeste(puiPui.Id)}, "
-				   + $"nao se fere {puiPui.Combate.NaoSeFere}");
+		AfirmarBab("F1. O nocaute de Pui Pui abre Yakon. Ninguem aparece automaticamente",
+			nocaute && ChefeBab("pui_pui") is { Fase: FaseDoChefe.Derrotado } && !_players.ContainsKey(pui.Id)
+			&& ouvido.Contains(Queda("pui_pui")) && !ouvido.Contains(Entrada("yakon")) && EtapaDaNave422() == "yakon"
+			&& ChamarChefe422("pui_pui") == null && ChamarChefe422("dabura") == null && SemCorpo("yakon") && SemCorpo("dabura") && Selado());
+		if (ChamarChefe422("yakon") is not { } yakon) { AfirmarBab("F1. A segunda entrada chama Yakon", false); return null; }
+		AfirmarBab("D5. Um unico Yakon entra no planeta escuro. Dabura e Boo esperam sem corpo na Terra",
+			NaArena(yakon, true) && Luta(yakon) && ReferenceEquals(yakon, ChamarChefe422("yakon")) && SemCorpo("dabura") && Selado()
+			&& ouvido.Contains(Entrada("yakon")) && !ouvido.Contains(Entrada("dabura")) && chegadas.Count == 2 && chegadas[1].Nome == yakon.Name);
+		DerrubarYakon422(yakon, pl);
+		AfirmarBab("F2. A sobrecarga libera a terceira entrada. O Dabura ainda nao sai e o selo nao abre",
+			ChefeBab("yakon") is { Fase: FaseDoChefe.Derrotado } && ouvido.Contains(Queda("yakon")) && !ouvido.Contains(Entrada("dabura"))
+			&& EtapaDaNave422() == "dabura" && ChamarChefe422("yakon") == null && SemCorpo("dabura") && Selado(), string.Join(" | ", ouvido));
+		if (ChamarChefe422("dabura") is not { } dabura) { AfirmarBab("F2. Entrar de novo chama Dabura", false); return null; }
+		AfirmarBab("D4. Uma cena de cada vez nos tres lugares certos. So Dabura sai na Terra e nao pode ser duplicado",
+			chegadas.Count == 3 && chegadas[2].Nome == dabura.Name && chegadas[1].Planeta == yakon.Zone.Name && chegadas[2].Planeta == elo.Planeta
+			&& ouvido.Contains(Entrada("dabura")) && dabura.Zone.Equals(terra) && (dabura.Pos - n).Length <= 3.5f * T && dabura.Pos.X > n.X
+			&& EtapaDaNave422() == "" && ChamarChefe422("dabura") == null && Luta(dabura) && Selado(), string.Join(" | ", chegadas.Select(c => c.Nome)));
 
 		double bpDoPuiPui = _moldes!.Get("pui_pui")?.Estagios.FirstOrDefault()?.Bp ?? -1, bpDoDabura = _moldes.Get("dabura")?.Estagios.FirstOrDefault()?.Bp ?? -1;
-		AfirmarBab("D6. **OS DOIS DA CADEIA SAO OS DO DADO**: a folha de cada um, o poder da ficha (pinado no disparo do marco), golpe letal e de saga",
-				   puiPui.Visual.Corpo == CapangasDoBabidi.IndiceReservado("Pui Pui") && dabura.Visual.Corpo == CapangasDoBabidi.IndiceReservado("Dabura")
-				   && Math.Abs(puiPui.Ficha.BP - bpDoPuiPui) < 1 && Math.Abs(dabura.Ficha.BP - bpDoDabura) < 1
-				   && puiPui.Combate.Letal && dabura.Combate.Letal && puiPui.Papel is { DaSaga: true } && dabura.Papel is { DaSaga: true },
-				   $"Pui Pui: corpo {puiPui.Visual.Corpo}, BP {puiPui.Ficha.BP:N0}, letal {puiPui.Combate.Letal}; Dabura: corpo {dabura.Visual.Corpo}, "
-				   + $"BP {dabura.Ficha.BP:N0}, letal {dabura.Combate.Letal}");
-		return (puiPui, dabura);
-	}
-
-	// =====================================================================
-	// E. O DABURA ESPERA AO LADO DA NAVE
-	// =====================================================================
-	private void ODaburaEsperaNaNave(ServerPlayer pl, ServerPlayer puiPui, ServerPlayer dabura)
-	{
-		const int T = ZoneCollision.TileSize;
-		if (MapaDaZonaOuCatalogo(dabura.Zone) is not { } mapa) { AfirmarBab("(montagem) E1: a zona do Dabura tem mapa", false); return; }
-		Vec2 ponto = dabura.Pos, ondeEstavaOPuiPui = puiPui.Pos;
-		(Vec2 rumo, Vec2 longe) = RumoComLongeBab(mapa, ponto);
-		// O PUI PUI, DE QUEM O DABURA ESPERA A VEZ, LEVADO UNS DOZE TILES PRA LA, e o jogador mais quatro alem dele (a licao da `--ginyuteste`, r4):
-		// quem so observasse o parceiro -- o passo do Vegeta, `FicarOlhando`: cinco tiles do parceiro, do lado oposto ao jogador -- iria pra
-		// sete tiles do ponto da espera, no MESMO rumo pra onde o palco tira o Dabura do lugar. Com o passo de quem saiu da nave, ele volta
-		// pro ponto dele.
-		puiPui.Pos = longe;
-		puiPui.Moving = false;
-		float puiPuiLonge = (puiPui.Pos - ponto).Length;
-		PorOJogadorBab(pl, mapa.PontoLivrePerto(puiPui.Pos + rumo * (4 * T)));
-		dabura.CenaSegundos = 0;
-		dabura.Pos = ponto + rumo * (1.5f * T);   // tirado do lugar, pro lado do Pui Pui
-		float maisLonge = 0;
-		for (int i = 0; i < 180; i++)
-		{
-			_zonasComGente.Add(pl.Zone.Hash);
-			TicarUmCorpo(dabura, Protocol.TickSeconds, Protocol.TickSeconds);
-			if (i >= 90) maisLonge = MathF.Max(maisLonge, (dabura.Pos - ponto).Length);
-		}
-		float noFim = (dabura.Pos - ponto).Length;
-		bool observa = ObservandoDeTeste(dabura.Id);
-		puiPui.Pos = ondeEstavaOPuiPui;   // os dois de volta as vagas (a F1 derruba o Pui Pui de la)
-		dabura.Pos = ponto;
-		dabura.Moving = false;
-		AfirmarBab("E1. **QUEM ESPERA A VEZ FICA AO LADO DA NAVE**: o Dabura, tirado um tile e meio do lugar, volta pro ponto dele ao lado da nave e fica la "
-				   + "(olhando a luta) -- mesmo com o Pui Pui, de quem ele espera a vez, levado pra longe: nao vai atras do parceiro nem do jogador",
-				   puiPuiLonge >= 8f * T && maisLonge <= 1.2f * T && observa,
-				   $"o mais longe do ponto, nos ultimos 3 s: {maisLonge / T:0.##} tiles; no fim {noFim / T:0.##}; o Pui Pui levado a {puiPuiLonge / T:0.#} tiles; "
-				   + $"observa {observa}");
-	}
-
-	// =====================================================================
-	// F. UM DE CADA VEZ
-	// =====================================================================
-	private bool OPuiPuiCaiEODaburaEntra(ServerPlayer pl, EloDaSaga elo, ServerPlayer puiPui, ServerPlayer dabura)
-	{
-		ChefeDaSaga? fp = Array.Find(elo.Chefes, c => c.Molde == "pui_pui"), fd = Array.Find(elo.Chefes, c => c.Molde == "dabura");
-		bool observava = ObservandoDeTeste(dabura.Id) && dabura.Combate.NaoSeFere;   // a guarda do "aconteceu"
-		List<string> ouvido = [];
-		EscutaDasSagas = ouvido;
-		DerrubarSy(puiPui, pl);
-		EstadoDoChefe? ep = ChefeBab("pui_pui"), eb = ChefeBab(SagaDoBuu.Molde);
-		bool caiu = ep is { Fase: FaseDoChefe.Derrotado };
-		bool entrou = !ObservandoDeTeste(dabura.Id) && !dabura.Combate.NaoSeFere;
-		bool falas = fp is { AnuncioDaQueda.Length: > 0 } && ouvido.Contains(fp.AnuncioDaQueda)
-					 && fd is { AnuncioAoEntrarNaLuta.Length: > 0 } && ouvido.Contains(fd.AnuncioAoEntrarNaLuta);
-		bool booEspera = eb is { Fase: FaseDoChefe.ACaminho, ChegadaArmada: false } && Corpo(eb) == null;
-		AfirmarBab("F1. **O PUI PUI CAI E O DABURA ENTRA NA LUTA** (*\"Um de cada vez\"*): o mundo ouve a queda do Pui Pui e a fala de entrada do Dabura, que "
-				   + "deixa de observar e volta a se ferir -- e o Boo continua a caminho, sem chegada armada (ele espera a queda do Dabura)",
-				   observava && caiu && entrou && falas && booEspera,
-				   $"observava antes {observava}; Pui Pui {ep?.Fase}; Dabura entrou {entrou}; falas {falas}; Boo {eb?.Fase} (armada {eb?.ChegadaArmada}); "
-				   + $"ouvido: {string.Join(" | ", ouvido)}");
-		return caiu;
+		AfirmarBab("D6. Os tres da cadeia sao os do dado. Folhas, poder pinado no marco e golpe letal",
+			pui.Visual.Corpo == CapangasDoBabidi.IndiceReservado("Pui Pui") && dabura.Visual.Corpo == CapangasDoBabidi.IndiceReservado("Dabura")
+			&& Math.Abs(pui.Ficha.BP - bpDoPuiPui) < 1 && Math.Abs(dabura.Ficha.BP - bpDoDabura) < 1
+			&& yakon.Visual.Corpo == 224 && Math.Abs(yakon.Ficha.BP - 3e9) < 1 && yakon.Combate.Letal && yakon.Papel is { DaSaga: true }
+			&& pui.Combate.Letal && dabura.Combate.Letal && pui.Papel is { DaSaga: true } && dabura.Papel is { DaSaga: true });
+		return dabura;
 	}
 
 	// =====================================================================
@@ -1313,33 +1283,32 @@ public partial class GameServer
 		AfirmarBab("J1. **DEPOIS DE UM REINICIO A NAVE VOLTA NO MESMO LUGAR**: o elo contando os dias com a nave na Terra; o servidor reinicia (a nave e mobilia "
 				   + "do mapa: nao vai pro `mundo.json`) e o primeiro tique a poe de volta onde estava -- o lugar foi pro disco com o estado do elo",
 				   contando && sumiu && antes is { } a && depois is { } d && (d - a).Length < 0.5f && NavesNoChaoBab().Count == 1
-				   && est is { Fase: FaseDaSaga.Contando, TemNave: true } && est.Chefes.Count == 3 && est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho),
+				   && est is { Fase: FaseDaSaga.Contando, TemNave: true } && est.Chefes.Count == 4 && est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho),
 				   $"contando com a nave {contando}; o mundo ficou sem ela no reinicio {sumiu}; antes {antes}, depois {depois}; naves no chao {NavesNoChaoBab().Count}; "
 				   + $"elo {est.Fase}, {string.Join(" | ", est.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))}");
 
-		// ---- J2. o Pui Pui e o Dabura no mundo ----
+		// ---- J2. (2026-12-17, o pedido 422) O reinicio nao poe o duelo da arena no planeta Terra ----
 		Ouvir(() => VerboDeAdmin(pl, "admin_saga_agora", EloDaBancadaBabidi));
-		ServerPlayer? deAntes = ChefeBab("pui_pui") is { Fase: FaseDoChefe.NoMundo } ep0 ? Corpo(ep0) : null;
-		bool estavam = deAntes != null && ChefeBab("dabura") is { Fase: FaseDoChefe.NoMundo } ed0 && Corpo(ed0) != null;
+		bool semEntrada = EtapaDaNave422() == "pui_pui" && ChefesNoMundo().Count == 0;
+		var deAntes = ChamarChefe422("pui_pui");
 		sumiu = ReiniciarBab();
 		List<string> ouvido = [];
 		EscutaDasSagas = ouvido;
 		TickDasSagas();
-		EstadoDoChefe? ep = ChefeBab("pui_pui"), ed = ChefeBab("dabura"), eb = ChefeBab(SagaDoBuu.Molde);
-		ServerPlayer? puiPui = ep == null ? null : Corpo(ep), dabura = ed == null ? null : Corpo(ed);
-		Vec2? ondeANave = NaveDaSagaDeTeste(EloDaBancadaBabidi)?.Onde;
-		bool aoLado = ondeANave is { } n && puiPui != null && dabura != null && (puiPui.Pos - n).Length <= 3.5f * T && (dabura.Pos - n).Length <= 3.5f * T
-					  && (puiPui.Pos - dabura.Pos).Length >= 2f * T;
-		bool observa = dabura != null && puiPui != null && ObservandoDeTeste(dabura.Id) && dabura.Combate.NaoSeFere && !ObservandoDeTeste(puiPui.Id);
-		string chegada = Array.Find(elo.Chefes, c => c.Molde == "pui_pui")?.AnuncioDaChegada ?? "";
-		bool continua = ouvido.Exists(t => t.Contains("CONTINUA", StringComparison.Ordinal)) && !ouvido.Contains(chegada);
-		AfirmarBab("J2. **...E O PUI PUI E O DABURA VOLTAM AO LADO DELA**: os dois no mundo quando o servidor reinicia; o primeiro tique os traz de volta (corpos "
-				   + "novos) ao lado da nave, cada um na vaga dele, o Dabura observando -- com a frase de quem continua, e nao a da chegada; o Boo segue a "
-				   + "caminho",
-				   estavam && sumiu && puiPui != null && dabura != null && !ReferenceEquals(puiPui, deAntes) && aoLado && observa && continua
-				   && eb is { Fase: FaseDoChefe.ACaminho },
-				   $"estavam no mundo {estavam}; sumiram no reinicio {sumiu}; voltaram {puiPui != null}/{dabura != null}; ao lado da nave {aoLado}; o Dabura observa "
-				   + $"{observa}; a frase de quem continua {continua}; Boo {eb?.Fase}; ouvido: {string.Join(" | ", ouvido)}");
+		string chegada = elo.Chefes.First(c => c.Molde == "pui_pui").AnuncioDaChegada;
+		bool espera = EtapaDaNave422() == "pui_pui" && ChefesNoMundo().Count == 0 && !ouvido.Contains(chegada) && !ouvido.Contains(PortaDoBabidi422);
+		var novo = ChamarChefe422("pui_pui");
+		AfirmarBab("J2. O admin abre a nave sem criar chefe. No reinicio o duelo volta a mesma porta sem repetir a chegada",
+			semEntrada && deAntes != null && sumiu && espera && novo != null && !ReferenceEquals(deAntes, novo) && novo.Zone.Equals(Arenas422.Zona(false))
+			&& ChefeBab(SagaDoBuu.Molde) is { Fase: FaseDoChefe.ACaminho } && NavesNoChaoBab().Count == 1, string.Join(" | ", ouvido));
+
+		ouvido.Clear();
+		AbandonarDuelo422();
+		bool abandonado = novo != null && !_players.ContainsKey(novo.Id) && ChefesNoMundo().Count == 0 && EtapaDaNave422() == "pui_pui"
+			&& !ouvido.Contains(elo.Chefes.First(c => c.Molde == "pui_pui").AnuncioDaQueda);
+		var voltou = ChamarChefe422("pui_pui");
+		AfirmarBab("J2b. Desistir retira o chefe sem premiar nem adiantar a fila. Outro chamado cria um unico adversario",
+			abandonado && voltou != null && !ReferenceEquals(novo, voltou) && ChefesNoMundo().Count == 1 && ChamarChefe422("yakon") == null);
 
 		// ---- L2. resetar a saga com a nave no mundo: uma nave so ----
 		int idDeAntes = NavesNoChaoBab().FirstOrDefault()?.Id ?? 0;
@@ -1438,45 +1407,40 @@ public partial class GameServer
 			bool naveSaiu = ZonaMorta(terra) && NaveDaSagaDeTeste(EloDaBancadaBabidi) == null && NavesNoChaoBab().Count == 0;
 			for (int i = 0; i < 7; i++) AvancarUmDia();
 			bool esperam = ChefeBab("pui_pui") is { Fase: FaseDoChefe.ACaminho, DiasRestantes: <= 0 }
+				&& ChefeBab("yakon") is { Fase: FaseDoChefe.ACaminho, DiasRestantes: <= 0 }
 						   && ChefeBab("dabura") is { Fase: FaseDoChefe.ACaminho, DiasRestantes: <= 0 } && ChefesNoMundo().Count == 0
 						   && NavesNoChaoBab().Count == 0;
 
 			bool voltou = RessuscitarPlaneta(terra);
 			// NO MESMO INSTANTE, sem tique nenhum no meio:
 			Vec2? naVolta = NaveDaSagaDeTeste(EloDaBancadaBabidi)?.Onde;
-			ServerPlayer? puiPui = ChefeBab("pui_pui") is { Fase: FaseDoChefe.NoMundo } ep ? Corpo(ep) : null;
-			ServerPlayer? dabura = ChefeBab("dabura") is { Fase: FaseDoChefe.NoMundo } ed ? Corpo(ed) : null;
-			bool aoLado = naVolta is { } n && puiPui != null && dabura != null && (puiPui.Pos - n).Length <= 3.5f * T && (dabura.Pos - n).Length <= 3.5f * T
-						  && (puiPui.Pos - dabura.Pos).Length >= 2f * T;
-			bool naVaga = dabura != null && _esperaNaFila.ContainsKey(dabura.Id) && ObservandoDeTeste(dabura.Id);
-			AfirmarBab("N1. **O PLANETA RESTAURADO: A NAVE VOLTA ANTES DE QUEM SAI DELA**: a Terra destruida durante a contagem (a nave sai com ela), os sete "
-					   + "dias vencem e o Pui Pui e o Dabura esperam o planeta; restaurada a Terra, no mesmo instante a nave esta de volta no lugar dela e os "
-					   + "dois nascem ao lado dela, cada um na vaga dele, o Dabura observando no ponto de espera",
-					   !jaCondenada && contando && naveSaiu && esperam && voltou && lugar is { } a && naVolta is { } d && (d - a).Length < 0.5f
-					   && NavesNoChaoBab().Count == 1 && aoLado && naVaga,
-					   $"contando com a nave {contando}; a nave saiu com a Terra {naveSaiu}; os dois esperam {esperam}; restaurada {voltou}; a nave antes {lugar}, "
-					   + $"na volta {naVolta} ({NavesNoChaoBab().Count} no chao); nasceram {puiPui != null}/{dabura != null}, ao lado dela {aoLado}; o Dabura na "
-					   + $"vaga, observando {naVaga}; {string.Join(" | ", Elo(EloDaBancadaBabidi).Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))}");
+			AfirmarBab("N1. A nave espera a Terra voltar e reaparece sozinha na mesma vaga, com o primeiro duelo aberto",
+				!jaCondenada && contando && naveSaiu && esperam && voltou && lugar is { } a && naVolta is { } d && (d - a).Length < 0.5f
+				&& NavesNoChaoBab().Count == 1 && ChefesNoMundo().Count == 0 && EtapaDaNave422() == "pui_pui",
+				$"contando {contando}, saiu {naveSaiu}, esperam {esperam}, voltou {voltou}, antes {lugar}, agora {naVolta}, etapa {EtapaDaNave422()}");
 
-			// ---- N2. os dois caidos NO MESMO TIQUE (o planeta destruido com eles nele mata os dois de uma vez): o morto nao "entra na luta" ----
-			if (puiPui == null || dabura == null) { AfirmarBab("(montagem) N2: o Pui Pui e o Dabura estao no mundo", false); return; }
-			ChefeDaSaga? fichaP = Array.Find(elo.Chefes, c => c.Molde == "pui_pui"), fichaD = Array.Find(elo.Chefes, c => c.Molde == "dabura");
+			// ---- N2. (2026-12-17, o pedido 422) Cada queda so libera a entrada seguinte. O proximo nao aparece de antemao. ----
 			List<string> ouvidoN = [];
 			EscutaDasSagas = ouvidoN;
-			_ = puiPui.Combate.Morrer();
-			_ = dabura.Combate.Morrer();
-			TickDasSagas();
-			EstadoDoChefe? ePui = ChefeBab("pui_pui"), eDab = ChefeBab("dabura"), eBoo = ChefeBab(SagaDoBuu.Molde);
-			bool cairam = puiPui.Ficha.dead && dabura.Ficha.dead && ePui is { Fase: FaseDoChefe.Derrotado } && eDab is { Fase: FaseDoChefe.Derrotado };
-			bool asQuedas = fichaP is { AnuncioDaQueda.Length: > 0 } && ouvidoN.Contains(fichaP.AnuncioDaQueda)
-							&& fichaD is { AnuncioDaQueda.Length: > 0 } && ouvidoN.Contains(fichaD.AnuncioDaQueda);
-			bool semAEntrada = fichaD is { AnuncioAoEntrarNaLuta.Length: > 0 } && !ouvidoN.Contains(fichaD.AnuncioAoEntrarNaLuta);
-			AfirmarBab("N2. **OS DOIS CAIDOS NO MESMO TIQUE: O MORTO NAO \"ENTRA NA LUTA\"**: o Pui Pui e o Dabura (que observava) mortos de uma vez -- o segundo "
-					   + "seguinte da cadeia anuncia as duas quedas, e o mundo NAO le a fala de entrada do Dabura; ele sai da lista de quem observa, e o Boo "
-					   + "continua a caminho",
-					   naVaga && cairam && asQuedas && semAEntrada && !ObservandoDeTeste(dabura.Id) && eBoo is { Fase: FaseDoChefe.ACaminho },
-					   $"observava antes {naVaga}; cairam {cairam} (Pui Pui {ePui?.Fase}, Dabura {eDab?.Fase}); as duas quedas {asQuedas}; sem a fala de entrada "
-					   + $"{semAEntrada}; Boo {eBoo?.Fase}; ouvido: {string.Join(" | ", ouvidoN)}");
+			var fichaP = elo.Chefes.First(c => c.Molde == "pui_pui");
+			var fichaY = elo.Chefes.First(c => c.Molde == "yakon");
+			var fichaD = elo.Chefes.First(c => c.Molde == "dabura");
+			if (ChamarChefe422("pui_pui") is not { } pui) { AfirmarBab("N2. Primeiro Pui Pui", false); return; }
+			DerrubarSy(pui, pl);
+			bool semEntrada = !ouvidoN.Contains(fichaY.AnuncioAoEntrarNaLuta) && !ouvidoN.Contains(fichaD.AnuncioAoEntrarNaLuta);
+			if (ChamarChefe422("yakon") is not { } yakon) { AfirmarBab("N2. Segundo Yakon", false); return; }
+			DerrubarYakon422(yakon, pl);
+			semEntrada &= !ouvidoN.Contains(fichaD.AnuncioAoEntrarNaLuta);
+			if (ChamarChefe422("dabura") is not { } dabura) { AfirmarBab("N2. Terceiro Dabura", false); return; }
+			DerrubarSy(dabura, pl);
+			EstadoDoChefe? eBoo = ChefeBab(SagaDoBuu.Molde);
+			bool cairam = ChefeBab("pui_pui")?.Fase == FaseDoChefe.Derrotado && ChefeBab("yakon")?.Fase == FaseDoChefe.Derrotado
+				&& ChefeBab("dabura")?.Fase == FaseDoChefe.Derrotado;
+			bool Uma(string texto) => texto.Length > 0 && ouvidoN.Count(s => s == texto) == 1;
+			AfirmarBab("N2. Tres quedas, sem anuncio antecipado, sem observador no mundo e com o Boo ainda a caminho",
+				cairam && semEntrada && Uma(fichaP.AnuncioDaQueda) && Uma(fichaY.AnuncioDaQueda) && Uma(fichaD.AnuncioDaQueda)
+				&& Uma(fichaY.AnuncioAoEntrarNaLuta) && Uma(fichaD.AnuncioAoEntrarNaLuta) && !ObservandoDeTeste(dabura.Id) && !ObservandoDeTeste(yakon.Id)
+				&& eBoo is { Fase: FaseDoChefe.ACaminho }, string.Join(" | ", ouvidoN));
 			if (eBoo == null) return;
 
 			// ---- N3. o Boo espera a Terra voltar: uma frase e UMA linha de log por espera (a chegada pela queda pergunta a 1 Hz) ----
@@ -1522,8 +1486,8 @@ public partial class GameServer
 	// =====================================================================
 	/// <summary>
 	/// O ELO QUE JA TINHA DISPARADO QUANDO O DADO MUDOU (`AlinharOsElosAoDadoNovo`, no primeiro tique depois do boot). O save de antes do pedido
-	/// 232 tem o elo do Boo so com o `majin_boo` -- que vinha pelos dias e passou a vir pela queda do Dabura. A caminho: o estado ganha o Pui Pui
-	/// e o Dabura com os dias que faltavam, e a nave; ja no mundo: os dois entram consumidos (nao vem, nem voltam no Inferno), sem nave. O
+	/// 232 tem o elo do Boo so com o `majin_boo` -- que vinha pelos dias e passou a vir pela queda do Dabura. A caminho, o estado ganha o Pui Pui,
+	/// o Yakon e o Dabura com os dias que faltavam, e a nave. Ja no mundo, os tres entram consumidos (nao vem, nem voltam no Inferno), sem nave. O
 	/// contra-exemplo: o elo cujo estado nao espera ninguem que falte (o do Cell, so com o `cell`) fica como esta.
 	/// </summary>
 	private void OSaveDeAntesDoBabidi(ServerPlayer pl, EloDaSaga elo)
@@ -1539,14 +1503,13 @@ public partial class GameServer
 		est.Chefes.Add(new EstadoDoChefe { Molde = SagaDoBuu.Molde, Fase = FaseDoChefe.ACaminho, DiasRestantes = 3, Bps = Sagas.Pinar(moldeDoBoo, MediaDoServidor()) });
 		_sagasPorRetomar = true;
 		TickDasSagas();   // o primeiro tique depois do boot: `RetomarSagas`
-		bool alinhou = est.Chefes.Count == 3 && est.Chefes[0] is { Molde: "pui_pui", Fase: FaseDoChefe.ACaminho, DiasRestantes: 3 }
-					   && est.Chefes[1] is { Molde: "dabura", Fase: FaseDoChefe.ACaminho, DiasRestantes: 3 }
-					   && est.Chefes[2] is { Molde: SagaDoBuu.Molde, Fase: FaseDoChefe.ACaminho };
+		bool alinhou = est.Chefes.Count == 4 && est.Chefes[0] is { Molde: "pui_pui", Fase: FaseDoChefe.ACaminho, DiasRestantes: 3 }
+					   && est.Chefes[1] is { Molde: "yakon", Fase: FaseDoChefe.ACaminho, DiasRestantes: 3 }
+					   && est.Chefes[2] is { Molde: "dabura", Fase: FaseDoChefe.ACaminho, DiasRestantes: 3 }
+					   && est.Chefes[3] is { Molde: SagaDoBuu.Molde, Fase: FaseDoChefe.ACaminho };
 		List<Obra> naves = NavesNoChaoBab();
 		bool comNave = est.TemNave && naves.Count == 1 && Math.Abs(naves[0].X - est.NaveX) < 0.01f && Math.Abs(naves[0].Y - est.NaveY) < 0.01f;
-		AfirmarBab("K1. **O SAVE DE ANTES, COM O BOO A CAMINHO, GANHA O PUI PUI, O DABURA E A NAVE**: o elo contando so com o `majin_boo` (3 dias); no primeiro "
-				   + "tique depois do boot o estado tem os tres na ordem do dado -- o Pui Pui e o Dabura a caminho com os 3 dias que faltavam --, e a nave "
-				   + "ganhou lugar e esta no mundo",
+		AfirmarBab("K1. Um save anterior ao Babidi so com o Boo a caminho ganha a nave e os tres capangas na ordem certa, com os tres dias restantes",
 				   alinhou && comNave,
 				   $"{string.Join(" | ", est.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))}; nave: lugar sorteado {est.TemNave}, {naves.Count} no chao");
 
@@ -1554,13 +1517,9 @@ public partial class GameServer
 		AvancarUmDia();
 		bool noSegundo = est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho);
 		AvancarUmDia();
-		bool vieram = ChefeBab("pui_pui") is { Fase: FaseDoChefe.NoMundo } ep && Corpo(ep) != null
-					  && ChefeBab("dabura") is { Fase: FaseDoChefe.NoMundo } ed && Corpo(ed) != null;
-		bool booEspera = ChefeBab(SagaDoBuu.Molde) is { Fase: FaseDoChefe.ACaminho } eb && Corpo(eb) == null;
-		AfirmarBab("K2. **...E OS DIAS OS TRAZEM, E O BOO ESPERA A QUEDA**: no segundo dia ninguem; no terceiro o Pui Pui e o Dabura estao no mundo -- e o Boo, que "
-				   + "no save vinha pelos dias, continua a caminho (agora ele vem pela queda do Dabura, que o estado passou a ter)",
-				   noSegundo && vieram && booEspera && est.Fase == FaseDaSaga.EmCurso,
-				   $"segundo dia: {noSegundo}; {string.Join(" | ", est.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))}; saga {est.Fase}");
+		bool esperam = est.Chefes.Count == 4 && est.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho && !c.ChegadaArmada);
+		AfirmarBab("K2. No segundo dia nada. No terceiro a nave abre para Pui Pui, sem antecipar as outras entradas nem o Boo",
+			noSegundo && esperam && est.Fase == FaseDaSaga.EmCurso && EtapaDaNave422() == "pui_pui" && ChefesNoMundo().Count == 0);
 
 		// ---- K3/K4. o Boo ja no mundo ----
 		ZerarBab();
@@ -1571,13 +1530,14 @@ public partial class GameServer
 		est.Chefes.Add(doBoo);
 		_sagasPorRetomar = true;
 		TickDasSagas();
-		bool consumidos = est.Chefes.Count == 3 && est.Chefes[0] is { Molde: "pui_pui", Fase: FaseDoChefe.Consumido }
-						  && est.Chefes[1] is { Molde: "dabura", Fase: FaseDoChefe.Consumido } && est.Chefes[2] is { Molde: SagaDoBuu.Molde, Fase: FaseDoChefe.NoMundo };
-		bool foraDoInferno = !ViloesDoInferno.Candidatos(_cadeia, _sagas).Exists(x => x.Ficha.Molde is "pui_pui" or "dabura");
+		bool consumidos = est.Chefes.Count == 4 && est.Chefes[0] is { Molde: "pui_pui", Fase: FaseDoChefe.Consumido }
+						  && est.Chefes[1] is { Molde: "yakon", Fase: FaseDoChefe.Consumido }
+						  && est.Chefes[2] is { Molde: "dabura", Fase: FaseDoChefe.Consumido }
+						  && est.Chefes[3] is { Molde: SagaDoBuu.Molde, Fase: FaseDoChefe.NoMundo };
+		bool foraDoInferno = !ViloesDoInferno.Candidatos(_cadeia, _sagas).Exists(x => x.Ficha.Molde is "pui_pui" or "yakon" or "dabura");
 		bool semNave = !est.TemNave && NaveDaSagaDeTeste(EloDaBancadaBabidi) == null && NavesNoChaoBab().Count == 0;
 		ServerPlayer? booDeVolta = Corpo(doBoo);
-		AfirmarBab("K3. **O SAVE DE ANTES, COM O BOO JA NO MUNDO, GANHA OS DOIS CONSUMIDOS**: o elo em curso so com o `majin_boo` no mundo; depois do boot o Boo "
-				   + "volta, e o Pui Pui e o Dabura entram no estado como consumidos -- nao vem, nao sao candidatos a vilao do Inferno --, sem nave nova",
+		AfirmarBab("K3. Se o Boo ja estava no mundo, os tres anteriores ficam consumidos sem entrar no Inferno ou gerar outra nave",
 				   consumidos && foraDoInferno && semNave && booDeVolta != null,
 				   $"{string.Join(" | ", est.Chefes.Select(c => $"{c.Molde} {c.Fase}"))}; fora do Inferno {foraDoInferno}; sem nave {semNave}; o Boo voltou "
 				   + $"{booDeVolta != null}");
@@ -1620,14 +1580,75 @@ public partial class GameServer
 		string ordemDoDado = string.Join(",", deNamek.Chefes.Select(c => c.Molde)), ordemDoEstado = string.Join(",", namek.Chefes.Select(c => c.Molde));
 		AfirmarBab("K6. **...E O SAVE DE NAMEK DE ANTES DO PEDIDO 230 TAMBEM**: o elo contando so com o Freeza (2 dias), que passou a vir pela queda do Ginyu -- "
 				   + "no primeiro tique depois do boot o estado tem os chefes do dado, na ordem dele, todos a caminho, o Cui com os 2 dias que faltavam; "
-				   + "sem nave (a saga de Namek nao tem)",
+				   + "sem antecipar a nave do Freeza nem criar a do Babidi",
 				   deNamek.Chefes.Length > 1 && ordemDoEstado == ordemDoDado && namek.Chefes.TrueForAll(c => c.Fase == FaseDoChefe.ACaminho)
 				   && namek.Chefes.Find(c => c.Molde == "cui") is { DiasRestantes: 2 } && namek.Fase == FaseDaSaga.Contando && !namek.TemNave
+				   && NaveDoEloNoMundo(deNamek) == null
 				   && NavesNoChaoBab().Count == 0 && ChefesNoMundo().Count == 0,
 				   $"o dado: {ordemDoDado}; o estado: {string.Join(" | ", namek.Chefes.Select(c => $"{c.Molde} {c.Fase} {c.DiasRestantes}d"))}; saga {namek.Fase}");
 	}
 
 	// =====================================================================
+	// (2026-12-17, o pedido 421) O formato do save imediatamente anterior ja trazia o Pui Pui, o Dabura e o Boo.
+	private void OSaveDaNave421(ServerPlayer pl, EloDaSaga elo)
+	{
+		void Antes(FaseDoChefe pui, FaseDoChefe dabura)
+		{
+			ZerarBab();
+			ResetarComOMarcoBab(pl, elo);
+			var est = Elo(EloDaBancadaBabidi);
+			est.Chefes.RemoveAll(c => c.Molde == "yakon");
+			est.Fase = pui == FaseDoChefe.ACaminho ? FaseDaSaga.Contando : FaseDaSaga.EmCurso;
+			foreach (var c in est.Chefes)
+			{
+				c.Fase = c.Molde switch { "pui_pui" => pui, "dabura" => dabura, _ => FaseDoChefe.ACaminho };
+				c.DiasRestantes = c.Molde == SagaDoBuu.Molde || c.Fase != FaseDoChefe.ACaminho ? 0 : 3;
+			}
+		}
+		bool Retomar()
+		{
+			bool limpo = ReiniciarBab();
+			TickDasSagas();
+			return limpo;
+		}
+		ServerPlayer? Vivo(string molde) => ChefeBab(molde) is { Fase: FaseDoChefe.NoMundo } c ? Corpo(c) : null;
+		bool Luta(string molde) => Vivo(molde) is { } npc && !ObservandoDeTeste(npc.Id) && !npc.Combate.NaoSeFere;
+		Antes(FaseDoChefe.ACaminho, FaseDoChefe.ACaminho);
+		bool contou = Retomar() && ChefeBab("yakon") is { Fase: FaseDoChefe.ACaminho, DiasRestantes: 3 };
+		AvancarUmDia();
+		AvancarUmDia();
+		bool esperou = ChefesNoMundo().Count == 0 && ChefeBab("yakon") is { DiasRestantes: 1 } && EtapaDaNave422() == "";
+		AvancarUmDia();
+		AfirmarBab("K7. Na contagem antiga o Yakon acompanha o Pui Pui. Ao fim do prazo, so Pui Pui fica disponivel",
+			contou && esperou && ChefesNoMundo().Count == 0 && EtapaDaNave422() == "pui_pui" && ChamarChefe422("yakon") == null);
+
+		Antes(FaseDoChefe.NoMundo, FaseDoChefe.NoMundo);
+		bool entrou = Retomar() && EtapaDaNave422() == "pui_pui" && ChefesNoMundo().Count == 0 && ChamarChefe422("pui_pui") != null;
+		AfirmarBab("K8. Se Pui Pui lutava com Dabura observando, os dois esperam na nave. O primeiro chamado e na arena correta",
+			entrou && Luta("pui_pui") && Vivo("pui_pui")!.Zone.Equals(Arenas422.Zona(false)) && Vivo("dabura") == null && ChefeBab("yakon")?.Bps is [3e9]);
+
+		if (Vivo("pui_pui") is { } p) DerrubarSy(p, pl);
+		bool lutava = ChamarChefe422("yakon") != null && Luta("yakon") && Vivo("dabura") == null;
+		bool voltou = Retomar();
+		AfirmarBab("K9. Outro reinicio no combate contra Yakon preserva o progresso e nao duplica o chefe",
+			lutava && voltou && EtapaDaNave422() == "yakon" && ChefesNoMundo().Count == 0 && ChamarChefe422("yakon") != null
+			&& Luta("yakon") && Vivo("dabura") == null && Vivo("pui_pui") == null
+			&& Elo(EloDaBancadaBabidi).Chefes.Count(c => c.Molde == "yakon") == 1 && ChefesNoMundo().Count(c => c.Papel?.Molde.Id == "yakon") == 1);
+
+		Antes(FaseDoChefe.Derrotado, FaseDoChefe.NoMundo);
+		bool direto = Retomar();
+		AfirmarBab("K10. Se Dabura ja lutava, nao volta uma etapa e nao cria um Yakon derrotado para o Inferno",
+			direto && ChefeBab("yakon") is { Fase: FaseDoChefe.Consumido } && Luta("dabura") && Vivo("yakon") == null
+			&& !ViloesDoInferno.Candidatos(_cadeia, _sagas).Exists(x => x.Ficha.Molde == "yakon"));
+
+		Antes(FaseDoChefe.Derrotado, FaseDoChefe.Derrotado);
+		var vencida = Elo(EloDaBancadaBabidi);
+		vencida.Fase = FaseDaSaga.Vencida;
+		vencida.Chefes.ForEach(c => c.Fase = FaseDoChefe.Derrotado);
+		AfirmarBab("K11. Uma saga vencida antes da atualizacao continua encerrada sem alterar o historico",
+			Retomar() && Elo(EloDaBancadaBabidi).Fase == FaseDaSaga.Vencida && ChefeBab("yakon") == null && ChefesNoMundo().Count == 0);
+	}
+
 	// M. OS TEXTOS EM INGLES
 	// =====================================================================
 	private void OsTextosDoBabidiEmIngles(EloDaSaga elo)
@@ -1636,12 +1657,16 @@ public partial class GameServer
 		var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(json);
 		ChefeDaSaga? fp = Array.Find(elo.Chefes, c => c.Molde == "pui_pui"), fd = Array.Find(elo.Chefes, c => c.Molde == "dabura");
 
+		ChefeDaSaga? fy = Array.Find(elo.Chefes, c => c.Molde == "yakon");
 		// o que o jogador le (o texto como sai) e a linha dele no dicionario (o molde: o numero de dias vira `{0}`)
 		var novas = new List<(string Nome, string Dito, string Linha)>
 		{
 			("o aviso do marco", elo.AnuncioDoMarco.Replace("{dias}", "7"), elo.AnuncioDoMarco.Replace("{dias}", "{0}")),
+			("a abertura da nave", PortaDoBabidi422, PortaDoBabidi422),
 			("a chegada do Pui Pui", fp?.AnuncioDaChegada ?? "", fp?.AnuncioDaChegada ?? ""),
 			("a queda do Pui Pui", fp?.AnuncioDaQueda ?? "", fp?.AnuncioDaQueda ?? ""),
+			("a entrada do Yakon", fy?.AnuncioAoEntrarNaLuta ?? "", fy?.AnuncioAoEntrarNaLuta ?? ""),
+			("a queda do Yakon", fy?.AnuncioDaQueda ?? "", fy?.AnuncioDaQueda ?? ""),
 			("a entrada do Dabura", fd?.AnuncioAoEntrarNaLuta ?? "", fd?.AnuncioAoEntrarNaLuta ?? ""),
 			("a queda do Dabura", fd?.AnuncioDaQueda ?? "", fd?.AnuncioDaQueda ?? ""),
 			("o Babidi que aparece", SagaDoBuu.FraseDoBabidi, SagaDoBuu.FraseDoBabidi),
@@ -1661,9 +1686,9 @@ public partial class GameServer
 
 		List<string> semIngles = [.. novas.Where(t => t.Dito.Length == 0 || ingles.Traduzir(t.Dito) == t.Dito).Select(t => t.Nome)];
 		AfirmarBab("M1. **TUDO O QUE A SAGA PASSOU A DIZER TEM INGLES**: pelo tradutor do jogo, com o dicionario do disco -- o aviso do marco (com o numero de dias), a "
-				   + "chegada e a queda do Pui Pui, a entrada e a queda do Dabura, as duas frases do Babidi, a recusa da absorcao do Boo (o pedido "
+				   + "chegada e a queda do Pui Pui, as entradas e quedas de Yakon e Dabura, as falas do Babidi, a recusa da absorcao do Boo (o pedido "
 				   + "232j), a de todo chefe com forma por vir (o 232k, com o nome dele no lugar do `{0}`) e o nome (e a descricao) da nave",
-				   novas.Count >= 10 && semIngles.Count == 0, semIngles.Count == 0 ? $"{novas.Count} textos" : "sem ingles: " + string.Join(" | ", semIngles));
+				   novas.Count >= 12 && semIngles.Count == 0, semIngles.Count == 0 ? $"{novas.Count} textos" : "sem ingles: " + string.Join(" | ", semIngles));
 
 		List<string> semLinha = [.. novas.Where(t => t.Linha.Length == 0 || !linhas.Contains(t.Linha)).Select(t => t.Nome)];
 		AfirmarBab("M2. **...CADA UM COM A LINHA DELE NO DICIONARIO**: a frase inteira e chave do `lingua-en.json` (o aviso do marco, com `{0}` no lugar dos dias) -- "

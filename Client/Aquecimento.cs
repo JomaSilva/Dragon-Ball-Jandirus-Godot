@@ -160,20 +160,10 @@ public partial class Aquecimento : Node
 		"res://Assets/Shaders/Impacto.gdshader",
 		"res://Assets/Sprites/Misc/effects/attackspark.tres",
 
-		// AS CHAPAS DO BONECO DE VIDA. Sao 10 folhas, e todas caem no mesmo quadro em que o `Hud`
-		// e montado -- ou seja, no quadro do corpo. Ver `BodyDoll.Quadro`.
-		"res://Assets/Sprites/Misc/HUD/health_hud.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_base.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_head.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_torso.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_abdomen.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_reproductive_organs.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_leftarm.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_rightarm.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_leftleg.tres",
-		"res://Assets/Sprites/Misc/HUD/health_hud_rightleg.tres",
+		// (2026-12-18, o pedido 437) Mascaras da mira e dos ferimentos.
+		Silhueta.Arte,
 
-		// as barras do HUD, pelo mesmo motivo das chapas
+		// as barras do HUD
 		"res://Assets/Sprites/Misc/HUD/KiBar.tres",
 		"res://Assets/Sprites/Misc/HUD/StaBar.tres",
 		"res://Assets/Sprites/Misc/HUD/GKiBar.tres",

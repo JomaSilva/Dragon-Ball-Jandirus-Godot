@@ -128,7 +128,13 @@ public sealed class PintorDePedacos
 	/// <summary>Os que ainda faltam terminar, do mais perto da camera pro mais longe.</summary>
 	private readonly List<Vector2I> _fila = [];
 
-	private Rect2I _ultimoQuerido = new(0, 0, -1, -1);
+	// (2026-12-18, o pedido 447) A mesma pagina alimenta as duas vistas. O periodo usa tiles, pois a ultima pagina pode ser parcial.
+	private readonly Vector2I _periodo447;
+	private Vector2 _repeticao447;
+	internal Vector2 Repeticao447 => _repeticao447;
+	internal event Action? Margem447;
+	private readonly Rect2I[] _ultimos447 = new Rect2I[9];
+	private int _quantos447 = -1;
 
 	/// <summary>Centro imposto de fora, so durante o <see cref="Urgente"/>. Ver la o porque.</summary>
 	private Vector2? _centroForcado;
@@ -142,10 +148,11 @@ public sealed class PintorDePedacos
 	/// <summary>Tiles por lado de um pedaco -- o da fonte.</summary>
 	public int Lado => _fonte.Lado;
 
-	public PintorDePedacos(Node2D dono, IFonte fonte)
+	public PintorDePedacos(Node2D dono, IFonte fonte, Vector2I periodo447 = default)
 	{
 		_dono = dono;
 		_fonte = fonte;
+		_periodo447 = periodo447;
 	}
 
 	/// <summary>Quantos pedacos estao montados agora. So pro diagnostico provar que nao cresce.</summary>
@@ -188,7 +195,7 @@ public sealed class PintorDePedacos
 		foreach (Vector2I p in _pintados.Keys) _fonte.Apagar(p.X, p.Y);
 		_pintados.Clear();
 		_fila.Clear();
-		_ultimoQuerido = new Rect2I(0, 0, -1, -1);
+		_quantos447 = -1;
 	}
 
 	// =====================================================================
@@ -196,17 +203,26 @@ public sealed class PintorDePedacos
 	// =====================================================================
 	private void Reenfileirar()
 	{
-		Rect2I quer = PedacosPerto(FolgaDeCarga);
-		if (quer == _ultimoQuerido) return;
-		_ultimoQuerido = quer;
+		// (2026-12-18, o pedido 447) O canto pode pegar quatro faixas. A guarda maior evita desmontar o lado que acabou de passar.
+		Span<Rect2I> pedidos = stackalloc Rect2I[9];
+		int n = PedacosPerto(FolgaDeCarga, pedidos);
+		if (n == _quantos447 && pedidos[..n].SequenceEqual(_ultimos447.AsSpan(0, n))) return;
+		_quantos447 = n;
+		pedidos[..n].CopyTo(_ultimos447);
 
-		Rect2I guarda = PedacosPerto(FolgaDeDescarte);
+		Span<Rect2I> guarda = stackalloc Rect2I[9];
+		int mantidos = PedacosPerto(FolgaDeDescarte, guarda);
 
 		// SAI QUEM FICOU LONGE. Percorrer a lista de tras pra frente e o que deixa remover no
 		// meio do laco sem pular ninguem.
 		var longe = new List<Vector2I>();
 		foreach (Vector2I p in _pintados.Keys)
-			if (!guarda.HasPoint(p)) longe.Add(p);
+		{
+			bool manter = false;
+			for (int i = 0; i < mantidos; i++)
+				if (guarda[i].HasPoint(p)) { manter = true; break; }
+			if (!manter) longe.Add(p);
+		}
 		foreach (Vector2I p in longe)
 		{
 			_fonte.Apagar(p.X, p.Y);
@@ -220,15 +236,16 @@ public sealed class PintorDePedacos
 		if (longe.Count > 0)
 			GD.Print($"[pedacos] soltei {longe.Count}, ficam {_pintados.Count}");
 
-		for (int cy = quer.Position.Y; cy < quer.End.Y; cy++)
-			for (int cx = quer.Position.X; cx < quer.End.X; cx++)
-			{
-				var p = new Vector2I(cx, cy);
-				int total = _fonte.Celulas(cx, cy);
-				if (total == 0) { _pintados.TryAdd(p, 0); continue; }
-				if (_pintados.TryGetValue(p, out int feitas) && feitas >= total) continue;
-				if (!_fila.Contains(p)) _fila.Add(p);
-			}
+		foreach (var quer in pedidos[..n])
+			for (int cy = quer.Position.Y; cy < quer.End.Y; cy++)
+				for (int cx = quer.Position.X; cx < quer.End.X; cx++)
+				{
+					var p = new Vector2I(cx, cy);
+					int total = _fonte.Celulas(cx, cy);
+					if (total == 0) { _pintados.TryAdd(p, 0); continue; }
+					if (_pintados.TryGetValue(p, out int feitas) && feitas >= total) continue;
+					if (!_fila.Contains(p)) _fila.Add(p);
+				}
 
 		// O MAIS PERTO PRIMEIRO. Quando dois pedacos entram juntos (uma quina de tela), o que
 		// esta debaixo do jogador tem que chegar antes do que esta na diagonal.
@@ -236,8 +253,17 @@ public sealed class PintorDePedacos
 		_fila.Sort((a, b) => Longe(a, centro) - Longe(b, centro));
 	}
 
-	private static int Longe(Vector2I p, Vector2I centro) =>
-		Math.Abs(p.X - centro.X) + Math.Abs(p.Y - centro.Y);
+	// (2026-12-18, o pedido 447) A vizinha da ultima coluna e a primeira. Priorizar primeiro a parte da tela que ja se ve.
+	private int Longe(Vector2I p, Vector2I centro)
+	{
+		int dx = Math.Abs(p.X - centro.X), dy = Math.Abs(p.Y - centro.Y);
+		if (_periodo447.X > 0 && _periodo447.Y > 0)
+		{
+			dx = Math.Min(dx, Math.Abs((_periodo447.X + Lado - 1) / Lado - dx));
+			dy = Math.Min(dy, Math.Abs((_periodo447.Y + Lado - 1) / Lado - dy));
+		}
+		return dx + dy;
+	}
 
 	private void Trabalhar(ulong orcamento)
 	{
@@ -250,7 +276,8 @@ public sealed class PintorDePedacos
 
 			// FATIA GROSSA O BASTANTE PRA NAO OLHAR O RELOGIO A CADA CELULA, fina o bastante pra
 			// nao estourar o orcamento por muito: 512 celulas custam ~1,4 ms.
-			int passo = orcamento == ulong.MaxValue ? int.MaxValue : 512;
+			// (2026-12-18, o pedido 447) O urgente pode retomar um pedaco em cache. A soma de feitas e passo tem de caber no int.
+			int passo = orcamento == ulong.MaxValue ? total - feitas : 512;
 			feitas += _fonte.Pintar(p.X, p.Y, feitas, passo);
 			_pintados[p] = feitas;
 
@@ -285,7 +312,7 @@ public sealed class PintorDePedacos
 	}
 
 	/// <summary>Os pedacos que a tela alcanca com <paramref name="folga"/> tiles de sobra, cortados pela faixa do mapa.</summary>
-	private Rect2I PedacosPerto(int folga)
+	private int PedacosPerto(int folga, Span<Rect2I> saida)
 	{
 		Camera2D? cam = _dono.GetViewport()?.GetCamera2D();
 		Vector2 tela = _dono.GetViewportRect().Size;
@@ -295,6 +322,39 @@ public sealed class PintorDePedacos
 		float meiaX = tela.X * 0.5f + folga * Tile;
 		float meiaY = tela.Y * 0.5f + folga * Tile;
 
+		// (2026-12-18, o pedido 447) Trazer a camera para a margem oposta antes de recortar, sem arredondar o mapa a 64.
+		if (_periodo447.X <= 0 || _periodo447.Y <= 0)
+		{
+			saida[0] = Recortar447(centro, meiaX, meiaY);
+			return 1;
+		}
+
+		int largura = _periodo447.X * Tile, altura = _periodo447.Y * Tile;
+		int x0 = centro.X + meiaX >= largura ? -1 : 0, x1 = centro.X - meiaX < 0 ? 1 : 0;
+		int y0 = centro.Y + meiaY >= altura ? -1 : 0, y1 = centro.Y - meiaY < 0 ? 1 : 0;
+		if (folga == FolgaDeCarga)
+		{
+			// Repetir no desenho, sem duplicar a logica, os objetos ou os dados dos tiles. Dois repetidores dao uma copia de cada lado.
+			Vector2 passo = new(x0 != x1 ? largura : 0, y0 != y1 ? altura : 0);
+			if (_repeticao447 != passo)
+			{
+				_repeticao447 = passo;
+				Margem447?.Invoke();
+				RenderingServer.CanvasSetItemRepeat(_dono.GetCanvasItem(), passo, passo == Vector2.Zero ? 0 : 2);
+			}
+		}
+		int n = 0;
+		for (int y = y0; y <= y1; y++)
+			for (int x = x0; x <= x1; x++)
+			{
+				Rect2I faixa = Recortar447(centro + new Vector2(x * largura, y * altura), meiaX, meiaY);
+				if (faixa.Size.X > 0 && faixa.Size.Y > 0) saida[n++] = faixa;
+			}
+		return n;
+	}
+
+	private Rect2I Recortar447(Vector2 centro, float meiaX, float meiaY)
+	{
 		int lado = _fonte.Lado * Tile;
 		int x0 = Mathf.FloorToInt((centro.X - meiaX) / lado);
 		int y0 = Mathf.FloorToInt((centro.Y - meiaY) / lado);

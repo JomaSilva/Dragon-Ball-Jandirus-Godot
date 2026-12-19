@@ -40,6 +40,7 @@ public partial class EsferaDesenhada : Node2D
 
 	/// <summary>A escala do dragao. O Shenlong vermelho desce pra altura do Shenron de hoje.</summary>
 	public static float EscalaDoDragao(string folha) =>
+		folha == "porunga" ? 2f : // (2026-12-18, o pedido 429) 174 px na folha, 348 no mundo.
 		folha == EsferasNegras.Dragao && !ShenlongSemEscalaDeTeste ? EsferasNegras.EscalaDoShenlong : 1f;
 
 	/// <summary>
@@ -47,7 +48,7 @@ public partial class EsferaDesenhada : Node2D
 	/// As quatro folhas ja existem no repo e foram conferidas na Fase 0:
 	///   * `Misc/Dragonballs.tres` -- oito animacoes, "1".."7" e "inactive", 32x32 (o set da Terra);
 	///   * `Misc/dragonball.tres` -- as mesmas oito (o set de Namek, `dragonball.dmi` no DM);
-	///   * `Character Icons/Dragon.tres` -- "porunga" e "shenron", 256x353;
+	///   * Dragon.tres para o Shenron, Saga429/porunga.tres para o Porunga;
 	///   * `Misc/DragonStatue.tres` -- a estatua, 32x32.
 	///
 	/// (2026-10-19) As duas da ESFERA passaram pro Core (`EsferaNaMochila.ArteDaEsfera`): a esfera carregada aparece na mochila,
@@ -66,8 +67,8 @@ public partial class EsferaDesenhada : Node2D
 
 		Protocol.CoisaDeEsfera.Dragao => folha == EsferasNegras.Dragao
 			? (EsferasNegras.ArteDoShenlong, EsferasNegras.Dragao)
-			: ("res://Assets/Sprites/Character Icons/Dragon.tres",
-			   folha == "porunga" ? "porunga" : "shenron"),
+			: folha == "porunga" ? ("res://Assets/Sprites/Saga429/porunga.tres", "porunga")
+			: ("res://Assets/Sprites/Character Icons/Dragon.tres", "shenron"),
 
 		_ => (EsferaNaMochila.ArteDaFolha(folha),
 			  folha == EsferasNegras.Folha

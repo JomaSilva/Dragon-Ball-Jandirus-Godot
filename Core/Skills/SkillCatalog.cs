@@ -385,6 +385,13 @@ public sealed class SkillCatalog
 		TransmissaoEmNiveis.Aplicar(cat);
 		// ...E O BLOQUEIO DE TELEPORTE, a skill do port no tier 2 da Magia (dono, 2026-10-29, o pedido 158).
 		BloqueioDeTeleporte.Aplicar(cat);
+		Treino417.Aplicar(cat);
+		// (2026-12-16, o pedido 402) O jogador ainda compra Ki Unlocked. Sem custo fixo, o tier 0 cobraria um marco.
+		if (cat.Get(DegrausDoPort.SkillDoKi) is { } raizDoKi)
+		{
+			raizDoKi.Custo = 0;
+			raizDoKi.CustoFixo = true;
+		}
 		return cat;
 	}
 

@@ -444,6 +444,10 @@ public static class CatalogoDeItens
 	/// </summary>
 	public static ItemDef? Get(string id)
 	{
+		// (2026-12-16, o pedido 417) Preserva o slot e o identificador antigo com canal e assinatura, sem acoes ou conversao monetaria.
+		if (TechDeBolso.Base(id) == Tech.Teleporte.Relogio)
+			return new ItemDef(id, "Relógio de lembrança", "O relógio de teleporte foi aposentado. Esta lembrança não tem funções.",
+				"res://Assets/Sprites/Misc/Objects/Technology/Transporter Watch.tres", "", Empilhavel: false);
 		// (2026-10-18) OS PESOS TEM ESTADO NO ID -- o de fabrica tambem passa por aqui, pra ter o maximo no nome como os outros. Ver `PesoDeTreino`.
 		if (PesoDeTreino.Ler(id) is not null && Tudo.TryGetValue(Pesos, out ItemDef? dosPesos)) return PesoDeTreino.Ficha(id, dosPesos);
 

@@ -218,6 +218,9 @@ public partial class RemotePlayer : Node2D
 		OuvirODecolar(voando);
 		var alvo = new Vector2(pos.X, pos.Y);
 		Vector2 ultima = _linha.Count > 0 ? _linha[^1].Pos : alvo;
+		// (2026-12-18, o pedido 447) Desenrolar as amostras ANTES de testar salto e interpolar. Preservar teleportes reais.
+		if (_linha.Count != 0 && World.Instancia is { Mapa447: not null } mundo && IsInsideTree())
+			alvo = mundo.Perto447(ultima, alvo);
 		_facing = facing;
 		_moving = moving;
 		_correndo = correndo;
@@ -760,7 +763,11 @@ public partial class RemotePlayer : Node2D
 	/// partir da linha do tempo, entao arredondar aqui nao acumula erro nenhum.
 	/// ==========================================================================================
 	/// </summary>
-	private void Desenhar(Vector2 onde) => Position = LocalPlayer.NoPontoDaGrade(onde, World.GradeDeDesenho);
+	private void Desenhar(Vector2 onde)
+	{
+		if (World.Instancia is { Mapa447: not null, PosicaoLocal: { } eu } mundo && IsInsideTree()) onde = mundo.Perto447(eu, onde);
+		Position = LocalPlayer.NoPontoDaGrade(onde, World.GradeDeDesenho);
+	}
 }
 
 /// <summary>

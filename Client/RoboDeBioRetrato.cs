@@ -196,8 +196,14 @@ public partial class RoboDeBioRetrato : Node
 
 	private void Anotar(string s) { _linhas.Add(s); GD.Print("[bio-foto] " + s); }
 
+	// (2026-12-18, o pedido 448) A escada avanca um dia por segundo. A nuvem do dia seguinte mudava ate as duas fotos da mesma pose.
+	private bool _luzAnterior;
+	public override void _ExitTree() => Iluminacao.MeioDiaDeTeste = _luzAnterior;
+
 	public override void _Ready()
 	{
+		_luzAnterior = Iluminacao.MeioDiaDeTeste;
+		Iluminacao.MeioDiaDeTeste = true;
 		if (GameClient.Instance is not { } cli) return;
 
 		// ============================ O `PeerLook` E COMO ELA ACHA O CORPO CERTO ============================

@@ -501,6 +501,20 @@ public sealed partial class GameServer
 				return e;
 			}
 
+			// (2026-12-15, o pedido 401) Sem a lista de conhecidos, vale a mesma recusa da linha pessoal.
+			if (RecusaDoDesejo417(pl.Ficha, d.Id) is { } bloqueio417)
+			{
+				e.Pode = false;
+				e.Motivo = bloqueio417;
+				return e;
+			}
+			if (d.Id == "tecnologia" && RecusaDaTecnologia(pl) is { } semGanho)
+			{
+				e.Pode = false;
+				e.Motivo = semGanho;
+				return e;
+			}
+
 			if (d.Id == "marcos" && JaPediuMarcos(pl))
 			{
 				e.Pode = false;
@@ -731,16 +745,17 @@ public sealed partial class GameServer
 			// (o sangue nao barra aqui: o pedido ja passou pelo portao do pedinte quando foi registrado)
 			List<DesejoDef> doPedinte = [.. Desejos.MenuDoSuper(EhKaioshinDoCorpo(pl), haProcuracao: true, sangueSaiyajin: 100)];
 			DesejoDef? registrado = doPedinte.Find(d => d.Id == _pedidoDoBenef);
-			bool pedinteNoMundo = Pessoas.Any(p => string.Equals(p.Assinatura, _benefSig, StringComparison.Ordinal));
+			ServerPlayer? pedinte = Pessoas.FirstOrDefault(p => string.Equals(p.Assinatura, _benefSig, StringComparison.Ordinal));
 
 			// AS RECUSAS DO `ChamarOSuperShenron`, na ordem em que ele as da.
 			string motivo = !emCondicoes ? "Você não está em condições de chamar coisa nenhuma."
 						  : !diante ? vaAteUma
 						  : SupersDescansam() ? string.Format(SuperEsferas.FraseDoDescansoNaJanela, HorasDoDescanso())   // (o pedido 360)
 						  : !falo ? "Você não fala a Língua dos Deuses."
-						  : !pedinteNoMundo ? $"{_benefNome} precisa estar no mundo para receber o desejo."
+						  : pedinte == null ? $"{_benefNome} precisa estar no mundo para receber o desejo."
 						  : _pedidoDoBenef.Length == 0 ? $"{_benefNome} ainda não disse o que pedir. Só ele(a) escolhe."
 						  : registrado == null ? $"O pedido registrado não é dos que o Super Shenlong atende agora: {_benefNome} precisa escolher outro."
+						  : registrado.Id == "tecnologia" ? RecusaDaTecnologiaDoSuper(pedinte, _alvoDoPedido) ?? ""
 						  : "";
 
 			m.DePe = motivo.Length == 0;

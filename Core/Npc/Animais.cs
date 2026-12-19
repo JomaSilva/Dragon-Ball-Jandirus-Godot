@@ -89,17 +89,18 @@ public static class Animais
 	private const string PastaDasFolhas = "res://Assets/Sprites/DU/Mobs/";
 
 	/// <summary>
-	/// AS FOLHAS DE BICHO QUE O JOGO JA TEM (`Assets/Sprites/DU/Mobs/`, convertidas dos `.dmi`). O INDICE desta
+	/// AS FOLHAS DE BICHO QUE O JOGO JA TEM (convertidas dos `.dmi`). O INDICE desta
 	/// lista e o que viaja na aparencia (`Appearance.Corpo`), exatamente como o degrau do bio-androide: o
 	/// servidor escreve o numero e o cliente abre a mesma lista. Por isso folha nova entra NO FIM.
 	///
-	/// Todas sao 32x32 com `walk_*` nas quatro direcoes; as que nao tem pose de ataque nem de nocaute caem na
+	/// Todas tem `walk_*` nas quatro direcoes; as que nao tem pose de ataque nem de nocaute caem na
 	/// caminhada (a escada do `CharacterVisual.Escolher`), e o bicho abatido deita pela rotacao do corpo.
 	/// </summary>
 	public static readonly string[] Folhas =
 	[
 		"Wolf", "Animal Lion", "Animal DinoBird", "Animal Bat",
 		"Animal Cow", "Animal Chicken", "Animal, Frog", "NPC Sheep", "Turtle",
+		"TRex", "Triceratops",
 	];
 
 	/// <summary>O indice de uma folha pelo nome, ou -1 quando ela nao esta na lista.</summary>
@@ -107,8 +108,33 @@ public static class Animais
 		Array.FindIndex(Folhas, f => string.Equals(f, nome, StringComparison.OrdinalIgnoreCase));
 
 	/// <summary>O `res://` da folha deste indice. Indice fora da lista cai na primeira: desenhar o bicho errado e melhor que nao desenhar nada.</summary>
-	public static string CaminhoDaFolha(int indice) =>
-		PastaDasFolhas + Folhas[indice >= 0 && indice < Folhas.Length ? indice : 0] + ".tres";
+	public static string CaminhoDaFolha(int indice)
+	{
+		string folha = Folhas[indice >= 0 && indice < Folhas.Length ? indice : 0];
+		return folha switch
+		{
+			"TRex" => FolhaDoTRex429,
+			"Triceratops" => FolhaDoTriceratops429,
+			_ => PastaDasFolhas + folha + ".tres",
+		};
+	}
+
+	// (2026-12-18, o pedido 429) Cada pose junta os quatro cantos do DMI em um quadro de 64. Os creditos ficam fora da caminhada.
+	public const string FolhaDoTRex429 = "res://Assets/Sprites/Saga429/TRex.tres";
+	public const string FolhaDoTriceratops429 = "res://Assets/Sprites/Saga429/Triceratops.tres";
+
+	// (2026-12-18, o pedido 429) A mesma orbita sempre tem a mesma fauna, mesmo depois de um batismo.
+	// O Planeta pre-historico e uma expedicao. O DinoBird antigo continua sendo parte da fauna comum.
+	public static bool ExpedicaoPreHistorica429(ZoneKey zona) =>
+		zona.Kind == ZoneKey.KindInterior && zona.Name == AtlasDeAventura412.Nome(12);
+
+	public static bool PlanetaComDinos429(ZoneKey zona) => zona.Kind switch
+	{
+		ZoneKey.KindPremade => string.Equals(zona.Name, "Earth", StringComparison.OrdinalIgnoreCase),
+		ZoneKey.KindProcedural => !Espaco.EhEspaco(zona) && zona.Name is not (Yardrat.Nome or Sistemas.NomeDeVampa)
+			&& Espaco.Misturar(zona.Seed, Espaco.Hash64("fauna pre-historica"), 0) % 10 == 0,
+		_ => false,
+	};
 
 	// =====================================================================
 	// 2. A FORCA
@@ -445,6 +471,8 @@ public static class Animais
 		["Animal, Frog"] = new(["Croac! Croac!", "Rebbit!"], ["Croooac...", "Coax..."]),
 		["NPC Sheep"] = new(["Bééééé!", "Mééé!"], ["Bééé...", "Mééh..."]),
 		["Turtle"] = new(["Hsssss!", "Fssss!"], ["Hsss...", "Fff..."]),
+		["TRex"] = new(["GRAAAAAUR!", "RROOOOAAAH!"], ["Grrrooh...", "Rrrauh..."]),
+		["Triceratops"] = new(["BRUUUM!", "Hruuuff!"], ["Hrnnn...", "Bruuuh..."]),
 	};
 
 	/// <summary>A voz de um bicho cuja folha nao esta na tabela (especie nova no `npcs.json`): bicho nenhum fala como gente.</summary>
@@ -453,7 +481,7 @@ public static class Animais
 	/// <summary>A voz da especie desta folha de sprite. Nunca nula: folha sem voz propria ganha a <see cref="VozQualquer"/>.</summary>
 	public static Ai.VozDeBicho VozDe(string folha) => Vozes.GetValueOrDefault(folha) ?? VozQualquer;
 
-	/// <summary>Esta folha tem voz PROPRIA na tabela? A bancada cobra as nove de <see cref="Folhas"/>.</summary>
+	/// <summary>Esta folha tem voz PROPRIA na tabela? A bancada cobra todas de <see cref="Folhas"/>.</summary>
 	public static bool TemVozPropria(string folha) => Vozes.ContainsKey(folha);
 
 	/// <summary>

@@ -65,7 +65,7 @@ public partial class GosmaDesenhada : Node2D
 	private void Pintar()
 	{
 		if (_gosma == null || GetParent()?.GetNodeOrNull<CharacterVisual>("Visual")?.CorpoParaOsPedacos() is not { } pele) return;
-		_gosma.Material = pele.Tinta;
+		_gosma.Material = CharacterVisual.TintaDosPedacos(pele.Tinta);
 		_gosma.SelfModulate = pele.Pele;
 		_pintada = true;
 	}

@@ -44,6 +44,7 @@ public partial class GameServer
 		}
 		string povo = g.Berco.Natal.Length > 0 ? g.Berco.Natal : g.Zone.Name;
 		if (_reputacao.TryGetValue(povo, out Dictionary<string, double>? livro)) livro.Remove(pl.Conta);
+		pl.Ficha.bpConquistado417 = 15_000;
 		MoveToZone(pl.Id, g.Zone, onde);
 		return true;
 	}

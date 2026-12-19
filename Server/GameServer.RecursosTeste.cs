@@ -1425,11 +1425,10 @@ public partial class GameServer
 	private void RcDoEnmaSoEmZeni(Func<ServerPlayer, string, int, Obra> noChao, Action tirarDoChao)
 	{
 		Interacoes.Acao[] doEnma = Interacoes.De(Alem.TipoDoEnma);
-		AfirmarRc("O ENMA SO EM ZENI (decisao do dono): o menu dele tem as cinco acoes (ouvir, a volta, as duas da v0.3.0 -- o passe e a reencarnacao -- e a corrida da Snake Way, de 2026-10-27), e NENHUMA carrega a palavra de uma moeda",
-				  doEnma.Select(a => a.Verbo).SequenceEqual(["enma_ouvir", "enma_reviver", "enma_passe", "enma_reencarnar", SnakeWay.Verbo])
-				  && doEnma[2].Rotulo.Contains("zeni", StringComparison.OrdinalIgnoreCase)
+		AfirmarRc("O Enma oferece a espera sem cobrar moeda nem vender passe",
+				  doEnma.Select(a => a.Verbo).SequenceEqual(["enma_ouvir", "enma_reviver", "enma_reencarnar", SnakeWay.Verbo])
 				  && doEnma.All(a => a.Arg.Length == 0 && !a.Rotulo.Contains(Recurso.PalavraDeRecursos, StringComparison.OrdinalIgnoreCase))
-				  && doEnma[1].Rotulo.Contains("zeni", StringComparison.OrdinalIgnoreCase),
+				  && doEnma[1].Rotulo.Contains("15 minutos"),
 				  string.Join(" | ", doEnma.Select(a => a.Rotulo)));
 
 		ServerPlayer morto = Forjar("rc: o morto na mesa do Enma", CorredorLivre(6), 1000);
@@ -1442,15 +1441,14 @@ public partial class GameServer
 			morto.Ficha.Recursos = 100 * preco;   // cem vezes o preco, em recursos
 
 			List<string> falas = Ouvir(() => Verbo(morto, "enma_reviver", Recurso.PalavraDeRecursos));
-			AfirmarRc("...e um morto com CEM vezes o preco em recursos e zero de zeni, pedindo \"em recursos\", NAO volta: o Enma pede o preco em zeni e nao toca nos recursos",
+			AfirmarRc("Nem um pedido em recursos compra tempo",
 					  morto.Ficha.dead && morto.Ficha.Recursos == 100 * preco && morto.Ficha.Zeni == 0
-					  && Disse(falas, "não tem como pagar") && Disse(falas, "zeni") && !Disse(falas, Recurso.PalavraDeRecursos), Ultimos(falas));
-
-			// A CONTRAPROVA: a recusa era da MOEDA. O mesmo morto, o mesmo pedido, com o preco em zeni.
+					  && Disse(falas, "15 minutos") && !Disse(falas, Recurso.PalavraDeRecursos), Ultimos(falas));
 			morto.Ficha.Zeni = preco;
+			morto.Alma417.EnmaEm = NowMs() - 1;
 			falas = Ouvir(() => Verbo(morto, "enma_reviver", Recurso.PalavraDeRecursos));
-			AfirmarRc("(contraprova) o MESMO morto, com o preco em ZENI, volta -- e o que sai e o zeni; os recursos seguem intactos",
-					  !morto.Ficha.dead && morto.Ficha.Zeni == 0 && morto.Ficha.Recursos == 100 * preco, Ultimos(falas));
+			AfirmarRc("Passado o prazo, as duas moedas ficam intactas",
+					  !morto.Ficha.dead && morto.Ficha.Zeni == preco && morto.Ficha.Recursos == 100 * preco, Ultimos(falas));
 		}
 		finally { tirarDoChao(); }
 	}

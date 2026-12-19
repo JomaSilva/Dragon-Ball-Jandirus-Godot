@@ -1187,8 +1187,7 @@ public sealed partial class GameServer
 	/// todo deveria ficar"*. Dois mortos de pe no INFERNO (onde ele estava), pelas portas de producao: o Zanzo Clash que abre e
 	/// SOBREVIVE ao tique (caia no seguinte), o preso que se debate e sente o aperto, o mestre que convida o aluno, a Danca que nao
 	/// recusa por "caido" e o estilo que rende -- cada um com o jogo de antes ao lado (`MortoComoCadaverDeTeste`). E a COLISAO: dois
-	/// mortos com o passe do Enma (o mesmo `MortoDePe`) num corredor de terra firme, o beam batendo na guarda de um igual -- o embate
-	/// de maos, que pedia a guarda que o morto nao erguia (o defeito injetado e o `MortoNaoBloqueiaDeTeste`).
+	/// (2026-12-16, o pedido 417) mortos no Outro Mundo. O defeito injetado impede a guarda do morto e o embate das maos.
 	/// </summary>
 	private void OMortoLutaComoOVivoV30()
 	{
@@ -1386,18 +1385,25 @@ public sealed partial class GameServer
 						   $"largou {noChaoDeAntes.Largou}; zeni {noChaoDeAntes.Zeni:0} | {noChaoDeAntes.Disse}");
 
 		// ---- (6) A COLISAO: o beam na guarda de um morto vira o embate das maos ----
-		(bool Embate, string Detalhe) RaioNaGuardaDoMorto()
+		(bool Embate, bool Guarda, bool Montado, string Detalhe) RaioNaGuardaDoMorto()
 		{
 			LimparEmbatesDaBancada();
-			Vec2 raia = CorredorDeTerraFirme(12);
+			// (2026-12-16, o pedido 417) A faixa no Outro Mundo nao depende da varredura ja consumida pelas familias da Terra.
+			ZoneKey ceu = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
+			if (MapaDaZonaOuCatalogo(ceu) is not { } mapa || AcharChaoDaVista(mapa, ceu, 13, -1, null) is not { } faixa)
+				throw new InvalidOperationException("Falta uma faixa de 13 celulas no Outro Mundo para o embate da guarda.");
+			Vec2 raia = mapa.CentroDaCelula(faixa.X, faixa.Y);
 			ServerPlayer atira = ForjarV2("Fantasma do beam", raia, 5_000);
 			ServerPlayer guarda = ForjarV2("Fantasma de guarda", raia + new Vec2(8 * T, 0), 5_000);
 			foreach (ServerPlayer p in new[] { atira, guarda })
 			{
+				MoveToZone(p.Id, ceu, p.Pos);
 				p.Ficha.dead = true;
+				p.Ficha.KO = false;
 				p.MorteJaViajou = true;
 				p.RelogioDaMorte = long.MaxValue;
-				p.Ficha.passe_do_enma_ate = NowMs() + 3_600_000;   // o passe do Enma: de pe entre os vivos (o mesmo `MortoDePe`)
+				p.Ficha.passe_do_enma_ate = 0;
+				p.Ficha.GravMastered = Math.Max(p.Ficha.GravMastered, Jandirus.Core.Stats.Esmagamento.Gravidade(p.Ficha));
 				p.Combate.Carencia = 0;
 				p.Ficha.Ki = p.Ficha.MaxKi;
 			}
@@ -1408,6 +1414,8 @@ public sealed partial class GameServer
 				guarda.Combate.Tick(Protocol.TickSeconds);
 			bool deGuarda = guarda.Combate.Bloqueando;
 			Canalizar(atira, "Ki_Wave", 10 * atira.Ficha.BaseDrain(), QueFereUmIgual(SemDeflexao(), atira, deGuarda: true));
+			bool montado = atira.Zone.Equals(ceu) && guarda.Zone.Equals(ceu) && !atira.EmVisita && !guarda.EmVisita
+				&& atira.MortoDePe && guarda.MortoDePe && _canais.ContainsKey(atira.Id);
 			bool embate = false;
 			for (int i = 0; i < 30 * 3 && !embate; i++)
 			{
@@ -1418,17 +1426,19 @@ public sealed partial class GameServer
 			}
 			bool dePe = atira.MortoDePe && guarda.MortoDePe && !EhCadaver(atira) && !EhCadaver(guarda);
 			LimparEmbatesDaBancada();
-			return (embate && dePe, $"de pe {dePe}; guarda erguida {deGuarda}; embate {embate}");
+			LimparProjeteisDeUmDono(atira.Id, ceu.Hash);
+			LimparProjeteisDeUmDono(guarda.Id, ceu.Hash);
+			return (embate && dePe, deGuarda, montado, $"montado {montado}; de pe {dePe}; guarda erguida {deGuarda}; embate {embate}");
 		}
 		var colisao = RaioNaGuardaDoMorto();
-		(bool Embate, string Detalhe) colisaoDeAntes;
+		(bool Embate, bool Guarda, bool Montado, string Detalhe) colisaoDeAntes;
 		CombatState.MortoNaoBloqueiaDeTeste = true;
 		try { colisaoDeAntes = RaioNaGuardaDoMorto(); }
 		finally { CombatState.MortoNaoBloqueiaDeTeste = false; }
-		AfirmarV30("**A COLISAO DO MORTO**: dois mortos de pe (o passe do Enma, o mesmo `MortoDePe` do Outro Mundo), o beam batendo na guarda erguida de um igual -- vira o embate das maos",
-					   colisao.Embate, colisao.Detalhe);
+		AfirmarV30("**A COLISAO DO MORTO**: dois mortos de pe no Outro Mundo, o beam batendo na guarda erguida de um igual -- vira o embate das maos",
+					   colisao.Montado && colisao.Guarda && colisao.Embate, colisao.Detalhe);
 		AfirmarV30("(defeito injetado: o morto sem guarda, o jogo de antes) a guarda nao sobe e o beam so acerta -- nada de colisao, a regua de cima REPROVA",
-					   !colisaoDeAntes.Embate, colisaoDeAntes.Detalhe);
+					   colisaoDeAntes.Montado && !colisaoDeAntes.Guarda && !colisaoDeAntes.Embate, colisaoDeAntes.Detalhe);
 		LimparTudoDaBancada();
 	}
 
@@ -1444,13 +1454,16 @@ public sealed partial class GameServer
 	/// </summary>
 	private void APassagemDoMortoV30()
 	{
-		GD.Print("[v030] --- IT) o morto transmite pra um vivo: chega de pe e meio transparente, e em 5 s a alma volta (adendo 18) ---");
+		GD.Print("[v030] --- IT) a Transmissao nao burla a espera do Enma ---");
 		const float T = ZoneCollision.TileSize;
 		LimparTudoDaBancada();
 		_transmissaoG11.Clear();
 		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
 		Vec2 mesa = MesaDoEnma(alem);
-		Vec2 naTerra = TerraFirmeG12(4);
+		// (2026-12-16, o pedido 417) Tambem nao reutiliza o cursor esgotado da bancada de projeteis na Terra.
+		if (_pjMapa is not { } terra || AcharChaoDaVista(terra, ZonaDaBancadaDeProjetil, 8, -1, null) is not { } faixa)
+			throw new InvalidOperationException("Falta uma faixa de oito celulas na Terra para a Transmissao.");
+		Vec2 naTerra = terra.CentroDaCelula(faixa.X, faixa.Y);
 		ServerPlayer vivo = ForjarV2("Kuririn IT", naTerra, 500_000);
 		vivo.Conta = "bancada_it_vivo";
 		ServerPlayer morto = ForjarV2("Goku IT", naTerra + new Vec2(T * 6, 0), 50_000);
@@ -1482,62 +1495,9 @@ public sealed partial class GameServer
 		try
 		{
 			var ida = Transmitir();
-			LiteNetLib.Utils.NetDataWriter fio = PacoteDeAureola(morto);
-			bool transparenteNoFio = fio.Length >= 2 && fio.Data[fio.Length - 1] == 1 && fio.Data[fio.Length - 2] == 1;   // aureola, passagem
-			bool dePe = morto.Ficha.dead && morto.EmPassagem && morto.MortoDePe && !EhCadaver(morto) && PodeMexerOCorpo(morto) && !morto.Deitado
-							  && morto.Sheet().EmVisita && Alem.TemAureola(morto.Ficha.dead, morto.MorteJaViajou);
-			long prazo = morto.PassagemAte - NowMs();
-			CharacterSave noDisco = AccountStore.DeJogador(morto, NowMs());
-			GravarAVoltaDaPassagem(noDisco, morto);
-			bool discoVolta = noDisco.Zona == alem.Name && Math.Abs(noDisco.X - deOnde.X) < 1 && Math.Abs(noDisco.Y - deOnde.Y) < 1;
-			AfirmarV30("**O MORTO TRANSMITE PRA UM VIVO** (*\"caso um player morto use instante transmission pra alguem q ta vivo\"*): do Outro Mundo a concentracao sai, e ele aparece ao lado do vivo na Terra",
-						   ida.Concentrou && ida.Chegou, ida.Detalhe);
-			AfirmarV30("**...MEIO TRANSPARENTE, POR 5 s**: continua MORTO e de aureola, mas DE PE (anda, nao e cadaver, o bit da ficha), e o pacote da aureola leva o bit da passagem (o corpo meio transparente na tela de todos); o prazo e de 5 s",
-						   dePe && transparenteNoFio && prazo > 4_000 && prazo <= Alem.MsDaPassagem,
-						   $"de pe {dePe}; no fio {transparenteNoFio}; prazo {prazo} ms");
-			AfirmarV30("...e quem cai no meio dos 5 s acorda no Outro Mundo: o disco grava o lugar da VOLTA, e nao a Terra",
-						   discoVolta, $"{noDisco.Zona} ({noDisco.X:0},{noDisco.Y:0}) -- volta em {deOnde}");
-
-			morto.PassagemAte = NowMs() - 1;   // os 5 s venceram
-			List<string> volta = Ouvir(() => CumprirAPassagem(morto));
-			bool voltou = morto.Zone.Equals(alem) && (morto.Pos - deOnde).Length < T && !morto.EmPassagem && morto.MortoDePe && morto.Ficha.dead;
-			LiteNetLib.Utils.NetDataWriter fioDepois = PacoteDeAureola(morto);
-			bool opacoNoFio = fioDepois.Data[fioDepois.Length - 1] == 0;
-			AfirmarV30("**EM 5 s A ALMA VOLTA**: pro lugar exato de onde saiu no Outro Mundo -- morto, de pe e de aureola, sem a passagem (o pacote volta a dizer opaco)",
-						   voltou && opacoNoFio && Disse(volta, "Outro Mundo"), $"zona {morto.Zone.Name}; em {morto.Pos} (saiu de {deOnde}); {Ultimos(volta)}");
-
-			// CAIR ENTRE OS VIVOS NO MEIO: a mesa do Enma, e a passagem acaba ali
-			Transmitir();
-			bool foi = morto.EmPassagem && morto.Zone.Equals(vivo.Zone);
-			MorrerDeNovoNoAlem(morto);
-			bool naMesa = foi && morto.Zone.Equals(alem) && !morto.EmPassagem && morto.PassagemAte == 0;
-			morto.Combate.Levantar();
-			AfirmarV30("...e quem CAI entre os vivos no meio da passagem acorda na mesa do Enma, sem ela (o \"morrer de novo\" de sempre)",
-						   naMesa, $"foi {foi}; zona {morto.Zone.Name}; passagem {morto.PassagemAte}");
-
-			// OS CONTRA-EXEMPLOS: a Transmissao que recusa o morto, e a passagem que nao volta
-			List<string> recusa;
-			MortoNaoTransmiteDeTeste = true;
-			try
-			{
-				MoveToZone(morto.Id, alem, deOnde);
-				recusa = Ouvir(() => TeletransporteG11(morto, vivo.Name));
-			}
-			finally { MortoNaoTransmiteDeTeste = false; }
-			AfirmarV30("(defeito injetado: a Transmissao que recusa todo morto, o jogo de 2026-10-15) \"um morto nao sai do Outro Mundo por conta propria\" -- a primeira regua REPROVA",
-						   !_transmissaoG11.ContainsKey(morto.Id) && Disse(recusa, "nao sai do Outro Mundo"), Ultimos(recusa));
-			Transmitir();
-			PassagemSemVoltaDeTeste = true;
-			bool ficou;
-			try
-			{
-				morto.PassagemAte = NowMs() - 1;
-				CumprirAPassagem(morto);
-				ficou = morto.Zone.Equals(vivo.Zone) && morto.EmPassagem;
-			}
-			finally { PassagemSemVoltaDeTeste = false; }
-			AfirmarV30("(defeito injetado: a passagem que nunca vence) o morto ficaria entre os vivos pra sempre -- a regua da volta REPROVA",
-						   ficou, $"zona {morto.Zone.Name}; passagem {morto.EmPassagem}");
+			AfirmarV30("Morto nao consegue se concentrar nem sair por Transmissao",
+				!ida.Concentrou && !ida.Chegou && morto.Zone.Equals(alem) && !morto.EmPassagem
+				&& morto.Ficha.Ki == morto.Ficha.MaxKi, ida.Detalhe);
 		}
 		finally
 		{

@@ -152,6 +152,14 @@ public partial class TelaDaMente : CanvasLayer
 	private void Redesenhar()
 	{
 		Limpar();
+		var sagas = new Button { Text = Idioma.T("Repetir sagas · individual ou em dupla") };
+		sagas.Pressed += () =>
+		{
+			if (MenuJogo.Instancia is not { } menu || GameClient.Instance is not { } cli) return;
+			_raiz.Visible = false;
+			menu.AbrirSagas417(cli);
+		};
+		_lista.AddChild(sagas);
 		List<GameClient.OponenteDaMente> todos = GameClient.Instance?.OponentesDaMente ?? [];
 		foreach (MenteOponentes.Tipo tipo in new[] { MenteOponentes.Tipo.Reflexo, MenteOponentes.Tipo.Habitante, MenteOponentes.Tipo.Jogador,
 													 MenteOponentes.Tipo.Chefe })

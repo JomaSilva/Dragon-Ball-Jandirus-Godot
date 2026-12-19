@@ -28,13 +28,13 @@ namespace Jandirus.Client;
 ///      corpo -- a potencia (o dano pelo QUADRADO dela), a energia (o Ki do tiro pelo dreno que o servidor manda, conferido contra o
 ///      `BaseDrain` dele), a velocidade (tiles por segundo), a carga (os segundos de verdade), o alcance, a forca pela distancia e o
 ///      folego (passos 41 e 42: duas compras de potencia, o folego ligado, a linha, e tudo desfeito);
-///   4. (dono, 2026-10-19) QUEM NUNCA CANSA NAO VENDE FOLEGO: no fim do roteiro o corpo vira MAJIN; o fato do vigor
+///   4. (dono, 2026-10-19) QUEM NUNCA CANSA NAO VENDE FOLEGO: depois do Majin o corpo vira androide de motor perpetuo; o fato do vigor
 ///      infinito chega pelo tique dos fatos, a caixinha do folego SOME (a frase do porque no lugar dela, e a nota do
 ///      orcamento sem o folego na lista), e o `ca_comprar StaminaLigar` mandado na mao e recusado pelo servidor --
 ///      com o defeito injetado (`TecnicaCustomizada.FolegoSemPortaoDeTeste`) a caixinha volta e a regua reprova.
 ///
 /// As quatro fotos: `mesa-0-fechada.png` (o personagem novo, com o botao de inventar apagado), a mesa aberta nos
-/// dois tipos (`mesa-1-raio.png`, `mesa-2-bola.png`) e a do Majin rolada ate o folego (`mesa-3-sem-folego.png`).
+/// dois tipos (`mesa-1-raio.png`, `mesa-2-bola.png`) e a do androide rolada ate o folego (`mesa-3-sem-folego.png`).
 /// ==============================================================================
 ///
 /// COMO RODAR -- um processo so, com `--host` (a cor guardada e lida do servidor) e JANELA (as fotos):
@@ -130,6 +130,24 @@ public partial class RoboDaMesaDeKi : Node
 			case 7: ACorRecusada(tela, srv, cli); break;
 			case 8: OSorteio(tela, srv, cli); break;
 			case 9: OFolegoDeQuemCansa(tela, srv, cli); break;
+			case 91:
+				if (_t < .65) break;
+				tela.ForcarRedesenho();
+				Virar(92);
+				break;
+			case 92:
+				if (_t < .4) break;
+				tela.RolarAteOFim();
+				Virar(93);
+				break;
+			case 93:
+				if (_t < .4) break;
+				Conferir(!TelaDeTecnicas.VigorInfinito() && tela.TemBotao(TelaDeTecnicas.RotuloDoFolego)
+						 && !tela.TemTexto(TecnicaCustomizada.SemFolegoNaTela), "O Majin pode oferecer vigor na mesa");
+				Fotografar("user://mesa-4-majin.png", "vigor disponivel para o Majin");
+				Conferir(srv.CorpoNaMesa448(cli.LocalId, "Android"), "(palco) o servidor liga o motor perpetuo");
+				Virar(10);
+				break;
 			case 10: OFolegoDeQuemNaoCansa(tela, cli); break;
 			case 11: OPedidoDeFolego(cli); break;
 			case 12: ARecusaDoFolego(tela, srv, cli); break;
@@ -420,8 +438,9 @@ public partial class RoboDaMesaDeKi : Node
 				 "(controle) o HUMANO cansa: a caixinha do folego esta na mesa, sem a frase de quem nunca cansa");
 		Conferir(cli.Mesa is { Gasto: 0 } && tela.TemTexto(ListaComOFolego),
 				 "(controle) ...e a nota do orcamento intacto lista o folego entre as desvantagens");
-		Conferir(srv.MajinNaMesaDeBancada(cli.LocalId, majin: true), "(palco) o servidor faz do corpo um MAJIN, de vigor infinito");
-		Virar(10);
+		// (2026-12-18, o pedido 448) A caixa continua para o Majin. O motor puro faz a caixa sumir.
+		Conferir(srv.CorpoNaMesa448(cli.LocalId, "Majin"), "(palco) o servidor faz do corpo um Majin");
+		Virar(91);
 	}
 
 	// =====================================================================
@@ -453,9 +472,9 @@ public partial class RoboDaMesaDeKi : Node
 		if (_t < 0.4) return;
 
 		bool SemACaixa() => !tela.TemBotao(TelaDeTecnicas.RotuloDoFolego) && tela.TemTexto(TecnicaCustomizada.SemFolegoNaTela);
-		Conferir(SemACaixa(), "**A CAIXINHA DO FOLEGO SOME** na mesa do Majin, e no lugar dela vem a frase do porque");
+		Conferir(SemACaixa(), "**A CAIXINHA DO FOLEGO SOME** na mesa do androide, e no lugar dela vem a frase do porque");
 		Conferir(cli.Mesa is { Gasto: 0 } && !tela.TemTexto(ListaComOFolego), "**A NOTA DO ORCAMENTO NAO PROMETE O FOLEGO** a quem nunca cansa");
-		Fotografar("user://mesa-3-sem-folego.png", "a mesa do MAJIN rolada ate o folego: sem a caixinha, com o motivo");
+		Fotografar("user://mesa-3-sem-folego.png", "a mesa do androide rolada ate o folego: sem a caixinha, com o motivo");
 
 		// O DEFEITO INJETADO: a mesa volta a vender folego a todos. A regua tem que ficar VERMELHA.
 		TecnicaCustomizada.FolegoSemPortaoDeTeste = true;
@@ -463,7 +482,7 @@ public partial class RoboDaMesaDeKi : Node
 		{
 			tela.ForcarRedesenho();
 			Conferir(!SemACaixa() && tela.TemBotao(TelaDeTecnicas.RotuloDoFolego),
-					 "(defeito injetado: a mesa vende folego a quem nunca cansa) a caixinha volta pro Majin -- a mesma regua REPROVA");
+					 "(defeito injetado: a mesa vende folego a quem nunca cansa) a caixinha volta ao androide -- a mesma regua REPROVA");
 		}
 		finally
 		{
@@ -500,7 +519,7 @@ public partial class RoboDaMesaDeKi : Node
 
 		Conferir(cli.Mesa is { UsaStamina: false, Gasto: 2 } && Ouviu(TecnicaCustomizada.SemFolegoPraVender),
 				 "**O FOLEGO PEDIDO PELO FIO E RECUSADO** pelo servidor, com o motivo, e os 2 pontos continuam gastos");
-		Conferir(srv.MajinNaMesaDeBancada(cli.LocalId, majin: false), "(palco) o corpo volta a ser Humano");
+		Conferir(srv.CorpoNaMesa448(cli.LocalId, "Human"), "(palco) o corpo volta a ser Humano");
 		Conferir(tela.ClicarBotao("Descartar"), "o botao 'Descartar' existe e foi apertado");
 		Virar(13);
 	}

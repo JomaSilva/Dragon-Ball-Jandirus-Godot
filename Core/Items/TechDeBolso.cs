@@ -340,19 +340,6 @@ public static class TechDeBolso
 						   + "ordens.", [Companheiros.AcaoRacao]);
 
 			// =============================== (lote T4) o teleporte e a vigilancia ===============================
-			// `obj/items/Omniwatch` (`Teleports.dm:64-169`). A regra esta em `Teleporte`.
-			case Teleporte.Relogio:
-			{
-				string canal = Teleporte.Canal(id);
-				var acoes = new List<string>();
-				if (canal.Length > 0) { acoes.Add(Teleporte.AcaoDestinos); acoes.Add(Teleporte.AcaoIr); acoes.Add(Teleporte.AcaoFalar); }
-				acoes.Add(Teleporte.AcaoCanal);
-				acoes.Add(Teleporte.AcaoHenshin);
-				acoes.Add(Teleporte.AcaoDna);
-				return Feita((canal.Length > 0 ? $"{c.Nome} [{canal}]" : c.Nome) + (Teleporte.Dna(id).Length > 0 ? " (travado)" : ""),
-						   "Um relógio que só teleporta: leva você aos telepads aparafusados e aos outros relógios do MESMO canal, "
-						   + "dois segundos depois de acionado. Também fala no canal.", [.. acoes]);
-			}
 
 			// `obj/items/Teleport_Nullifier` (`Teleports.dm:29-63`).
 			case Teleporte.Anulador when id == b:

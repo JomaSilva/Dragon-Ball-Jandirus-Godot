@@ -117,10 +117,19 @@ public sealed partial class GameServer
 															&& Animais.IndiceDaFolha(a.Folha) >= 0)];
 
 	private List<MoldeDeNpc>? _especies;
+	private List<MoldeDeNpc>? _semDinos429;
+
+	// (2026-12-18, o pedido 429) Filtrar antes do sorteio por peso. Os outros mundos conservam a roleta anterior inteira.
+	private List<MoldeDeNpc> EspeciesDoPlaneta429(ZoneKey zona)
+	{
+		if (Animais.PlanetaComDinos429(zona)) return Especies();
+		return _semDinos429 ??= Especies().FindAll(m => m.Id is not ("animal_trex" or "animal_triceratops"));
+	}
 
 	/// <summary>
 	/// ESTE CHAO TEM FAUNA? A superficie de um planeta -- pre-feito da carta estelar ou gerado --, vivo e nao
-	/// condenado. Ficam de fora o espaco, os interiores, o Mirante, a Sala do Tempo e o Outro Mundo: e a mesma
+	/// condenado. A unica excecao de interior e a expedicao pre-historica (dois dinos nas galerias).
+	/// Ficam de fora o espaco, os outros interiores, o Mirante, a Sala do Tempo e o Outro Mundo: e a mesma
 	/// pergunta de "isto e um planeta?" que a volta do mapa e a carta ja fazem (`Espaco.EhPlaneta`).
 	///
 	/// E, dos planetas do catalogo, os que o dono mandou nao terem nada (`Animais.PlanetasSemFauna`: Makyo
@@ -128,7 +137,7 @@ public sealed partial class GameServer
 	/// por batismo) tenha o mesmo nome continua com a fauna dele.
 	/// </summary>
 	private bool RecebeFauna(ZoneKey zona) =>
-		Espaco.EhPlaneta(zona) && !ZonaMorta(zona) && !ZonaCondenada(zona)
+		(Animais.ExpedicaoPreHistorica429(zona) || Espaco.EhPlaneta(zona)) && !ZonaMorta(zona) && !ZonaCondenada(zona)
 		&& (zona.Kind != ZoneKey.KindPremade || Animais.PlanetaTemFauna(zona.Name));
 
 	// =====================================================================
@@ -240,7 +249,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private FaunaDoPlaneta FaunaDe(ZoneKey zona, ZoneCollision mapa, long agora)
 	{
-		int alvo = Animais.AlvoDoPlaneta(mapa.Width, mapa.Height);
+		int alvo = Animais.ExpedicaoPreHistorica429(zona) ? 2 : Animais.AlvoDoPlaneta(mapa.Width, mapa.Height);
 		if (!_fauna.TryGetValue(zona.Hash, out FaunaDoPlaneta? f))
 			return _fauna[zona.Hash] = new FaunaDoPlaneta { Estoque = alvo, AtualizadoMs = agora };
 
@@ -291,12 +300,30 @@ public sealed partial class GameServer
 	/// <summary>Poe um bicho no planeta, num lugar que sirva. Nulo quando nenhum ponto sorteado serviu (o proximo segundo tenta de novo).</summary>
 	private ServerPlayer? MaterializarUmAnimal(ZoneKey zona, ZoneCollision mapa)
 	{
-		List<MoldeDeNpc> especies = Especies();
+		if (Animais.ExpedicaoPreHistorica429(zona)) return DinoDaExpedicao429(zona, mapa);
+		List<MoldeDeNpc> especies = EspeciesDoPlaneta429(zona);
 		if (especies.Count == 0) return null;
 		if (LugarDeAnimal(zona, mapa) is not { } onde) return null;
 
 		MoldeDeNpc? molde = Animais.Escolher(especies, SorteioDeAnimalDeTeste ?? _rng.NextDouble());
 		return molde == null ? null : NascerAnimal(molde, zona, onde, ++_lugarDosAnimais);
+	}
+
+	// (2026-12-18, o pedido 429) A planta desta expedicao fica inteira sob teto. Reservar um ponto de chao
+	// em cada galeria, longe da entrada e dos selos. Usar o mesmo estoque, prazo, limite e limpeza do resto da fauna.
+	private static readonly (string Molde, int X)[] Galerias429 = [("animal_trex", 7), ("animal_triceratops", 41)];
+
+	private ServerPlayer? DinoDaExpedicao429(ZoneKey zona, ZoneCollision mapa)
+	{
+		foreach ((string id, int x) in Galerias429)
+		{
+			if (ZoneList(zona.Hash).Any(p => EhAnimal(p) && p.Papel?.Molde.Id == id)) continue;
+			if (_moldes?.Get(id) is not { } molde || !mapa.ServeDeChao(x, 19)) continue;
+			Vec2 onde = mapa.CentroDaCelula(x, 19);
+			if (PertoDeGente(zona, onde, Animais.DistMinDeGenteTiles * ZoneCollision.TileSize)) continue;
+			return NascerAnimal(molde, zona, onde, ++_lugarDosAnimais);
+		}
+		return null;
 	}
 
 	private readonly List<Vec2> _genteDaFauna = [];

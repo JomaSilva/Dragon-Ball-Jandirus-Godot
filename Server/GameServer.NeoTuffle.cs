@@ -134,6 +134,7 @@ public sealed partial class GameServer
 		}
 		if (!CobrarOuExplicar(pl, CustoNeoTuffle, moeda, "a conversão")) return;
 
+		GuardarCriador417(pl);
 		pl.Ficha.NeoTuffle = true;
 		pl.SigAtributos = "";
 		// O CORPO NOVO APARECE AGORA, pra ele e pra quem esta perto -- o pacote de aparencia leva a marca (`PacoteDeAparencia`, o bit 2 do
@@ -230,7 +231,7 @@ public sealed partial class GameServer
 		{
 			a.Race = b.Race;
 			a.Class = b.Class;
-			a.Livro = CopiaDoLivro(b.Livro);
+			a.Livro = CopiaDoLivro(a, b);
 			a.Forma = CopiaDasFormas(b.Forma);
 		}
 
@@ -326,7 +327,7 @@ public sealed partial class GameServer
 		a.Facing = b.Facing;
 		a.Race = b.Race;
 		a.Class = b.Class;
-		a.Livro = CopiaDoLivro(b.Livro);
+		a.Livro = CopiaDoLivro(a, b);
 		a.Forma = CopiaDasFormas(b.Forma);
 		CravarPosicao(a, b.Pos);
 		_posses[a.Id] = posse;
@@ -380,6 +381,7 @@ public sealed partial class GameServer
 		ZoneKey zona = a.Zone;
 
 		// ---- o Tuffle volta pro proprio corpo ----
+		UsarCarteira(a.Ficha, posse.FichaDoTuffle);
 		a.Ficha = posse.FichaDoTuffle;
 		a.Combate = posse.CombateDoTuffle;
 		a.CorpoDaPosse = null;
@@ -451,6 +453,8 @@ public sealed partial class GameServer
 			if (!hospede.Forma.NaBase) Reverter(hospede, "voce cai, e a forma se desfaz.");
 		}
 		Fighter copia = JsonSerializer.Deserialize<Fighter>(JsonSerializer.Serialize(hospede.Ficha, CopiaDeFicha), CopiaDeFicha)!;
+		// (2026-12-15, o pedido 396) A copia usa o dinheiro de quem a dirige, nunca o do hospede.
+		UsarCarteira(tuffle.Ficha, copia);
 		copia.KO = false;
 		copia.train = false;
 		copia.med = false;
@@ -467,6 +471,24 @@ public sealed partial class GameServer
 		copia.Statify();
 		copia.Ki = copia.MaxKi;
 		return (copia, corpo);
+	}
+
+	// (2026-12-15, o pedido 396) Saldo unico entre corpos. Levar o valor atual, incluindo gastos, depositos e ganhos.
+	private static void UsarCarteira(Fighter origem, Fighter destino)
+	{
+		destino.Zeni = origem.Zeni;
+		destino.ZeniBanco = origem.ZeniBanco;
+		destino.Recursos = origem.Recursos;
+	}
+
+	// (2026-12-15, o pedido 396) O dinheiro vai no corpo original. Sem buffs a foto pode ser a propria ficha em uso.
+	private Fighter FichaDaPosseSemCarteira(ServerPlayer a)
+	{
+		var foto = FichaSemOsBuffs(a);
+		if (ReferenceEquals(foto, a.Ficha))
+			foto = JsonSerializer.Deserialize<Fighter>(JsonSerializer.Serialize(foto, CopiaDeFicha), CopiaDeFicha)!;
+		foto.Zeni = foto.ZeniBanco = foto.Recursos = 0;
+		return foto;
 	}
 
 	/// <summary>Os ganchos do corpo emprestado, que sao os do Tuffle -- ver <see cref="CorpoEmprestado"/>. O login os poe tambem na copia que volta do disco.</summary>
@@ -493,10 +515,11 @@ public sealed partial class GameServer
 		var copia = new HospedeiroSalvo
 		{
 			Corpo = posse.Corpo, Raca = a.Race, Classe = a.Class, ContaDoHospede = posse.Hospede.Conta,
-			Ficha = FichaSemOsBuffs(a), Membros = FotografarCorpo(a.Combate),
+			Ficha = FichaDaPosseSemCarteira(a), Membros = FotografarCorpo(a.Combate),
 			Skills = [.. a.Livro.Aprendidas], SkillsEnsinadas = [.. a.Livro.Ensinadas], SkillsCompradas = [.. a.Livro.Compradas],
 			SkillsEscolhas = new Dictionary<string, int>(a.Livro.Escolhas),
 			SkillsGanhos = a.Livro.GanhosNaCompra.ToDictionary(kv => kv.Key, kv => new Dictionary<string, double>(kv.Value)),
+			MarcosDaPosse = true,
 			MarcosTotais = a.Livro.MarcosTotais, MarcosLivres = a.Livro.MarcosLivres, MarcosPorBp = a.Livro.MarcosPorBp,
 			Limiares = a.Forma.Limiares, FormasDespertadas = [.. a.Forma.Liberadas], FormasEstreadas = [.. a.Forma.EstreiaVista],
 			PortasCortadas = [.. a.Forma.PortasCortadas], Maestrias = a.Forma.Maestria.ParaSave(),
@@ -506,6 +529,7 @@ public sealed partial class GameServer
 		(Fighter ficha, CombatState combate, DisfarceG12? visto) = (a.Ficha, a.Combate, a.CorpoDaPosse);
 		(string raca, string classe) = (a.Race, a.Class);
 		(Jandirus.Core.Skills.SkillBook livro, Jandirus.Core.Forms.EstadoDeForma forma) = (a.Livro, a.Forma);
+		UsarCarteira(a.Ficha, posse.FichaDoTuffle);
 		a.Ficha = posse.FichaDoTuffle;
 		a.Combate = posse.CombateDoTuffle;
 		a.CorpoDaPosse = null;
@@ -528,6 +552,33 @@ public sealed partial class GameServer
 		}
 	}
 
+	// (2026-12-15, o pedido 396) Marcar os limiares do BP emprestado sem pagar esses pontos de novo.
+	private static int MarcosJaAlcancados(ServerPlayer tuffle, double bp, int pagos) =>
+		Math.Max(pagos, Jandirus.Core.Skills.MarcosDeBp.Devidos(bp, 0, tuffle.ModDeMarcos));
+
+	private static Jandirus.Core.Skills.SkillBook LivroDaPosseSalva(ServerPlayer tuffle, HospedeiroSalvo h)
+	{
+		var livro = new Jandirus.Core.Skills.SkillBook();
+		livro.Carregar(h.Skills);
+		livro.CarregarEnsinadas(h.SkillsEnsinadas);
+		livro.CarregarCompradas(h.MarcosDaPosse ? h.SkillsCompradas ?? [] : []);
+		livro.CarregarEscolhas(h.SkillsEscolhas);
+		livro.CarregarGanhos(h.SkillsGanhos);
+		if (h.MarcosDaPosse)
+		{
+			livro.MarcosTotais = h.MarcosTotais;
+			livro.MarcosLivres = h.MarcosLivres;
+			livro.MarcosPorBp = h.MarcosPorBp;
+		}
+		else
+		{
+			// Sem origem comprovada, preservar as tecnicas antigas como herdadas, sem saldo livre nem reembolso.
+			double bp = Math.Max(h.Ficha.tuffle_bp_roubado, h.Ficha.BP);
+			livro.MarcosPorBp = MarcosJaAlcancados(tuffle, bp, h.MarcosPorBp);
+		}
+		return livro;
+	}
+
 	/// <summary>
 	/// (2026-10-30, o pedido 180) A VOLTA PRA DENTRO DO HOSPEDEIRO PERMANENTE, no login: o `Entrar` montou o corpo DELE pelo caminho de sempre,
 	/// e aqui ele volta pra dentro da copia que o save guardou (<see cref="SaveDoHospedeiro"/>) -- a ficha, os membros, a raca, a classe, o
@@ -537,6 +588,8 @@ public sealed partial class GameServer
 	private void RetomarOHospedeiro(ServerPlayer a, HospedeiroSalvo h)
 	{
 		Fighter copia = h.Ficha;
+		// (2026-12-15, o pedido 396) Mesmo em save antigo o saldo da copia pode ser do hospede. Vale o da ficha principal.
+		UsarCarteira(a.Ficha, copia);
 		copia.raboPresoMod = 1;   // o aperto no rabo nao atravessa o logout (o `PrepararCombate`)
 		// (2026-12-06, o pedido 301) A COPIA GRAVADA DE MACACO GIGANTE antes do 301 foi pro disco com os numeros da fera (o `FichaSemOsBuffs`
 		// nao os tirava): a mesma cura do login do corpo dele (`CharacterStore`), aqui na copia, que aquela nao alcanca.
@@ -560,15 +613,7 @@ public sealed partial class GameServer
 			}
 		LigarAoTuffle(corpo, a);
 
-		var livro = new Jandirus.Core.Skills.SkillBook();
-		livro.Carregar(h.Skills);
-		livro.CarregarEnsinadas(h.SkillsEnsinadas);
-		livro.CarregarCompradas(h.SkillsCompradas);
-		livro.CarregarEscolhas(h.SkillsEscolhas);
-		livro.CarregarGanhos(h.SkillsGanhos);
-		livro.MarcosTotais = h.MarcosTotais;
-		livro.MarcosLivres = h.MarcosLivres;
-		livro.MarcosPorBp = h.MarcosPorBp;
+		var livro = LivroDaPosseSalva(a, h);
 		var formas = new Jandirus.Core.Forms.EstadoDeForma
 		{
 			Limiares = h.Limiares, Liberadas = [.. h.FormasDespertadas], EstreiaVista = [.. h.FormasEstreadas], PortasCortadas = [.. h.PortasCortadas],
@@ -599,21 +644,20 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// (2026-10-28, o pedido 144) AS TECNICAS DO HOSPEDE, COPIADAS -- pelo mesmo caminho do login (`PrepararSkills`, que monta o livro do que o
-	/// save guarda): as aprendidas, as ensinadas, as compradas, as escolhas, o que a compra somou e os marcos. O que o Tuffle fizer com elas
-	/// (comprar, esquecer, escolher) fica na copia, como o poder na ficha copiada. As arvores destravadas se recontam no `AplicarEfeitos`.
+	/// (2026-12-15, o pedido 396) O Tuffle usa as tecnicas do hospede, com escolhas e ganhos, mas nao pagou por elas.
+	/// So os marcos ganhos na copia podem ser gastos e reembolsados nela. O livro original de cada um fica separado.
 	/// </summary>
-	private static Jandirus.Core.Skills.SkillBook CopiaDoLivro(Jandirus.Core.Skills.SkillBook o)
+	private static Jandirus.Core.Skills.SkillBook CopiaDoLivro(ServerPlayer tuffle, ServerPlayer hospede)
 	{
+		var o = hospede.Livro;
 		var l = new Jandirus.Core.Skills.SkillBook();
 		l.Carregar([.. o.Aprendidas]);
 		l.CarregarEnsinadas([.. o.Ensinadas]);
-		l.CarregarCompradas([.. o.Compradas]);
+		l.CarregarCompradas([]);
 		l.CarregarEscolhas(new Dictionary<string, int>(o.Escolhas));
 		l.CarregarGanhos(o.GanhosNaCompra.ToDictionary(kv => kv.Key, kv => new Dictionary<string, double>(kv.Value)));
-		l.MarcosTotais = o.MarcosTotais;
-		l.MarcosLivres = o.MarcosLivres;
-		l.MarcosPorBp = o.MarcosPorBp;
+		// O BP emprestado inteiro ja conta, mesmo antes de recuperar o dominio. Usar o mesmo mod de ConferirMarcosDoBp.
+		l.MarcosPorBp = MarcosJaAlcancados(tuffle, hospede.Ficha.BP, o.MarcosPorBp);
 		return l;
 	}
 
@@ -735,6 +779,7 @@ public sealed partial class GameServer
 		if (a.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao) DesfazerOozaru(a, $"a fera se desfaz quando você sai do corpo de {posse.Corpo.Nome}.");
 
 		// ---- o Tuffle volta pro proprio corpo ----
+		UsarCarteira(a.Ficha, posse.FichaDoTuffle);
 		a.Ficha = posse.FichaDoTuffle;
 		a.Combate = posse.CombateDoTuffle;
 		a.CorpoDaPosse = null;

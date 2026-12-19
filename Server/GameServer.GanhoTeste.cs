@@ -1041,6 +1041,25 @@ public partial class GameServer
 					CdSemMarco(cdF);
 					a.Race = "Saiyan";
 					double cdSaiyajin = CdRazao(cdF);
+					// (2026-12-16, o pedido 409) O Majin do ensaio de estresse chegou antes da queda do Vegeta.
+					const double porta409 = Jandirus.Core.Forms.Catalogo.PortaSsj1;
+					var novo409 = new Fighter { Race = "Majin", Class = "Corrupted Majin", BP = porta409 - 5, relBPmax = 1e8 };
+					novo409.IniciarRitmoDeTreino(nascimento: true);
+					novo409.ContarTreino(5.24 * 3600);
+					novo409.BP += novo409.GanhoDeAtividade(7);
+					double primeira409 = novo409.BP;
+					double limitado409 = novo409.GanhoDeAtividade(7);
+					novo409.ContarTreino(24 * 3600 - 5.24 * 3600);
+					double livre409 = novo409.GanhoDeAtividade(7);
+					AfirmarGn("BP409.1. o treino antes do Vegeta tambem espera 24 h e mantem o percentual da saga",
+						CorteDaSaga.Ligado && primeira409 == porta409 - 1 && limitado409 == 0 && livre409 == 7 && CorteDaSaga.Fator == 0.01,
+						$"{primeira409}, {limitado409}, {livre409}");
+					var z409 = new Fighter { Race = "Saiyan", Class = "Normal", BP = porta409 - 1, relBPmax = 1e8, zenkaiGuardado = 100 };
+					z409.IniciarRitmoDeTreino(nascimento: true);
+					double extra409 = z409.SoltarOZenkai(false, false, Jandirus.Core.Forms.Catalogo.PortaSsj3);
+					z409.ContarTreino(0.2);
+					AfirmarGn("BP409.2. Zenkai pode cruzar sem horas e a nova etapa comeca do zero",
+						extra409 > 1 && z409.BP > porta409 && z409.etapaDeTreino == 1 && z409.segundosDeTreino == 0.2, $"{extra409}, {z409.BP}");
 					a.Race = "Human";
 					double cdHumano = CdRazao(cdF);
 					CdSemMarco(n.Ficha);
@@ -1057,11 +1076,22 @@ public partial class GameServer
 					// ---- 11b a 11d: o que o corte faz no treino, no soco e na succao de verdade
 					CdSemMarco(cdF);
 					CdDepois();
+					// (2026-12-16, o pedido 407) Isolar o corte em 11b e 11c, conferindo tambem o valor pago no perfil real.
+					var corpo407 = (cdF.Race, cdF.Class);
+					(cdF.Race, cdF.Class) = ("Human", "Normal");
+					const double humano407 = 0.16535337690175056 * 0.51;
 					var cdMinutoDepois = UmMinuto(1, 1);
 					SocoMedido cdSocoDepois = SocoEm(a, n);
+					TestarRitmoDeTreino407(b, n);
 					CdAntes();
 					var cdMinutoAntes = UmMinuto(1, 1);
 					SocoMedido cdSocoAntes = SocoEm(a, n);
+					(cdF.Race, cdF.Class) = corpo407;
+					AfirmarGn("BP407.1. treino e luta usam o perfil humano da primeira etapa so depois do Vegeta",
+						Bate(Vezes(cdMinutoDepois.Bp, cdMinutoAntes.Bp), humano407 * 100) && Bate(Vezes(cdSocoDepois.Ganho, cdSocoAntes.Ganho), humano407 * 100)
+						&& !CorteDaSaga.DepoisDeVegeta, $"minuto {cdMinutoDepois.Bp} / {cdMinutoAntes.Bp}, soco {cdSocoDepois.Ganho} / {cdSocoAntes.Ganho}");
+					cdMinutoDepois = (cdMinutoDepois.Bp / humano407, cdMinutoDepois.Painel, cdMinutoDepois.Banco / humano407);
+					cdSocoDepois = cdSocoDepois with { Ganho = cdSocoDepois.Ganho / humano407 };
 					double cdRazaoDoMinuto = Vezes(cdMinutoDepois.Bp + cdMinutoDepois.Banco, cdMinutoAntes.Bp + cdMinutoAntes.Banco);
 					AfirmarGn("11b. **UM MINUTO DE TREINO DE PRODUCAO RENDE 100x MENOS ANTES DO VEGETA**: o BP e o que o banco do potencial guardou, juntos",
 							  cdMinutoAntes.Bp > 0 && Bate(cdRazaoDoMinuto, 100) && Bate(Vezes(cdMinutoDepois.Bp, cdMinutoAntes.Bp), 100),
@@ -1084,7 +1114,15 @@ public partial class GameServer
 					}
 					n.Ficha.KO = true;
 					CdDepois();
+					// (2026-12-15, o pedido 401) A mesma succao da prova 11d, partindo de tecnologia fracionaria.
+					var tech401 = (cdF.techskill, cdF.techXp, n.Ficha.techskill);
+					cdF.techskill = 99.5;
+					cdF.techXp = 77;
+					n.Ficha.techskill = 100;
 					double cdSuccaoDepois = CdSuccao();
+					AfirmarGn("T401.5. a succao de tecnologia respeita 100 e zera o XP ao chegar la",
+						cdF.techskill == 100 && cdF.techXp == 0 && n.Ficha.techskill == 100, $"nivel {cdF.techskill}, xp {cdF.techXp}");
+					(cdF.techskill, cdF.techXp, n.Ficha.techskill) = tech401;
 					CdAntes();
 					double cdSuccaoAntes = CdSuccao();
 					n.Ficha.KO = false;
@@ -2224,6 +2262,7 @@ public partial class GameServer
 				PorBp(a, bp);
 				PorBp(b, bp);
 			}
+			TreinoComDoisClientes417(a, b);
 		}
 		catch (Exception e)
 		{
@@ -2358,6 +2397,126 @@ public partial class GameServer
 	}
 
 	/// <summary>Apaga os arquivos das contas da bancada: conta reaproveitada traria o personagem de ontem.</summary>
+	// (2026-12-16, o pedido 407) A saga foi vencida pelo mesmo caminho da familia 11. Usar fichas descartaveis.
+	private void TestarRitmoDeTreino407(ServerPlayer p, ServerPlayer npc)
+	{
+		const double um = Jandirus.Core.Forms.Catalogo.PortaSsj1, dois = Jandirus.Core.Forms.Catalogo.PortaSsj2;
+		const double tres = Jandirus.Core.Forms.Catalogo.PortaSsj3, quatro = Jandirus.Core.Forms.Catalogo.PortaSsj4;
+		static Fighter Novo(double bp, string classe = "Normal")
+		{
+			var f = new Fighter { Race = "Saiyan", Class = classe, BP = bp, relBPmax = 1e12, hiddenpotential = 0 };
+			f.IniciarRitmoDeTreino(nascimento: true);
+			return f;
+		}
+		static bool Igual(double x, double y) => Math.Abs(x - y) < 1e-6;
+		Fighter lendario = Novo(100, "Legendary");
+		double taxa = lendario.GanhoDeAtividade(100);
+		AfirmarGn("BP407.2. o Lendario segue a curva propria apos Vegeta", CorteDaSaga.DepoisDeVegeta && Igual(taxa, 2.3908015397517052 * 0.51), $"{taxa}");
+
+		Fighter f = Novo(um - 4);
+		f.BP += f.GanhoDeAtividade(1000);
+		double banco = f.hiddenpotential, zenkai = f.zenkaiGuardado;
+		for (int i = 0; i < 40; i++) f.BP += f.GanhoDeAtividade(1000);
+		AfirmarGn("BP407.3. travou a um BP da porta e so o pago encheu os bancos",
+			f.BP == um - 1 && banco > 0 && banco <= 1.2 + 1e-9 && zenkai > 0 && zenkai <= 0.45 + 1e-9
+			&& banco == f.hiddenpotential && zenkai == f.zenkaiGuardado, $"{f.BP}, {banco}, {zenkai}");
+		var estado = (p.Ficha, p.TrocouEm, p.TrocouComNpcEm);
+		try
+		{
+			p.Ficha = f;
+			p.TrocouEm = p.TrocouComNpcEm = 0;
+			ContarOPasseDeTreino(p);
+			ContarOPasseDeTreino(p);
+			f.FlightGain();
+			ContarOPasseDeTreino(p);
+			double passou = f.segundosDeTreino;
+			p.TrocouEm = NowMs() + 60_000;
+			ContarOPasseDeTreino(p);
+			bool ignorouOFuturo = Igual(f.segundosDeTreino, passou);
+			p.TrocouEm = NowMs();
+			ContarOPasseDeTreino(p);
+			AfirmarGn("BP407.4. uma rajada rende um tique e a pausa entre trocas tambem conta, o ocio e o voo parado nao",
+				ignorouOFuturo && Igual(passou, 0.2) && Igual(f.segundosDeTreino, 0.4), $"{passou}, {f.segundosDeTreino}");
+		}
+		finally { (p.Ficha, p.TrocouEm, p.TrocouComNpcEm) = estado; }
+
+		Fighter corrida = Novo(um - 1);
+		bool segurou = true, avancou = true;
+		foreach (double porta in new[] { um, dois, tres, quatro })
+		{
+			corrida.BP = porta - 1;
+			corrida.ContarTreino((porta == um ? 24 : 32) * 3600 - 0.2);
+			segurou &= corrida.GanhoDeAtividade(1000) == 0 && Igual(corrida.SegundosAteLiberarTreino, 0.2);
+			corrida.ContarTreino(0.2);
+			corrida.BP += corrida.GanhoDeAtividade(1000);
+			avancou &= corrida.BP >= porta;
+		}
+		AfirmarGn("BP407.5. vinte e quatro horas e depois trinta e duas por porta, sem sobras", segurou && avancou, $"{segurou}, {avancou}");
+		AfirmarGn("BP407.6. o quarto fator continua no topo sem inserir outra porta", Igual(corrida.GanhoDeAtividade(100), 103.87776754521152)
+			&& corrida.SegundosAteLiberarTreino == 0, $"{corrida.BP}");
+
+		Fighter sala = Novo(30e6);
+		ZoneKey lugar = ZoneKey.Premade(SalaDoTempo.Zona);
+		SalaDoTempo.AplicarRitmo(sala, lugar);
+		double metade = (dois - um) / 2;
+		double pago = sala.GanhoDeAtividade(metade);
+		sala.BP += pago;
+		sala.ContarTreino(3600);
+		SalaDoTempo.AplicarRitmo(sala, lugar, sessaoValendo: false);
+		AfirmarGn("BP407.7. meia faixa na Sala abate 16 h uma vez e a sessao expirada volta ao fator externo",
+			pago == metade && Igual(sala.SegundosAteLiberarTreino, 16 * 3600) && Igual(sala.GanhoDeAtividade(100), 53.3856106305254 * 0.58),
+			$"{pago}, {sala.SegundosAteLiberarTreino}");
+		SalaDoTempo.AplicarRitmo(sala, lugar);
+		sala.BP += sala.GanhoDeAtividade(dois - sala.BP);
+		SalaDoTempo.AplicarRitmo(sala, lugar, sessaoValendo: false);
+		AfirmarGn("BP407.8. a Sala atravessa a porta e fora dela a etapa seguinte pede suas proprias 32 h",
+			Igual(sala.BP, dois) && Igual(sala.SegundosAteLiberarTreino, 32 * 3600) && Igual(sala.GanhoDeAtividade(100), 98.1066578340997 * 0.64),
+			$"{sala.BP}, {sala.SegundosAteLiberarTreino}");
+
+		var antigo = new Fighter { BP = um / 2 };
+		antigo.IniciarRitmoDeTreino();
+		double entrada = antigo.segundosDeTreino;
+		antigo.ContarTreino(17);
+		var op = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+		string json = System.Text.Json.JsonSerializer.Serialize(antigo, op);
+		var volta = System.Text.Json.JsonSerializer.Deserialize<Fighter>(json, op)!;
+		volta.IniciarRitmoDeTreino();
+		volta.IniciarRitmoDeTreino();
+		AfirmarGn("BP407.9. um save antigo recebe a fracao vencida uma vez e o relogio sobrevive ao relog sem somar tempo offline",
+			entrada == 12 * 3600 && antigo.segundosDeTreino == entrada + 17 && volta.segundosDeTreino == entrada + 17
+			&& volta.BP == um / 2 && volta.etapaDeTreino == 0, $"{volta.BP}, {entrada}, {antigo.segundosDeTreino}, {volta.segundosDeTreino}");
+		// (2026-12-16, o pedido 416) Conferir o pagamento de cada etapa e o retorno ao perfil integral aos 5 bilhoes.
+		double[] bp416 = [100, um, dois, tres, quatro];
+		double[] esperado416 = [4.213745399715937 * 0.51, 53.3856106305254 * 0.58, 98.1066578340997 * 0.64, 103.87776754521152 * 0.65, 103.87776754521152];
+		bool taxas416 = true, relogios416 = true;
+		for (int i = 0; i < bp416.Length; i++)
+		{
+			var ficha416 = Novo(bp416[i]);
+			double total416 = (i == 0 ? 24 : i == 4 ? 0 : 32) * 3600;
+			ficha416.ContarTreino(900);
+			double pago416 = ficha416.GanhoDeAtividade(100);
+			taxas416 &= Igual(pago416, esperado416[i]);
+			relogios416 &= ficha416.SegundosAteLiberarTreino == Math.Max(0, total416 - 900);
+		}
+		AfirmarGn("BP416.1. taxas de treino nas quatro etapas e perfil integral no topo", taxas416);
+		AfirmarGn("BP416.3. o ganho menor nao reduz o tempo creditado", relogios416);
+		Fighter nascimento = Novo(2e6);
+		Fighter humano = Novo(3e9);
+		humano.Race = "Human";
+		humano.relBPmax = humano.BP + 23;
+		AfirmarGn("BP407.10. nascer acima de uma porta nao inventa horas e o multiplicador tardio respeita o teto pessoal",
+			nascimento.BP == 2e6 && nascimento.SegundosAteLiberarTreino == 32 * 3600 && humano.GanhoDeAtividade(4) == 23);
+		AfirmarGn("BP416.2. perfil humano recebe o ajuste de 14 por cento e respeita seu teto pessoal",
+			Igual(humano.GanhoDeAtividade(1), 16.195079198290113 * 0.65 * 1.14)
+			&& Igual(humano.GanhoDeAtividade(2), Math.Min(23, 2 * 16.195079198290113 * 0.65 * 1.14)));
+		Fighter semDono = new() { Race = "Human", Class = "Normal", BP = um - 1, relBPmax = 1e8 };
+		Fighter travado = Novo(100);
+		travado.NeoTuffle = true;
+		ContarOPasseDeTreino(npc);
+		AfirmarGn("BP407.11. sem curva na ficha de NPC e sem abrir ganho pro Neo Tuffle",
+			semDono.GanhoDeAtividade(100) == 100 && travado.GanhoDeAtividade(100) == 0 && travado.hiddenpotential == 0);
+	}
+
 	private void ApagarContasDaBancadaDeGanho()
 	{
 		if (_store == null) return;

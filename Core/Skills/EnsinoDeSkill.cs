@@ -43,6 +43,7 @@ public enum RecusaDeLicao
 	/// um Makyo a outro. Ver <see cref="EnsinoDeSkill.MakyoTrancaOEnsino"/>.
 	/// </summary>
 	DoMakyo,
+	TreinoInsuficiente,
 }
 
 /// <summary>

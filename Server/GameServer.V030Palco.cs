@@ -24,15 +24,25 @@ public sealed partial class GameServer
 		pl.FuriaExtremaAte = n == NivelDeRaiva.Extrema ? ate : 0;
 	}
 
-	/// <summary>O rabo deste corpo arrancado PRA SEMPRE, com a ferida aberta por estes segundos. Falso sem rabo.</summary>
-	internal bool PalcoV30_RaboPerdido(int id, double segundosDeFerida)
+	/// <summary>(2026-12-18, o pedido 438) Por padrao e perda definitiva. A bancada da barra tambem verifica a temporaria.</summary>
+	internal bool PalcoV30_RaboPerdido(int id, double segundosDeFerida, bool definitivo = true)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl) || pl.Combate?.Corpo.Achar(Jandirus.Core.Races.RaboDoSaiyajin.Membro) is not { } rabo)
 			return false;
 		rabo.Decepado = true;
-		rabo.Perdido = true;
-		rabo.FeridaAberta = segundosDeFerida;
+		rabo.Perdido = definitivo;
+		rabo.FeridaAberta = definitivo ? segundosDeFerida : 0;
 		pl.Combate.SincronizarVida();
+		return true;
+	}
+
+	// (2026-12-18, o pedido 438) Passa pela regeneracao do jogo sem apagar a marca de perda definitiva.
+	internal bool PalcoV30_TentarRegenerarRabo(int id)
+	{
+		if (!_players.TryGetValue(id, out ServerPlayer? pl) || pl.Combate?.Corpo is not { } corpo
+			|| corpo.Achar(Jandirus.Core.Races.RaboDoSaiyajin.Membro) is not { } rabo || !corpo.Regenerar(rabo)) return false;
+		pl.Combate.SincronizarVida();
+		MandarCorpo(pl);
 		return true;
 	}
 
@@ -145,7 +155,7 @@ public sealed partial class GameServer
 	// (v0.3.0, itens 7 e 11) A MESA DO ENMA: o passe e a reencarnacao pelos verbos de producao que o robo manda
 	// =====================================================================
 	/// <summary>Este corpo morto, de pe e de aureola, um tile a leste do Enma, com este zeni e o karma neutro. Falso sem o Enma.</summary>
-	internal bool PalcoV30_MortoAoLadoDoEnma(int id, double zeni)
+	internal bool PalcoV30_MortoAoLadoDoEnma(int id, double zeni, bool atras429 = false)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return false;
 		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
@@ -161,13 +171,20 @@ public sealed partial class GameServer
 		pl.Karma = Math.Max(pl.Karma, 0);
 		pl.Ficha.hell_lockout_until = 0;
 		pl.Ficha.passe_do_enma_ate = 0;
+		pl.Alma417.EnmaEm = NowMs() + EsperaEnma417;
 		pl.Ficha.Zeni = zeni;
-		MoveToZone(pl.Id, alem, new Vec2(enma.X + ZoneCollision.TileSize, enma.Y));
+		// (2026-12-18, o pedido 429) A mesa tem quatro celulas. A anterior punha o ator dentro do balcao.
+		MoveToZone(pl.Id, alem, new Vec2(enma.X, enma.Y + (atras429 ? -3 : 1) * ZoneCollision.TileSize));
 		MandarFicha(pl);
 		return true;
 	}
 
 	/// <summary>De volta a vida pelo `Renascer` de producao (o berco) -- a bancada nao deixa o personagem dela morto.</summary>
+	internal void PalcoV30_AdiantarEspera417(int id)
+	{
+		if (_players.TryGetValue(id, out ServerPlayer? p) && p.Ficha.dead) p.Alma417.EnmaEm = NowMs() - 1;
+	}
+
 	internal void PalcoV30_Reviver(int id)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl) || !pl.Ficha.dead) return;

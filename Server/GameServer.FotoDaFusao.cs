@@ -311,10 +311,7 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// ============================ O PORTAO DA DANCA TEM QUATRO TRANCAS, E TRES DELAS NAO SAO A DISTANCIA ============================
-	/// A prova R1 (*"Metamoro de LONGE e recusada, e COLADA e aceita"*) so vale se a metade "aceita"
-	/// aceitar **por causa da distancia**. `Fusao.Avaliar` cobra da Danca, alem do tile ao lado, mais
-	/// tres coisas: os DOIS sabem dancar, mesma raca, e poder proximo (<see cref="Fusao.LimiarDeProximidade"/>).
+	/// (2026-12-16, o pedido 412) Para isolar a distancia no convite, os dois sabem a Danca e tem poderes proximos.
 	///
 	/// O corpo forjado nasce com o livro vazio e com o BP que a bancada mandou, e o do JOGADOR e o que a
 	/// conta de linha de comando tiver -- ou seja, sem esta janela a metade "colada" reprovaria por

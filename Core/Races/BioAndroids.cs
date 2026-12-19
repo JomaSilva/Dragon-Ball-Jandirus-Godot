@@ -275,6 +275,9 @@ public static class BioAndroids
 	public const double FracaoDaEstocada = 0.30, DrenoDaEstocada = 0.05, DevolveAEstocada = 0.05, SegundosEntreEstocadas = 1;
 
 	/// <summary>O MEMBRO DA PROXIMA ESTOCADA: o primeiro inteiro da ordem, ou o tronco. Nulo sem tronco -- nao ha mais o que beber.</summary>
+	// (2026-12-18, o pedido 448) O sangue Majin substitui o nucleo de laboratorio. O despertar do SSJ2 pelo DNA Saiyajin e separado.
+	public static bool PodeTerNucleo(Stats.Fighter f) => f.bio_lab_born && !SangueDoBio.Carrega(f, "Majin");
+
 	/// <summary>
 	/// (2026-10-17) ONDE O NUCLEO PODE MORAR (o adendo do dono), pelos nomes do corpo (`Combat.Body`): os bracos, as pernas e a cabeca.
 	/// </summary>

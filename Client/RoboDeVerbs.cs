@@ -351,6 +351,7 @@ public partial class RoboDeVerbs : Node
 			("humano com controle de ki", Gente("Human", "Normal", terra, tecnicas: [Jandirus.Core.Stats.PoderEmUso.VerboDoControle])),
 			("Majin com Buu Absorb", Gente("Majin", "Normal", terra, tecnicas: [Jandirus.Core.Combat.AbsorcaoMajin.Verbo])),
 			("bio-androide", Gente(Jandirus.Core.Races.BioAndroids.Raca, "Normal", terra)),
+			("demônio pronto para evoluir", Gente("Demon", "Normal", terra, Fatos.EvolucaoDoDemonio)),
 			// (2026-10-24) O BIO DE SANGUE MAJIN QUE COMPROU BUU ABSORB desenha o "Absorver como Majin" ao lado do "Absorver" (`ag/biomajin`).
 			("bio-androide de sangue Majin com Buu Absorb", Gente(Jandirus.Core.Races.BioAndroids.Raca, "Normal", terra,
 				tecnicas: [Jandirus.Core.Combat.AbsorcaoMajin.Verbo])),

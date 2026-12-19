@@ -749,8 +749,8 @@ public partial class LocalPlayer : Node2D
 	}
 
 	private static bool TeclaDeAndarApertada() =>
-		Godot.Input.IsActionPressed(Teclas.NomeNoMotor("move_right")) || Godot.Input.IsActionPressed(Teclas.NomeNoMotor("move_left"))
-		|| Godot.Input.IsActionPressed(Teclas.NomeNoMotor("move_down")) || Godot.Input.IsActionPressed(Teclas.NomeNoMotor("move_up"));
+		Teclas.Segura417("move_right") || Teclas.Segura417("move_left")
+		|| Teclas.Segura417("move_down") || Teclas.Segura417("move_up");
 
 	/// <summary>
 	/// (2026-10-20) NO ESPACO SO SE ANDA VOANDO -- a pergunta do `GameServer.ParadoNoEspaco`, com o bit de voo CRU do snapshot (o do mesmo
@@ -1299,8 +1299,8 @@ public partial class LocalPlayer : Node2D
 		if (Debatendo && !AgarradoNaoViraDeTeste)
 		{
 			var apertado = new Vec2(
-				Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_right")) - Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_left")),
-				Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_down")) - Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_up")));
+				Teclas.Forca417("move_right") - Teclas.Forca417("move_left"),
+				Teclas.Forca417("move_down") - Teclas.Forca417("move_up"));
 			if (apertado.LengthSquared > 1e-6f) _facing = MoveRules.FacingFrom(apertado, _facing);
 		}
 
@@ -1312,8 +1312,8 @@ public partial class LocalPlayer : Node2D
 			// (2026-10-21) NO TREINO FOCADO O WASD E A LETRA DO ANEL. A seta continua andando e derruba o treino.
 			: WasdDoTreinoFocado() ? TeclasDeAndarSemAsLetras()
 			: new Vector2(
-				Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_right")) - Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_left")),
-				Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_down")) - Godot.Input.GetActionStrength(Teclas.NomeNoMotor("move_up")));
+				Teclas.Forca417("move_right") - Teclas.Forca417("move_left"),
+				Teclas.Forca417("move_down") - Teclas.Forca417("move_up"));
 
 		var dir = new Vec2(input.X, input.Y);
 		// SEGURANDO UM RAIO COM AS MAOS, A TECLA QUE NAO E ATRAVESSADA A ELE NAO E TECLA (ver `EixoDoRaioQueSeguro`):
@@ -1350,7 +1350,8 @@ public partial class LocalPlayer : Node2D
 
 		if (!tentandoAndar && !pilotoEspera && Destino is { } alvo)
 		{
-			Vec2 rumo = alvo - _pos;
+			Vec2 rumo = World.Instancia?.Mapa447 is { } globo && MoveRules.NoPlaneta447(globo, alvo).Equals(alvo)
+				? MoveRules.Perto447(globo, _pos, alvo) - _pos : alvo - _pos;
 			if (rumo.LengthSquared < 64 * 64) { Destino = null; Chat.Sistema("voce chegou."); }
 			else { dir = rumo.Normalized(); tentandoAndar = true; }
 		}
@@ -1372,7 +1373,7 @@ public partial class LocalPlayer : Node2D
 		//   * socando, ele e o modificador do golpe PESADO / investida longa.
 		// Se as duas dependessem de estar andando, segurar SHIFT parado e apertar espaco
 		// daria um soco leve -- e o dono pediu justamente SHIFT+ESPACO como o golpe forte.
-		_shift = !_caido && Godot.Input.IsActionPressed(Teclas.NomeNoMotor("run"));
+		_shift = !_caido && Teclas.Segura417("run");
 
 		// O C TEM PRIORIDADE SOBRE O SHIFT.
 		//
@@ -1471,19 +1472,23 @@ public partial class LocalPlayer : Node2D
 		// pontas concordam. Ver `MoveRules.TetoDoQuadroDoCliente`; o passo do quadro e o MESMO dt no `SaiuDoLugar` abaixo.
 		float dtDoPasso = (float)Math.Min(delta, PassoSemTetoNoQuadroLongoDeTeste ? MoveRules.MaxDeltaSeconds : MoveRules.TetoDoQuadroDoCliente);
 		if (dtDoPasso > MaiorDtDoPassoDeTeste) MaiorDtDoPassoDeTeste = dtDoPasso;
+		// (2026-12-18, o pedido 447) O passo visual, a pose e o rumo sao locais, mesmo no quadro que atravessa o zero.
+		bool planeta = Mapa != null && World.Instancia?.Mapa447 == Mapa;
 		_pos = MoveRules.Advance(_pos, dir, dtDoPasso, SpeedStat,
-			Mapa, out _, _correndo, Voo.ModoNaAltura(_altitude, ModoDoCorpo), vizinhos);
+			Mapa, out _, _correndo, Voo.ModoNaAltura(_altitude, ModoDoCorpo), vizinhos, planeta);
+		Vec2 proxima = planeta ? MoveRules.Perto447(Mapa!, antes, _pos) : _pos;
 		// ...E SEGURANDO UM RAIO COM AS MAOS, SO FICA O PASSO QUE SAIU ATRAVESSADO A ELE (ver `EixoDoRaioQueSeguro`). A
 		// tecla ja foi peneirada la em cima; isto e pro passo que uma quina (ou um corpo) entortou pra ao longo do raio,
 		// e pro do piloto automatico: o servidor mede o DESLOCAMENTO, e este e o deslocamento.
-		if (eixoDoRaio is { } eixoDoPasso && !Jandirus.Core.Combat.KiContraCorpo.PassoAtravessado(_pos - antes, eixoDoPasso)) _pos = antes;
+		if (eixoDoRaio is { } eixoDoPasso && !Jandirus.Core.Combat.KiContraCorpo.PassoAtravessado(proxima - antes, eixoDoPasso)) _pos = proxima = antes;
 		Desenhar();
 
 		// ANDANDO = saiu do lugar, nao = apertou a tecla. Empurrando a parede o personagem
 		// fica parado de pe em vez de marchar sem sair do lugar.
 		// (a medida e contra o passo que ESTE corpo daria neste quadro, e nao um decimo de pixel fixo: o corpo no
 		// piso da velocidade ficava abaixo do corte em taxa de quadros alta e deslizava -- `MoveRules.SaiuDoLugar`.)
-		bool andando = MoveRules.SaiuDoLugar(antes, _pos, dtDoPasso, SpeedStat, _correndo);
+		if (!proxima.Equals(_pos)) World.Instancia?.Cruzou447();
+		bool andando = MoveRules.SaiuDoLugar(antes, proxima, dtDoPasso, SpeedStat, _correndo);
 		_saiuDoLugarNoQuadro = andando;   // (2026-12-05, o pedido 288) o bit da DESCARGA da tecla C -- ver `LerTeclaC`
 
 		// ============================ A CINEMATICA MANDA NA POSE, E MANDA TODO QUADRO ============================
@@ -1541,7 +1546,7 @@ public partial class LocalPlayer : Node2D
 		// entao empurrar parede segurando SHIFT ainda mostra rastro -- mas isso e um estado raro e
 		// visivelmente travado, enquanto a piscada acontecia correndo em linha reta.
 		// =======================================================================
-		Vec2 desl = _pos - antes;
+		Vec2 desl = proxima - antes;
 		_visual.Correr(_correndo, new Vector2(desl.X, desl.Y));
 
 		// O RASTRO segue o deslocamento REAL: parado empurrando parede nao deixa rastro, porque
@@ -1568,8 +1573,8 @@ public partial class LocalPlayer : Node2D
 		// quem segura um feixe com as maos -- calar a leitura seria PERDER a disputa de ki pelo portao)
 		// e o SOCO (o espaco nao e letra, e o corpo ja esta preso pelo `Stun`).
 		// ==================================================================================================================
-		bool subir = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Godot.Input.IsActionPressed(Teclas.NomeNoMotor("subir"));
-		bool descer = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Godot.Input.IsActionPressed(Teclas.NomeNoMotor("descer"));
+		bool subir = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Teclas.Segura417("subir");
+		bool descer = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Teclas.Segura417("descer");
 		// (v0.2.1) O PILOTO QUE DECOLA SEGURA A SUBIDA: o mesmo bit da tecla, e quem responde e o servidor.
 		if (PilotoSegurandoASubida()) { subir = true; descer = false; }
 		// (2026-12-06, a revisao do pedido 288) ...e a descarga da tecla C repete os dois pedidos -- ver `LerTeclaC`
@@ -1577,12 +1582,12 @@ public partial class LocalPlayer : Node2D
 
 		// V ALTERNA O VOO. Vai pelo canal de habilidade -- e o MESMO caminho do verb do menu, pra
 		// que a tecla e o botao nao virem duas regras que precisam concordar.
-		if (!Foco.AtalhosMudos && !TravadoPeloTorneio &&Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("voar")))
+		if (!Foco.AtalhosMudos && !TravadoPeloTorneio &&Teclas.Apertou417("voar"))
 			GameClient.Instance?.SendHabilidade("voar");
 
 		// N ALTERNA O NADO, pelo MESMO canal do voo e do botao do menu. Quem decide se liga (tem agua
 		// aqui? esta de pe?) e o servidor -- o cliente so pede, e recebe a resposta na ficha.
-		if (!Foco.AtalhosMudos && !TravadoPeloTorneio &&Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("nadar")))
+		if (!Foco.AtalhosMudos && !TravadoPeloTorneio &&Teclas.Apertou417("nadar"))
 			GameClient.Instance?.SendHabilidade("nadar");
 
 		// Q CICLA O AGARRAO -- pegar, levantar no colo, soltar. Pelo MESMO canal do voo e do nado, e
@@ -1592,7 +1597,7 @@ public partial class LocalPlayer : Node2D
 		// **NAO HA TECLA DE ARREMESSAR**: segurando alguem, o primeiro passo o joga (`Throw.dm:1-3`),
 		// e quem ve isso e o `TickDoAgarrao` do servidor lendo o `Moving` que este mesmo laco ja
 		// manda. Uma tecla a mais aqui seria um gesto que o original nao tem.
-		if (!Foco.AtalhosMudos && Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("agarrar")))
+		if (!Foco.AtalhosMudos && Teclas.Apertou417("agarrar"))
 			GameClient.Instance?.SendHabilidade("agarrar");
 
 		SeguirAltura(delta);
@@ -1819,7 +1824,7 @@ public partial class LocalPlayer : Node2D
 		// confiavel; o passo espera a vez dos 30 Hz), o lado das maos cairia (`GameServer.LadoOk`) e sair seria levar
 		// o raio. Ver `EixoDoRaioQueSeguro`.
 		// ======================================================================================================
-		bool guardaAgora = Godot.Input.IsActionPressed(Teclas.NomeNoMotor("guard")) && !Foco.Digitando
+		bool guardaAgora = Teclas.Segura417("guard") && !Foco.Digitando
 			&& !(AndarBaixaAGuardaDeTeste && andando);
 		if (guardaAgora != _guarda)
 		{
@@ -1832,13 +1837,13 @@ public partial class LocalPlayer : Node2D
 		if (!Foco.AtalhosMudos) LerTeclaC(delta);
 		else if (_carregando) { _carregando = false; GameClient.Instance?.SendCarregar(false); }
 
-		if (!Foco.AtalhosMudos && Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("reverter")))
+		if (!Foco.AtalhosMudos && Teclas.Apertou417("reverter"))
 			GameClient.Instance?.SendTransformar(false);
 
 		// UM soco por vez. Sem esta trava, martelar o espaco re-armava o cronometro a cada
 		// tecla e o personagem ficava preso na pose de soco pra sempre -- e como todo estado
 		// do .dmi tem loop, o ciclo se repetia sem nunca voltar a ficar de pe.
-		if (!Foco.Digitando && !EspacoDaRespiracaoFocada() && Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("attack")) && _ataqueAte <= 0)
+		if (!Foco.Digitando && !EspacoDaRespiracaoFocada() && Teclas.Apertou417("attack") && _ataqueAte <= 0)
 		{
 			// SHIFT + ESPACO = GOLPE PESADO, e com ele a investida longa. So ESPACO = golpe
 			// leve, com um passo curto pra fechar o meio metro que falta. Nao ha tecla
@@ -2044,12 +2049,12 @@ public partial class LocalPlayer : Node2D
 		// "treinar" e "meditar" sao T e M -- no meio de uma frase, nao; e no meio de um embate tambem
 		// nao (eram letras do embate ate ele virar so WASD, e o silencio ficou). Ver `Foco.AtalhosMudos`.
 		else if (Foco.AtalhosMudos) { }
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("train")))
+		else if (Teclas.Apertou417("train"))
 		{
 			// A TELINHA, como a do M: normal (o AFK de hoje) ou focado. Quem ja treina, para.
 			if (!LerOTreino(andando, ref nova)) return;
 		}
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("meditate")))
+		else if (Teclas.Apertou417("meditate"))
 		{
 			// ============================ O M PERGUNTA ANTES DE MEDITAR ============================
 			// *"faca q ao MEDITAR uma TELINHA vai abrir e perguntar se vc quer so MEDITAR NORMAL ou ir
@@ -2347,7 +2352,7 @@ public partial class LocalPlayer : Node2D
 
 		// SEGURAR. Caido nao carrega -- o servidor recusa de qualquer jeito, e mandar mesmo assim
 		// seria um pacote por quadro pra ouvir nao.
-		bool quer = !_caido && Godot.Input.IsActionPressed(Teclas.NomeNoMotor("transformar"));
+		bool quer = !_caido && Teclas.Segura417("transformar");
 
 		// ============================ A DESCARGA: O PASSO ANDADO SAI ANTES DA CARGA (2026-12-05, o pedido 288) ============================
 		// O dono: *"ao apertar C enquanto anda o personagem ao parar ele leva um leve teleporte pra tras... deveria ficar no exato local onde
@@ -2361,7 +2366,7 @@ public partial class LocalPlayer : Node2D
 		if (quer && !_carregando && !CSemDescargaDeTeste)
 			GameClient.Instance?.SendState(_pos, _facing, _saiuDoLugarNoQuadro || Debatendo, _correndo, _querSubir, _querDescer, confiavel: true);
 
-		if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("transformar")))
+		if (Teclas.Apertou417("transformar"))
 		{
 			if (_duploAte > 0) { _duploAte = 0; GameClient.Instance?.SendTransformar(true); }
 			else _duploAte = JanelaDoDuplo;
@@ -2559,22 +2564,22 @@ public partial class LocalPlayer : Node2D
 		if (GameClient.Instance is not { } cli) return;
 
 		byte? zona = null;
-		if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_none"))) zona = 0;
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_head"))) zona = 1;
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_torso"))) zona = 2;
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_abdomen"))) zona = 3;
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_arms"))) zona = 4;
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_legs"))) zona = 5;
-		else if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("aim_tail"))) zona = 6;   // o rabo (2026-10-12)
+		if (Teclas.Apertou417("aim_none")) zona = 0;
+		else if (Teclas.Apertou417("aim_head")) zona = 1;
+		else if (Teclas.Apertou417("aim_torso")) zona = 2;
+		else if (Teclas.Apertou417("aim_abdomen")) zona = 3;
+		else if (Teclas.Apertou417("aim_arms")) zona = 4;
+		else if (Teclas.Apertou417("aim_legs")) zona = 5;
+		else if (Teclas.Apertou417("aim_tail") && Hud.Instancia?.PodeMirarRabo == true) zona = 6;   // (2026-12-18, o pedido 437)
 		if (zona.HasValue) cli.SendAim(zona.Value);
 
-		if (Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("lethal"))) cli.SendLethal(!cli.Letal);
+		if (Teclas.Apertou417("lethal")) cli.SendLethal(!cli.Letal);
 		// (2026-10-17) o lock-on. (2026-12-11, o pedido 368) E O L DUAS VEZES RAPIDO SOLTA O ALVO -- o dono: *"faca com q apertar L duas
 		// vezes rapido vc tire o target q vc esta no momento ao inves de so tirar target clicando em si mesmo duas vezes"*. O 1o toque
 		// trava (ou passa pro seguinte) NA HORA, como sempre, e abre a janela; o 2o dentro dela solta o alvo e a fecha -- o 3o rapido e um
 		// toque novo. E o toque duplo do C (`LerTeclaC`) com a janela do L. Pela acao, e nao pelo `Key.L`: vale pra tecla que o jogador
 		// religar.
-		if (!Godot.Input.IsActionJustPressed(Teclas.NomeNoMotor("travar_alvo"))) return;
+		if (!Teclas.Apertou417("travar_alvo")) return;
 		if (_duploLAte > 0 && !DuploLNaoSoltaDeTeste)
 		{
 			_duploLAte = 0;   // fechada: o 3o toque rapido trava de novo

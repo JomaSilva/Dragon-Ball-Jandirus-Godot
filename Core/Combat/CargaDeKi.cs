@@ -230,7 +230,7 @@ public static class CargaDeKi
 		if (!TemControle(f))
 		{
 			if (f.Ki >= f.MaxKi) return EstagioDaCarga.Nada;
-			f.Ki = Math.Min(f.Ki + f.MaxKi * EncheSemControle * f.racialRegenKiAtiva * dt, f.MaxKi);   // (v0.4.0) a regen ATIVA
+			f.Ki = Math.Min(f.Ki + f.MaxKi * EncheSemControle * f.racialRegenKiAtiva * f.Carga417 * dt, f.MaxKi);   // (v0.4.0) a regen ATIVA
 			f.stamina -= f.maxstamina * FolegoEnchendoSemControle * dt;
 			return EstagioDaCarga.Enchendo;
 		}
@@ -257,7 +257,7 @@ public static class CargaDeKi
 		// ==========================================================================================
 		if (f.Ki < f.MaxKi)
 		{
-			double taxa = f.MaxKi * EncheComControle * f.racialRegenKiAtiva;   // por segundo -- (v0.4.0) vezes a regen ATIVA racial
+			double taxa = f.MaxKi * EncheComControle * f.racialRegenKiAtiva * f.Carga417;   // por segundo -- (v0.4.0) vezes a regen ATIVA racial
 			double atePassar = (f.MaxKi - f.Ki) / Math.Max(taxa, 1e-9);
 			// CLAMP e nao `Min`: um MaxKi degenerado (zero) faria `atePassar` sair negativo, e um
 			// `gasto` negativo devolveria folego e ALONGARIA o tique em vez de encurta-lo.
@@ -278,7 +278,7 @@ public static class CargaDeKi
 		{
 			double taxa = mexendo ? RetomaAndando : RetomaParado;
 			double divisor = mexendo ? 10 : 15;
-			f.powerMod = Math.Min(1, f.powerMod + taxa * Habilidade(f, divisor) * dt);
+			f.powerMod = Math.Min(1, f.powerMod + taxa * f.Carga417 * Habilidade(f, divisor) * dt);
 			return EstagioDaCarga.Retomando;
 		}
 
@@ -300,7 +300,7 @@ public static class CargaDeKi
 		double divisorH = mexendo ? 10 : 10;
 		double denominador = mexendo ? 3 : 2.5;
 
-		double ganho = f.MaxKi * baseTaxa * (Habilidade(f, divisorH) / denominador / (3 * razao)) * f.racialRegenKiAtiva * dt;
+		double ganho = f.MaxKi * baseTaxa * (Habilidade(f, divisorH) / denominador / (3 * razao)) * f.racialRegenKiAtiva * f.Carga417 * dt;
 		f.Ki = Math.Min(f.Ki + ganho, teto);
 		f.stamina -= f.maxstamina * FolegoUltrapassando * dt;
 		return EstagioDaCarga.Ultrapassando;

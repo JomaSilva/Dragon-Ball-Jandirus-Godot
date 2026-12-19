@@ -110,6 +110,11 @@ public static class Interacoes
 	/// </summary>
 	public const float Alcance = 64f;
 
+	// (2026-12-17, o pedido 422) A entrada pertence a nave real do elo. A saida acompanha a arena, sem uma segunda obra.
+	public static readonly string NaveDoBabidi422 = Npc.NaveDaSaga.TipoDaObra("boo");
+	public const string TipoDaSaida422 = "Saida_do_duelo_422";
+	public const string VerboDaNave422 = "babidi_entrar", VerboDaSaida422 = "babidi_sair";
+
 	// =====================================================================
 	// PAGAR EM ZENI OU EM RECURSOS (dono, 2026-10-10)
 	//
@@ -186,6 +191,8 @@ public static class Interacoes
 	/// </summary>
 	public static Acao[] De(string tipo) => tipo switch
 	{
+		_ when tipo == NaveDoBabidi422 => [new Acao("Entrar", VerboDaNave422, "", "A nave abre após sete dias.")],
+		TipoDaSaida422 => [new Acao("Sair", VerboDaSaida422, "", "Voltar à nave do Babidi e ceder a vez.")],
 		// (2026-10-24) AS ORDENS DA COPIA DO SPLIT FORM, as do `Click()` dela. Cada uma vale SO pra copia clicada -- o id vai no argumento
 		// (`MenuDeInteracao.Escolher`) --, menos o Destroy Splitforms, que desfaz todas, como no DM. O Attack Target e o alvo MARCADO do dono
 		// (duplo clique): o DM abria uma segunda lista com os corpos a vista, e aqui a marca ja e esse gesto (o verbo da aba Other e igual).
@@ -236,15 +243,9 @@ public static class Interacoes
 		// do nome que viaja no fio (`PeerLook`).
 		"Enma_Daioh" =>
 		[
-			new Acao("Ouvir o Enma", "enma_ouvir", "", "ele lê a sua ficha e diz o preço da volta"),
-			// (2026-11-01, o pedido 213) OS NUMEROS SAO OS DO SERVIDOR (`World.CustosDoAlem`, que o cliente recebe no login): o admin os muda
-			// sem recompilar, e o botao diz o preco de agora.
-			new Acao($"Voltar à vida ({Jandirus.Core.World.CustosDoAlem.Zeni(Jandirus.Core.World.CustosDoAlem.PrecoDoRevive)} zeni)", "enma_reviver", "",
+			new Acao("Ouvir o Enma", "enma_ouvir", "", "ele lê a sua ficha e informa o tempo de espera"),
+			new Acao("Voltar à vida após 15 minutos", "enma_reviver", "",
 					 "você volta inteiro pro seu berço, com todo o seu poder"),
-			new Acao($"Visitar os vivos ({Jandirus.Core.World.CustosDoAlem.Zeni(Jandirus.Core.World.CustosDoAlem.PrecoDoPasse)} zeni, "
-					 + $"{Jandirus.Core.World.CustosDoAlem.PrazoDoPasse})", "enma_passe", "",
-					 "escolha o planeta (pré-feito ou descoberto): você desce MORTO, de auréola, e volta pra cá no fim do prazo",
-					 Forma.Lista),
 			new Acao("Reencarnar (renascer com 10% do poder)", "enma_reencarnar", "",
 					 "este personagem acaba PARA SEMPRE e você volta pra criação -- escreva o nome dele pra confirmar",
 					 Forma.Texto, 0, 24),
@@ -308,6 +309,10 @@ public static class Interacoes
 					 "o mestre Yardrat ensina a técnica de se transportar até o ki de alguém -- a de graça, a quem ainda não a sabe"),
 		],
 
+		"kai_ceu_417" => [new Acao("Aprender Kai Kai", "kai_ceu_417", "", "Requer Ki divino desperto.")],
+		"baba_terra_417" => [new Acao("Visitar o Outro Mundo com Baba", "baba_terra_417", "", "Somente para visitantes vivos.")],
+		"baba_alem_417" => [new Acao("Encerrar a visita e voltar com Baba", "baba_alem_417", "", "Somente para visitantes vivos.")],
+
 		Npc.Patriarca.Tipo =>
 		[
 			new Acao("Falar com o Grande Patriarca", Npc.Patriarca.VerboFalar, "",
@@ -317,6 +322,7 @@ public static class Interacoes
 		// (2026-10-21) O HABITANTE COMUM: a amizade (presente e treino) e, com o laco cheio, o recrutamento -- um CORPO, apontado pelo mesmo
 		// `S2C.DivinoPerto`. As acoes moram com a regra, em `Npc.Amizade`; quem confere tudo na hora e o servidor (`GameServer.Amizade.cs`).
 		Npc.Amizade.TipoDoHabitante => Npc.Amizade.AcoesDoHabitante,
+		Npc.Amizade.TipoDoPovo => Npc.Amizade.AcoesDoPovo,
 		Npc.Amizade.TipoDoAmigo => Npc.Amizade.AcoesDoAmigo,
 		Npc.Amizade.TipoEmTreino => Npc.Amizade.AcoesNoTreino,
 		// (2026-12-15, o pedido 387) O servidor aponta o companheiro do dono que veste pesos.
@@ -344,14 +350,11 @@ public static class Interacoes
 		// Tres portas, como no original: o Click abre o painel de gravidade (`input as num`), o
 		// verb Upgrade abre a lista de melhorias, e o Info escreve o estado no chat.
 		//
-		// O TETO NA ACAO E O GLOBAL (500), e nao o desta maquina: quem sabe o `Max` de UMA maquina
-		// e o servidor, que tem o estado dela -- o catalogo e estatico e vale pra todas. O teclado
-		// impede de digitar 9000, e o servidor apara o resto contra o `Max` real. Duas guardas, e a
-		// de baixo e a que conta.
+		// (2026-12-17, o pedido 420) O menu da maquina comum vai a 100x. A Oficina trata a camara da base e da nave.
 		"Gravity" =>
 		[
-			new Acao("Ajustar gravidade", "grav_definir", "", "afeta todo mundo dentro do campo",
-					 Forma.Numero, 0, TetoDeGravidade),
+			new Acao("Ajustar gravidade", "grav_definir", "", "até 100x no campo comum ou 500x na câmara da base ou nave",
+					 Forma.Numero, 0, TetoDaMaquinaComum),
 			new Acao("Melhorar...", "grav_upgrades", "upgrades", "gasta zeni ou recursos pra empurrar os limites",
 					 Forma.Submenu),
 			new Acao("Ver estado", "grav_info", "", "força, bateria, alcance e a área que o campo cobre agora"),
@@ -373,7 +376,7 @@ public static class Interacoes
 		// fim do caminho e o mesmo da Drill -- "Pagar com zeni" / "Pagar com recursos". Ver `DuasFormasDePagar`.
 		"Gravity/upgrades" =>
 		[
-			EscolherComoPagar("Força do campo", "grav_como", "upgrades/forca", "multiplica por 1,2 o teto desta máquina (até o do mundo, e o da sua tecnologia)"),
+			EscolherComoPagar("Força do campo", "grav_como", "upgrades/forca", "aumenta a capacidade em 20%, até 100x e o limite da sua tecnologia"),
 			EscolherComoPagar("Bateria", "grav_como", "upgrades/bateria", "dobra a carga e enche na hora"),
 			EscolherComoPagar("Alcance", "grav_como", "upgrades/alcance", "o campo cresce um tile de lado (o teto é 10, e o da sua tecnologia) -- sem alcance ela não pega ninguém"),
 			EscolherComoPagar("Estabilização", "grav_como", "upgrades/estabilidade", "uma vez só, e cara"),
@@ -1130,6 +1133,9 @@ public static class Interacoes
 	/// </summary>
 	public const double TetoDeGravidade = 500;
 
+	// (2026-12-17, o pedido 420) A maquina solta, inclusive dentro de uma nave. So a da camara pode alcancar 500x.
+	public const double TetoDaMaquinaComum = 100;
+
 	/// <summary>
 	/// DA PRA MEXER NISTO? Serve ao cliente pra decidir se acende a dica de "aperte E" e ao
 	/// servidor pra recusar um menu forjado.
@@ -1226,8 +1232,8 @@ public static class Interacoes
 	public const byte MelhoriaNoTeto = 2;
 
 	/// <summary>
-	/// (2026-10-19) Bit do estado de UMA maquina de gravidade: a forca do campo chegou ao teto do MUNDO
-	/// (<see cref="TetoDeGravidade"/>) -- dali nao sobe pra ninguem, como o alcance no 10. O teto da TECNOLOGIA nao entra
+	/// (2026-10-19) Bit do estado de UMA maquina de gravidade: a forca do campo chegou ao teto da maquina comum
+	/// (<see cref="TetoDaMaquinaComum"/>) -- dali nao sobe pra ninguem, como o alcance no 10. O teto da TECNOLOGIA nao entra
 	/// aqui: ele e de quem olha, e este byte viaja igual pra zona inteira (quem esta abaixo dele ouve a recusa).
 	/// </summary>
 	public const byte ForcaNoTetoDoMundo = 4;

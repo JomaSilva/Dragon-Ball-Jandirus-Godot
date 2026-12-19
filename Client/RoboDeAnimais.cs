@@ -86,6 +86,25 @@ public partial class RoboDeAnimais : Node
 		return (n, carimbo);
 	}
 
+	// (2026-12-18, o pedido 429) A folha vestida deve unir quatro cantos em cada passo. A assinatura comeca em y=256.
+	private static bool DinoInteiro429(CharacterVisual? visual)
+	{
+		if (visual?.FolhaDoCorpo is not { } f || visual.DeslocamentoDoCorpo421 != new Vector2(0, -16)) return false;
+		string[] direcoes = ["walk_south", "walk_north", "walk_east", "walk_west"];
+		if (f.GetAnimationNames().Length != direcoes.Length) return false;
+		for (int d = 0; d < direcoes.Length; d++)
+		{
+			string nome = direcoes[d];
+			if (!f.HasAnimation(nome) || f.GetFrameCount(nome) != 4 || f.GetAnimationLoopMode(nome) != SpriteFrames.LoopMode.Linear) return false;
+			for (int q = 0; q < 4; q++)
+			{
+				if (f.GetFrameTexture(nome, q) is not AtlasTexture a || a.Region != new Rect2(q * 64, d * 64, 64, 64)) return false;
+				if (Math.Abs(f.GetFrameDuration(nome, q) / f.GetAnimationSpeed(nome) - 0.2) > 0.001) return false;
+			}
+		}
+		return true;
+	}
+
 	private IEnumerable Roteiro()
 	{
 		GameClient cli = GameClient.Instance!;
@@ -93,6 +112,7 @@ public partial class RoboDeAnimais : Node
 		if (GameServer.Instance is not { } srv) { Afirmar("(montagem) o robo roda no modo host", false); yield break; }
 
 		// ------------------------------------------------------------ 1. o palco: um de cada especie
+		srv.EmbateDeFoto_CeuLimpo(cli.LocalId);
 		List<(int Id, string Nome, string Folha, bool Bravo)> zoo = srv.ZooDeTeste(cli.LocalId);
 		Afirmar("(montagem) o palco pos um bicho de cada especie em volta do host, mansos e bravos",
 				zoo.Count >= 4 && zoo.Exists(z => z.Bravo) && zoo.Exists(z => !z.Bravo),
@@ -115,7 +135,30 @@ public partial class RoboDeAnimais : Node
 		}
 		Afirmar("**CADA BICHO E DESENHADO COM A FOLHA DA ESPECIE**, com tinta no quadro, de pe, e sem cabelo, olhos ou roupa de gente por cima",
 				errados.Count == 0, string.Join(" | ", errados));
+		foreach (string folha in new[] { "TRex", "Triceratops" })
+		{
+			var dino = zoo.Find(z => z.Folha == $"res://Assets/Sprites/Saga429/{folha}.tres");
+			Afirmar($"D429.7 {folha} centralizado, quatro passos por direcao, sem a assinatura na animacao",
+				dino.Id != 0 && DinoInteiro429(VisualDe(dino.Id)));
+		}
+		// (2026-12-18, o pedido 429) A mira do canto cobria os chifres do triceratops.
+		var hud429 = Hud.Instancia;
+		var chat429 = Chat.Instancia;
+		bool painel429 = hud429?.Visible == true, fala429 = chat429?.Visible == true;
+		if (hud429 != null) hud429.Visible = false;
+		if (chat429 != null) chat429.Visible = false;
+		// (2026-12-18, o pedido 429) A fileira termina a direita do jogador. Incluir a cauda do ultimo animal.
+		var normal429 = GetViewport().GetCamera2D();
+		var foto429 = new Camera2D { Position = (mundo.PosicaoDesenhadaDe(cli.LocalId) ?? Vector2.Zero)
+			+ new Vector2(48, -20), Zoom = Vector2.One * 2.5f };
+		mundo.AddChild(foto429);
+		foto429.MakeCurrent();
+		yield return 0.15;
 		Fotografar("animais-01-um-de-cada-especie");
+		normal429?.MakeCurrent();
+		foto429.QueueFree();
+		if (hud429 != null) hud429.Visible = painel429;
+		if (chat429 != null) chat429.Visible = fala429;
 
 		// ------------------------------------------------------------ 3. andando
 		var antes = new Dictionary<int, Vector2>();

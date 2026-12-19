@@ -34,6 +34,7 @@ public partial class TelaDoTreinoFocado : CanvasLayer
 		Layer = 5;
 		Instancia = this;
 		Montar();
+		MontarRobos420();
 		if (GameClient.Instance is { } cli) cli.FocoMudou += AoMudar;
 	}
 
@@ -99,7 +100,9 @@ public partial class TelaDoTreinoFocado : CanvasLayer
 		GameClient? cli = GameClient.Instance;
 		bool treino = cli is { FocoModo: TreinoFocado.ModoTreino, FocoPausado: false, Atividade: Protocol.Activity.Treinando };
 		bool med = cli is { FocoModo: TreinoFocado.ModoMeditacao, FocoPausado: false, Atividade: Protocol.Activity.Meditando };
-		_raiz.Visible = treino || med;
+		_robos420.Visible = cli?.NosRobos420 == true;
+		if (_robos420.Visible) _robos420.QueueRedraw();
+		_raiz.Visible = (treino || med) && !_robos420.Visible;
 		if (!_raiz.Visible || cli == null) return;
 
 		if (_pisca > 0) _pisca -= delta;
@@ -138,7 +141,7 @@ public partial class TelaDoTreinoFocado : CanvasLayer
 
 	public override void _UnhandledInput(InputEvent evento)
 	{
-		if (!_raiz.Visible || Foco.Digitando) return;
+		if ((!_raiz.Visible && !_robos420.Visible) || Foco.Digitando) return;
 		if (GameClient.Instance is not { } cli) return;
 		// O embate e dono do WASD. Engolir a letra aqui faria o jogador perder o QTE calado.
 		if (cli.EmClash || cli.QteMudo || cli.FocoPausado) return;
@@ -150,7 +153,7 @@ public partial class TelaDoTreinoFocado : CanvasLayer
 			if (t < Key.A || t > Key.Z) return;
 			char letra = (char)('A' + (t - Key.A));
 			if (!LetrasDoEmbate.EhLetra(letra)) return;
-			if (cli.FocoGeracao == _respVista) { GetViewport().SetInputAsHandled(); return; }
+			if (cli.EmDisparo420 || cli.FocoGeracao == _respVista) { GetViewport().SetInputAsHandled(); return; }
 			_respVista = cli.FocoGeracao;
 			cli.SendTreinoTecla(letra);
 			GetViewport().SetInputAsHandled();

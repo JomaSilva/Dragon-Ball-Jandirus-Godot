@@ -175,6 +175,7 @@ public sealed partial class GameServer
 		(npc.UltimoAgressor == jogador.Id && NowMs() < npc.RancorAte) || AtacouHaPouco(jogador, npc);
 
 	private bool PouparNoCerco(ServerPlayer npc, ServerPlayer alvo) =>
+		DaMesmaFrente412(npc, alvo) ||
 		EhJogador(alvo) && _cercosDosViloes.TryGetValue(npc, out var c) && !c.Povo.Caiu && !ProvocouOVilao(npc, alvo);
 
 	private ServerPlayer? PresaDoCerco(ServerPlayer npc, CercoDoVilao c)
@@ -187,6 +188,7 @@ public sealed partial class GameServer
 		bool haPovo = false;
 		foreach (ServerPlayer p in gente)
 		{
+			if (DaMesmaFrente412(npc, p)) continue;
 			if (p == npc || p.Ficha.dead || !p.Zone.Equals(npc.Zone)) continue;
 			float d = (p.Pos - npc.Pos).LengthSquared;
 			if (!c.Povo.Caiu && moradores.Contains(p.Id) && MoradorDoCerco(p) && !NaZonaSegura(p))

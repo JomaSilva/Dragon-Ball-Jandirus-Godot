@@ -678,45 +678,9 @@ public partial class MenuJogo
 	private void PainelDosCustosDoAlem(GameClient cli)
 	{
 		VBoxContainer corpo = Cartao("Custos do Outro Mundo");
-		Nota("Os preços da mesa do Enma, guardados no servidor.json do servidor: valem na hora, sem recompilar o jogo.", corpo);
-		foreach ((string chave, string rotulo, string atual) in new[]
-				 {
-					 (Jandirus.Core.World.CustosDoAlem.ChaveDoRevive, "Voltar à vida (zeni)",
-					  Jandirus.Core.World.CustosDoAlem.Zeni(Jandirus.Core.World.CustosDoAlem.PrecoDoRevive)),
-					 (Jandirus.Core.World.CustosDoAlem.ChaveDoHakai, "Quem levou Hakai paga (vezes)",
-					  Jandirus.Core.World.CustosDoAlem.MultiplicadorDoHakai.ToString("0.##")),
-					 (Jandirus.Core.World.CustosDoAlem.ChaveDoPasse, "Visitar os vivos (zeni)",
-					  Jandirus.Core.World.CustosDoAlem.Zeni(Jandirus.Core.World.CustosDoAlem.PrecoDoPasse)),
-					 (Jandirus.Core.World.CustosDoAlem.ChaveDosDias, "Dias da visita", Jandirus.Core.World.CustosDoAlem.DiasDoPasse.ToString()),
-				 })
-		{
-			var linha = new HBoxContainer();
-			linha.AddThemeConstantOverride("separation", 6);
-			linha.AddChild(new Label { Text = rotulo, CustomMinimumSize = new Vector2(210, 0) });
-			// O QUE FOI DIGITADO SOBREVIVE AO REDESENHO (a aba se refaz quando a ficha chega) -- como o aviso ao servidor.
-			var campo = new LineEdit
-			{
-				Text = _custosDigitados.GetValueOrDefault(chave, atual),
-				MaxLength = 24,
-				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-			};
-			campo.TextChanged += t => _custosDigitados[chave] = t;
-			void Salvar()
-			{
-				cli.SendVerbo(Jandirus.Server.GameServer.VerboDosCustosDoAlem, $"{chave} {campo.Text.Trim()}");
-				_custosDigitados.Remove(chave);
-			}
-			campo.TextSubmitted += _ => Salvar();
-			var salvar = new Button { Text = "Salvar", TooltipText = "grava no servidor e vale na hora, pra todo mundo" };
-			salvar.Pressed += Salvar;
-			linha.AddChild(campo);
-			linha.AddChild(salvar);
-			corpo.AddChild(linha);
-		}
+		Nota("Enma revive de graça após 15 minutos. Mortos não podem visitar os vivos.", corpo);
 	}
 
-	/// <summary>(2026-11-01, o pedido 213) O que o admin digitou nos campos dos custos e ainda nao salvou -- sobrevive ao redesenho da aba.</summary>
-	private readonly Dictionary<string, string> _custosDigitados = [];
 
 	/// <summary>
 	/// (2026-12-06, o pedido 300) OS GANHOS ATE A DERROTA DO VEGETA -- o dono: *"adicione a opcao do adm pode mudar tb o valor do corte (vai ter

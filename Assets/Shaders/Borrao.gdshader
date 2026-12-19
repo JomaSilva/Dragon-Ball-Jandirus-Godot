@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://Assets/Shaders/Pele419.gdshaderinc"
 
 uniform vec2  rumo = vec2(1.0, 0.0);          // direcao do movimento, normalizada
 uniform float forca : hint_range(0.0, 1.0) = 1.0;
@@ -29,7 +30,8 @@ uniform vec3 brilho = vec3(1.0);               // o modulate x self_modulate da 
 // mesmo lugar: depois da tinta e antes do modulate.
 uniform vec4 kaioken : source_color = vec4(0.0);
 
-vec3 tingir(vec4 px) {
+vec3 tingir(vec4 px, vec2 lugar) {
+	if (pele_seletiva) return pintar_pele(px.rgb, lugar, tinta);
 	if (tinta_modo == 1) {
 		float luz = dot(px.rgb, vec3(0.299, 0.587, 0.114));
 		return clamp(tinta * (luz * 2.0), 0.0, 1.0);
@@ -56,7 +58,7 @@ void fragment() {
 		float w = 1.0 - abs(float(i)) * 0.22;
 		vec2 uv = clamp(UV + passo * float(i), quadro_min, quadro_max);
 		vec4 px = texture(TEXTURE, uv);
-		px.rgb = avermelhar(tingir(px)) * brilho;
+		px.rgb = avermelhar(tingir(px, uv)) * brilho;
 		soma += px * w;
 		peso += w;
 	}

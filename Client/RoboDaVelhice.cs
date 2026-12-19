@@ -537,8 +537,10 @@ public partial class RoboDaVelhice : Node
 		{
 			Appearance vestida = l.Ap.Copiar();
 			vestida.CabeloDeVelho = false;
-			vestida.CorCabelo = new Rgb(165, 165, 165);
-			aMao = await FotografarNoPalco(vestida, l.Raca, l.Genero);
+			// (2026-12-18, o pedido 449) A cor livre 165 agora pinta o cinza da folha. O grisalho continua somando
+			// 165 a arte original. Construir a referencia no palco, sem usar a marca nem o seletor de cor.
+			vestida.CorCabelo = null;
+			aMao = await FotografarNoPalco(vestida, l.Raca, l.Genero, grisalhoAMao: true);
 		}
 		if (velho != null && aMao != null && antes != null)
 		{
@@ -1376,7 +1378,7 @@ public partial class RoboDaVelhice : Node
 	/// UM BONECO NO PALCO ISOLADO: vestido, virado pro sul, PARADO (`ProcessMode.Disabled` no mesmo quadro em que nasce: o ciclo do parado
 	/// e a piscada nao andam, e dois bonecos iguais dao o mesmo pixel), fotografado depois de tres quadros desenhados, e solto.
 	/// </summary>
-	private async Tarefas.Task<Foto?> FotografarNoPalco(Appearance ap, string raca, string genero)
+	private async Tarefas.Task<Foto?> FotografarNoPalco(Appearance ap, string raca, string genero, bool grisalhoAMao = false)
 	{
 		if (_palco == null || _raizDoPalco == null || VistosDeGente.Catalogo is not { } cat) return null;
 		var corpo = new Node2D { Name = "Corpo", Position = CentroDoPalco };
@@ -1386,6 +1388,12 @@ public partial class RoboDaVelhice : Node
 		try
 		{
 			vis.Vestir(cat, ap, raca, genero);
+			if (grisalhoAMao)
+			{
+				if (vis.CamadasDeTeste().FirstOrDefault(c => c.Nome == "cabelo").Sprite is not { Material: ShaderMaterial cabelo }) return null;
+				cabelo.SetShaderParameter("tinta_modo", 0);
+				cabelo.SetShaderParameter("tinta", Cinza);
+			}
 			vis.SetMotion(Facing.South, false);
 			corpo.ProcessMode = ProcessModeEnum.Disabled;
 			await DesenhadosNoPalco(3);

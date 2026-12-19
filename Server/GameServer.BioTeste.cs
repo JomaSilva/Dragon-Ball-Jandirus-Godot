@@ -4,6 +4,9 @@ using Jandirus.Core.Items;
 using Jandirus.Core.Races;
 using Jandirus.Core.Stats;
 using Jandirus.Core.World;
+using Jandirus.Net;
+using Aparencia448 = Jandirus.Core.Appearance.Appearance;
+using Rgb448 = Jandirus.Core.Appearance.Rgb;
 using LiteNetLib;
 
 namespace Jandirus.Server;
@@ -83,6 +86,118 @@ public partial class GameServer
 	/// </summary>
 	private const string SkillPassivaDaRaca = "/datum/skill/namek/Stretchy_Arms";
 
+	// (2026-12-18, o pedido 448) A larva recem-nascida de verdade no tanque. O slot do forjado continua em -1.
+	private void MedirAsPaletas448(Checagem Checa, ServerPlayer bio)
+	{
+		var catalogo = _visual ?? throw new InvalidOperationException("visual.json");
+		var original = bio.Visual.Copiar();
+		var cerebro = bio.Cerebro;
+		string raca = bio.Race;
+		var paleta = new Aparencia448 { Corpo = 113, CorJanemba = Rgb448.Branco, CorKi = Rgb448.Preto };
+		int[] canais = [2, 7, 6, 8, 8, 8];
+		static Rgb448 Tinta(int f, int c) => new((byte)(f * 29), (byte)(c * 23), (byte)(f * 5 + c * 3));
+		bool Inteira(Aparencia448 ap)
+		{
+			for (int i = 0; i < canais.Length; i++)
+				for (int j = 0; j < canais[i]; j++)
+					if (!Equals(ap.CorBio448(i, j), Tinta(i, j))) return false;
+			return true;
+		}
+		for (int i = 0; i < canais.Length; i++)
+			for (int j = 0; j < canais[i]; j++) paleta.PintarBio448(i, j, Tinta(i, j));
+		string pedido = Protocol.PaletaBio448(paleta);
+		var recebida = Protocol.LerPaletaBio448(pedido);
+		Checa("B448.REDE.1. as 39 cores, inclusive preto, cabem no verbo sem levar corpo, ki ou Janemba",
+			pedido.Length == 168 && pedido.Length <= Protocol.MaxArgDeVerbo
+			&& recebida is { Corpo: 0, CorKi: null, CorJanemba: null } && Inteira(recebida));
+
+		var parcial = paleta.Copiar();
+		parcial.LimparBio448(1);
+		parcial.PintarBio448(3, 1, null);
+		parcial.PintarBio448(0, 2, Rgb448.Branco);
+		parcial.PintarBio448(6, 0, Rgb448.Branco);
+		bool seletiva = parcial.CorBio448(1, 0) == null && parcial.CorBio448(3, 1) == null && parcial.CorBio448(0, 2) == null
+			&& parcial.CorBio448(6, 0) == null && Equals(parcial.CorBio448(0, 0), Rgb448.Preto) && Equals(parcial.CorBio448(3, 2), Tinta(3, 2));
+		Checa("B448.REDE.2. editar, apagar e restaurar uma forma na previa nao altera o original", seletiva && Inteira(paleta));
+
+		var serie = new LiteNetLib.Utils.NetDataWriter();
+		serie.PutAppearance(parcial);
+		serie.PutAppearance(new Aparencia448 { Corpo = 111, CorJanemba2 = Rgb448.Preto });
+		serie.PutAppearance(paleta);
+		serie.Put(448);
+		var l = new LiteNetLib.Utils.NetDataReader(serie.CopyData());
+		var p = l.GetAppearance();
+		var d = l.GetAppearance();
+		var b = l.GetAppearance();
+		Checa("B448.REDE.3. tres aparencias consecutivas preservam ausencias, Janemba e o fim do pacote",
+			Protocol.PaletaBio448(p) == Protocol.PaletaBio448(parcial) && d.Corpo == 111 && Equals(d.CorJanemba2, Rgb448.Preto)
+			&& !d.TemTintasBio448() && Inteira(b) && l.GetInt() == 448 && l.AvailableBytes == 0);
+
+		catalogo.Sanear(b, BioAndroids.RacaDoDm, bio.Genero);
+		catalogo.Sanear(p, "Human", bio.Genero);
+		Checa("B448.REDE.4. saneamento aceita a grafia antiga e retira cores de outra raca",
+			Inteira(b) && b.CorJanemba == null && !p.TemTintasBio448());
+
+		try
+		{
+			bio.Cerebro = null;   // (2026-12-18, o pedido 448) O forjado entrega as redeas ao jogador por este ensaio.
+			bio.Race = "Human";
+			Verbo(bio, "bio_cores", pedido);
+			bool recusou = !bio.Visual.TemTintasBio448();
+			bio.Race = raca;
+			bio.LookDeFusao = original.Copiar();
+			Verbo(bio, "bio_cores", pedido);
+			recusou &= !bio.Visual.TemTintasBio448() && !bio.LookDeFusao.TemTintasBio448();
+			bio.LookDeFusao = null;
+			bio.PossuidoPor = 448;
+			Verbo(bio, "bio_cores", pedido);
+			recusou &= !bio.Visual.TemTintasBio448();
+			bio.PossuidoPor = 0;
+			Checa("B448.REDE.5. o verbo nao pinta outra raca, fusao ou corpo possuido", recusou);
+
+			bio.LookDoMajin = original.Copiar();
+			bio.LookDoMajin.Roupa.Add(new Jandirus.Core.Appearance.PecaDeRoupa(catalogo.Roupas[0], Rgb448.Branco));
+			Verbo(bio, "bio_cores", pedido);
+			Checa("B448.REDE.6. aplicacao na larva do laboratorio preserva estagio, ki e roupa absorvida",
+				Inteira(bio.Visual) && Inteira(bio.LookDoMajin) && bio.LookDoMajin.Roupa.Count == 1 && bio.Visual.Roupa.Count == 0
+				&& bio.Visual.Corpo == original.Corpo && Equals(bio.Visual.CorKi, original.CorKi) && bio.Ficha.bio_stage == BioAndroids.Larva);
+
+			var fio = new LiteNetLib.Utils.NetDataReader(PacoteDeAparencia(bio).CopyData());
+			fio.GetByte();
+			fio.GetInt(); fio.GetString(Protocol.MaxNomeNoFio); fio.GetString(24); fio.GetString(8);
+			var visto = fio.GetAppearance();
+			fio.GetByte(); fio.GetByte(); fio.GetString(120); fio.GetByte();
+			Checa("B448.REDE.7. PeerLook envia todas as cores sem deslocar a roupa nem as marcas", Inteira(visto)
+				&& visto.Roupa.Count == 1 && fio.AvailableBytes == 0);
+
+			var opcoes = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+			string json = System.Text.Json.JsonSerializer.Serialize(AccountStore.DeJogador(bio, NowMs()), opcoes);
+			var salvo = System.Text.Json.JsonSerializer.Deserialize<CharacterSave>(json, opcoes)!;
+			var logado = new ServerPlayer();
+			AccountStore.ParaJogador(salvo, logado);
+			Checa("B448.REDE.8. save e login da criatura preservam seis formas sem gravar a roupa emprestada",
+				Inteira(logado.Visual) && logado.Visual.Roupa.Count == 0 && logado.Ficha.bio_lab_born && logado.Visual.Corpo == original.Corpo);
+
+			string[] ruins = ["", "!", pedido[..^4], pedido + "AAAA", " " + pedido, Convert.ToBase64String(new byte[] { 4, 4, 1, 2, 3 }),
+				Convert.ToBase64String(new byte[] { 1, 1, 2, 3 }), Convert.ToBase64String(new byte[] { 4, 0 })];
+			foreach (string ruim in ruins) Verbo(bio, "bio_cores", ruim);
+			Checa("B448.REDE.9. paleta truncada, extra, de outra raca ou sem canal valido nao apaga cor alguma",
+				Inteira(bio.Visual) && ruins.All(s => Protocol.LerPaletaBio448(s) == null));
+			Verbo(bio, "bio_cores", Protocol.PaletaBio448(new Aparencia448()));
+			Checa("B448.REDE.10. restaurar as cores originais dispensa a paleta tanto no save como no desenho",
+				!bio.Visual.TemTintasBio448() && !bio.LookDoMajin.TemTintasBio448()
+				&& !System.Text.Json.JsonSerializer.Serialize(bio.Visual, opcoes).Contains("TintasBio448"));
+		}
+		finally
+		{
+			bio.Cerebro = cerebro;
+			bio.Race = raca;
+			bio.LookDeFusao = bio.LookDoMajin = null;
+			bio.PossuidoPor = 0;
+			bio.Visual = original;
+		}
+	}
+
 	private void RodarBancadaDoBio(ServerPlayer host)
 	{
 		GD.Print("\n===== BANCADA: ANDROIDE E BIO-ANDROIDE =====");
@@ -117,6 +232,7 @@ public partial class GameServer
 			ServerPlayer? bio = MedirONascimento(Checa, host, cientista, obras, forjados);
 			if (bio == null) return;
 
+			MedirAsPaletas448(Checa, bio);
 			MedirALarva(Checa, bio);
 			MedirAEscadaPorAbsorcao(Checa, host, bio, forjados);
 			MedirAAbsorcaoDeCombate(Checa, host, bio, forjados);
@@ -124,6 +240,7 @@ public partial class GameServer
 			MedirALarvaQuandoQuiser(Checa, bio);
 			MedirOSsj2PelaMorte(Checa, bio);
 			MedirONucleo(Checa, host, forjados);
+			MedirONucleo448(Checa, host, forjados);
 			MedirAsSkillsDoDna(Checa, host, forjados);
 			MedirAsClassesDeAndroide(Checa, host, forjados, obras);
 			MedirOLaboratorioDestruido(Checa, host, forjados, obras);
@@ -140,6 +257,7 @@ public partial class GameServer
 			MedirOSuperSaiyajinPeloDna(Checa, bio, semDna);
 			MedirOFolegoNoVacuoPeloDna(Checa, host, forjados, obras);
 			MedirOSangueEOLivroDosDoadores(Checa, host, forjados, obras);
+			MedirVigor448(Checa);
 			MedirAsDuasAbsorcoesDoBioMajin(Checa, host, forjados);   // (2026-10-24) a 4c, em `GameServer.BioMajinTeste.cs`
 			MedirOsNumerosContraODm(Checa);
 			MedirAsInjecoesDeDefeito(Checa, host, bio, semDna, forjados, obras);
@@ -653,6 +771,61 @@ public partial class GameServer
 			Checa("COM O MEMBRO DO NUCLEO FERIDO (a cabeca quebrada) ele NAO reergue: a morte e morte (o adendo: desligado se o membro estiver ferido)",
 				  morreu && b2.Ficha.dead && b2.Ficha.bio_nucleo_usos == 0 && Disse(ferido, "estava ferido"), Ultimos(ferido));
 		}
+	}
+
+	// (2026-12-18, o pedido 448) A ficha antiga, a escolha pelo fio e o mesmo golpe letal, primeiro fisico e depois de Ki.
+	private void MedirONucleo448(Checagem Checa, ServerPlayer host, List<ServerPlayer> forjados)
+	{
+		static Fighter Carregar(List<string> doadoras)
+		{
+			var save = new CharacterSave { Raca = BioAndroids.Raca, Nome = "Nucleo antigo" };
+			save.Ficha.bio_lab_born = true;
+			save.Ficha.bio_racas_dna = doadoras;
+			save.Ficha.bio_nucleo = "Braco esquerdo";
+			save.Ficha.bio_nucleo_usos = 1;
+			var lido = new ServerPlayer();
+			AccountStore.ParaJogador(save, lido);
+			return lido.Ficha;
+		}
+
+		Fighter antigo = Carregar(["Human", "Majin"]);
+		Checa("N448.1. o login retira o nucleo do Bio com DNA Majin e preserva as doadoras",
+			antigo.bio_nucleo == "" && antigo.bio_nucleo_usos == 0 && SangueDoBio.Texto(antigo) == "Human+Majin");
+		Fighter comum = Carregar(["Human", "Saiyan"]);
+		Checa("N448.CONTROLE. o login preserva o lugar e o uso gasto sem DNA Majin",
+			comum.bio_nucleo == "Braco esquerdo" && comum.bio_nucleo_usos == 1);
+
+		ServerPlayer? bio = ForjarCorpo(host, BioAndroids.Raca, "Bio sem nucleo", forjados, new Vec2(2560, 0));
+		if (bio == null) { Checa("PRECONDICAO: nasceu o Bio com sangue Majin", false); return; }
+		Fighter f = bio.Ficha;
+		f.bio_lab_born = true;
+		f.bio_stage = BioAndroids.Imperfeito;
+		f.bio_racas_dna = ["Human", "Majin"];
+		PrepararCombate(bio, null);
+		var c = bio.Combate!;
+		c.Reviver();
+		Checa("N448.2. o menu nao oferece os cinco botoes com DNA Majin",
+			(FatosDe(bio) & Jandirus.Core.Verbos.Fatos.NucleoPorEscolher) == 0);
+		List<string> recusou = Ouvir(() => UsarHabilidade(bio, "nucleo:Braco esquerdo"));
+		Checa("N448.3. o servidor tambem recusa o comando direto de escolha de nucleo",
+			f.bio_nucleo == "" && Disse(recusou, "não tem núcleo"), Ultimos(recusou));
+
+		// (2026-12-18, o pedido 448) Mesmo com o dado antigo presente no instante da morte, o braco inteiro nao salva do Ki.
+		f.bio_nucleo = "Braco esquerdo";
+		f.bio_nucleo_usos = 0;
+		var fora = c.Corpo.Partes.Where(p => p.Nome != "Cabeca" && !p.Aninhado).ToList();
+		try
+		{
+			foreach (var parte in fora) parte.Aninhado = true;
+			var soco = Jandirus.Core.Combat.MeleeResolver.AplicarDanoPronto(c, 1e9, true, new Random(448), "cabeca", porKi: false);
+			Checa("N448.FISICO. o golpe fisico ainda desfaz o Bio em pedacos",
+				soco.Desfez && c.Desfeito && !f.dead && f.bio_nucleo_usos == 0);
+			c.Reviver();
+			var tiro = Jandirus.Core.Combat.MeleeResolver.AplicarDanoPronto(c, 1e9, true, new Random(448), "cabeca", porKi: true);
+			Checa("N448.4. o Ki letal mata mesmo com o nucleo antigo em membro intacto",
+				tiro.Morreu && f.dead && !c.Desfeito && f.bio_nucleo_usos == 0 && BioAndroids.NucleoInteiro(c.Corpo, f.bio_nucleo));
+		}
+		finally { foreach (var parte in fora) parte.Aninhado = false; }
 	}
 
 	/// <summary>
@@ -2361,12 +2534,12 @@ public partial class GameServer
 
 		Checa("**O SANGUE DAS DOADORAS**: o bio de um Majin e de um androide perpetuo carrega as duas racas, na ordem das amostras",
 			  SangueDoBio.Texto(bio.Ficha) == "Majin+Android", SangueDoBio.Texto(bio.Ficha));
-		Checa("**O MAJIN NO SANGUE**: a semi-imortalidade (se desfaz em vez de morrer, fora do ki), o nao sangrar, o nao mancar e o vigor no cheio -- *\"regeneracao e semi imortalidade se tiver majin\"*",
+		Checa("**O MAJIN NO SANGUE**: o bio se desfaz, nao sangra, nao manca e gasta vigor mesmo com motor",
 			  CorpoDeMajin(bio) && Jandirus.Core.Combat.Feridas.NaoSangra(RacaComSangue(bio))
-			  && Jandirus.Core.Combat.DebuffsDeMembro.SemAtrasoDeFerimento(RacaComSangue(bio)) && Nutricao.VigorSempreCheio(bio.Ficha));
+			  && Jandirus.Core.Combat.DebuffsDeMembro.SemAtrasoDeFerimento(RacaComSangue(bio)) && !Nutricao.VigorSempreCheio(bio.Ficha));
 		Checa("...e a REGENERACAO dele: cura em combate e o membro volta (o perfil do Majin, a doadora que mais regenera)",
 			  bio.Combate.Corpo.Regen is { CuraEmCombate: true } && bio.Combate.Corpo.RegeneraDecepado, $"{bio.Combate.Corpo.Regen}");
-		Checa("**O MOTOR DO ANDROIDE NO SANGUE**: o vigor E o Ki nunca baixam de 100%", Nutricao.KiSempreCheio(bio.Ficha));
+		Checa("**O MOTOR DO ANDROIDE NO SANGUE**: o Ki nunca baixa de 100%", Nutricao.KiSempreCheio(bio.Ficha));
 		Checa("**SEM SANGUE SAIYAJIN, SEM ZENKAI** (*\"zenkai se tiver saiyajin\"*): nenhuma das doadoras era", !bio.Ficha.HasZenkai());
 		Checa("**O LIVRO DO DOADOR, NO NIVEL DELE** (*\"do mesmo nivel q eles\"*): o Kicker entra ENSINADO (ele sabe e nao repassa) e no nivel 3",
 			  bio.Livro.Sabe(Kicker) && bio.Livro.FoiEnsinada(Kicker) && bio.Niveis.Nivel(Kicker) == 3,
@@ -2377,6 +2550,10 @@ public partial class GameServer
 		Checa("...e o parto conta o que veio: as skills no nivel dos doadores, as tecnicas inventadas e o sangue -- e nenhuma palavra de Zenkai (nenhum Saiyajin)",
 			  Disse(parto, "no nível em que eles") && Disse(parto, "que eles mesmos inventaram") && Disse(parto, "corre em você") && !Disse(parto, "Zenkai"),
 			  string.Join(" | ", parto));
+
+		// (2026-12-18, o pedido 448) O proprio parto explica a regra do nucleo quando a fornada inclui DNA Majin.
+		Checa("N448.5. com DNA Majin e Android, o nascimento explica a perda do nucleo e nao pede para escolher",
+			Disse(parto, "O DNA Majin substitui o núcleo") && !Disse(parto, "escolha onde mora"), Ultimos(parto));
 
 		// O DEFEITO DO NIVEL: a mesma funcao do parto, num corpo novo, com a amostra que a agulha gravou
 		ServerPlayer? semNivel = ForjarCorpo(host, "Human", "Sem Nivel", forjados, PalcoDoSangue);
@@ -2401,6 +2578,65 @@ public partial class GameServer
 		}
 		finally { SangueDoBio.SangueNaoPassaDeTeste = false; }
 		Checa("(defeito injetado: o sangue nao passa) o mesmo bio fica sem semi-imortalidade, sangrando e com o vigor e o Ki comuns -- sozinho o bio nao tem nada", semNada);
+	}
+
+
+	// (2026-12-18, o pedido 448) Custo real, heranca do motor e ganho liquido que a previsao de treino anuncia.
+	private static void MedirVigor448(Checagem Checa)
+	{
+		static Fighter Bio(params string[] sangue) => new() { Race = BioAndroids.Raca, bio_racas_dna = [.. sangue], stamina = 30, Ki = 20 };
+		static bool Perto(double a, double b) => Math.Abs(a - b) < 1e-8;
+
+		var majin = new Fighter { Race = "Majin", stamina = 30, Ki = 20 };
+		var simples = Bio("Majin");
+		var misto = Bio("Android", "Majin");
+		var soMotor = Bio("Android");
+		misto.bio_dna_infinito = soMotor.bio_dna_infinito = true;
+		foreach (Fighter f in new[] { majin, simples, misto, soMotor }) Nutricao.ManterOsInfinitos(f);
+		Checa("V448.1. Majin e bio com DNA Majin mantem vigor e Ki gastos, inclusive na regra da mesa",
+			  Perto(majin.stamina, 30) && Perto(simples.stamina, 30) && Perto(majin.Ki, 20) && Perto(simples.Ki, 20)
+			  && !Nutricao.VigorInfinitoDaRaca(majin) && !Nutricao.VigorInfinitoDaRaca(simples));
+		Checa("V448.2. o DNA Majin prevalece no vigor e o motor no Ki, so o motor continua mantendo ambos",
+			  Perto(misto.stamina, 30) && Perto(misto.Ki, 100) && !Nutricao.VigorInfinitoDaRaca(misto)
+			  && Perto(soMotor.stamina, 100) && Perto(soMotor.Ki, 100) && Nutricao.VigorInfinitoDaRaca(soMotor));
+
+		var comum = new Fighter { Race = "Human", stamina = 30, Ki = 20 };
+		var meio = new Fighter { Race = "Human", ParentRace = "Majin", stamina = 30 };
+		double normal = Nutricao.Digerir(comum).Vigor;
+		double natural = Nutricao.Digerir(majin).Vigor;
+		Checa("V448.3. 3x no vigor natural, tanto no Majin como nos dois bios, com a mesma despesa de comida e o mesmo Ki do Humano",
+			  Perto(normal, .5) && Perto(natural, 1.5) && Perto(Nutricao.Digerir(simples).Vigor, natural) && Perto(Nutricao.Digerir(misto).Vigor, natural)
+			  && Perto(majin.CurrentNutrition, comum.CurrentNutrition) && Perto(majin.Ki, comum.Ki));
+		Checa("V448.4. o meio-Majin e o bio sem DNA Majin nao ganham o bonus, que supera a Vitalidade e o Orgulho",
+			  Perto(Nutricao.Digerir(meio).Vigor, normal) && Perto(Nutricao.Digerir(Bio("Namekian")).Vigor, normal)
+			  && natural > normal * Passivas.RegenDoNamekInteiro * Passivas.Orgulho(3).Regen);
+
+		simples.IsInFight = true;
+		simples.stamina = 0;
+		bool semRepor = Nutricao.Digerir(simples).Vigor == 0;
+		Nutricao.ManterOsInfinitos(simples);
+		simples.IsInFight = false;
+		simples.CurrentNutrition = 0;
+		Checa("V448.5. o vigor pode zerar, combate ou estomago vazio bloqueiam a digestao",
+			  semRepor && simples.stamina == 0 && Nutricao.Digerir(simples).Vigor == 0 && Nutricao.VigorQueVoltaPorSegundo(simples) == 0);
+		simples.dead = true;
+		Checa("V448.6. um fantasma ainda recupera sem comida e o ganho para no teto",
+			  Perto(Nutricao.Digerir(simples).Vigor, natural) && simples.CurrentNutrition == 0 && Perto(simples.stamina, natural));
+		simples.stamina = simples.maxstamina - .01;
+		Nutricao.Digerir(simples);
+		Checa("V448.7. o ultimo pulso nao ultrapassa o limite", Perto(simples.stamina, simples.maxstamina));
+
+		foreach (Fighter f in new[] { misto, majin })
+		{
+			f.Metabolism = 1.5;
+			f.relaxado = true;
+			double antes = f.stamina, intervalo = Nutricao.SegundosPorPassada / f.Metabolism;
+			double previsto = Nutricao.VigorQueVoltaPorSegundo(f) * intervalo;
+			Nutricao.QueimarVigor(f);
+			double ganho = Nutricao.Digerir(f).Vigor;
+			Checa($"V448.8. {f.Race} relaxado: o tempo de descanso confere com o dreno e a digestao",
+				  Perto(f.stamina - antes, previsto) && Perto(ganho, natural * 3.5 / f.Metabolism));
+		}
 	}
 
 	/// <summary>

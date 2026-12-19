@@ -109,6 +109,7 @@ public partial class GameServer
 					case "staminadrainStyle": f.staminadrainStyle = v; break;
 				}
 
+		PosturaDojo412(pl);
 		f.Statify();
 		pl.SigAtributos = "";
 	}

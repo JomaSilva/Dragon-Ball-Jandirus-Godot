@@ -48,6 +48,8 @@ public partial class GameServer
 
 		f.bio_larva = true;
 		pl.Visual.Corpo = BioAndroids.IndiceDoCorpo(BioAndroids.Larva);
+		// (2026-12-18, o pedido 448) A roupa absorvida e uma copia da ficha que tambem precisa trocar de folha.
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
 		f.Statify();
 		AplicarForma(pl);   // e o `RepercutirPoder` la dentro ja le o selo
 		pl.SigAtributos = "";
@@ -142,6 +144,8 @@ public partial class GameServer
 		Fighter f = pl.Ficha;
 		f.bio_larva = false;
 		pl.Visual.Corpo = BioAndroids.IndiceDoCorpo(f.bio_stage);
+		// (2026-12-18, o pedido 448) A roupa absorvida e uma copia da ficha que tambem precisa trocar de folha.
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
 		f.Statify();
 		AplicarForma(pl);
 		f.Ki = f.MaxKi;

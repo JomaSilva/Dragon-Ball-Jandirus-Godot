@@ -104,12 +104,9 @@ public partial class ObraDesenhada : Node2D
 	/// ==========================================================================================
 	/// </summary>
 	private static bool AcimaDoJogador(string tipo) =>
-		tipo == "AppleTree"
-		// O ENMA DAIOH: no BYOND todo mob desenha por cima de turf (MOB_LAYER > TURF_LAYER), e o trono
-		// dele e turf de tres fileiras -- por Y-sort o pedaco de baixo do trono cobria a barriga do
-		// juiz ("o enma ta abaixo da cadeira", o dono, 2026-09-04). A mesa a frente dele e parede,
-		// entao ninguem para sobre o sprite: o z acima do jogador nao cobre cabeca nenhuma.
-		|| tipo == Jandirus.Core.World.Alem.TipoDoEnma;
+		// (2026-12-18, o pedido 429) O trono e parte do sprite do Enma. Pelo Y da base, quem chega
+		// pela frente fica sobre o tampo e quem passa rumo a porta fica atras do juiz.
+		tipo == "AppleTree";
 
 	/// <summary>
 	/// O sprite do original, ancorado como o BYOND ancora: o canto INFERIOR ESQUERDO do icone

@@ -143,6 +143,7 @@ public partial class MenuJogo
 		// ==========================================================================================
 		_sistema = new TelaDoSistema { Name = "TelaDoSistema", Visible = false };
 		_conteudo.AddChild(_sistema);
+		OpcoesViagem417(cartaoDaCarta, cli, _mapa, _sistema);
 
 		// O PAINEL DO DESTINO fica FORA da remontagem da pagina: ele muda a cada clique no mapa, e
 		// remontar a aba inteira a cada clique jogaria fora o zoom e o arrasto que o jogador acabou
@@ -414,6 +415,7 @@ public partial class MenuJogo
 
 	private void Viajar(Jandirus.Core.World.PlanetaNoEspaco p, bool noEspaco)
 	{
+		if (AoLemeDeUmaNave) GameClient.Instance?.SendVerbo("rota417", FormattableString.Invariant($"{p.Pos.X}/{p.Pos.Y}"));
 		if (!noEspaco && DecolarERumar(new Vector2(p.Pos.X, p.Pos.Y), $"pra {GameClient.Instance?.NomeDoPlaneta(p) ?? p.Nome}")) return;
 		if (!noEspaco) { Chat.Sistema("voce precisa estar no espaco pra viajar."); return; }
 		World.Instancia?.Pilotar(new Vector2(p.Pos.X, p.Pos.Y));
@@ -434,6 +436,7 @@ public partial class MenuJogo
 	/// </summary>
 	private void ViajarAoPonto(Vector2 destino, bool noEspaco)
 	{
+		if (AoLemeDeUmaNave) GameClient.Instance?.SendVerbo("rota417", FormattableString.Invariant($"{destino.X}/{destino.Y}"));
 		if (!noEspaco && DecolarERumar(destino, "pro porto do sistema")) return;
 		if (!noEspaco) { Chat.Sistema("voce precisa estar no espaco pra viajar."); return; }
 		World.Instancia?.Pilotar(destino);

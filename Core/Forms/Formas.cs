@@ -6419,7 +6419,7 @@ public static class Catalogo
 
 	/// <summary>
 	/// O KI MAXIMO DE QUEM TEM ESTE BP BASE -- o teto do Ki base da ficha (`Fighter.UpdateMaxKi`: 100 x log10(BP)^2,3) com o Ki DESPERTO (o
-	/// `Ki_Unlocked`, a primeira skill da arvore da mente, custo 1) e cheio de treino. A MESMA conta da ficha: a bancada `pformas` confere
+	/// `Ki_Unlocked`, a primeira skill da arvore da mente, custo 0) e cheio de treino. A MESMA conta da ficha: a bancada `pformas` confere
 	/// as duas.
 	/// </summary>
 	public static double KiMaximoDoBp(double bp) =>

@@ -8,8 +8,8 @@ namespace Jandirus.Server;
 /// <summary>
 /// (2026-10-17) O NUCLEO DO BIO-ANDROIDE -- o adendo do dono: escolhido UMA vez entre braco esquerdo, braco direito, perna esquerda, perna
 /// direita e cabeca; ele reergue o corpo com 5% de tudo quando a morte chega; nao funciona com o membro dele ferido; reergue ate DUAS vezes,
-/// e na segunda detona e destroi o membro. A volta do Majin vem antes -- e vem antes de graca: o Majin se desfaz no `QuandoONucleoCede`, que
-/// e ANTES do `Morrer`, e este e o ultimo elo do `NegarMorte` (depois do SSJ2 do bio, da aura e das raciais -- `PrepararCombate`).
+/// e na segunda detona e destroi o membro.
+/// (2026-12-18, o pedido 448) Com DNA Majin o corpo se desfaz no golpe fisico e perde o nucleo de laboratorio.
 ///
 /// LEITURAS (vao pro relatorio): "ferido" = quebrado (abaixo de 20%) ou decepado; o corpo volta com 5% em CADA membro, 5% de Ki e de folego,
 /// e cai NOCAUTEADO por alguns segundos (o corpo se refazendo do nucleo); a detonacao decepa o braco ou a perna, e na cabeca a deixa em
@@ -24,7 +24,7 @@ public partial class GameServer
 	private void EscolherNucleo(ServerPlayer pl, string lugar)
 	{
 		Fighter f = pl.Ficha;
-		if (!f.bio_lab_born) { Avisar(pl, "seu corpo não tem núcleo."); return; }
+		if (!BioAndroids.PodeTerNucleo(f)) { Avisar(pl, "seu corpo não tem núcleo."); return; }
 		if (f.bio_nucleo.Length > 0) { Avisar(pl, $"o seu núcleo já tem lugar: {MembroNaFrase(f.bio_nucleo)} -- e é pra sempre."); return; }
 		string? onde = Array.Find(BioAndroids.LugaresDoNucleo, l => string.Equals(l, lugar, StringComparison.OrdinalIgnoreCase));
 		if (onde == null)
@@ -57,7 +57,7 @@ public partial class GameServer
 	private bool NegarMortePeloNucleo(ServerPlayer pl)
 	{
 		Fighter f = pl.Ficha;
-		if (!f.bio_lab_born || f.bio_nucleo.Length == 0 || f.bio_nucleo_usos >= BioAndroids.RevividasDoNucleo) return false;
+		if (!BioAndroids.PodeTerNucleo(f) || f.bio_nucleo.Length == 0 || f.bio_nucleo_usos >= BioAndroids.RevividasDoNucleo) return false;
 		if (pl.Combate is not { } c || EhCadaver(pl)) return false;
 		if (!BioAndroids.NucleoInteiro(c.Corpo, f.bio_nucleo))
 		{

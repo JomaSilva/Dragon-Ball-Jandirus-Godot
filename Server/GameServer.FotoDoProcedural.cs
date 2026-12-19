@@ -8,6 +8,55 @@ namespace Jandirus.Server;
 /// </summary>
 public partial class GameServer
 {
+	// (2026-12-16, o pedido 402) So para --fotoplanetas. A descoberta da foto nao vai para o save.
+	internal Action? VampaDeFoto_Pousar(int id, out int chefe)
+	{
+		chefe = 0;
+		var p = Sistemas.Vampa;
+		if (!_players.TryGetValue(id, out var pl) || MundoDaZona(Espaco.ZonaDe(p), p) is not { } mundo) return null;
+		var zona = pl.Zone;
+		var pos = pl.Pos;
+		var registros = _batismos.Todos.ToList();
+		bool memoria = BatismosSoNaMemoriaDeTeste;
+		double gravidade = CravarMaestriaDeGravidadeDeTeste(id, mundo.Ficha.Gravidade + 20);
+		BatismosSoNaMemoriaDeTeste = true;
+		ServerPlayer? modelo = null;
+		void Voltar()
+		{
+			if (modelo != null)
+			{
+				PalcoGosma_SemCerebro(modelo.Id, false);
+				RemoverNpc(modelo);
+			}
+			_batismos.Substituir(registros);
+			BatismosSoNaMemoriaDeTeste = memoria;
+			CravarMaestriaDeGravidadeDeTeste(id, gravidade);
+			MoveToZone(id, zona, pos);
+		}
+		if (_players.Values.Any(EhOBrolyDeVampa) || !PousarEmProcedural(pl, p)) return Voltar;
+		AcordarBroly();
+		modelo = _players.Values.FirstOrDefault(EhOBrolyDeVampa);
+		if (modelo == null || !modelo.Zone.Equals(pl.Zone) || !modelo.Forma.NaBase) return Voltar;
+		chefe = modelo.Id;
+		PalcoGosma_SemCerebro(chefe, true);
+		// A clareira da chegada garante chao e linha de vista. O fotografo fica um passo ao sul.
+		CravarPosicao(modelo, mundo.Chegada);
+		CravarPosicao(pl, mundo.Colisao.PontoLivrePerto(mundo.Chegada + new Vec2(0, ZoneCollision.TileSize)));
+		modelo.Facing = Facing.South;
+		CravarMeioDiaDaVariedade(id);
+		return Voltar;
+	}
+
+	// Mesmo caminho de um mundo recarregado na ultima fase, sem a cena da transicao nem gravacao da fase.
+	internal string? VampaDeFoto_UltimaForma(int id)
+	{
+		if (!_players.TryGetValue(id, out var b) || !EhOBrolyDeVampa(b) || b.Papel is not { } papel) return null;
+		papel.Estagio = papel.Molde.Estagios.Length - 1;
+		EntrarNoDegrau(b, 0, anunciar: false);
+		SincronizarFormas(b);
+		return b.Forma.Atual == "legendary" ? papel.Degrau?.Nome : null;
+	}
+
 	/// <summary>
 	/// POUSA O CORPO NUM MUNDO SORTEADO DADO PELA SEED DELE, pelo `PousarEmProcedural` de producao. Devolve
 	/// falso enquanto o mundo ainda esta nascendo (a geracao e fora do tique): quem chama pede de novo.

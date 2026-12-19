@@ -372,6 +372,7 @@ public partial class GameServer
 		// **INSTALADO AQUI VALE PRO NPC IGUAL**: `PorNoMundo` monta corpo sem dono por este mesmo
 		// `PrepararCombate`. Nao ha crivo por tipo de corpo em lugar nenhum desta regra.
 		pl.Combate.EmCinematica = () => EmCena(pl);
+		pl.Combate.ProtecaoDaNave422 = () => Assiste422(pl) || SoExcesso422(pl);
 
 		// (2026-10-19) E QUEM RESPONDE "ESTE CORPO ESTA AO LEME DE UMA NAVE?" -- o casco blinda quem pilota. A resposta e o `PilotoId` das
 		// naves (`CascoIsola`), derivada como a de cima: largar o leme derruba o escudo sem linha pra lembrar. Ver `GameServer.Leme.cs`.
@@ -442,6 +443,7 @@ public partial class GameServer
 			// dos vivos, `OtherworldRankSkills.dm:195-202`), e esta linha que fica errada -- e ela erra
 			// as duas coisas juntas, entao conserta-la conserta as duas. Ver `Alem.TemAureola`.
 			// ==============================================================================================
+			_ = EsperaRestante417(pl.Alma417, NowMs());
 			bool jaViajou = JaViajouAoEntrar(pl);
 			pl.MorteJaViajou = jaViajou;
 			// Quem loga ja no Outro Mundo NAO ganha prazo nenhum (nao ha volta automatica -- ver
@@ -767,6 +769,7 @@ public partial class GameServer
 		if (GolpeDeBichoNaoTreina(a)) cd.LutandoDeVerdade = lutaDoAlvo;
 		MarcarAgressao(alvo, a);
 		AoGolpeRacial(a, alvo, r);   // (v0.4.0) as passivas dos dois lados -- `GameServer.Passivas.cs`
+		SocoDojo412(a, alvo, r);
 		if (_diagGolpe) ExplicarGolpe(a, alvo, r, angulo, investiu);
 
 		// ============================ OS GANCHOS DAS DISCIPLINAS DIVINAS ============================
@@ -822,7 +825,8 @@ public partial class GameServer
 		// (MENOS QUEM APANHA DE BICHO: um lobo que nao cansa nao e parceiro de treino -- ver `GolpeDeBichoNaoTreina`.)
 		// (2026-10-28, o pedido 148) quem apanha ganha pela PROPRIA barra de poder (`quemGanha`), e nao pela de quem bateu.
 		if (luta > 0 && r.Encostou && !GolpeDeBichoNaoTreina(a))
-			alvo.Ficha.AttackGain(_rng, FatorDaLuta(a, alvo, quemGanha: alvo) * alvo.Ficha.FightGainMult(a.Ficha, EhMeuMestre(alvo, a), EhColegaDeMestre(alvo, a)));
+			alvo.Ficha.AttackGain(_rng, FatorDaLuta(a, alvo, quemGanha: alvo) *
+				alvo.Ficha.FightGainMult(a.Ficha, EhMeuMestre(alvo, a), EhColegaDeMestre(alvo, a)), recebido: true);
 
 		// O contra-ataque devolve o golpe: quem bloqueou na hora certa acerta de volta.
 		if (r.Desfecho == Desfecho.Contra)
@@ -1137,6 +1141,7 @@ public partial class GameServer
 		foreach (ServerPlayer o in ZoneList(a.Zone.Hash))
 		{
 			if (o == a || o.Combate.Intocavel) continue;
+			if (BarrarNaLiga412(o, a.Combate)) continue;
 			if (PouparNoCerco(a, o)) continue;   // (2026-12-15, o pedido 391) nem o destino do arranque
 			if (!AlcancaPelaAltura(a, o)) continue;
 
@@ -1191,6 +1196,7 @@ public partial class GameServer
 		foreach (ServerPlayer o in ZoneList(a.Zone.Hash))
 		{
 			if (o == a || o.Combate.Intocavel) continue;
+			if (BarrarNaLiga412(o, a.Combate)) continue;
 			if (PouparNoCerco(a, o)) continue;   // (2026-12-15, o pedido 391) um espectador no cone nao e a presa
 			// ============================ QUEM ALCANCA QUEM, POR ANDAR ============================
 			// Antes desta linha o alcance era so horizontal, e voar nao mudava NADA no combate --
@@ -1421,6 +1427,7 @@ public partial class GameServer
 		// que ele acha que ja e o alvo. Intocavel e sempre um estado de passagem (a cena, os pedacos do Majin, a carencia de quem renasce,
 		// a larva enterrada, o leme, o corpo possuido): o golpe DESTE instante volta ao cone, e o marcado volta a ser o alvo quando o
 		// estado passa. A marca so cai quando o corpo sai da zona -- e ai a tela tambem a solta (o corpo some dela).
+		if (BarrarNaLiga412(o, a.Combate)) return null;
 		if (o.Combate.Intocavel)
 		{
 			if (TravaCaiNoIntocavelDeTeste) a.AlvoId = 0;
@@ -1481,6 +1488,7 @@ public partial class GameServer
 	private void AnunciarGolpe(ServerPlayer a, ServerPlayer d, GolpeResultado r, int nivel, bool zanzo = false,
 							   bool investiu = false, Vec2? ponto = null)
 	{
+		GolpeSaga417(a, d, r.Perda417);
 		var cheio = new Protocol.HitEvent
 		{
 			Atacante = a.Id, Alvo = d.Id, Desfecho = (byte)r.Desfecho,
@@ -2005,16 +2013,15 @@ public partial class GameServer
 		var sb = new System.Text.StringBuilder();
 		foreach (BodyPart p in pl.Combate.Corpo.Partes)
 		{
-			// (2026-10-15) O MEMBRO PERDIDO DE VEZ E JA CICATRIZADO NAO VAI PRO BONECO: o corpo de agora nao o tem, e o "rabo:
-			// ARRANCADO" ficava na tela pra sempre (dono: *"esse aviso deveria sumir pq n tem necessidade"*).
+			// (2026-12-18, o pedido 438) A ferida segue na ficha ate fechar. A silhueta ja sabe se o membro pode voltar.
 			if (!ParteVaiPraTela(p)) continue;
 			// ARREDONDA AO MAIS PROXIMO. O original usa duas contas diferentes e vale saber
 			// qual e qual: o HP GERAL usa `round(x)` de um argumento, que no DM e PISO; a
 			// porcentagem POR MEMBRO usa `round(x, 1)` de dois, que arredonda. E a de membro
 			// que alimenta o boneco.
 			byte v = (byte)Math.Clamp(Math.Round(p.Fracao * 100), 0, 100);
-			partes.Add(new Protocol.ParteState { Nome = p.Nome, Vida = v, Decepado = p.Decepado });
-			sb.Append(p.Decepado ? 'L' : (char)('0' + v / 4));   // 4% de resolucao: nao remanda por ruido
+			partes.Add(new Protocol.ParteState { Nome = p.Nome, Vida = v, Decepado = p.Decepado, Perdido = p.Perdido });
+			sb.Append(p.Decepado ? (p.Perdido ? 'P' : 'L') : (char)('0' + v / 4));   // 4% de resolucao: nao remanda por ruido
 			// (2026-10-27, o pedido 127) ...MENOS NOS NUCLEOS, que vao com 1%: a barra VIDA do HUD e a pior deles (`Body.VidaQueDerruba`), e com o
 			// degrau de 4% ela ficava parada em 23% com a cabeca ja a 20 -- a um ponto do desmaio.
 			if (p.Papel == Vitalidade.Nucleo && !p.Decepado) sb.Append('.').Append(v % 4);
@@ -2029,12 +2036,12 @@ public partial class GameServer
 		pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
 
-	/// <summary>Este membro aparece no boneco do HUD? Todos, menos o perdido de vez ja cicatrizado. Ver <see cref="MandarCorpo"/>.</summary>
+	/// <summary>Este membro vai na ficha do dono? Todos, menos o perdido de vez ja cicatrizado. Ver <see cref="MandarCorpo"/>.</summary>
 	internal static bool ParteVaiPraTela(BodyPart p) => !p.CicatrizouDeVez || Feridas.RaboPerdidoSangraPraSempreDeTeste;
 
 	/// <summary>
 	/// A FERIDA DO MEMBRO PERDIDO DE VEZ FECHA (dono, 2026-10-15) -- a 1 Hz, de relogio. Hoje so o rabo do Saiyajin que nao
-	/// volta tem uma (`MarcarORaboPerdido`); fechada, ela sai da mascara de feridas e do boneco, e o dono le que cicatrizou.
+	/// volta tem uma (`MarcarORaboPerdido`); fechada, ela sai da mascara de feridas e da ficha, e o dono le que cicatrizou.
 	/// </summary>
 	private void TickDaFeridaDoRabo(double dt)
 	{
@@ -2199,6 +2206,7 @@ public partial class GameServer
 		// MORRER DEVOLVE O CORPO INTEIRO, rabo incluso -- e o `Restaurar()` do Body. O ritmo
 		// de treino precisa voltar junto, senao o Saiyajin ressuscitado ficaria com o bonus
 		// de quem nao tem rabo e o rabo de volta no lugar.
+		pl.Alma417.EnmaEm = 0;
 		pl.Combate.Reviver(1, SegundosDeCarencia);
 		AjustarGanhoDoRabo(pl);
 		pl.Ficha.Ki = pl.Ficha.MaxKi;
@@ -2218,7 +2226,7 @@ public partial class GameServer
 
 		// `DestinoDe` e o funil de cima -- ele olha o DOMINIO escolhido como renascimento antes de
 		// cair no berco. Ver `GameServer.Conquista.cs`.
-		(ZoneKey destino, Vec2 onde) = DestinoDe(pl);
+		(ZoneKey destino, Vec2 onde) = Regresso417(pl) ?? DestinoDe(pl);
 
 		// O DESTINO VAI JUNTO, e nao e economia: `DestinoDe` conta ao jogador quando o berco dele nao
 		// existe mais (o REFUGIO, ver `GameServer.Refugio.cs`), e perguntar duas vezes na mesma morte

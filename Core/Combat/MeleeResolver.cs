@@ -36,6 +36,8 @@ public enum FimDoNucleo : byte
 /// </summary>
 public struct GolpeResultado
 {
+	// (2026-12-16, o pedido 417) Perda direta, ja limitada pela vida do membro e pela guarda.
+	public double Perda417;
 	public Desfecho Desfecho;
 	public double Dano;
 	public string Membro;
@@ -434,7 +436,9 @@ public static class MeleeResolver
 		// -- com a cascata, o Ki e a lista de pecas -- era a cauda que SO o soco tinha, e o dano em
 		// area e o dano direto passavam pelo mesmo `Ferir` sem ela. Ela virou o `LopLimb` de dentro do
 		// `DamageMe` (`CombatState.Ferir`), e este relato so LE o que sobrou do membro.
+		double vidaAnterior417 = membro.Vida;
 		d.Ferir(membro, dano, letal);
+		r.Perda417 = Math.Max(0, vidaAnterior417 - membro.Vida);
 
 		r.Membro = membro.Nome;
 		// O membro sorteado nunca chega aqui decepado (`Body.Sortear` pula os decepados), entao

@@ -86,6 +86,10 @@ public sealed partial class GameServer
 		// no catalogo -- sem esta linha o passageiro cairia num bolso sem parede nenhuma.
 		new("selo", EhOSelo, _ => DaPlanta(DimensaoMental.Planta())),
 		// O INTERIOR DE UM MAJIN: o bolsao de carne, inteiro indestrutivel e sob teto (`InteriorDoMajin.Planta`).
+		// (2026-12-16, o pedido 412) Cada grupo recebe colisao e vista proprias.
+		new("aventura", AtlasDeAventura412.Eh, z => DaPlanta(AtlasDeAventura412.Planta(z))),
+		// (2026-12-17, o pedido 422) A instancia da luta e a mesma para toda a plateia.
+		new("babidi422", Arenas422.Eh, z => DaPlanta(Arenas422.Planta(z))),
 		new("majin", InteriorDoMajin.EhOInterior, _ => DaPlanta(InteriorDoMajin.Planta())),
 		// O INTERIOR DA NAVE GRANDE (`NaveGrande.Planta`). Sem esta linha ele seria uma zona sem colisao: dava pra sair
 		// da nave andando pelo vazio.

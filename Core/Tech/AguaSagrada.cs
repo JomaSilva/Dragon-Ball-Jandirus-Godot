@@ -11,10 +11,7 @@ namespace Jandirus.Core.Tech;
 /// que mata quem nao aguenta e desperta poder em quem aguenta, que e a Chōshinsui do anime.
 ///
 /// ============================ (2026-10-26) O QUE ELA FAZ AGORA: O BANCO DO POTENCIAL, COMO NO DU ============================
-/// O dono (o pedido 95): ela SOLTA o banco do potencial 1x (`GainKnobs.LiberaAAgua`) e POE nele 10% do BP base, minguando a cada gole
-/// (`GainKnobs.AguaPoeNoBanco`, o `Skills.dm:2770-2773` do DU) -- e se bebe de novo, de hora em hora (*"repetiveis, 1h de recarga e a
-/// agua pode matar"*): o risco de morte vale a cada gole. O vigor maximo sobe so na PRIMEIRA que se aguenta. O que esta abaixo e o DM,
-/// que ela era ate 2026-10-25 (uma vez na vida, e um quinto do teto pessoal em BP).
+/// (2026-12-16, o pedido 417) O primeiro sucesso entrega 150 de BP e os bonus permanentes. O banco fica intacto.
 /// ==================================================================================================================================
 ///
 /// ============================ O QUE O VERB `Drink()` FAZ, LINHA A LINHA ============================

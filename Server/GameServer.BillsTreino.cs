@@ -176,6 +176,7 @@ public partial class GameServer
 			if (corpo == 0) (corpo, tipo, nome) = PatriarcaAoAlcance(pl);
 			// (2026-10-27) E O MESTRE DO YARDRAT, antes do habitante comum -- ver `GameServer.Yardrat.cs`.
 			if (corpo == 0) (corpo, tipo, nome) = MestreYardratAoAlcance(pl);
+			if (corpo == 0) (corpo, tipo, nome) = GuiaDaTecla417(pl);
 			// (2026-10-21) E O HABITANTE COMUM: o presente, o treino e o recrutamento da amizade -- ver `GameServer.Amizade.cs`.
 			if (corpo == 0) (corpo, tipo, nome) = HabitanteAoAlcance(pl);
 			if (_divinoApontado.TryGetValue(pl.Id, out (ServerPlayer Quem, int Corpo, string Tipo) visto)

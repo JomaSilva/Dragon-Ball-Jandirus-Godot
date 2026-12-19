@@ -557,9 +557,10 @@ public sealed partial class GameServer
 		// (2026-11-05, o pedido 230) ...e o Cui e as cinco Forcas Ginyu na saga do Freeza: vinte e um chefes, o Cell Jr. e o Bills
 		// (2026-11-13, o pedido 232) ...e o Pui Pui e o Dabura na saga do Boo: vinte e tres chefes, o Cell Jr. e o Bills (o Babidi nao e chefe de
 		// elo nenhum: quem o poe no mundo e o Fat Boo, e ele fica fora desta regua)
-		AfirmarCh("(o pedido 187) ...e sao todos: os vinte e tres chefes da cadeia (os seis do DM, os tres da saga Saiyajin, os seis Saibamen do "
-				  + "Nappa, o Cui com as cinco Forcas Ginyu e o Pui Pui e o Dabura da nave do Babidi), o Cell Jr. e o Bills",
-				  moldes.Count == 25, string.Join(", ", moldes));
+		// (2026-12-17, o pedido 421) O Yakon vem entre o Pui Pui e o Dabura.
+		AfirmarCh("(o pedido 187) ...e sao todos: os vinte e quatro chefes da cadeia (os seis do DM, os tres da saga Saiyajin, os seis Saibamen do "
+				  + "Nappa, o Cui com as cinco Forcas Ginyu, o Pui Pui, o Yakon e o Dabura da nave do Babidi), o Cell Jr. e o Bills",
+				  moldes.Count == 26 && moldes.Contains("yakon"), string.Join(", ", moldes));
 		AfirmarCh("389a. (o pedido 389) O VOO DE TODOS OS CHEFES DE SAGA, incluindo Raditz e os seis Saibamen, chega ao cerebro",
 				  semVoo.Count == 0, $"sem voo: {string.Join(", ", semVoo)}");
 	}
@@ -920,7 +921,7 @@ public sealed partial class GameServer
 					// OS DIAS PASSAM pela manivela do ceu (a virada de producao): quem estivesse a caminho chegaria
 					for (int dia = 0; dia < diasDoBoo; dia++) AvancarUmDia();
 					bool noFim = DormindoDoZero(_sagas.Do(boo.Id));
-					return (armou, naHora && noFim, MoldesNoMundo("pui_pui", "dabura"),
+					return (armou, naHora && noFim, EtapaDaNave422() == "pui_pui" || MoldesNoMundo("pui_pui", "yakon", "dabura"),
 							ouvidoNoMundo.Exists(t => t.StartsWith(anuncioDoBoo, StringComparison.Ordinal)),
 							$"armou {armou}; dormindo na hora {naHora}, depois de {diasDoBoo} dias {noFim}; registro '{_sagas.Do(boo.Id)?.MarcoBatidoPor}'; "
 							+ string.Join(" | ", disse));
@@ -948,7 +949,7 @@ public sealed partial class GameServer
 			_esperaNaFila.Clear();
 			_cenasDePodNaFila.Clear();
 			AfirmarCh("   CONTRA-EXEMPLO (o reset que so recomeca, o jogo de antes): a saga voltaria a contar os dias, com o anuncio de novo, e no dia 7 o Pui "
-					  + "Pui e o Dabura chegariam -- a regua de cima reprovaria",
+					  + "Pui estaria disponivel na nave -- a regua de cima reprovaria",
 					  soRecomeca.Armou && !soRecomeca.Dormiu && soRecomeca.OuviuOMarco && soRecomeca.Chegaram,
 					  $"chegaram {soRecomeca.Chegaram}; ouviu o anuncio {soRecomeca.OuviuOMarco}; {soRecomeca.Detalhe}");
 

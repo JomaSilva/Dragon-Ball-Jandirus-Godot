@@ -49,15 +49,9 @@ public enum RecusaDeFusao
 	OutraZona,
 	SemSkill,        // EU nao sei dancar
 	OutroSemSkill,   // ELE nao sabe dancar -- pedido do dono, nao existe no DM
-	RacaDiferente,   // pedido do dono, nao existe no DM
 
-	/// <summary>
-	/// UM DOS DOIS NAO E NAMEKUSEIJIN. **Este e do DM**, e das duas pontas: `Fusion.dm:556-557` recusa
-	/// com `M.Race!="Namekian"` e `usr.Race!="Namekian"`. Ele e diferente do
-	/// <see cref="RacaDiferente"/>, que so pergunta se os dois sao IGUAIS -- dois Saiyajins passariam
-	/// naquele e tem que cair neste.
-	/// </summary>
-	NaoEhNamekuseijin,
+	// (2026-12-16, o pedido 412) Apenas a fusao permanente exige dois Namekuseijins. Preservar os demais codigos.
+	NaoEhNamekuseijin = 11,
 	PoderDesigual,   // o `PowerEqual` morto do `Fusion.dm:95`
 	JaTemPedido,     // ja ha um convite na mesa dele
 }
@@ -72,7 +66,7 @@ public enum RecusaDeFusao
 ///   * **PORTE LITERAL** -- a energia (900 / 1800), o dreno (`1 + mult/50`), a recarga de 1 h, o
 ///     BP `(A+B)*2`, quem controla, o Pass Control, o nocaute que separa. Tudo isso ja existe e
 ///     esta bem-feito no `Fusion.dm`, e nada aqui inventa um decimo.
-///   * **PEDIDO NOVO** -- o QTE, a fusao estragada, o portao de raca, o portao de poder proximo, o
+///   * (2026-12-16, o pedido 412) A Danca mantem o QTE, a fusao estragada, o poder proximo e o
 ///     convite da Potara, o nome que difere entre os dois tipos. **Nada disso existe no DM.** A
 ///     frase do dono (*"as mecanicas ja estao no byond"*) vale pro motor e nao pro pedido.
 ///
@@ -213,21 +207,6 @@ public static class Fusao
 	public static bool SaoRivais(Relacao doAPeloB, Relacao doBPeloA) =>
 		doAPeloB == Relacao.RivalBom && doBPeloA == Relacao.RivalBom;
 
-	// =====================================================================
-	// OS PORTOES DO DONO -- raca e poder proximo
-	// =====================================================================
-	/// <summary>
-	/// A RAIZ RACIAL: o que conta como "a mesma raca" pro portao da Danca.
-	///
-	/// *"so entre pessoas da MESMA RACA -- meio saiyajin com saiyajin puro ainda funciona"*. E o
-	/// mesmo mapa do corpo (<see cref="RaceCatalog.ProtoDoCorpo"/>): o meio-Saiyajin e Saiyajin.
-	/// </summary>
-	public static string RaizDaRaca(string raca) => RaceCatalog.ProtoDoCorpo(raca);
-
-	/// <summary>A mesma raca, pela <see cref="RaizDaRaca"/>.</summary>
-	public static bool MesmaRaca(string a, string b) =>
-		RaizDaRaca(a).Equals(RaizDaRaca(b), StringComparison.OrdinalIgnoreCase);
-
 	/// <summary>
 	/// O `PowerEqual` do `Fusion.dm:95`, finalmente calculado: a razao entre o MENOR e o MAIOR dos
 	/// dois poderes. 1 = identicos; quanto menor, mais desigual.
@@ -251,7 +230,7 @@ public static class Fusao
 	/// AQUI ELE E PORTA E NAO ESTRAGO, e a diferenca e do pedido do dono: la o desequilibrio
 	/// ESTRAGAVA a fusao; aqui quem estraga e o QTE, e o desequilibrio **impede o convite**. Sao os
 	/// dois unicos jeitos de usar o mesmo numero, e o dono escolheu o primeiro ao listar "BP
-	/// expresso proximo" entre os REQUISITOS da Metamoro, ao lado da raca.
+	/// expresso proximo" entre os requisitos da Metamoro. (2026-12-16, o pedido 412)
 	/// </summary>
 	public const double LimiarDeProximidade = 0.5;
 
@@ -492,7 +471,7 @@ public static class Fusao
 		if (distanciaTiles >= 0 && distanciaTiles > TilesDoConvite(tipo)) return RecusaDeFusao.Longe;
 		if (eleJaTemPedido) return RecusaDeFusao.JaTemPedido;
 
-		// ============================ OS TRES PORTOES QUE SO A DANCA TEM ============================
+		// (2026-12-16, o pedido 412) A Danca aceita qualquer par de racas. As duas pessoas ainda devem saber os passos.
 		// A skill nos DOIS e pedido do dono e diverge do DM de olho aberto: la o verb mora no `obj`
 		// que a skill concede (`SpaceRankSkills.dm:146`), entao **so o convidador precisa saber** e o
 		// convidado so responde Sim/Nao. O dono pediu *"ambos precisam ter a SKILL pra aprender a
@@ -503,7 +482,6 @@ public static class Fusao
 		{
 			if (!euSeiDancar) return RecusaDeFusao.SemSkill;
 			if (!eleSabeDancar) return RecusaDeFusao.OutroSemSkill;
-			if (!MesmaRaca(racaA, racaB)) return RecusaDeFusao.RacaDiferente;
 			if (RazaoDePoder(expressoA, expressoB) < LimiarDeProximidade) return RecusaDeFusao.PoderDesigual;
 		}
 
@@ -513,8 +491,7 @@ public static class Fusao
 		//     if(M.Race!="Namekian") return
 		//     if(usr.Race!="Namekian") return
 		//
-		// E SO ISSO. O verb do original nao pede skill, nao pede poder proximo e nao pede
-		// <see cref="MesmaRaca"/> -- pede que os DOIS sejam Namekuseijin, que e outra pergunta.
+		// (2026-12-16, o pedido 412) A absorcao continua reservada aos dois Namekuseijins.
 		// (Ele pede `oview(1)`, e desde este passe o port cobra o mesmo: a Namekuseijin entra no
 		// <see cref="TilesColados"/> junto com a Danca -- ver <see cref="TilesDoConvite"/>.)
 		if (tipo == TipoDeFusao.Namek && !(EhNamekuseijin(racaA) && EhNamekuseijin(racaB)))

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://Assets/Shaders/Pele419.gdshaderinc"
 
 // --- o ICON_ADD do BYOND: a APARENCIA depende disto, nao mexer ---
 uniform vec3 tinta = vec3(0.0);
@@ -187,6 +188,7 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(TEXTURE, UV);
+	vec2 uv_pele = UV;
 
 	// A SOBRANCELHA -- ver os uniforms dela, la em cima. Modo 0 nao le a mascara (a folha sem mascara tem modo 0).
 	vec4 sob = vec4(0.0);
@@ -195,7 +197,8 @@ void fragment() {
 		if (sobrancelha_modo == 2 && sob.r > 0.5 && sob.g > 0.5) {
 			int testa = int(round(sob.b * 255.0 / 64.0));
 			vec2 passo = testa == 0 ? vec2(0.0, -1.0) : testa == 1 ? vec2(1.0, 0.0) : testa == 2 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
-			c.rgb = texture(TEXTURE, UV + passo * TEXTURE_PIXEL_SIZE).rgb;
+			uv_pele = UV + passo * TEXTURE_PIXEL_SIZE;
+			c.rgb = texture(TEXTURE, uv_pele).rgb;
 		}
 	}
 
@@ -210,7 +213,9 @@ void fragment() {
 	// COR e substituida. Cinza medio devolve a cor pedida; a dobra escura devolve a cor escura; o
 	// realce estoura pro claro. A peca troca de cor de verdade e continua parecendo pano.
 	// ==============================================================================
-	if (tinta_modo == 1) {
+	if (pele_seletiva) {
+		c.rgb = pintar_pele(c.rgb, uv_pele, tinta);
+	} else if (tinta_modo == 1) {
 		float luz = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 		c.rgb = clamp(tinta * (luz * 2.0), 0.0, 1.0);
 	} else {

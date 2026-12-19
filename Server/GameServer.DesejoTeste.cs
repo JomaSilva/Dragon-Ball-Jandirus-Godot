@@ -1214,6 +1214,27 @@ public partial class GameServer
 			// skill COMPRADA sai e o marco dela volta; sem nada comprado, o desejo e recusado e NAO gasta o pedido.
 			ServerPlayer resetado = Forjar("bancada: o que reseta", pl.Pos, terra, "bancada_desejo_357a");
 			forjados.Add(resetado);
+			// (2026-12-15, o pedido 401) Pelas tres rotas de producao, o tratado so vale um pedido se ensina algo.
+			var ficha401 = (resetado.Ficha.techskill, resetado.Ficha.techXp, resetado.Ficha.techmod);
+			bool Tratado401(double nivel, bool concede)
+			{
+				foreach (var dragao in new[] { fraco, _setNegro, SetDoSuper })
+				{
+					resetado.Ficha.techskill = nivel;
+					resetado.Ficha.techXp = 0;
+					resetado.Ficha.techmod = 1;
+					DesejoDef tratado = DefDe("tecnologia");
+					bool saiu = dragao.Id == Desejos.IdDoSetDoSuper
+						? ConcederDoSuper(resetado, resetado, tratado, "") : Conceder(resetado, dragao, tratado, "");
+					if (saiu != concede || resetado.Ficha.techXp != 0 || resetado.Ficha.techskill != (concede ? 100 : nivel)) return false;
+				}
+				return true;
+			}
+			Checa("D401.1. Shenron, Black Star e Super recusam Tecnologia a zero", Tratado401(0, false));
+			Checa("D401.2. nenhum dos tres cobra no teto", Tratado401(100, false));
+			Checa("D401.3. o ultimo nivel e concedido sem passar de 100 nem guardar XP", Tratado401(99, true));
+			(resetado.Ficha.techskill, resetado.Ficha.techXp, resetado.Ficha.techmod) = ficha401;
+
 			resetado.Livro.Conceder(2);
 			AplicarEfeitos(resetado);
 			Aprender(resetado, "/datum/skill/training");

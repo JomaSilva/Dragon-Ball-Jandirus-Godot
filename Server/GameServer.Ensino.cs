@@ -158,7 +158,7 @@ public partial class GameServer
 			? aluno.Livro.PodeAprender(_skills, s.Path, RacaComSangue(aluno), aluno.Class, vilao: EhVilao(aluno))
 			: Recusa.Pode;
 
-		return EnsinoDeSkill.Avaliar(
+		var resultado = EnsinoDeSkill.Avaliar(
 			doMestre: mestre.Livro, doAluno: aluno.Livro, s,
 			mestreTemAssinatura: EhPessoa(mestre), alunoTemAssinatura: EhPessoa(aluno),
 			mesmaPessoa: mestre == aluno,
@@ -166,6 +166,9 @@ public partial class GameServer
 				? double.MaxValue : Vec2.Distance(mestre.Pos, aluno.Pos) / ZoneCollision.TileSize,
 			naRecarga: naRecarga, eMeuAluno: eMeuAluno, doAlunoSozinho: sozinho,
 			alunoAlcancaOKaiKai: EnsinoDeSkill.AlcancaOKaiKai(aluno.Race, aluno.Ficha));
+		if (resultado == RecusaDeLicao.Pode && s != null && _skills != null && Treino417.Exclusiva(_skills, s.Path)
+			&& !mestre.Ficha.EnsinoExclusivo417) return RecusaDeLicao.TreinoInsuficiente;
+		return resultado;
 	}
 
 	/// <summary>
@@ -181,6 +184,7 @@ public partial class GameServer
 								   ServerPlayer mestre, long agora) => r switch
 	{
 		RecusaDeLicao.NaoExiste => "essa habilidade nao existe.",
+		RecusaDeLicao.TreinoInsuficiente => "Para ensinar uma técnica exclusiva, conquiste 75 mil de BP e complete 2 h de atividade neste personagem.",
 		RecusaDeLicao.NaoSabe => "voce nao sabe isso.",
 		RecusaDeLicao.NaoSeEnsina => $"{s?.Nome ?? "isso"} nao se ensina a um estranho -- so um mestre mostra isso ao proprio aluno.",
 		RecusaDeLicao.DoCargo =>
@@ -323,6 +327,7 @@ public partial class GameServer
 		if (!EhMeuMestre(aluno, mestre)) return "a tecnica que voce inventou so se ensina a um aluno seu.";
 		if (t == null) return "voce nao tem essa tecnica.";
 		if (t.Ensinada) return $"{t.Nome} foi ENSINADA a voce, e quem aprendeu de um mestre nao repassa.";
+		if (!PodePassarKi417(mestre, aluno, t)) return LimiteDeKi417;
 		if (mestre.Zone.Hash != aluno.Zone.Hash
 			|| Vec2.Distance(mestre.Pos, aluno.Pos) / ZoneCollision.TileSize > EnsinoDeSkill.TilesDaLicao)
 			return $"{aluno.Name} precisa estar colado em voce.";

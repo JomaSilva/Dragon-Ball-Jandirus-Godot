@@ -101,6 +101,10 @@ public partial class GameServer
 	}
 
 	private FichaDePlaneta FichaDoChao(ZoneKey zona) =>
+		// (2026-12-17, o pedido 422) Peso natural do planeta. Nem a maestria nem o campo de uma maquina mudam aqui.
+		Arenas422.Eh(zona) ? new FichaDePlaneta { Nome = zona.Name, Gravidade = Arenas422.Escura(zona) ? 1 : 10 } :
+		AtlasDeAventura412.Eh(zona) && zona.Name == AtlasDeAventura412.Nome(AtlasDeAventura412.Caverna)
+			? new FichaDePlaneta { Nome = zona.Name, Gravidade = 30 } :
 		EhZonaProcedural(zona) && !GravidadeSoDoCatalogoDeTeste
 			? new FichaDePlaneta { Nome = NomeDoMundo(zona), Gravidade = MundoProcedural.GravidadeDaSeed(zona.Seed) }
 			: _planetas?.De(zona.Name) ?? new FichaDePlaneta { Nome = zona.Name };

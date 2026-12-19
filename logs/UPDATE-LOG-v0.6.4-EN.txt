@@ -13,6 +13,6 @@
 - **Names by race:** more variety for villains and residents. Characters with fixed names keep their identities.
 
 ## Exploration
-- **Cities:** avenues connect the new blocks. There are  new houses on Earth, on Vegeta, on Icer,  on Arlia and  on Makyo. Namek keeps its villages.
+- **Cities:** avenues connect the new blocks. There are 205 new houses on Earth, 160 on Vegeta, 90 on Icer, 103 on Arlia and 103 on Makyo. Namek keeps its villages.
 - **Local homes:** each district has seven house layouts with different walls and roofs. Walk up to a door to enter and see the furnishings. These homes are public, have no loot and do not count as player bases.
-- **Vampa:** the planet is hidden from the Nav System. You can only sense Broly after the first visit. He loses control as he transforms and reaches Super Saiyan Full Power.
+- **Vampa:** the planet is hidden from the Nav System. You can only sense Broly after the first visit. He starts with 100 billion base BP, loses control as he transforms and reaches Super Saiyan Full Power.

@@ -32,7 +32,7 @@ public static class Foco
 	public static bool Digitando =>
 		Chat.Digitando || MenuJogo.Digitando || TelaDeTecnicas.Digitando || TelaDeTeclas.Digitando
 		|| CaixaDeTexto.Digitando || ModoDeConstruir.Digitando || JanelaDaEstatua.Digitando || TelaDoEstudo.Digitando
-		|| TelaDoKaiKai.Digitando;
+		|| TelaDoKaiKai.Digitando || TelaDeCoresBio448.Aberta;
 
 	/// <summary>
 	/// POSSO DISPARAR UM ATALHO AGORA? A pergunta dos ATALHOS -- menu, aba, mochila, interacao, chat,

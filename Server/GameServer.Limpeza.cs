@@ -378,6 +378,18 @@ public sealed partial class GameServer
 			Zerar = ZerarAPatrulha,
 		});
 
+		// (2026-12-16, o pedido 412) So os visuais escolhidos sobrevivem. A economia, as historias e a progressao pertencem ao mundo.
+		_sistemasDoMundo.Add(new SistemaDoMundo
+		{
+			Nome = "universo vivo", Arquivos = [Arquivo412], Unidade = "personagem(ns)",
+			Contar = () => _m412.Pessoas.Count, Zerar = LimparMundo412,
+		});
+		_sistemasDoMundo.Add(new SistemaDoMundo
+		{
+			Nome = "lembrancas visuais (SOBREVIVE a limpeza)", Arquivos = [ArquivoLegado412], Preservar = true,
+			Unidade = "lembranca(s)", Contar = () => _legado412.Count,
+		});
+
 		// ---------------------------------------------------------- os viloes de saga soltos (2026-10-31, o pedido 198g)
 		_sistemasDoMundo.Add(new SistemaDoMundo
 		{
@@ -672,7 +684,10 @@ public sealed partial class GameServer
 	/// </summary>
 	private void ZerarSagas()
 	{
+		CancelarRevanche429();
+		if (Array.Find(_cadeia, e => e.Id == Namek429) is { } namek) TirarANaveDoElo(namek);
 		_sagas = new Jandirus.Core.Npc.EstadoDasSagas();
+		SincronizarArenaCell429();
 		foreach (Jandirus.Core.Npc.EloDaSaga e in _cadeia)
 			_sagas.Elos.Add(new Jandirus.Core.Npc.EstadoDoElo { Id = e.Id });
 		_sagasPorRetomar = true;

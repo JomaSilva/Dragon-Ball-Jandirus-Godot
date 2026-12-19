@@ -37,6 +37,24 @@ namespace Jandirus.Server;
 /// </summary>
 public sealed partial class GameServer
 {
+	// (2026-12-18, o pedido 441) Varrer o perimetro inteiro do mapa, inclusive as quinas. O ponto dado
+	// ao juiz e o centro do sprite, 8 pixels acima dos pes. A primeira coordenada fora ja e do gramado.
+	private static bool ConferirLimites441(Arena a, int x, int y, int largura, int altura)
+	{
+		bool Par(int px, int py, int dx, int dy)
+		{
+			var dentro = new Vec2(px, py - 8);
+			var fora = dentro + new Vec2(dx, dy);
+			return a.ContemEm(dentro) && !a.ContemEm(fora) && a.MargemEmCelulas(dentro) == 0 && a.MargemEmCelulas(fora) == -1
+				&& !a.PisouFora(dentro, false) && !a.PisouFora(fora, true) && a.PisouFora(fora, false);
+		}
+		for (int i = x; i < x + largura; i++)
+			if (!Par(i, y, 0, -1) || !Par(i, y + altura - 1, 0, 1)) return false;
+		for (int j = y; j < y + altura; j++)
+			if (!Par(x, j, -1, 0) || !Par(x + largura - 1, j, 1, 0)) return false;
+		return true;
+	}
+
 	private void RodarBancadaDoTorneio(ServerPlayer pl)
 	{
 		GD.Print("\n[torneio] ================ OS TORNEIOS DA TERRA E DO OUTRO MUNDO (pedido do dono, 2026-09-06) ================");
@@ -125,6 +143,11 @@ public sealed partial class GameServer
 			Checa("vagas = 32 (16-avos), premios 1.000.000 / 500.000 / 250.000 (TRN_PRIZE_*), NPC em 60..140% da media com piso 500 (TRN_NPC_BP_*)",
 				  original.Vagas == 32 && original.Premio1 == 1_000_000 && original.Premio2 == 500_000 && original.Premio3 == 250_000
 				  && original.NpcBpMinPct == 60 && original.NpcBpMaxPct == 140 && original.NpcBpPiso == 500);
+			// (2026-12-18, o pedido 441) Medidos no piso do mapa, independentes do retangulo lido do arquivo.
+			Checa("ARE441.1 Terra com a faixa completa ate o ultimo pixel nas quatro direcoes",
+				original.Terra.Arena == new TorneioConfig().Terra.Arena && ConferirLimites441(original.Terra.Arena, 7008, 13824, 1824, 1856));
+			Checa("ARE441.2 Outro Mundo com as quatro faixas claras ate as cadeiras",
+				original.Alem.Arena == new TorneioConfig().Alem.Arena && ConferirLimites441(original.Alem.Arena, 3488, 11040, 576, 544));
 			foreach ((string nome, PalcoDeTorneio palco) in new[] { ("Terra", original.Terra), ("Outro Mundo", original.Alem) })
 			{
 				ZoneCollision? mapa = MapaDaZonaOuCatalogo(ZoneKey.Premade(palco.Zona));
@@ -610,7 +633,7 @@ public sealed partial class GameServer
 				if (!povoMedido && FaseDoTorneioDeTeste == "Luta")
 				{
 					povoMedido = true;
-					Arena palco = PisoDoPalco(_torneio!.Arena);
+					Arena palco = PisoDoPalco(_torneio!);
 					Vec2 meio = new Vec2((palco.X1 + palco.X2) / 2f + 0.5f, palco.Y1 + 1.5f) * ZoneCollision.TileSize;
 					ServerPlayer? alma = NascerNpc("alma", alem, meio, 9_377);
 					if (alma == null) Checa("PRECONDICAO: uma alma nasceu no palco pro contra-exemplo", false);
@@ -1503,7 +1526,7 @@ public sealed partial class GameServer
 				.Where(p => p.Length > 0).Select(p => $" || {p}"));
 	}
 
-	/// <summary>A roda de espera: de 1 a 6 celulas FORA da linha da arena (o `PontoDaRoda` sorteia de 2 a 5; o recuo dele, 3 acima; as cadeiras do ceu ficam a 2).</summary>
+	/// <summary>A roda de espera: de 1 a 6 celulas FORA da linha da arena (o `PontoDaRoda` sorteia de 2 a 5; o recuo dele, 3 acima; cadeiras a 1).</summary>
 	internal const int FolgaMaximaDaEspera = 6;
 
 	/// <summary>Uma amostra do <see cref="CensoDaArena"/>. Sem torneio, ou com as inscricoes abertas (ninguem foi posto ainda), nao conta.</summary>
@@ -1560,7 +1583,7 @@ public sealed partial class GameServer
 		// como no DM; o cadaver e coisa). NA PREPARACAO NAO CONTA: a alma que estava no palco quando o torneio abriu SAI ANDANDO
 		// (`ForaDoPalcoDoTorneio`), e leva um ou dois segundos dos dez da preparacao -- a `--diagtorneio` pegou uma (47 quadros). Da
 		// primeira contagem em diante, um pe la dentro reprova.
-		Arena piso = PisoDoPalco(a);
+		Arena piso = PisoDoPalco(t);
 		if (t.Fase != FaseDoTorneio.Preparando)
 			foreach (ServerPlayer b in ZoneList(t.Zona.Hash))
 			{

@@ -74,6 +74,16 @@ public static class TreinoFocado
 	/// <summary>O piso do prazo. O mesmo do embate (300 ms): abaixo disso a letra nao se le.</summary>
 	public const long PisoDoPrazoMs = 300;
 
+	// (2026-12-17, o pedido 420) A esquiva nao gasta tempo da letra seguinte. Na camara so a relacao entre
+	// a gravidade real e a maestria aperta o prazo, sem o peso, os acertos da serie ou o ping.
+	public const int EsquivaDosRobosMs = 300;
+	public const long DuracaoDosRobosMs = 5 * 60_000;
+	public static int PrazoDosRobos(Fighter f)
+	{
+		double carga = Math.Clamp(Esmagamento.RazaoDaGravidade(f), 1, 4);
+		return (int)Math.Round(PrazoInicialMs - (PrazoInicialMs - PisoDoPrazoMs) * (carga - 1) / 3);
+	}
+
 	/// <summary>
 	/// Quanto cada acerto seguido encurtava a proxima letra, em ms -- o aperto de antes, que com 15 acertos encostava no piso.
 	/// (2026-10-24) O dono: *"e tira clicar no timing de treino no T acelerar quanto mais vc acerta"*. O prazo ficou fixo; o numero fica pro defeito injetado (<see cref="PrazoApertaDeTeste"/>),

@@ -53,6 +53,7 @@ public sealed class Settings
     // ==============================================================================================
     public List<LigacaoDeTecla> LigacoesDeTecla = [];
     public List<AtalhoGravado> AtalhosDeTecla = [];
+    public List<AtalhoGravado> Barra417 = [];
 
     /// <summary>
     /// A BARRA DO MODO DE CONSTRUIR: o id do bloco de cada uma das nove casas ("" = casa vazia). Vazia =

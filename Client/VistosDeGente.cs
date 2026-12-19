@@ -30,7 +30,7 @@ public static class VistosDeGente
 	public readonly record struct Visto(string Raca, string Genero, Appearance Aparencia);
 
 	private const string Arquivo = "user://vistos.dat";
-	private const int Versao = 1;
+	private const int Versao = 2;
 
 	private static readonly Dictionary<string, Visto> _vistos = [];
 	private static bool _carregado;
@@ -120,15 +120,9 @@ public static class VistosDeGente
 		{
 			using Godot.FileAccess f = Godot.FileAccess.Open(Arquivo, Godot.FileAccess.ModeFlags.Read);
 			if (f == null) return null;
-			var r = new NetDataReader(f.GetBuffer((long)f.GetLength()));
-			if (r.GetInt() != Versao) return null;
-			for (int n = r.GetInt(); n > 0; n--)
-			{
-				string quem = r.GetString(64), raca = r.GetString(24);
-				r.GetString(8);
-				r.GetAppearance();
-				if (quem == nome) return raca;
-			}
+			var retratos = new Dictionary<string, Visto>();
+			LerRetratos430(f.GetBuffer((long)f.GetLength()), retratos);
+			return retratos.TryGetValue(nome, out Visto visto) ? visto.Raca : null;
 		}
 		catch (System.Exception)
 		{
@@ -156,17 +150,7 @@ public static class VistosDeGente
 		{
 			using Godot.FileAccess f = Godot.FileAccess.Open(Arquivo, Godot.FileAccess.ModeFlags.Read);
 			if (f == null) return;
-			var r = new NetDataReader(f.GetBuffer((long)f.GetLength()));
-			if (r.GetInt() != Versao) return;
-			int n = r.GetInt();
-			for (int i = 0; i < n; i++)
-			{
-				string nome = r.GetString(64);
-				string raca = r.GetString(24);
-				string genero = r.GetString(8);
-				Appearance ap = r.GetAppearance();
-				_vistos[nome] = new Visto(raca, genero, ap);
-			}
+			LerRetratos430(f.GetBuffer((long)f.GetLength()), _vistos);
 		}
 		catch (System.Exception e)
 		{
@@ -177,19 +161,43 @@ public static class VistosDeGente
 		}
 	}
 
-	private static void Gravar()
+	// (2026-12-18, o pedido 430) A memoria local pode ter varios personagens seguidos. Ler por versao para nao
+	// consumir o comeco do nome seguinte como se fosse a paleta do retrato atual. A proxima gravacao usa a nova versao.
+	internal static void LerRetratos430(byte[] dados, Dictionary<string, Visto> destino)
+	{
+		var r = new NetDataReader(dados);
+		int versao = r.GetInt();
+		if (versao != 1 && versao != Versao) return;
+		int n = r.GetInt();
+		for (int i = 0; i < n; i++)
+		{
+			string nome = r.GetString(64);
+			string raca = r.GetString(24);
+			string genero = r.GetString(8);
+			Appearance ap = versao == 1 ? r.GetAppearanceAntes430() : r.GetAppearance();
+			destino[nome] = new Visto(raca, genero, ap);
+		}
+	}
+
+	internal static byte[] GravarRetratos430(Dictionary<string, Visto> retratos)
 	{
 		var w = new NetDataWriter();
 		w.Put(Versao);
-		w.Put(_vistos.Count);
-		foreach ((string nome, Visto v) in _vistos)
+		w.Put(retratos.Count);
+		foreach ((string nome, Visto v) in retratos)
 		{
 			w.Put(nome); w.Put(v.Raca); w.Put(v.Genero);
 			w.PutAppearance(v.Aparencia);
 		}
+		return w.CopyData();
+	}
+
+	private static void Gravar()
+	{
+		byte[] dados = GravarRetratos430(_vistos);
 		using Godot.FileAccess f = Godot.FileAccess.Open(Arquivo, Godot.FileAccess.ModeFlags.Write);
 		if (f == null) return;
-		f.StoreBuffer(w.CopyData());
+		f.StoreBuffer(dados);
 		GravacoesDeTeste++;
 	}
 }

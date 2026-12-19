@@ -119,6 +119,7 @@ public static class Assentamento
 
 		// (2026-12-15, o pedido 393) Uma obra particular nao pode tomar o interior ou a entrada publica.
 		if (mapa.SoleiraDoBairro(cx, cy)) return RecusaDeAssento.LugarOcupado;
+		if (mapa.TerrenoDoCell429?.Contem(cx, cy) == true) return RecusaDeAssento.LugarOcupado;
 		if (mapa.CasaDoBairro(cx, cy) && (!mapa.Aberta(cx, cy) || (!mapa.Aberta(cx, cy - 1) && Bairros.CasaEm(zona.Name ?? "", cx, cy)?.Porta == (cx, cy))))
 			return RecusaDeAssento.LugarOcupado;
 		if (mapa.ServeDeChao(cx, cy)) return RecusaDeAssento.Pode;

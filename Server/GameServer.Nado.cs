@@ -64,7 +64,7 @@ public partial class GameServer
 	/// de 8 px na margem que a pergunta pelo centro abriria.
 	/// </summary>
 	private bool SobreAgua(ServerPlayer pl)
-		=> MapaDaZonaOuCatalogo(pl.Zone) is { } mapa && MoveRules.NaAgua(mapa, pl.Pos);
+		=> MapaDaZonaOuCatalogo(pl.Zone) is { } mapa && MoveRules.NaAgua(mapa, pl.Pos, planeta: Espaco.EhPlaneta(pl.Zone));
 
 	// =====================================================================
 	// AS TRES PERGUNTAS DA IA -- ver `Core/Ai/Travessia.cs`
@@ -157,7 +157,14 @@ public partial class GameServer
 			Facing.East => new Vec2(ZoneCollision.TileSize, 0),
 			_ => new Vec2(-ZoneCollision.TileSize, 0),
 		};
-		return mapa.EhAguaEm(pl.Pos + frente);
+		// (2026-12-18, o pedido 447) A agua de frente pode estar na outra margem. O ponto desta pergunta ja e o da amostra.
+		Vec2 amostra = pl.Pos + frente;
+		if (Espaco.EhPlaneta(pl.Zone))
+		{
+			var pe = new Vec2(0, MoveRules.FeetOffsetY);
+			amostra = MoveRules.NoPlaneta447(mapa, amostra - pe) + pe;
+		}
+		return mapa.EhAguaEm(amostra);
 	}
 
 	/// <summary>

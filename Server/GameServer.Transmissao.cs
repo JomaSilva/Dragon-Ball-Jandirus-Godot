@@ -91,7 +91,7 @@ public partial class GameServer
 		Fighter f = pl.Ficha;
 		if (f.KO || EhCadaver(pl)) { Avisar(pl, "nao da, caido."); return; }
 		// (v0.3.2) O MORTO DE PE TRANSMITE. Quem sai do Outro Mundo chega de passagem. O defeito da v030 desliga isto.
-		if (f.dead && MortoNaoTransmiteDeTeste) { Avisar(pl, "um morto nao sai do Outro Mundo por conta propria."); return; }
+		if (f.dead) { Avisar(pl, "Um morto não sai do Outro Mundo pela Transmissão."); return; }
 		if (pl.Combate is { Stun: > 0 }) { Avisar(pl, "voce ainda esta atordoado."); return; }
 		if (Agarrado(pl)) { Avisar(pl, "preso num agarrao voce nao se concentra."); return; }
 		// MEDITAR NAO RECUSA MAIS (dono, 2026-10-21): de pe ou meditando, o verbo sai. Treinar, mente, selo e canal continuam.
@@ -321,6 +321,7 @@ public partial class GameServer
 	private List<ServerPlayer>? SaltarPelaTransmissaoG11(ServerPlayer pl, TransmissaoG11 t, List<ServerPlayer> colhidas)
 	{
 		Fighter f = pl.Ficha;
+		if (f.dead) { Avisar(pl, "Um morto não sai do Outro Mundo pela Transmissão."); return null; }
 		if (PorQueNaoChegaPelaTransmissao(pl, t, out ServerPlayer? alvo) is { } porque) { Avisar(pl, porque); return null; }
 		// CAIR SEGURA: o golpe nao pega nesses 0,2 s (o desvio da saida), mas o corpo pode cair por outro caminho -- e caido nao viaja.
 		if ((f.KO || CaidoPelaMorte(pl)) && !TransmissaoCaidoViajaDeTeste)
@@ -339,16 +340,13 @@ public partial class GameServer
 
 		// O grupo e o que piscou junto no fim da concentracao, menos quem saiu do mundo, virou cadaver ou ficou preso nesses 0,2 s.
 		List<ServerPlayer> caronas = [.. colhidas.Where(c => _players.ContainsKey(c.Id) && !c.ECadaver && !EhCadaver(c)
-														 && PorQueNaoSaiDaqui(c).Length == 0)];
-		List<ServerPlayer> dePassagem = [.. caronas.Prepend(pl).Where(q => q.Ficha.dead && Alem.EhOAlem(q.Zone) && !Alem.EhOAlem(alvo.Zone))];
-		if (!TransmissaoSemPassagemDeTeste)
-			foreach (ServerPlayer quem in dePassagem) ArmarAPassagem(quem);
+			&& !c.Ficha.dead && PorQueNaoSaiDaqui(c).Length == 0)];
 
 		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} desaparece num clarao!", excetoCentro: true);
 
 		Vec2 ponto = PontoAoLadoG11(alvo);
 		Saltar(pl, alvo.Zone, ponto, caronas, "te leva junto no Teletransporte.");
-		foreach (ServerPlayer quem in dePassagem) AvisarSePessoa(quem, FraseDaPassagem);
+
 
 		if (Espaco.EhEspaco(alvo.Zone) && !TransmissaoChegaAPeNoEspacoDeTeste)
 		{

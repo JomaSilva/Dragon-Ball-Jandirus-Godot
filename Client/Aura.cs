@@ -398,8 +398,9 @@ public partial class Aura : Node2D
     /// do corpo, mais viva; o `CorDoKiCru` ficou sendo a reserva de quem ainda nao tem ficha).
     /// ==================================================================================
     /// </summary>
-    public void ChamaDaCarga(bool ativa, float forca)
+    public void ChamaDaCarga(bool ativa, float forca, bool segurando = false)
     {
+        _comC423 = ativa && segurando;
         _cargaAtiva = ativa;
         _forcaCarga = forca;
         Aplicar();
@@ -439,7 +440,7 @@ public partial class Aura : Node2D
         //
         // E E POR AQUI QUE A LUZ NASCE E MORRE NA TROCA DE FORMA com o C segurado: transformar
         // com `_cargaAtiva` acende (passou a haver forma) e voltar pra base apaga, no mesmo quadro.
-        if (_acesa || _cargaAtiva) Aplicar();
+        if (_acesa || _cargaAtiva || World.NoBreu422) Aplicar();
     }
 
     /// <summary>
@@ -471,7 +472,11 @@ public partial class Aura : Node2D
     /// pelo <see cref="_Process"/> (que so trabalha se ela for verdadeira). Escrever a condicao nos
     /// dois lugares e como as regras da luz e do desenho ja divergiram antes.
     /// </summary>
-    private bool HaLuz => _acesa || _kaioken || (_cargaAtiva && _temForma);
+    // (2026-12-17, o pedido 422) A forma acende o terreno de Yakon mesmo em repouso. O desenho continua no ritmo habitual.
+    // (2026-12-17, o pedido 423) No escuro so a carga de uma forma ilumina. O excesso de Ki sozinho nao atrai o Yakon.
+    private bool _comC423;
+    private bool HaLuz => World.NoBreu422 ? _temForma && _comC423 : _acesa || _kaioken || (_cargaAtiva && _temForma);
+    private bool _breu422;
 
     /// <summary>
     /// O DESENHO E A LUZ SAEM DAQUI, os dois, do mesmo estado -- e e so por isso que eles nao
@@ -540,7 +545,7 @@ public partial class Aura : Node2D
         // o SEGUNDO leitor -- a luz do ataque de ki (`LuzDeKi`), que obedece ao mesmo pedido do dono
         // pela mesma razao. Duas copias do mesmo limiar sao duas chances de afinar uma e esquecer a
         // outra acendendo de dia.
-        float noite = Iluminacao.ForcaDaNoite();
+        float noite = World.NoBreu422 ? 1f : Iluminacao.ForcaDaNoite();
 
         // ============================ A LUZ LAVAVA A CENA ============================
         // `Energy = forca` cru chegava a 2,3 numa forma alta, e o resultado nas fotos era um
@@ -553,6 +558,12 @@ public partial class Aura : Node2D
         // ==========================================================================
         _luz.Energy = Mathf.Clamp(0.35f + forca * 0.28f, 0.1f, 1.3f) * noite;
         _luz.TextureScale = Mathf.Clamp(0.6f + forca * 0.22f, 0.5f, 1.6f);
+        // (2026-12-17, o pedido 422) A luz local da forma precisa revelar o rosto do Yakon a tres blocos.
+        if (World.NoBreu422)
+        {
+            _luz.TextureScale = Mathf.Max(_luz.TextureScale, 1.85f);
+            _luz.Energy = Mathf.Max(_luz.Energy, 1.05f);
+        }
 
         // ZERO E ZERO. Uma PointLight2D com energia 0,02 nao aparece e mesmo assim custa uma
         // passada de luz por quadro, por corpo.
@@ -569,6 +580,11 @@ public partial class Aura : Node2D
     /// </summary>
     public override void _Process(double delta)
     {
+        if (_breu422 != World.NoBreu422)
+        {
+            _breu422 = World.NoBreu422;
+            Aplicar();
+        }
         if (!_luz.Enabled && Iluminacao.Escuridao <= 0.05f) { _relogio = 0; return; }
 
         _relogio += delta;
@@ -588,6 +604,9 @@ public partial class Aura : Node2D
 
     /// <summary>Energia da luz agora. Pra bancada -- ver `--diagforma`.</summary>
     public float EnergiaDeTeste => _luz.Enabled ? _luz.Energy : 0;
+
+    // (2026-12-17, o pedido 422) Fracao de luz na distancia do chefe, pela queda linear da textura radial.
+    internal float LuzA422(float distancia) => EnergiaDeTeste * Mathf.Clamp(1 - distancia / (Raio * _luz.TextureScale), 0, 1);
 
     /// <summary>A cor que a luz esta lancando agora. Pra bancada.</summary>
     public Color CorDaLuzDeTeste => _luz.Color;

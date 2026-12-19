@@ -485,11 +485,7 @@ public partial class GameServer
 		ConsagrarDeusSemDono(npc, consagrado: false);
 
 		// ---------------------------------------------------------------- 2g. o Enma cobra o dobro
-		GD.Print("[godkit] -- 2g) o dobro no Enma (`SkyNPCs.dm:189`) e a marca que sai na volta a vida (`Death.dm:148`) --");
-		AfirmarGdk("o preco da volta de quem foi apagado e o DOBRO; o de quem nao foi, o de sempre",
-				  Math.Abs(PrecoDoEnmaPara(fraco) - Alem.PrecoDoReviveDoEnma * 2) < 1e-6
-				  && Math.Abs(PrecoDoEnmaPara(mortal) - Alem.PrecoDoReviveDoEnma) < 1e-6,
-				  $"{PrecoDoEnmaPara(fraco):0} / {PrecoDoEnmaPara(mortal):0}");
+		AfirmarGdk("2g. A volta e gratuita inclusive apos Hakai", PrecoDoEnmaPara(fraco) == 0 && PrecoDoEnmaPara(mortal) == 0);
 
 		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
 		Obra? enma = _noChao.FirstOrDefault(o => o.Tipo == Alem.TipoDoEnma && o.Zona.Equals(alem));
@@ -499,20 +495,13 @@ public partial class GameServer
 		var naMesa = new Vec2(enma.X + T, enma.Y);
 		MoveToZone(fraco.Id, alem, naMesa);
 		fraco.Pos = naMesa;
-		fraco.Ficha.Zeni = Alem.PrecoDoReviveDoEnma * 1.5;
+		fraco.Ficha.Zeni = 0;
+		fraco.Alma417.EnmaEm = NowMs() + 30_000;
 		falas = Ouvir(() => EnmaReviverPorZeni(fraco));
-		AfirmarGdk("**COM UMA VEZ E MEIA O PRECO O APAGADO NAO VOLTA**: o Enma recusa, diz por que, e nao cobra nada",
-				  fraco.Ficha.dead && Math.Abs(fraco.Ficha.Zeni - Alem.PrecoDoReviveDoEnma * 1.5) < 1e-6 && Disse(falas, "apagou você"),
-				  Ultimos(falas));
-
-		HakaiNaoEncareceDeTeste = true;
-		try
-		{
-			Ouvir(() => EnmaReviverPorZeni(fraco));
-			AfirmarGdk("(defeito injetado: o Hakai nao encarece) com uma vez e meia o preco ele volta, pagando o preco de todo mundo",
-					  !fraco.Ficha.dead && Math.Abs(fraco.Ficha.Zeni - Alem.PrecoDoReviveDoEnma * 0.5) < 1e-6, $"zeni {fraco.Ficha.Zeni:0}");
-		}
-		finally { HakaiNaoEncareceDeTeste = false; }
+		AfirmarGdk("Nem o Hakai pula o prazo", fraco.Ficha.dead && Disse(falas, "15 minutos"), Ultimos(falas));
+		fraco.Alma417.EnmaEm = NowMs() - 1;
+		Ouvir(() => EnmaReviverPorZeni(fraco));
+		AfirmarGdk("Depois do prazo, nem o Hakai cobra", !fraco.Ficha.dead && fraco.Ficha.Zeni == 0);
 		AfirmarGdk("...e a volta a vida APAGA a marca (`hakai_mark = 0`, `Death.dm:148`)", !fraco.Ficha.hakai_mark);
 
 		// de novo, agora pagando o preco certo
@@ -520,9 +509,10 @@ public partial class GameServer
 		fraco.Ficha.hakai_mark = true;
 		MoveToZone(fraco.Id, alem, naMesa);
 		fraco.Pos = naMesa;
-		fraco.Ficha.Zeni = Alem.PrecoDoReviveDoEnma * 2 + 7;
+		fraco.Ficha.Zeni = 7;
+		fraco.Alma417.EnmaEm = NowMs() - 1;
 		falas = Ouvir(() => EnmaReviverPorZeni(fraco));
-		AfirmarGdk("**COM O DOBRO DO PRECO ELE VOLTA**, e o Enma cobrou exatamente o dobro",
+		AfirmarGdk("Outra volta apos Hakai conserva o saldo e tira a marca",
 				  !fraco.Ficha.dead && Math.Abs(fraco.Ficha.Zeni - 7) < 1e-6 && !fraco.Ficha.hakai_mark, $"zeni {fraco.Ficha.Zeni:0} | {Ultimos(falas)}");
 	}
 

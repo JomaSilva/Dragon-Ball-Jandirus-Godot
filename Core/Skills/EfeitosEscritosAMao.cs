@@ -27,6 +27,8 @@ public static class EfeitosEscritosAMao
 
 	private static readonly Dictionary<string, string> Tabela = new(StringComparer.OrdinalIgnoreCase)
 	{
+		// (2026-12-16, o pedido 417) Despertar interior libera o potencial proprio pelo painel, com a validacao da G11.
+		[Treino417.Despertar] = "em Rivais e treino, você pode liberar seu potencial com confirmação e 1 h de recarga",
 		// `heran.dm:66-80` -> `GameServer.ZenkaiEmCombateG11`. (2026-12-07, o pedido 310) So com o poder em 90% ou mais, contra quem e mais
 		// forte que o seu 100% -- o dono: *"Sim, igual ao bonus"*. A linha do `lingua-en.json` e este texto inteiro.
 		["/datum/skill/heran/Heran_Power"] =

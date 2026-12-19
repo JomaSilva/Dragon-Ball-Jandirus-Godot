@@ -20,8 +20,11 @@ public readonly record struct Arena(int X1, int Y1, int X2, int Y2)
 	/// <summary>A celula esta dentro? Bordas contam como dentro -- `M.x >= arena_x1 && M.x <= arena_x2`.</summary>
 	public bool Contem(int cx, int cy) => cx >= X1 && cx <= X2 && cy >= Y1 && cy <= Y2;
 
-	/// <summary>A mesma pergunta pra um ponto em pixels (o centro dos pes do corpo).</summary>
-	public bool ContemEm(Vec2 pos) => Contem(Celula(pos.X), Celula(pos.Y));
+	// (2026-12-18, o pedido 441) O servidor recebe o centro do corpo. Julgar pelo ponto de apoio da colisao,
+	// inclusive na margem que orienta a IA. A ultima fileira de pixels da superficie ainda pertence ao palco.
+	private static int LinhaDosPes(float y) => Celula(y + MoveRules.FeetOffsetY);
+	public bool ContemEm(Vec2 pos) => Contem(Celula(pos.X), LinhaDosPes(pos.Y));
+	public bool PisouFora(Vec2 pos, bool voando) => !voando && !ContemEm(pos);
 
 	/// <summary>
 	/// QUANTAS CELULAS ATE A LINHA MAIS PROXIMA -- o `edge_margin` (`Tournament.dm:275`), inteiro e
@@ -30,7 +33,7 @@ public readonly record struct Arena(int X1, int Y1, int X2, int Y2)
 	/// </summary>
 	public int MargemEmCelulas(Vec2 pos)
 	{
-		int cx = Celula(pos.X), cy = Celula(pos.Y);
+		int cx = Celula(pos.X), cy = LinhaDosPes(pos.Y);
 		return Math.Min(Math.Min(cx - X1, X2 - cx), Math.Min(cy - Y1, Y2 - cy));
 	}
 
@@ -44,4 +47,25 @@ public readonly record struct Arena(int X1, int Y1, int X2, int Y2)
 	private static int Celula(float v) => (int)MathF.Floor(v / ZoneCollision.TileSize);
 
 	public override string ToString() => $"arena ({X1},{Y1})-({X2},{Y2})";
+}
+
+// (2026-12-18, o pedido 429) A origem da arte e a celula superior esquerda na Terra de 500 x 500.
+// O palco todo reserva a construcao. So o piso, sem as torres nem a frente da base, vale para o juiz.
+public static class ArenaCell429
+{
+	// (2026-12-18, o pedido 443) Metade da area de luta da Terra. Acima ha tres linhas para as pontas das torres,
+	// abaixo uma para a espessura vertical da base. A faixa clara horizontal ainda e piso nos quatro lados.
+	public const int Lado = 500, Torres = 3, Base = 1;
+	public const int Largura = 40, Altura = Torres + 41 + Base;
+	public static readonly ZoneKey Terra = ZoneKey.Premade("Earth");
+	public static int Chave(int x, int y) => x + y * Lado;
+
+	public static Arena? Terreno(int chave)
+	{
+		int x = chave % Lado, y = chave / Lado;
+		if (x < 1 || y < 1 || x + Largura >= Lado || y + Altura >= Lado) return null;
+		return new Arena(x, y, x + Largura - 1, y + Altura - 1);
+	}
+
+	public static Arena Piso(Arena terreno) => new(terreno.X1, terreno.Y1 + Torres, terreno.X2, terreno.Y2 - Base);
 }

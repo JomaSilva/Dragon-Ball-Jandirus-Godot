@@ -156,6 +156,8 @@ public sealed partial class GameServer
 	/// <param name="tiques">O `kbdur`, em tiques de 0,1 s. O efeito ja aplica o teto de 10.</param>
 	private void Arremessar(ServerPlayer d, Vec2 rumo, double forca, int tiques)
 	{
+		// (2026-12-17, o pedido 422) Kiai e rugido nao deslocam Yakon nem tiram a plateia dos seus lugares.
+		if (d.Combate?.ProtecaoDaNave422?.Invoke() == true) return;
 		if (d.Combate is { Inabalavel: true }) return;   // (v0.4.0) sem recuo -- Unstoppable Force, Primal Bloodlust
 		// (2026-10-18) O MAJIN DESFEITO NAO VOA: os pedacos sao o corpo espalhado no chao, e o golpe no lugar dele nao leva nada -- o dono:
 		// *"se eu bater onde estava o corpo do majin eles viajam juntos [...] tinham q ser separados e imunes a golpes"*. Ver `DesfeitoVoaDeTeste`.
@@ -746,6 +748,8 @@ public sealed partial class GameServer
 		// Babidi). Este metodo escreve a vida do membro direto, sem passar pelo `Ferir`, onde a regra mora: o corpo arremessado que batia
 		// neles tirava vida de quem "nao se fere", topada a topada, ate o piso do nao-letal.
 		// (2026-11-26, o pedido 257) ...nem quem esta no modo deus do admin: a fome e a topada do arremesso escrevem por aqui.
+		// (2026-12-17, o pedido 422) A batida de outro corpo tambem nao pode contornar a sobrecarga.
+		if (pl.Combate.ProtecaoDaNave422?.Invoke() == true) return;
 		if (pl.Combate.NaoSeFere || pl.Combate.ModoDeus?.Invoke() == true) return;
 		foreach (Jandirus.Core.Combat.BodyPart parte in pl.Combate.Corpo.Partes)
 		{
@@ -1225,6 +1229,8 @@ public sealed partial class GameServer
 		w.Put(caidas?.Count ?? 0);
 		if (caidas != null)
 			foreach ((int cx, int cy) in caidas) { w.Put((ushort)cx); w.Put((ushort)cy); }
+		// (2026-12-18, o pedido 429) A mesma fotografia na abertura, ao entrar e ao regressar a Terra.
+		if (zona.Equals(ArenaCell429.Terra)) w.Put(_sagas.ClareiraDoCell429);
 		return w;
 	}
 

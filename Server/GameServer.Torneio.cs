@@ -282,7 +282,7 @@ public sealed partial class GameServer
 	// --- ganchos de bancada ---------------------------------------------------
 	internal TorneioConfig TorneioDeTeste { get => _torneioCfg; set => _torneioCfg = value; }
 	internal AgendaDeTorneios AgendaDeTeste => _agenda;
-	internal bool TorneioAtivo => _torneio != null;
+	internal bool TorneioAtivo => _torneio != null || LigaEmCampo412;
 	internal string FaseDoTorneioDeTeste => _torneio?.Fase.ToString() ?? "nenhum";
 	/// <summary>A bancada ouve os retratos da chave mandados (pra quem, o que). Nula em producao.</summary>
 	internal static List<(int Quem, ChaveNaTela Chave)>? EscutaDeChaves;
@@ -308,6 +308,7 @@ public sealed partial class GameServer
 	{
 		// (2026-10-19) O TORNEIO DO CELL, o outro torneio da arena da Terra -- ver `GameServer.TorneioDoCell.cs`.
 		TickDoTorneioDoCell(dt);
+		JulgarLiga412();   // (2026-12-16, o pedido 412) Cruzar a linha vale mesmo entre dois pulsos de mundo.
 		// (2026-10-27, os pedidos 128 e 129) os dois da vez e a trava da contagem -- antes do `return` de baixo: o torneio que acaba solta quem
 		// estava travado
 		AtualizarOsDaVez();
@@ -356,6 +357,7 @@ public sealed partial class GameServer
 		if (_torneio != null) return;
 		// (2026-10-19) A ARENA DA TERRA E DO CELL enquanto o torneio dele dura: o de artes marciais espera (a agenda tenta de novo a cada
 		// tique, e abre quando ela vagar). Ver `GameServer.TorneioDoCell.cs`.
+		if (LigaEmCampo412) return;
 		if (tipo == TipoDeTorneio.Terra && ArenaComOCell) return;
 		PalcoDeTorneio palco = _torneioCfg.Palco(tipo);
 		var zona = ZoneKey.Premade(palco.Zona);
@@ -1055,15 +1057,13 @@ public sealed partial class GameServer
 	/// <summary>DEFEITO INJETADO (bancada `--torneioteste`, secao 4): o povo volta a passear pelo palco no meio do torneio.</summary>
 	internal static bool PovoNoPalcoDeTeste;
 
-	/// <summary>
-	/// O PISO DO PALCO, que e o que o povo nao pisa: a arena e mais a BORDA em volta dela. No Outro Mundo o piso claro vai de
-	/// (109, 345) a (126, 361) no `.cel` -- a arena e a parte quadriculada de dentro, e a borda de 1 celula fica entre ela e as
-	/// cadeiras. A foto da `--diagtorneio` (2026-10-17) mostrou uma alma parada na borda: fora da arena pela conta, EM CIMA do palco
-	/// pra quem olha. Na Terra o chao em volta da arena e o mesmo piso, e a celula a mais nao muda nada que se veja.
-	/// </summary>
-	internal const int BordaDoPalco = 1;
-
-	internal static Arena PisoDoPalco(Arena a) => new(a.X1 - BordaDoPalco, a.Y1 - BordaDoPalco, a.X2 + BordaDoPalco, a.Y2 + BordaDoPalco);
+	// (2026-12-18, o pedido 441) A borda ja faz parte do piso. As cadeiras da primeira fileira ficam fora dele.
+	// Preservar a folga do publico na Terra. A margem nao participa do julgamento.
+	private static Arena PisoDoPalco(TorneioVivo t)
+	{
+		Arena a = t.Arena;
+		return t.Tipo == TipoDeTorneio.Alem ? a : new Arena(a.X1 - 1, a.Y1 - 1, a.X2 + 1, a.Y2 + 1);
+	}
 
 	/// <summary>
 	/// (2026-10-17) COM TORNEIO NO AR, O PALCO E SO DOS DOIS DA VEZ -- o passeio de um habitante da zona dele, corrigido. As almas
@@ -1075,9 +1075,9 @@ public sealed partial class GameServer
 	private Ordem ForaDoPalcoDoTorneio(ServerPlayer npc, Ordem o)
 	{
 		if (PovoNoPalcoDeTeste || _torneio is not { } t || npc.Zone.Hash != t.Zona.Hash || t.Npcs.Contains(npc.Id)) return o;
-		Arena a = PisoDoPalco(t.Arena);
+		Arena a = PisoDoPalco(t);
 		const int T = ZoneCollision.TileSize;
-		int cx = (int)MathF.Floor(npc.Pos.X / T), cy = (int)MathF.Floor(npc.Pos.Y / T);
+		int cx = (int)MathF.Floor(npc.Pos.X / T), cy = (int)MathF.Floor((npc.Pos.Y + MoveRules.FeetOffsetY) / T);
 		if (a.Contem(cx, cy))
 		{
 			// O LADO MAIS PERTO: a borda de menor distancia, e o rumo reto pra ela.
@@ -1125,7 +1125,7 @@ public sealed partial class GameServer
 	/// tecnica, transformacao, Zanzoken, atividade -- `ComandoDeCorpo`), nem sobe nem desce (`AplicarInput`), e o cliente, avisado pelo efeito
 	/// `torneio_contagem`, nem tenta (`LocalPlayer.PorQueNaoAnda`). Os verbos passam: a chave, o "Sair do torneio".
 	/// </summary>
-	internal bool NaContagemDoTorneio(ServerPlayer pl) => _travadosNaContagem.Contains(pl.Id);
+	internal bool NaContagemDoTorneio(ServerPlayer pl) => _travadosNaContagem.Contains(pl.Id) || ContagemLiga412(pl);
 
 	/// <summary>DEFEITO INJETADO (bancada `--torneioteste`, secoes 4c e 4d): a contagem volta a nao travar o jogador da vez -- o jogo de antes do pedido 128.</summary>
 	internal static bool ContagemDoJogadorSoltaDeTeste;
@@ -1191,7 +1191,7 @@ public sealed partial class GameServer
 		ZoneCollision? mapa = MapaDaZonaOuCatalogo(t.Zona);
 		Arena a = t.Arena;
 		int cx = Math.Clamp((int)MathF.Floor(de.X / ZoneCollision.TileSize), a.X1, a.X2);
-		int cy = Math.Clamp((int)MathF.Floor(de.Y / ZoneCollision.TileSize), a.Y1, a.Y2);
+		int cy = Math.Clamp((int)MathF.Floor((de.Y + MoveRules.FeetOffsetY) / ZoneCollision.TileSize), a.Y1, a.Y2);
 		var lados = new List<(int Dist, int X, int Y)>
 		{
 			(cx - a.X1, a.X1 - 3, cy), (a.X2 - cx, a.X2 + 3, cy), (cy - a.Y1, cx, a.Y1 - 3), (a.Y2 - cy, cx, a.Y2 + 3),
@@ -1211,6 +1211,7 @@ public sealed partial class GameServer
 	/// </summary>
 	internal bool ForaDaLutaDoTorneio(ServerPlayer alvo, CombatState atacante)
 	{
+		if (BarrarNaLiga412(alvo, atacante)) return true;
 		if (ArenaAbertaDeTeste || alvo.Id == 0 || (alvo.Id != _lutadorDaVezA && alvo.Id != _lutadorDaVezB)) return false;
 		int adversario = alvo.Id == _lutadorDaVezA ? _lutadorDaVezB : _lutadorDaVezA;
 		if (_players.TryGetValue(adversario, out ServerPlayer? ele) && ReferenceEquals(ele.Combate, atacante)) return false;
@@ -1347,8 +1348,8 @@ public sealed partial class GameServer
 		if (b.Ficha.KO) { TerminarLuta(t, t.ChaveA, "nocaute"); return; }
 
 		// RING-OUT: fora do retangulo SEM voar = derrota na hora (`!A.flight && !in_arena(A)`).
-		if (!a.Voando && !t.Arena.ContemEm(a.Pos)) { DizerAosPresentes(t, $"{a.Name} pisou fora da arena! RING-OUT!"); TerminarLuta(t, t.ChaveB, "ring-out"); return; }
-		if (!b.Voando && !t.Arena.ContemEm(b.Pos)) { DizerAosPresentes(t, $"{b.Name} pisou fora da arena! RING-OUT!"); TerminarLuta(t, t.ChaveA, "ring-out"); return; }
+		if (t.Arena.PisouFora(a.Pos, a.Voando)) { DizerAosPresentes(t, $"{a.Name} pisou fora da arena! RING-OUT!"); TerminarLuta(t, t.ChaveB, "ring-out"); return; }
+		if (t.Arena.PisouFora(b.Pos, b.Voando)) { DizerAosPresentes(t, $"{b.Name} pisou fora da arena! RING-OUT!"); TerminarLuta(t, t.ChaveA, "ring-out"); return; }
 
 		if (t.LutaSegundos >= _torneioCfg.LutaSegundosMax)
 		{
@@ -1437,6 +1438,7 @@ public sealed partial class GameServer
 			AnunciarTorneio(t, $"{k.NomeDe(chave)} ({titulo}) leva {premio:N0} zeni!");
 			ServerPlayer? p = CorpoDaAssinatura(chave);
 			if (p == null) continue;   // NPC, ou jogador que sumiu: o `if (M.client)` do `award`
+			if (lugar == 1) CampeaoClassico412(p, t.Rotulo);
 			p.Ficha.Zeni += premio;
 			Avisar(p, $"Voce recebeu {premio:N0} zeni de premio do torneio!");
 			if (lugar == 1 && t.Tipo == TipoDeTorneio.Alem && _torneioCfg.CampeaoDoAlemRevive && p.Ficha.dead)

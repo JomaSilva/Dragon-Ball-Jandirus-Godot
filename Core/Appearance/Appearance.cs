@@ -61,6 +61,65 @@ public sealed class Appearance
     /// <summary>Cor livre do corpo (Majin, Kai). Nulo = o proprio sprite.</summary>
     public Rgb? CorPele;
 
+    // (2026-12-18, o pedido 430) Tintas da forma final, guardadas desde a criacao. Nulo usa a cor original daquela regiao.
+    public Rgb? CorJanemba, CorJanemba2;
+
+    // (2026-12-18, o pedido 448) Uma paleta por folha: larva, imperfeito, semi, perfeito, Golden Perfect e MAX.
+    // Reservar oito posicoes por folha conserva o indice no save. Ausencia de cor e diferente de preto.
+    public const int FormasBio448 = 6;
+    private const int EspacoBio448 = FormasBio448 * 8;
+    public static int CanaisBio448(int forma) => forma switch { 0 => 2, 1 => 7, 2 => 6, 3 or 4 or 5 => 8, _ => 0 };
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private Rgb?[]? TintasBio448 { get; set; }
+
+    public bool TemTintasBio448() => TintasBio448 is { Length: EspacoBio448 };
+
+    public Rgb? CorBio448(int forma, int canal) =>
+        (uint)canal < CanaisBio448(forma) && TintasBio448 is { Length: EspacoBio448 } cores ? cores[forma * 8 + canal] : null;
+
+    public void PintarBio448(int forma, int canal, Rgb? cor)
+    {
+        if ((uint)canal >= CanaisBio448(forma)) return;
+        if (!TemTintasBio448())
+        {
+            if (cor == null) return;
+            TintasBio448 = new Rgb?[EspacoBio448];
+        }
+        TintasBio448![forma * 8 + canal] = cor;
+        if (cor == null && !Array.Exists(TintasBio448!, c => c.HasValue)) TintasBio448 = null;
+    }
+
+    public void LimparBio448(int forma = -1)
+    {
+        if (forma == -1) TintasBio448 = null;
+        else if (CanaisBio448(forma) != 0 && TintasBio448 is { Length: EspacoBio448 } cores)
+        {
+            Array.Clear(cores, forma * 8, 8);
+            if (!Array.Exists(cores, c => c.HasValue)) TintasBio448 = null;
+        }
+    }
+
+    public void CopiarCoresBio448(Appearance original) =>
+        TintasBio448 = original.TintasBio448 is { Length: EspacoBio448 } cores ? [.. cores] : null;
+
+    // (2026-12-18, o pedido 448) Antes de aceitar o visual no cadastro ou no login. Campos antigos continuam ausentes.
+    public void SanearCoresBio448(string raca)
+    {
+        if (!Races.BioAndroids.EhBio(raca) || TintasBio448 is not { Length: EspacoBio448 } cores)
+        {
+            LimparBio448();
+            return;
+        }
+        for (int forma = 0; forma < FormasBio448; forma++)
+        {
+            int n = CanaisBio448(forma);
+            Array.Clear(cores, forma * 8 + n, 8 - n);
+        }
+        if (!Array.Exists(cores, c => c.HasValue)) TintasBio448 = null;
+    }
+
+
     /// <summary>Nome do estilo, como no catalogo. "Bald" = careca.</summary>
     public string Cabelo = "Bald";
 
@@ -285,6 +344,8 @@ public sealed class Appearance
     public Appearance Copiar() => new()
     {
         Corpo = Corpo, Tom = Tom, CorPele = CorPele,
+        CorJanemba = CorJanemba, CorJanemba2 = CorJanemba2,
+        TintasBio448 = TintasBio448 is { Length: EspacoBio448 } tintas ? [.. tintas] : null,
         Cabelo = Cabelo, CorCabelo = CorCabelo, CorOlho = CorOlho,
         Roupa = [.. Roupa],   // `PecaDeRoupa` e imutavel: copiar a lista basta
         FormasDeFrost = [.. FormasDeFrost],

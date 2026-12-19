@@ -26,6 +26,9 @@ public sealed class MaquinaNaGaveta
 
 	/// <summary>(2026-10-31, o pedido 209) Os degraus do tanque comprados, quando e uma nave (zero nas obras e nas gavetas de antes).</summary>
 	public int DegrausDoTanque;
+
+	// (2026-12-17, o pedido 420) A camara fixa pertence ao casco. O campo nunca volta ligado.
+	public GameServer.Sala417? Camara420;
 }
 
 /// <summary>
@@ -42,7 +45,7 @@ public sealed class MaquinaNaGaveta
 /// O QUE VAI NA GAVETA: o estado inteiro de cada sistema (gravidade, regenerador, o saco da v0.2.1), e nao so as melhorias
 /// -- a bateria pela metade continua pela metade, e a frequencia do comunicador continua a mesma. A armadura nunca desce
 /// (a obra nasce com a de quem a assenta, e fica com a maior das duas). O que NAO vai: a Drill, que tem o caminho mais
-/// antigo dela (o nivel na ficha de quem recolhe, `AoRecolherADrill`), e da nave so a velocidade e os degraus do tanque (2026-10-31) --
+/// antigo dela (o nivel na ficha de quem recolhe, `AoRecolherADrill`), e da nave a velocidade, os degraus do tanque e a camara --
 /// o tanque continua cheio pra ir pra mochila, e o casco nasce de novo de quem a assenta, como antes.
 /// ===================================================================================================================
 /// </summary>
@@ -77,6 +80,7 @@ public sealed partial class GameServer
 		// O INTERRUPTOR NAO E MELHORIA: o tanque sai da tomada ao ser recolhido, e volta desligado.
 		if (o.Regenerador != null) o.Regenerador.Ligado = false;
 
+		if (o.Gravidade is { } campo) ApararAoTetoDoMundo(campo);
 		GravidadeDaObra? g = DeFabrica(o.Gravidade, new GravidadeDaObra()) ? null : o.Gravidade;
 		RegeneradorDaObra? r = DeFabrica(o.Regenerador, new RegeneradorDaObra()) ? null : o.Regenerador;
 		EstadoDeTech? t = o.Tech is { } e && (e.N.Count > 0 || e.S.Count > 0) ? e : null;
@@ -98,11 +102,18 @@ public sealed partial class GameServer
 	/// A nave recolhida: a velocidade comprada e os degraus do tanque (2026-10-31, o pedido 209) vao numa gaveta, como o estado de uma obra.
 	/// O rotulo e a velocidade, e o tanque quando ha degrau ("20x, tanque 3").
 	/// </summary>
-	private string IdDaNaveAoRecolher(Nave n) =>
-		n.Velocidade <= Naves.VelocidadeInicial && n.DegrausDoTanque <= 0
-			? n.Tipo
-			: AbrirAGaveta(new MaquinaNaGaveta { Tipo = n.Tipo, Velocidade = n.Velocidade, DegrausDoTanque = n.DegrausDoTanque },
-				n.DegrausDoTanque > 0 ? $"{n.Velocidade}x, tanque {n.DegrausDoTanque}" : $"{n.Velocidade}x");
+	private string IdDaNaveAoRecolher(Nave n)
+	{
+		var sala = NaveGrande.EhNaveGrande(n.Tipo) ? n.Camara420 : null;
+		if (n.Velocidade <= Naves.VelocidadeInicial && n.DegrausDoTanque <= 0 && sala == null) return n.Tipo;
+		if (sala != null) DesligarSala420(sala);
+		string rotulo = n.DegrausDoTanque > 0 ? $"{n.Velocidade}x, tanque {n.DegrausDoTanque}" : $"{n.Velocidade}x";
+		if (sala?.Gravidade420 is { } g) rotulo = n.DegrausDoTanque > 0 ? $"G {g.Max:0}x T{n.DegrausDoTanque}" : $"G {g.Max:0}x";
+		return AbrirAGaveta(new MaquinaNaGaveta
+		{
+			Tipo = n.Tipo, Velocidade = n.Velocidade, DegrausDoTanque = n.DegrausDoTanque, Camara420 = sala
+		}, rotulo);
+	}
 
 	/// <summary>Guarda o estado numa gaveta nova do cofre e devolve o id do item que aponta pra ela (o cru, com o defeito ligado).</summary>
 	private string AbrirAGaveta(MaquinaNaGaveta m, string rotulo)
@@ -164,6 +175,13 @@ public sealed partial class GameServer
 	{
 		if (EsvaziarAGaveta(idDoItem, nave.Tipo) is not { } m) return false;
 		bool voltou = false;
+		// (2026-12-17, o pedido 420) A gaveta ja foi consumida. A nova Capital tem outro id de interior.
+		if (NaveGrande.EhNaveGrande(nave.Tipo) && m.Camara420 is { Funcao: 2 } sala)
+		{
+			sala.Zona = NaveGrande.ZonaDoInterior(nave.Id).Hash;
+			nave.Camara420 = sala;
+			voltou = true;
+		}
 		if (m.Velocidade > nave.Velocidade) { nave.Velocidade = Math.Min(m.Velocidade, Naves.VelocidadeMaxima); voltou = true; }
 		if (m.DegrausDoTanque > nave.DegrausDoTanque) { nave.DegrausDoTanque = Math.Min(m.DegrausDoTanque, Combustivel.DegrausDoTanque); voltou = true; }
 		return voltou;

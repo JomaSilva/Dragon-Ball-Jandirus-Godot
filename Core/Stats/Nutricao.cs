@@ -139,7 +139,7 @@ public static class Nutricao
 
 		// QUEM SE CONTEM DESCANSA (dono, 2026-10-12): relaxado ou usando so parte do poder, o mesmo tanque de comida
 		// devolve mais vigor -- ver `PoderEmUso.FatorDeDescanso`.
-		vigor *= PoderEmUso.FatorDeDescanso(f) * f.racialRegenVigor;   // (v0.4.0) e a recuperacao de vigor racial (Prideful, Warrior's Vitality)
+		vigor *= FatorDeVigor(f);
 		f.stamina = Math.Min(f.stamina + vigor, f.maxstamina);
 		// ============================ NAO APARE QUEM JA ESTAVA ACIMA ============================
 		// Isto era `Math.Min(f.Ki + ki, f.MaxKi)`, e o `Min` nao limitava so o que a comida
@@ -158,24 +158,18 @@ public static class Nutricao
 	}
 
 	/// <summary>
-	/// QUEM TEM PISO DE MEIO TANQUE: ninguem, desde a v0.3.0. O `StaminaDrain.dm:19` fala dos dois, Majin e Bio-Androide -- e
-	/// o dono tirou os dois em 2026-10-15: o Majin TRAVA NO CHEIO (<see cref="VigorSempreCheio"/>), e o bio *"sozinho N tem
-	/// nada"*: o vigor dele e o das racas doadoras (`Races.SangueDoBio`). O piso so volta como o jogo de antes, nas bancadas.
+	/// (2026-12-18, o pedido 448) So a prova do comportamento antigo liga o piso de meio tanque.
 	/// </summary>
 	public static bool TemPisoDeVigor(string raca) =>
 		(raca == "Majin" && VigorDoMajinComPisoDeTeste) || (raca == Races.BioAndroids.Raca && Races.SangueDoBio.BioComOsPassivosDeAntesDeTeste);
 
 	// =====================================================================
-	// O VIGOR (E O KI) QUE NAO ACABAM -- dono, 2026-10-15
+	// (2026-12-18, o pedido 448) O motor conserva o Ki, mas o sangue Majin impede a reposicao instantanea do vigor.
 	// =====================================================================
-	// *"se majin tem vigor infinito, n precisa fazer o vigor deles cair pra 50% e dps travar, trava logo no 100%, dieferenca
-	// deles pros androides de energia infinita e q os androides tem vigor e ki infinitos (ou seja nunca caem pra baixo de
-	// 100%)"*. DESVIO DECLARADO DO ORIGINAL: no DM o Majin cai a meio tanque e para la (`StaminaDrain.dm:19-20`), e o
-	// androide perpetuo enche 2% do Ki a cada meio segundo (`DNALabs.dm:201-210`).
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--v030teste`): o vigor do Majin volta a cair ate meio tanque e travar la -- o jogo de
-	/// antes. Lido por <see cref="TemPisoDeVigor"/> e <see cref="VigorSempreCheio"/>. Falso em jogo, sempre.
+	/// antes. Lido por <see cref="TemPisoDeVigor"/>. Falso em jogo, sempre.
 	/// </summary>
 	public static bool VigorDoMajinComPisoDeTeste;
 
@@ -186,22 +180,15 @@ public static class Nutricao
 	public static bool KiDoAndroideSemPisoDeTeste;
 
 	/// <summary>
-	/// O vigor deste corpo nunca sai do cheio: o do Majin (vivo ou fantasma) e o do androide de energia infinita (vivo ou morto: o motor
-	/// nao para com a morte, <see cref="KiSempreCheio"/>) -- e, desde a v0.3.0, o do bio com o sangue de um deles (`Races.SangueDoBio`:
-	/// *"o gasto de vigor/ki das racas q foram usadas pra criar ele"*).
-	/// (2026-11-01, o pedido 220) O MORTO COMUM SAIU DAQUI -- ver <see cref="MortoComVigorInfinitoDeTeste"/>.
+	/// (2026-12-18, o pedido 448) O motor so sustenta vigor infinito sem DNA Majin, vivo ou morto.
 	/// </summary>
 	public static bool VigorSempreCheio(Fighter f) =>
-		VigorDeMajin(f) || EnergiaInfinita(f) || (f.dead && MortoComVigorInfinitoDeTeste);
+		VigorDoMotor(f) || (f.dead && MortoComVigorInfinitoDeTeste);
 
 	/// <summary>
-	/// O VIGOR QUE NUNCA ACABA PELA RACA, e nao pelo estado: o do Majin (vivo ou fantasma), o do androide de energia infinita e o do bio com o
-	/// sangue de um deles -- desde 2026-11-01 (o pedido 220) o proprio <see cref="VigorSempreCheio"/>, que perdeu o MORTO comum. E a quem a
-	/// mesa de tecnicas nao paga ponto pelo folego (`Skills.TecnicaCustomizada.VendeFolego`); o dono, 2026-10-19: *"só as raças com vigor
-	/// infinito perdem a opção de fôlego"*. O androide conta MESMO MORTO: o motor nao para com a morte (<see cref="KiSempreCheio"/>), e
-	/// o vigor dele tambem nao -- vivo ou morto, ele nunca paga folego.
+	/// (2026-12-18, o pedido 448) O servidor e a mesa de tecnicas consultam a mesma regra do gasto.
 	/// </summary>
-	public static bool VigorInfinitoDaRaca(Fighter f) => VigorDeMajin(f) || EnergiaInfinita(f) || (f.dead && MortoComoRacaDeTeste);
+	public static bool VigorInfinitoDaRaca(Fighter f) => VigorDoMotor(f) || (f.dead && MortoComoRacaDeTeste);
 
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--tecnicateste`): o morto volta a contar como raca de vigor infinito -- a primeira versao da regra da mesa
@@ -216,7 +203,7 @@ public static class Nutricao
 	/// tanque (`else if(dead) stamina = 0.5*maxstamina`, `StaminaDrain.dm:35-36`). Agora ele QUEIMA (<see cref="QueimarVigor"/>) e o
 	/// estomago o DEVOLVE (<see cref="Digerir"/>, que no DM pedia o corpo vivo -- desvio declarado: sem o cadeado, sem digerir o morto
 	/// nunca mais sairia do zero). Em troca, ele paga 25% menos Ki em tudo (`Fighter.FatorDeKiDoEstado`). O vigor infinito de RACA
-	/// continua, vivo ou morto (o Majin, o androide de energia infinita, o bio com o sangue deles). Fome nao o machuca (<see cref="DanoDaFome"/>).
+	/// continua, vivo ou morto, para quem tem o motor sem DNA Majin. Fome nao o machuca (<see cref="DanoDaFome"/>).
 	///
 	/// DEFEITO INJETADO (bancadas `--v030teste` e `--alemteste`): o morto volta a ter o vigor infinito -- o jogo de antes. Falso em jogo,
 	/// sempre.
@@ -246,9 +233,13 @@ public static class Nutricao
 	/// <summary>DEFEITO INJETADO (`--v030teste`): o Ki do chefe de saga volta a acabar -- o jogo de antes. Falso em jogo, sempre.</summary>
 	public static bool KiDoChefeFinitoDeTeste;
 
-	/// <summary>O vigor do Majin, e o do bio com o sangue dele -- vivo ou fantasma. Ver <see cref="VigorDoMajinComPisoDeTeste"/>.</summary>
-	private static bool VigorDeMajin(Fighter f) =>
-		(f.Race == "Majin" || Races.SangueDoBio.Carrega(f, "Majin")) && !VigorDoMajinComPisoDeTeste;
+	// (2026-12-18, o pedido 448) A digestao e a previsao de descanso usam o mesmo bonus natural. Ele nao altera o Ki.
+	private static bool VigorDeMajin(Fighter f) => f.Race == "Majin" || Races.SangueDoBio.Carrega(f, "Majin");
+
+	private static bool VigorDoMotor(Fighter f) => EnergiaInfinita(f) && !VigorDeMajin(f);
+
+	private static double FatorDeVigor(Fighter f) =>
+		PoderEmUso.FatorDeDescanso(f) * f.racialRegenVigor * (VigorDeMajin(f) ? 3 : 1);
 
 	/// <summary>O motor de energia infinita: o androide que o tem, e o bio que o herdou (`Races.SangueDoBio.InfinitoNoSangue`).</summary>
 	private static bool EnergiaInfinita(Fighter f) => f.AndroideInfinito || Races.SangueDoBio.InfinitoNoSangue(f);
@@ -328,7 +319,7 @@ public static class Nutricao
 		// (2026-11-01, o pedido 220) o morto tambem: ele digere como o vivo -- e (2026-12-07, o pedido 314) mesmo de tanque vazio, como no `Digerir`
 		if ((f.dead && MortoComVigorInfinitoDeTeste) || (f.CurrentNutrition <= 0 && !f.dead)) return 0;
 		double metabolismo = Math.Max(f.Metabolism, 0.1);
-		double pingo = PingoDeVigorPorPassada * f.maxstamina / metabolismo * PoderEmUso.FatorDeDescanso(f) * f.racialRegenVigor;
+		double pingo = PingoDeVigorPorPassada * f.maxstamina / metabolismo * FatorDeVigor(f);
 		return Math.Max(pingo - GastoParado(f), 0) * metabolismo / SegundosPorPassada;
 	}
 

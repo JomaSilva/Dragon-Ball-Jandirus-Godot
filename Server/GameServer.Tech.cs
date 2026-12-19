@@ -665,6 +665,9 @@ public partial class GameServer
 						 + $"({string.Join(", ", semLugar.Select(o => $"{o.Tipo} em {o.Zona}").Take(6))}{(semLugar.Count > 6 ? ", ..." : "")}). "
 						 + "Ficam FORA do mundo e continuam no arquivo, como estavam.");
 			}
+			// (2026-12-17, o pedido 420) As maquinas comuns antigas ja voltam com o limite de 100x.
+			foreach (var o in _noChao)
+				if (o.Gravidade is { } campo) ApararAoTetoDoMundo(campo);
 			GD.Print($"[server] mundo: {_noChao.Count} construcoes de pe");
 
 			// A MIGRACAO SE ANUNCIA (ver `Obra.ZonaDoDiscoAntigo`). Converter em silencio seria
@@ -887,6 +890,11 @@ public partial class GameServer
 
 		// UMA NAVE NAO CABE DENTRO DE OUTRA (2026-10-18). Ela tem casco, piloto e decolagem proprios, e um interior nao e planeta de onde
 		// se suba; o que a nave grande aceita sao as maquinas.
+		if (NaveDesteInterior(pl) is { } casco && !CapitalMinha417(pl, casco) && (EmPane417(casco) || casco.Invasores417.Contains(pl.Assinatura)))
+		{
+			Avisar(pl, "O embarque sem autorização não permite construir na Capital.");
+			return;
+		}
 		if (Naves.EhNave(c.Id) && NaveGrande.EhInterior(pl.Zone, out _))
 		{
 			Avisar(pl, $"{c.Nome} não cabe dentro de outra nave -- assente do lado de fora.");
@@ -1280,6 +1288,7 @@ public partial class GameServer
 		double custo = infinito ? CustoAndroideInfinito : CustoAndroideAbsorcao;
 		if (!CobrarOuExplicar(pl, custo, moeda, "a conversão")) return;
 
+		GuardarCriador417(pl);
 		double piso = infinito ? BpAndroideInfinito : BpAndroideAbsorcao;
 		pl.Ficha.BP = pl.Ficha.BP < piso ? piso : pl.Ficha.BP + piso;
 		pl.Race = "Android";
@@ -1661,6 +1670,7 @@ public partial class GameServer
 	private void NascerBioAndroide(ServerPlayer pl, Obra lab, Gestacao g)
 	{
 		string antes = pl.Name;
+		GuardarCriador417(pl);
 		double bp = Math.Max(Math.Round(g.MaiorBp * BioFracaoDoDoador), 1);
 
 		// --- o tanque se rompe ANTES do resto -------------------------------
@@ -1741,7 +1751,7 @@ public partial class GameServer
 		pl.Ficha.form3cantrevert = false;
 		pl.Ficha.bio_ssj2_by_death = false;
 		pl.Ficha.bio_larva = false;   // (2026-10-17) a larva de nascenca e o degrau Larva, e nao a vestida
-		pl.Ficha.bio_nucleo = "";      // (2026-10-17) o nucleo se escolhe na criacao -- os botoes acendem agora (`GameServer.Nucleo.cs`)
+		pl.Ficha.bio_nucleo = "";      // (2026-12-18, o pedido 448) A escolha depende do sangue da fornada.
 		pl.Ficha.bio_nucleo_usos = 0;
 
 		// A ASCENSAO MORRE COM ELE. `NoAscension = 1` (`statbiodroid.dm:2`) e o `BPBoost = 1` do
@@ -1795,8 +1805,10 @@ public partial class GameServer
 		Avisar(pl, "Você abre os olhos pela primeira vez. Fraco. Uma LARVA -- o seu poder está selado na carapaça: você expressa 5, e nem o "
 				   + "sense nem o scouter te acham. Enterre-se (Enterrar-se) e fique "
 				   + $"{Jandirus.Core.Races.BioAndroids.SegundosEnterradoPraAmadurecer / 60:0} min debaixo da terra: a carapaça se rompe.");
-		Avisar(pl, "escolha onde mora o seu NÚCLEO (aba Skills): braço esquerdo, braço direito, perna esquerda, perna direita ou cabeça. É "
-				   + "uma vez só -- e é ele que te reergue da morte.");
+		if (Jandirus.Core.Races.BioAndroids.PodeTerNucleo(pl.Ficha))
+			Avisar(pl, "escolha onde mora o seu NÚCLEO (aba Skills): braço esquerdo, braço direito, perna esquerda, perna direita ou cabeça. É "
+					   + "uma vez só -- e é ele que te reergue da morte.");
+		else Avisar(pl, "O DNA Majin substitui o núcleo. Você pode se recompor após golpes físicos, mas perde as duas vidas extras do núcleo.");
 		// (2026-10-17) AS SKILLS DO DNA (o adendo do dono) -- ver `GameServer.SkillsDoDna.cs`
 		int vagas = Jandirus.Core.Races.SkillsRaciais.AindaEscolhe(pl.Ficha);
 		if (vagas > 0)
@@ -1808,8 +1820,7 @@ public partial class GameServer
 		if (customizadas > 0)
 			Avisar(pl, $"...e {customizadas} técnica(s) que eles mesmos inventaram: estão entre as suas, e não se repassam.");
 		if (g.TemSaiyajin)
-			Avisar(pl, "celulas SAIYAJIN pulsam no seu nucleo: o Super Saiyajin ja corre no seu DNA "
-					   + "(maestria zero -- treine a forma).");
+			Avisar(pl, "Seu DNA Saiyajin já permite usar Super Saiyajin. Treine a forma para ganhar maestria.");
 		if (pulmao != null)
 			Avisar(pl, $"e voce nao precisa de ar: o sangue de {pulmao.Doador} ({SangueDe(pulmao)}) "
 					   + "atravessa o vacuo, e agora e o seu.");
@@ -1873,7 +1884,7 @@ public partial class GameServer
 			// Ver o relatorio desta tarefa.
 			if (f.bio_lab_born && f.bio_saiyan_dna && !f.canSSJ) f.canSSJ = true;
 			if (f.bio_lab_born && f.bio_saiyan_dna && pl.Forma.Liberar("ssj1"))
-				Avisar(pl, "celulas SAIYAJIN pulsam no seu nucleo: o Super Saiyajin ja corre no seu DNA.");
+				Avisar(pl, "Seu DNA Saiyajin já permite usar Super Saiyajin.");
 
 			// ============================ A ESCADA NOVA E RETROATIVA (2026-10-17) ============================
 			// O perfeito do DM levava o BP base a 8x o imperfeito (2x e depois 4x por cima); na tabela do dono o perfeito e 4x e o MARCO 2 dele
@@ -1908,7 +1919,7 @@ public partial class GameServer
 		{
 			(int estagio, int marco) = Jandirus.Core.Races.BioAndroids.PeloAndroide(f.bio_stage, f.bio_marco);
 			f.bio_passos = 0;
-			Avisar(pl, "um ANDROIDE DE ENERGIA INFINITA: o motor dele reescreve o seu núcleo de uma vez só.");
+			Avisar(pl, "O motor do Androide de Energia Infinita acelera sua evolução.");
 			MudarDegrauDoBio(pl, estagio, marco);
 			return;
 		}
@@ -1923,8 +1934,8 @@ public partial class GameServer
 		{
 			Avisar(pl, f.bio_stage >= Jandirus.Core.Races.BioAndroids.Perfeito && f.bio_marco >= Jandirus.Core.Races.BioAndroids.MarcosPorForma
 				? "a sua forma perfeita está no topo da escada: dali pra cima é a Super Perfeita."
-				: $"seu núcleo processa a nova biomassa... ({passos * 100:0}% do próximo marco -- um jogador ou um vilão aleatório "
-				  + "vale um marco inteiro, um NPC um quinto)");
+				: $"Seu corpo processa a biomassa. Você atingiu {passos * 100:0}% do próximo marco. "
+				  + "Um jogador ou vilão aleatório vale um marco inteiro e um NPC vale um quinto.");
 			return;
 		}
 		MudarDegrauDoBio(pl, novoEstagio, novoMarco);
@@ -1980,8 +1991,8 @@ public partial class GameServer
 			AplicarForma(pl);
 			pl.SigAtributos = "";
 			Persistir(pl);
-			Avisar(pl, $"a biomassa assenta no seu núcleo: MARCO {marco} da {Jandirus.Core.Races.BioAndroids.NomeDoDegrau(estagio)} -- o seu corpo agora "
-						   + $"vale {Jandirus.Core.Races.BioAndroids.MultAbsoluto(estagio, marco):0.#}x o imperfeito.");
+			Avisar(pl, $"Você alcançou o marco {marco} da {Jandirus.Core.Races.BioAndroids.NomeDoDegrau(estagio)}. Seu corpo agora "
+					   + $"tem {Jandirus.Core.Races.BioAndroids.MultAbsoluto(estagio, marco):0.#}x o poder da forma imperfeita.");
 			GD.Print($"[server] {pl.Name}: marco {marco} do degrau {estagio} (BP {f.BP:N0})");
 			return;
 		}
@@ -1994,6 +2005,8 @@ public partial class GameServer
 		double novo = marcoDeTreino.Length > 0 ? f.ReachMilestone(marcoDeTreino) : 0;
 
 		pl.Visual.Corpo = Jandirus.Core.Races.BioAndroids.IndiceDoCorpo(alvo);
+		// (2026-12-18, o pedido 448) A roupa absorvida e uma copia da ficha que tambem precisa trocar de folha.
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
 		f.Statify();
 		AplicarForma(pl);
 		f.Ki = f.MaxKi;                      // nova forma = Ki em 100% EXATOS
@@ -2244,7 +2257,7 @@ public partial class GameServer
 		"Gravity" => (byte)((o.Gravidade?.Estavel == true ? Jandirus.Core.Tech.Interacoes.MelhoriaUnicaFeita : 0)
 						   | (o.Gravidade?.Range >= AlcanceMaximo ? Jandirus.Core.Tech.Interacoes.MelhoriaNoTeto : 0)
 						   // (2026-10-19) a forca no teto do mundo: dali nao sobe pra ninguem (`TetoDaForca`)
-						   | (o.Gravidade?.Max >= Jandirus.Core.Tech.Interacoes.TetoDeGravidade ? Jandirus.Core.Tech.Interacoes.ForcaNoTetoDoMundo : 0)
+						   | (o.Gravidade?.Max >= Jandirus.Core.Tech.Interacoes.TetoDaMaquinaComum ? Jandirus.Core.Tech.Interacoes.ForcaNoTetoDoMundo : 0)
 						   // (2026-10-21) a trava de seguranca, compra unica, bit proprio (o 1 ja e a estabilizacao)
 						   | (o.Gravidade?.Trava == true ? Jandirus.Core.Tech.Interacoes.TravaDeSegurancaFeita : 0)),
 		// (v0.2.1) a ressurreicao de androide do super computador: comprada uma vez, sai do menu dele.

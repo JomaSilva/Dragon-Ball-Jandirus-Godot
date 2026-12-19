@@ -247,7 +247,9 @@
     "res://Assets/Sprites/Clothes/VVGauntletBlack.tres",
     "res://Assets/Sprites/Clothes/Wristbands.tres",
     "res://Assets/Sprites/Clothes/Yellow suit.tres",
-    "res://Assets/Sprites/Clothes/Zangya Boots.tres"
+    "res://Assets/Sprites/Clothes/Zangya Boots.tres",
+    "res://Assets/Sprites/Clothes/Bardock432/Armadura Bardock 3.tres",
+    "res://Assets/Sprites/Clothes/Bardock432/Bandana Bardock.tres"
   ],
   "armaduras": [
     "res://Assets/Sprites/Clothes/Armor/Armor.tres",

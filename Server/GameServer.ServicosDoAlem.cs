@@ -25,7 +25,7 @@ public partial class GameServer
 	{
 		ZoneKey alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
 		SemearUmNpcDeConversa(ServicosDoAlem.TipoDaRecepcao, "Oni da recepção",
-			"Confere as fichas das almas que chegam -- e sempre tem um serviço pra quem quer juntar o preço da volta.",
+			"Confere as fichas das almas que chegam e oferece entregas que pagam até 15.000 zeni.",
 			"res://Assets/Sprites/NPCs/OniDaRecepcao.tres", alem, _ => (ServicosDoAlem.RecepcaoX, ServicosDoAlem.RecepcaoY));
 		SemearUmNpcDeConversa(ServicosDoAlem.TipoDaPrincesa, "Princesa Serpente",
 			"A dona do palácio no meio do Caminho da Serpente. Adora visita -- e detesta que ela vá embora.",
@@ -90,6 +90,7 @@ public partial class GameServer
 		if (ServicosDoAlem.PorQueNaoPega(f, pedido, pl.Ficha.dead, agora) is { } motivo) { Avisar(pl, motivo); return; }
 		ServicosDoAlem.Pegar(f, pedido, agora);
 		Avisar(pl, $"{quem}: \"{pedido.Pedido}\" Você tem {pedido.MinutosDePrazo} min, e o serviço paga {pedido.Recompensa:N0} zeni.");
+		if (Ensina417(pedido.Tipo)) Avisar(pl, "Este serviço também dá até 75 EXP de habilidade.");
 		GD.Print($"[server] {pl.Name} pegou o servico do Outro Mundo '{pedido.Id}'");
 		MandarServicoDoAlem(pl, forcar: true);
 	}
@@ -128,6 +129,8 @@ public partial class GameServer
 		ServicoDoAlem? s = ServicosDoAlem.Get(f.Atual);
 		double pago = ServicosDoAlem.Cumprir(f, NowMs());
 		pl.Ficha.Zeni += pago;
+		if (s != null && pago > 0) EnsinarNoAlem417(pl, s);
+		Persistir(pl);
 		MandarCarteira(pl);
 		Avisar(pl, $"{fala}: serviço \"{s?.Nome}\" cumprido. +{pago:N0} zeni.");
 		GD.Print($"[server] {pl.Name} cumpriu o servico do Outro Mundo '{s?.Id}' (+{pago:N0} zeni)");
@@ -179,6 +182,7 @@ public partial class GameServer
 		foreach (ServerPlayer pl in _players.Values.ToList())
 		{
 			if (pl.Peer == null && EscutaDeServicosDoAlem == null) continue;
+			if (pl.Peer != null) TickAlem417(pl, agora);
 			if (pl.Ficha.ServicosNoAlem is { Atual.Length: > 0 } f)
 			{
 				if (ServicosDoAlem.PorQueNaoAtende(pl.Ficha.dead) != null)

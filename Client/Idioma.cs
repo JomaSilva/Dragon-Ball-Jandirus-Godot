@@ -62,6 +62,8 @@ public static class Idioma
 	public static Tradutor Tradutor => _tradutor ??= Carregar();
 
 	private static TraducaoDoJogo? _traducao;
+	// (2026-12-17, o pedido 424) O portugues tambem passa pela apresentacao. As chaves que o jogo consulta permanecem intactas.
+	private static TraducaoDoJogo? _portugues424;
 	private static bool _registrada;
 	private static string _localeDeAntes = "";
 	private static bool _ganchoNaArvore;
@@ -76,6 +78,11 @@ public static class Idioma
 		string nova = lingua == Ingles ? Ingles : Portugues;
 		bool mudou = nova != Atual;
 		Atual = nova;
+		if (EmIngles && _portugues424 != null)
+		{
+			TranslationServer.RemoveTranslation(_portugues424);
+			_portugues424 = null;
+		}
 
 		if (EmIngles && !TelaSemTraducaoDeTeste)
 		{
@@ -98,6 +105,12 @@ public static class Idioma
 			TranslationServer.RemoveTranslation(_traducao);
 			_registrada = false;
 			if (_localeDeAntes.Length > 0) TranslationServer.SetLocale(_localeDeAntes);
+		}
+
+		if (!EmIngles && _portugues424 == null)
+		{
+			_portugues424 = new TraducaoDoJogo { Locale = TranslationServer.GetLocale(), SoPontuar424 = true };
+			TranslationServer.AddTranslation(_portugues424);
 		}
 
 		if (!mudou) return;
@@ -126,7 +139,59 @@ public static class Idioma
 	}
 
 	/// <summary>O texto na lingua desta tela. Pra quem desenha a mao (`DrawString`) e pra linha que o proprio cliente escreve.</summary>
-	public static string T(string pt) => EmIngles ? Tradutor.Traduzir(pt) : pt;
+	public static string T(string pt)
+	{
+		if (!EmIngles) return pt;
+		const string prefixo = "Zeni insuficiente. Preço ";
+		if (pt.StartsWith(prefixo, StringComparison.Ordinal) && pt.EndsWith('.'))
+		{
+			// (2026-12-17, o pedido 426) So na mensagem de saldo. Nomes, coordenadas e texto digitado mantem sua pontuacao.
+			string[] valores = pt[prefixo.Length..^1].Split(new[] { " · Saldo ", " · Faltam " }, StringSplitOptions.None);
+			if (valores.Length == 3)
+			{
+				string Numero(string v) => v.Replace('.', '_').Replace(',', '.').Replace('_', ',');
+				return Tradutor.Traduzir($"{prefixo}{Numero(valores[0])} · Saldo {Numero(valores[1])} · Faltam {Numero(valores[2])}.");
+			}
+		}
+		return Tradutor.Traduzir(pt);
+	}
+
+	// (2026-12-17, o pedido 424) A pontuacao vem DEPOIS da traducao e da montagem dos argumentos.
+	// So o separador solto entre palavras. Uma opcao como --host e um hifen dentro de nome continuam iguais.
+	internal static string ParaExibir(string texto)
+	{
+		if (!texto.Contains("--", StringComparison.Ordinal)) return texto;
+		if (texto == "--") return "-";
+		// (2026-12-17, o pedido 424) O nome da tecla vaga tambem aparece entre parenteses e no meio da frase.
+		texto = texto.Replace("-- sem tecla --", "sem tecla").Replace("-- unbound --", "unbound");
+		var fim = new System.Text.StringBuilder(texto.Length);
+		int pos = 0;
+		for (int i = 0; i < texto.Length - 1; i++)
+		{
+			if (texto[i] != '-' || texto[i + 1] != '-' || i > 0 && !char.IsWhiteSpace(texto[i - 1])) continue;
+			int depois = i + 2;
+			while (depois < texto.Length && texto[depois] == '-') depois++;
+			if (depois < texto.Length && !char.IsWhiteSpace(texto[depois]) && !",.:;!?)".Contains(texto[depois])) continue;
+			int ini = i, j = depois;
+			while (ini > pos && texto[ini - 1] is ' ' or '\t') ini--;
+			while (j < texto.Length && texto[j] is ' ' or '\t') j++;
+			bool inicio = ini == 0 || texto[ini - 1] is '\n' or '\r';
+			bool final = j == texto.Length || texto[j] is '\n' or '\r';
+			fim.Append(texto, pos, (inicio ? i : ini) - pos);
+			if (!inicio && !final && !",.:;!?)".Contains(texto[j]))
+			{
+				if (i - ini >= 2 && j - depois >= 2) fim.Append("  |  ");
+				else if (":,.!?;".Contains(texto[ini - 1])) fim.Append(' ');
+				else if (char.IsUpper(texto[j]) && j + 1 < texto.Length && char.IsLower(texto[j + 1])) fim.Append(". ");
+				else fim.Append(", ");
+			}
+			pos = j;
+			i = j - 1;
+		}
+		return pos == 0 ? texto : fim.Append(texto, pos, texto.Length - pos).ToString();
+	}
+
+	internal static string Desenhar(string pt) => ParaExibir(T(pt));
 
 	/// <summary>
 	/// A LINHA QUE CHEGOU NO `S2C.Chat`, na lingua desta tela. Traduz o recado do servidor (os canais de `Sistema` pra
@@ -135,10 +200,13 @@ public static class Idioma
 	/// </summary>
 	public static string DoServidor(Protocol.Fala canal, string texto, bool automatica)
 	{
-		if (!EmIngles || texto.Length == 0) return texto;
+		// (2026-12-17, o pedido 424) Mantem fala digitada, RP e comandos dos jogadores como vieram.
+		if (texto.Length == 0) return texto;
+		if (automatica && canal < Protocol.Fala.Sistema) return Desenhar(texto);
+		if (!EmIngles) return texto;
 		bool recado = canal >= Protocol.Fala.Sistema;
 		if (!recado && !automatica && !TraduzODigitadoDeTeste) return ComAEtiquetaDaLingua(texto);
-		return Tradutor.Traduzir(texto);
+		return T(texto);
 	}
 
 	/// <summary>

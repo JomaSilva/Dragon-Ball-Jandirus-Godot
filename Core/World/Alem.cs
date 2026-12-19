@@ -194,8 +194,8 @@ public static class Alem
 	/// </summary>
 	public const string TipoDoEnma = "Enma_Daioh";
 
-	/// <summary>O Enma Daioh do DM senta em (176,134,6) (`SkyNPCs.dm:59`), a 30 tiles da mesa onde os mortos chegam: e a fila.</summary>
-	public const int EnmaDaiohX = 176, EnmaDaiohY = 134;
+	/// <summary>(2026-12-18, o pedido 429) O E fica na borda da mesa, duas casas a frente da antiga fileira 367.</summary>
+	public const int EnmaDaiohX = 176, EnmaDaiohY = 131;
 
 	/// <summary>
 	/// (2026-10-23) O PRECO DA VOLTA PAGA: 200.000 zeni -- o dono: *"diminua o preco de reviver no ceu pra 200k zeni"*. O DM cobra
@@ -290,7 +290,7 @@ public static class Alem
 	/// isso a pergunta e "armado", e nao "dentro do prazo": entre o vencimento e o tique da volta (ate um quinto de
 	/// segundo) o morto continua de pe, e nao cai como cadaver no meio do caminho.
 	/// </summary>
-	public static bool EmVisita(bool morto, long passeAte) => morto && passeAte != 0;
+	public static bool EmVisita(bool morto, long passeAte) => false;
 
 	/// <summary>
 	/// (v0.3.2) A PASSAGEM DO MORTO PELA TRANSMISSAO: quantos segundos o morto que chegou aos vivos pela Transmissao Instantanea fica la

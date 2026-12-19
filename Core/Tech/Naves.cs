@@ -43,7 +43,8 @@ public static class Naves
 	/// de la para em 40. Aqui o teto e o numero escrito, e a diferenca de um degrau nao vale uma
 	/// divergencia -- o que importa e que ele existe e que a bancada o alcanca (regra 0.7).
 	/// </summary>
-	public const int VelocidadeMaxima = 39;
+	// (2026-12-16, o pedido 417) Um degrau a mais. A 30 Hz o passo de 40x ainda cabe nos 220 px do menor corpo gerado.
+	public const int VelocidadeMaxima = 40;
 
 	/// <summary>
 	/// ============================ O TETO QUE A AMOSTRAGEM IMPOE -- MEDIDO, NAO ESTIMADO ============================

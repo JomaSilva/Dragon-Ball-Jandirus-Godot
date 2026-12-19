@@ -134,4 +134,49 @@ public partial class GameServer
 		}
 		return [.. porFolha.Where(i => i >= 0)];
 	}
+
+	// (2026-12-18, o pedido 429) Foto no desembarque em Namek ou na quinta virada depois da vitoria. A dupla nasce pelo evento real.
+	internal (Vec2 Nave, int Mecha, int Cold)? PalcoGN_Foto429(int jogador, bool terra)
+	{
+		if (!_players.ContainsKey(jogador) || Array.Find(_cadeia, e => e.Id == Namek429) is not { } elo || _moldes?.Get(Namek429) is not { } molde) return null;
+		CancelarRevanche429();
+		TirarANaveDoElo(elo);
+		PalcoGN_Preparar(jogador, 500_000);
+		EstadoDoElo namek = Elo(Namek429);
+		ServerPlayer? mecha = null, cold = null;
+		if (!terra)
+		{
+			DispararElo(elo, namek, "palco", 500_000);
+			if (NaveDoEloNoMundo(elo) != null) return null;
+			PalcoSY_PularDias(7);
+			if (namek.Chefes.Find(c => c.Molde == "cui") is not { } ec || Corpo(ec) is not { } cui) return null;
+			PalcoGN_TropaLongeDaFila(jogador);
+			cui.Cerebro = null;
+			cui.Facing = Facing.South;
+			cui.Moving = false;
+		}
+		else
+		{
+			namek.Disparou = true;
+			namek.Fase = FaseDaSaga.Vencida;
+			namek.Chefes.Add(new EstadoDoChefe { Molde = Namek429, Fase = FaseDoChefe.Derrotado, Bps = Sagas.Pinar(molde, MediaDoServidor()) });
+			MarcarRevanche429(namek);
+			PalcoSY_PularDias(5);
+			if (_sagas.Revanche429 is not { } visita) return null;
+			mecha = Corpo(visita.Chefes[0]);
+			cold = Corpo(visita.Chefes[1]);
+			if (mecha == null || cold == null) return null;
+			foreach (ServerPlayer c in new[] { mecha, cold })
+			{
+				c.Cerebro = null;
+				c.Facing = Facing.South;
+				c.Moving = false;
+			}
+		}
+		if (NaveDoEloNoMundo(terra ? _visita429 : elo) is not { } nave) return null;
+		var pouso = new Vec2(nave.X, nave.Y);
+		var frente = pouso + new Vec2(0, ZoneCollision.TileSize);
+		MoveToZone(jogador, nave.Zona, MapaDaZonaOuCatalogo(nave.Zona)?.PontoLivrePerto(frente) ?? frente);
+		return (pouso, mecha?.Id ?? 0, cold?.Id ?? 0);
+	}
 }

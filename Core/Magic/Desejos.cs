@@ -571,7 +571,7 @@ public static class Desejos
 	[
 		new() { Id = IdDaDancaDaFusao, Dm = "(nao existe no DM)", Linha = "regra do dono, 2026-10-23 -- sem par no WishTable.dm",
 				Nome = "Aprender a Dança da Fusão",
-				Desc = "O dragão te ensina a Dança da Fusão. Pra fundir, os dois precisam sabê-la, ser da mesma raça e ter poder parecido." },
+				Desc = "O dragão ensina a Dança da Fusão. Qualquer raça pode participar se os dois souberem a dança e tiverem poderes parecidos." },
 
 		// (2026-10-31, o pedido 197) O dono: *"Faça com q black star db tenha um pedido pra falar qual planeta mais proximo(sem ser a terra) q
 		// tem uma sala do tempo procedural"*. Toda sala procedural e de mundo sorteado: a Terra nunca entra (a dela e a do Guardiao).

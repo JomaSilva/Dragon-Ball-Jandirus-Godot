@@ -48,6 +48,14 @@ public sealed partial class GameServer
 	{
 		switch (cmd)
 		{
+			case Interacoes.VerboDaNave422:
+				if (arg.Length == 0) UsarANaveDoBabidi422(pl);
+				return true;
+			case Interacoes.VerboDaSaida422:
+				// (2026-12-17, o pedido 422) O espectador tambem sai, de qualquer ponto da arena, sem apontar um terceiro.
+				if (arg.Length == 0 && EhJogador(pl) && Jandirus.Core.World.Arenas422.Eh(pl.Zone)) SairDoDuelo422(pl);
+				return true;
+
 			case "colher": Colher(pl); return true;
 
 			// A ROCHA DE MINERIO (`GameServer.Rochas.cs`). Como o cadaver e a porta erguida, ela nao passa pelo
@@ -65,6 +73,9 @@ public sealed partial class GameServer
 			// O SR. KAIOH E O KORIN (v0.3.0, `GameServer.NpcsDeConversa.cs`): a conversa do DM, pelo menu E.
 			case "kaioh_falar": SrKaiohFalar(pl); return true;
 			case "korin_falar": KorinFalar(pl); return true;
+			case "kai_ceu_417": AcaoViagem417(pl, "viagem:kai"); return true;
+			case "baba_terra_417": AcaoViagem417(pl, "viagem:ida"); return true;
+			case "baba_alem_417": AcaoViagem417(pl, "viagem:volta"); return true;
 			// (2026-10-19) O GRANDE PATRIARCA DE NAMEK (`GameServer.Patriarca.cs`): falar com ele desperta o potencial. Corpo e nao obra,
 			// como o Bills e o Whis -- o alcance e o estado dele sao conferidos la dentro.
 			case Jandirus.Core.Npc.Patriarca.VerboFalar: FalarComOPatriarca(pl); return true;
@@ -188,6 +199,31 @@ public sealed partial class GameServer
 			default: return ComandoDeRegenerador(pl, cmd, arg) || ComandoDeGravidade(pl, cmd, arg)
 							|| ComandoDeTechPortada(pl, cmd, arg);   // (v0.2.1) as maquinas do lote da tech -- `GameServer.TechDeBolso.cs`
 		}
+	}
+
+	// (2026-12-17, o pedido 422) A celula continua solida. O E usa o alcance normal e confere a obra do elo na hora do clique.
+	private void UsarANaveDoBabidi422(ServerPlayer pl)
+	{
+		if (!EhJogador(pl)) return;
+		if (Array.Find(_cadeia, e => e.Id == "boo") is not { } elo || !pl.Zone.Equals(Jandirus.Core.World.ZoneKey.Premade(elo.Planeta))
+			|| ObraQueAceita(pl, Interacoes.VerboDaNave422) is not { } nave || !ReferenceEquals(nave, NaveDoEloNoMundo(elo)))
+		{
+			Avisar(pl, "Aproxime-se da nave do Babidi para entrar.");
+			return;
+		}
+		if (_sagas.Do(elo.Id) is not { Disparou: true, TemNave: true, Fase: Jandirus.Core.Npc.FaseDaSaga.EmCurso } est
+			|| PrimeiroDaNave422(est) is { DiasRestantes: > 0 })
+		{
+			Avisar(pl, "A nave do Babidi ainda está fechada. Espere o aviso de abertura.");
+			return;
+		}
+		if (pl.Ficha.dead || !PodeMexerOCorpo(pl) || pl.Deitado || EstaPilotando(pl.Id) || Agarrado(pl) || AgarradoQueViaja(pl) != null)
+		{
+			Avisar(pl, "Você precisa estar livre para entrar na nave do Babidi.");
+			return;
+		}
+		if (PorQueNaoSaiDaqui(pl) is { Length: > 0 } impedimento) { Avisar(pl, impedimento); return; }
+		EntrarNoDuelo422(pl);
 	}
 
 	// =====================================================================

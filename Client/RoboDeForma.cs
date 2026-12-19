@@ -1169,6 +1169,39 @@ public partial class RoboDeForma : Node
 		ConferirRoteiro(Jandirus.Core.Forms.Cinematicas.BioPerfeito, "bio perfeito");
 		ConferirRoteiro(Jandirus.Core.Forms.Cinematicas.BioSsj2, "bio ssj2 pela morte", prendeOCorpo: false);
 
+		// (2026-12-16, o pedido 403) A evolucao troca o corpo uma vez. O roteiro nao mora na tabela de formas equipaveis.
+		{
+			var evolucao = Jandirus.Core.Forms.Cinematicas.EvolucaoDoDemon;
+			ConferirRoteiro(evolucao, "evolucao do Demon");
+			Conferir(evolucao.Forma.Length == 0 && !Jandirus.Core.Forms.Cinematicas.Todas.Contains(evolucao)
+				&& evolucao.SegundosPreso == 28 && evolucao.SegundosAteAVirada == 28,
+				"C403.1. troca de corpo permanente aos 28 segundos, sem degrau de forma");
+			Conferir(evolucao.Musica == "Dragon Ball Z Dokkan Battle - PHY LR Super Janemba OST (Extended).mp3"
+				&& ResourceLoader.Exists("res://Assets/Sounds/Music/" + evolucao.Musica),
+				"C403.2. o tema original do Janemba esta presente e no roteiro do Demon");
+			Conferir(evolucao.Beats.Any(b => b.Em == 16 && b.Som == "chargeaura"
+				&& b.Faz.HasFlag(Efeito.FeixesNoChao | Efeito.AuraGrande | Efeito.Tremor))
+				&& evolucao.Beats.Count(b => b.Em == 28 && b.Faz.HasFlag(Efeito.AnelDeChoque)) == 2
+				&& evolucao.Beats.Any(b => b.Em == 28 && b.Faz.HasFlag(Efeito.Cratera))
+				&& evolucao.Beats.Where(b => b.Som.Length > 0).Select(b => b.Som).SequenceEqual(new[] { "rockmoving", "chargeaura", "aura", "powerup" }),
+				"C403.3. aura e feixes aos 16 s, duas ondas na virada e os quatro sons do DM");
+			// (2026-12-16, o pedido 406) O mesmo canal do SSJ1, sem descargas extras nos beats. Conferir os dois closes.
+			Vector2 Queda406(Vector2 ponto, int ordem) =>
+				Transformacao.EnquadrarRaioDoDemon(ponto, new Vector2(640, 400), new Vector2(1280, 720), 5, 32, ordem);
+			Vector2 lado406 = Queda406(new Vector2(180, 0), 1);
+			Conferir(evolucao.OCeuDescarrega && Jandirus.Core.Forms.Cinematicas.Ssj1.OCeuDescarrega
+				&& !evolucao.Beats.Any(b => b.Faz.HasFlag(Efeito.DescargaNoCeu))
+				&& lado406.X is >= 32 and <= 120 && Queda406(new Vector2(0, -144), 2).X is >= -120 and <= -32
+				&& Queda406(new Vector2(64, 12), 2) == new Vector2(64, 12),
+				"C403.4. a tempestade do SSJ1 cai na evolucao, preserva os pontos visiveis e enquadra os dois lados no close");
+			Conferir(FolhasPresas.Carregar(Transformacao.CaminhoDasPedras) is { } pedra406
+				&& pedra406.HasAnimation("default") && pedra406.GetFrameCount("default") > 0
+				&& Transformacao.VentoDoDemonDeTeste() && Transformacao.AmbienteDoDemon(0) == (9, 1)
+				&& Transformacao.AmbienteDoDemon(15.999) == (9, 1) && Transformacao.AmbienteDoDemon(16) == (10, 2)
+				&& Transformacao.AmbienteDoDemon(27.999) == (10, 2) && Transformacao.AmbienteDoDemon(28) == (0, 0),
+				"C403.5. pedras originais e vento por shader com surto aos 16 s ate a virada");
+		}
+
 		// ============================ (2026-10-16) E OS QUATRO DEGRAUS DA SAGA DO CORRUPTED MAJIN, PELA MESMA REGUA ============================
 		// Avulsos pelo mesmo motivo dos do bio (degrau de corpo, e nao forma -- ver o bloco deles no Core), e eles PRENDEM o corpo a
 		// cena inteira: `move = 0` na largada do `MajinSagaCinematic` e `move = 1` so no fim (`MajinSaga.dm:434` e `:469`). Sem

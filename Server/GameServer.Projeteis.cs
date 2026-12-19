@@ -1645,6 +1645,7 @@ public sealed partial class GameServer
 		{
 			// OS MESMOS QUE O `Colidiu` ACERTA: nao o dono, so corpo com combate, nao o intocavel, e na altura do tiro.
 			if (o.Id == pl.Id || o.Combate == null || o.Combate.Intocavel) continue;
+			if (BarrarNaLiga412(o, pl.Combate)) continue;
 			if (!Voo.PodeAcertar(Voo.Andar(p.Altitude), Voo.Andar(o.Altitude))) continue;
 			if (!BocaDeCano.NoCano(pl.Pos, boca, o.Pos, largura, out float aoLongo) || aoLongo >= maisPerto) continue;
 			colado = o;
@@ -1763,6 +1764,7 @@ public sealed partial class GameServer
 		// como era antes do 379: o impacto escreve so o autor e a anotacao do berserk de quem atirou (a linha do pedido 370), sem o rancor e
 		// sem as portas, e a troca volta pro passo 2 -- o habitante morto so por balas continua sem matador. Com a chave do defeito
 		// injetado da arma a bala passa pelo funil, numa linha propria: o `else` abaixo e so do tiro de ki.
+		if (Artes412(dono)) return false;
 		bool deArma = _tirosDeArma.TryGetValue(p, out _);
 		if (deArma && ArmaPeloFunilDeTeste) MarcarAgressao(alvo, dono);
 		else if (deArma) { alvo.UltimoAgressor = dono.Id; alvo.AgressorEmBerserk = EmBerserk(dono) ? dono.Id : 0; }
@@ -1781,8 +1783,9 @@ public sealed partial class GameServer
 		// (2026-12-11, o pedido 380) ...menos a do tiro de ARMA, que fica por fora do funil (o passo 1): ela e registrada aqui, como antes.
 		if (deArma) RegistrarAtaque(dono, alvo);
 		double luta = FatorDaLuta(dono, alvo);
+		if (!deArma && luta > 0) GestoDojo412(dono, alvo, 1);
 		if (luta > 0) dono.Ficha.BlastGain(_rng, luta * dono.Ficha.FightGainMult(alvo.Ficha, EhMeuMestre(dono, alvo), EhColegaDeMestre(dono, alvo)));
-		AoTiroEncostar(p, dono, luta);
+		AoTiroEncostar(p, dono, luta, alvo);
 		// APANHAR DE KI E A UNICA FONTE DE DEFESA CONTRA KI, e o exp vai pra QUEM APANHOU (`alvo`) e
 		// nao pra quem atirou: `M.kidefensecounter++` (`objects.dm:313`), onde `M` e o alvo do Bump.
 		if (!alvo.Ficha.KO) { alvo.Ficha.kidefenseskill += 0.1; CreditarContador(alvo, "kidefensecounter", 1); }
@@ -2238,14 +2241,16 @@ public sealed partial class GameServer
 		}
 		int membrosAntes = MembrosDeForaPerdidos(cd);
 		bool letalNaArea = KiLetalNoCerco(p, dono, alvo);
+		double antes417 = VidaDaSaga417(alvo);
 		foreach (BodyPart m in membros) cd.Ferir(m, total / membros.Count, letalNaArea);
 		cd.SincronizarVida();
 		AnunciarGolpe(dono, alvo, new GolpeResultado
 		{
 			Desfecho = defendendo ? Desfecho.Aparou : Desfecho.Acertou, Dano = total, Membro = membros[0].Nome,
+			Perda417 = Math.Max(0, antes417 - VidaDaSaga417(alvo)),
 		}, nivel: 3, ponto: alvo.Pos);
 		if (cadaver) return;
-		AoTiroEncostar(p, dono, FatorDaLuta(dono, alvo));
+		AoTiroEncostar(p, dono, FatorDaLuta(dono, alvo), alvo);
 		MarcarAgressao(alvo, dono);
 		ConsequenciaDoDano(alvo, dono, "na explosao de ki", letalNaArea, porKi: !p.Fisico, perdeuMembro: MembrosDeForaPerdidos(cd) > membrosAntes);
 	}

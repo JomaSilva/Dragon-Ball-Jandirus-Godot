@@ -564,18 +564,18 @@ public sealed partial class GameServer
 		ServerPlayer andarilho = ForjarPt("Andarilho", namek, g.Pos + new Vec2(0, 3 * t), "bancada_pt_longe");
 		List<string> deLonge = Ouvir(() => ComandoDeInteracao(andarilho, Patriarca.VerboFalar, ""));
 		AfirmarPt("**DE LONGE ELE PEDE PRA CHEGAR PERTO** (:223-225): a tres tiles, \"Chegue mais perto para falar com o Grande Patriarca.\" -- e nada desperta",
-				  Disse(deLonge, "Chegue mais perto para falar com o Grande Patriarca") && andarilho.Ficha.unlockPotential < 1, Ultimos(deLonge));
+				  Disse(deLonge, "Chegue mais perto para falar com o Grande Patriarca") && !andarilho.Ficha.guru417, Ultimos(deLonge));
 
 		ServerPlayer malvisto = ForjarPt("Malfeitor", namek, g.Pos + new Vec2(-t, 0), "bancada_pt_malvisto");
 		SomarReputacao(povo, malvisto, Jandirus.Core.Social.Reputacao.LimiarDeMalvisto, "bancada do patriarca");
 		List<string> doMalvisto = Ouvir(() => ComandoDeInteracao(malvisto, Patriarca.VerboFalar, ""));
 		AfirmarPt("**O MALVISTO DE NAMEK E MANDADO EMBORA** (:226-228, 'pelo menos neutro'): com a reputacao no piso de \"Malvisto\" (-10), \"Sinto o sofrimento do meu povo em suas maos... Saia da minha frente.\" -- e nada desperta",
-				  Disse(doMalvisto, "Sinto o sofrimento do meu povo em suas mãos") && malvisto.Ficha.unlockPotential < 1,
+				  Disse(doMalvisto, "Sinto o sofrimento do meu povo em suas mãos") && !malvisto.Ficha.guru417,
 				  $"reputacao com {povo}: {ReputacaoDe(povo, malvisto.Conta)} | {Ultimos(doMalvisto)}");
 		PatriarcaIgnoraAReputacaoDeTeste = true;
 		try { Ouvir(() => ComandoDeInteracao(malvisto, Patriarca.VerboFalar, "")); }
 		finally { PatriarcaIgnoraAReputacaoDeTeste = false; }
-		AfirmarPt("(defeito injetado: o Guru nao pergunta a reputacao) o malvisto desperta -- a regua de cima REPROVA", malvisto.Ficha.unlockPotential >= 1);
+		AfirmarPt("(defeito injetado: o Guru nao pergunta a reputacao) o malvisto desperta -- a regua de cima REPROVA", malvisto.Ficha.guru417);
 
 		ServerPlayer discipulo = ForjarPt("Dende", namek, g.Pos + new Vec2(t, 0), "bancada_pt_discipulo");
 		SomarReputacao(povo, discipulo, Jandirus.Core.Social.Reputacao.LimiarDeMalvisto + 1, "bancada do patriarca");
@@ -583,40 +583,35 @@ public sealed partial class GameServer
 		discipulo.Ficha.hiddenpotential = 1000;
 		double bp0 = discipulo.Ficha.BP;
 		List<string> desperta = Ouvir(() => ComandoDeInteracao(discipulo, Patriarca.VerboFalar, ""));
-		AfirmarPt("**O NEUTRO DESPERTA** (:232-234): com a reputacao logo acima do piso, o BANCO DO POTENCIAL sai 1,25x (o dono, 2026-10-25) -- mil guardados, +1.250 de BP base, o banco zera e a hora de recarga comeca --, com as falas do DM: \"Guru poe a mao sobre a cabeca de...\" e \"Desperte... AGORA!\"",
-				  discipulo.Ficha.unlockPotential >= 1 && Math.Abs(discipulo.Ficha.BP - (bp0 + 1250)) < 1e-6 && discipulo.Ficha.hiddenpotential == 0
-				  && discipulo.Ficha.liberarPotencialEm > NowMs() + Jandirus.Core.Stats.GainKnobs.RecargaDaLiberacaoMs - 60_000
-				  && Disse(desperta, $"{g.Name} põe a mão sobre a cabeça de {discipulo.Name}") && Disse(desperta, "o potencial que você guardou se liberta")
-				  && Disse(desperta, "Desperte... AGORA!"),
-				  $"reputacao {ReputacaoDe(povo, discipulo.Conta)}; BP {bp0:N0} -> {discipulo.Ficha.BP:N0}, banco {discipulo.Ficha.hiddenpotential:0} | {Ultimos(desperta)}");
+		AfirmarPt("O Guru abencoa o neutro a partir de 15 mil conquistados e conserva o banco de potencial",
+			discipulo.Ficha.guru417 && discipulo.Ficha.BP == bp0 && discipulo.Ficha.hiddenpotential == 1000
+			&& discipulo.Ficha.liberarPotencialEm == 0 && discipulo.Ficha.Carga417 == 1.20
+			&& Disse(desperta, $"{g.Name} põe a mão sobre a cabeça de {discipulo.Name}") && Disse(desperta, "Desperte... AGORA!"),
+			Ultimos(desperta));
 		double bp1 = discipulo.Ficha.BP;
 		discipulo.Ficha.hiddenpotential = 400;
 		List<string> deNovo = Ouvir(() => ComandoDeInteracao(discipulo, Patriarca.VerboFalar, ""));
-		AfirmarPt("...e DE NOVO DENTRO DA HORA, nao (o dono: \"1h de recarga\"): o potencial \"ainda se assenta\", e o BP e o banco ficam",
-				  Disse(deNovo, "ainda se assenta") && discipulo.Ficha.BP == bp1 && discipulo.Ficha.hiddenpotential == 400,
-				  $"BP {bp1:N0} -> {discipulo.Ficha.BP:N0} | {Ultimos(deNovo)}");
+		AfirmarPt("Novo pedido recusado", Disse(deNovo, "já fortaleceu") && discipulo.Ficha.BP == bp1
+			&& discipulo.Ficha.hiddenpotential == 400, Ultimos(deNovo));
 		AdiantoDoRelogioDeTeste += Jandirus.Core.Stats.GainKnobs.RecargaDaLiberacaoMs;
 		List<string> depoisDaHora;
 		try { depoisDaHora = Ouvir(() => ComandoDeInteracao(discipulo, Patriarca.VerboFalar, "")); }
 		finally { AdiantoDoRelogioDeTeste -= Jandirus.Core.Stats.GainKnobs.RecargaDaLiberacaoMs; }
-		AfirmarPt("**...E PASSADA A HORA, DE NOVO** (era uma vez na vida): o banco novo (400) sai 1,25x, +500",
-				  Math.Abs(discipulo.Ficha.BP - (bp1 + 500)) < 1e-6 && discipulo.Ficha.hiddenpotential == 0,
-				  $"BP {bp1:N0} -> {discipulo.Ficha.BP:N0} | {Ultimos(depoisDaHora)}");
-
-		// O ANDROIDE DE ABSORCAO GUARDA, MAS NAO SOLTA PELO GURU (o dono: "so libera com tech q da um upgrade ... nao pelos metodos tradicionais")
+		AfirmarPt("Nem passada a hora o Guru repete a bencao", Disse(depoisDaHora, "já fortaleceu") && discipulo.Ficha.BP == bp1
+			&& discipulo.Ficha.hiddenpotential == 400 && discipulo.Ficha.Treino417 == 1.10, Ultimos(depoisDaHora));
 		ServerPlayer maquina = ForjarPt("Dezenove", namek, g.Pos + new Vec2(0, t), "bancada_pt_androide");
 		SomarReputacao(povo, maquina, Jandirus.Core.Social.Reputacao.LimiarDeMalvisto + 1, "bancada do patriarca");
 		maquina.Ficha.AndroideAbsorcao = true;
 		maquina.Ficha.hiddenpotential = 1000;
 		double bpDaMaquina = maquina.Ficha.BP;
 		List<string> daMaquina = Ouvir(() => ComandoDeInteracao(maquina, Patriarca.VerboFalar, ""));
-		AfirmarPt("**O ANDROIDE DE ABSORCAO NAO SOLTA O BANCO PELO GURU**: ele ouve que so um upgrade de tecnologia o solta, e o BP e o banco ficam",
-				  Disse(daMaquina, "upgrade de tecnologia") && maquina.Ficha.BP == bpDaMaquina && maquina.Ficha.hiddenpotential == 1000, Ultimos(daMaquina));
-		AbsorcaoLiberaDeTeste = true;
-		try { Ouvir(() => ComandoDeInteracao(maquina, Patriarca.VerboFalar, "")); }
-		finally { AbsorcaoLiberaDeTeste = false; }
-		AfirmarPt("(defeito injetado: o androide de absorcao solta pelos caminhos de sempre) o banco dele sai -- a regua de cima REPROVA",
-				  maquina.Ficha.hiddenpotential == 0 && maquina.Ficha.BP > bpDaMaquina);
+		AfirmarPt("O androide de absorcao recebe a bencao e conserva sua reserva",
+			maquina.Ficha.guru417 && maquina.Ficha.BP == bpDaMaquina && maquina.Ficha.hiddenpotential == 1000, Ultimos(daMaquina));
+		ServerPlayer novo = ForjarPt("Novo", namek, g.Pos + new Vec2(0, t), "bancada_pt_novo");
+		novo.Ficha.bpConquistado417 = 14999.99;
+		SomarReputacao(povo, novo, Jandirus.Core.Social.Reputacao.LimiarDeMalvisto + 1, "bancada do patriarca");
+		List<string> doNovo = Ouvir(() => ComandoDeInteracao(novo, Patriarca.VerboFalar, ""));
+		AfirmarPt("Mesmo neutro, abaixo de 15 mil conquistados nao recebe", !novo.Ficha.guru417 && Disse(doNovo, "15 mil"), Ultimos(doNovo));
 
 		ServerPlayer aprendiz = ForjarPt("Cargo", namek, g.Pos + new Vec2(0, -t), "bancada_pt_aprendiz");
 		List<string> comEleCaido;
@@ -624,7 +619,7 @@ public sealed partial class GameServer
 		try { comEleCaido = Ouvir(() => ComandoDeInteracao(aprendiz, Patriarca.VerboFalar, "")); }
 		finally { g.Ficha.KO = false; }
 		AfirmarPt("**CAIDO, ELE NAO OUVE** (`if(dead || KO) return`, :222): nada desperta -- e o servidor diz por que (o DM ficava calado)",
-				  aprendiz.Ficha.unlockPotential < 1 && Disse(comEleCaido, "não pode te ouvir"), Ultimos(comEleCaido));
+				  !aprendiz.Ficha.guru417 && Disse(comEleCaido, "não pode te ouvir"), Ultimos(comEleCaido));
 	}
 
 	// =====================================================================
@@ -705,7 +700,7 @@ public sealed partial class GameServer
 			Pos = onde,
 			Conta = conta,
 			Slot = 0,
-			Ficha = new Fighter { Race = "Human", BP = 10_000 },
+			Ficha = new Fighter { Race = "Human", BP = 10_000, bpConquistado417 = 15_000 },
 			Livro = new Jandirus.Core.Skills.SkillBook(),
 		};
 		novo.Ficha.Class = "Normal";

@@ -1429,8 +1429,8 @@ public partial class GameServer
 			AfirmarBw("QUANDO EXECUTA -- quem cai na briga NO PONTO DO HAKAI (o torso em 10%, o poder abaixo de tres quartos do dele) CONTINUA sendo presa: o cerebro troca o plano pra executar, pede o HAKAI e o alvo e APAGADO -- a morte de verdade",
 					  virouPresa && apagou && cond.Ficha.dead && Disse(avisos, "HAKAI!"),
 					  $"presa={virouPresa}, morto={cond.Ficha.dead}, torso {FracaoDoTorso(cond):0.00}, plano {b.Cerebro?.Atual} | {Ultimos(avisos.Where(t => t.Contains("HAKAI")).ToList())}");
-			AfirmarBw("...com a MARCA do Hakai na alma: o Enma cobra o DOBRO pra traze-la de volta",
-					  cond.Ficha.hakai_mark && Math.Abs(PrecoDoEnmaPara(cond) - Alem.PrecoDoReviveDoEnma * KitDoDeus.HakaiPrecoDoRevive) < 1e-6, $"preco {PrecoDoEnmaPara(cond):N0}");
+			AfirmarBw("...com a MARCA do Hakai na alma. A volta pelo Enma continua gratuita.",
+					  cond.Ficha.hakai_mark && PrecoDoEnmaPara(cond) == 0, $"preco {PrecoDoEnmaPara(cond):N0}");
 			BwLutar(2.5);
 			AfirmarBw("...e o Bills resmunga depois de apagar (uma das falas de apagar, na boca dele)",
 					  EscutaDeFalas.Any(e => e.Quem == b.Id && BillsEWhis.FalasDeApagar.Contains(e.Texto)));

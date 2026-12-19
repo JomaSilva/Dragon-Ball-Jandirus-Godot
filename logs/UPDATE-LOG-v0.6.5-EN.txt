@@ -1,0 +1,26 @@
+# Dragon Ball Jandirus — Update v0.6.5
+
+## Fixes
+- **Neo Tuffle** can spend or refund only milestones gained while possessing a host. Your Zeni, bank balance and Resources follow you.
+- **Languages** can be learned from residents of generated planets. Press E to talk or spar.
+- **Gravity training** uses the last active gravity for the BP reward if either fighter passes out.
+- **Technology** caps at level 100, including old saves. Wishes that grant no XP cost nothing.
+
+## Skills
+- **Ki Unlocked** costs 0 milestones. Buy it in Strength of Mind.
+- **Demons** with DemonForm1 can evolve at 1 million base BP. Choose a permanent body and gain 1 million BP once.
+- **Rivals and companions** resist absorption and drains. This includes friendly NPCs and sparring partners.
+- **Zanzoken** turns evolved Demons into cubes on departure and rebuilds them on arrival.
+
+## BP progression
+- **Training** after Vegeta varies by profile and gives less BP outside the Time Chamber up to 5 billion. The 24 active hours needed for 1.5 million include pre-Vegeta training. Each step (583.3 million, 2 and 5 billion) adds 32 hours. The chamber and direct bonuses can speed this up.
+
+## Living universe
+- **World** in the P menu lists crises, factions and returning enemies.
+- **Cities** offer services, shops, jobs and properties. NPC homes remain public.
+- **Exploration** adds race campaigns, star charts, dungeons for 1-3 and raids for 2-6.
+- **Dojos** and the league offer ranked competition. Save your code to reclaim a chosen cosmetic after a wipe.
+- **Activities** count at 50-100% of training time. Only the highest rate applies.
+- **Divine Echo** copies the highest base BP of the wipe, including offline players, at 2x power. Saiyans and half-Saiyans can use Rose. Other races use the original's unlocked forms.
+- **Fusion Dance** allows mixed races. Match power and perform the moves together.
+- **Connections** allow one active character per IP. Once the first player leaves, try joining again.

@@ -271,16 +271,16 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// QUEM O CLIQUE DO "APRENDER A LINGUA" ACHA. Decide o menu que o apontador mostrou a este corpo: o do habitante (ou do amigo) e
-	/// respondido pelo habitante (`HabitanteDoClique`, com a folga), mesmo com um Kaioshin colado; o do Kaioshin, pelo Kaioshin ao alcance
+	/// respondido pelo habitante (`MoradorDoClique`, com a folga), mesmo com um Kaioshin colado; o do Kaioshin, pelo Kaioshin ao alcance
 	/// ou -- o menu ja estava aberto e ele deu um passo -- pelo corpo apontado, ainda dentro da `Amizade.FolgaDoMenuAberto` (o molde do
 	/// `RivalDoClique`). Sem apontador deste corpo: o Kaioshin ao alcance e, senao, o habitante.
 	/// </summary>
 	private ServerPlayer? NpcQueEnsinaDoClique(ServerPlayer pl)
 	{
 		bool apontou = _divinoApontado.TryGetValue(pl.Id, out (ServerPlayer Quem, int Corpo, string Tipo) visto) && ReferenceEquals(visto.Quem, pl);
-		if (apontou && visto.Tipo is Jandirus.Core.Npc.Amizade.TipoDoHabitante or Jandirus.Core.Npc.Amizade.TipoDoAmigo) return HabitanteDoClique(pl);
+		if (apontou && MenuDeMorador(visto.Tipo)) return MoradorDoClique(pl);
 		if (KaioshinDaConversa(pl) is { } perto) return perto;
-		if (!apontou || visto.Tipo != Linguas.TipoDoKaioshin) return HabitanteDoClique(pl);
+		if (!apontou || visto.Tipo != Linguas.TipoDoKaioshin) return MoradorDoClique(pl);
 		if (!_players.TryGetValue(visto.Corpo, out ServerPlayer? kai) || kai.Ficha.KO || !EhOKaioshin(kai)) return null;
 		float folga = Jandirus.Core.Tech.Interacoes.Alcance + Jandirus.Core.Npc.Amizade.FolgaDoMenuAberto;
 		return kai.Zone.Hash == pl.Zone.Hash && Math.Abs(kai.Pos.X - pl.Pos.X) <= folga && Math.Abs(kai.Pos.Y - pl.Pos.Y) <= folga ? kai : null;

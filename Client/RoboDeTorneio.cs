@@ -202,10 +202,15 @@ public partial class RoboDeTorneio : Node
 				break;
 			}
 			case 13:
-				if (_t < 0.8) return;
-				Conferir((World.Instancia?.DeslocamentoDaCameraDeTeste.Length() ?? 0f) > 20f,
-						 $"a camera saiu de cima de mim e foi pra arena (deslocamento {World.Instancia?.DeslocamentoDaCameraDeTeste.Length():0} px)");
-				Fotografar("torneio-3-assistindo");
+				if (_tomada441 == null)
+				{
+					if (_t < 0.8) return;
+					Conferir((World.Instancia?.DeslocamentoDaCameraDeTeste.Length() ?? 0f) > 20f,
+							 $"a camera saiu de cima de mim e foi pra arena (deslocamento {World.Instancia?.DeslocamentoDaCameraDeTeste.Length():0} px)");
+					Fotografar("torneio-3-assistindo");
+					_tomada441 = Fotos441(World.Instancia!, servidor.TorneioDeTeste.Terra.Arena, "torneio-441-terra", Conferir).GetEnumerator();
+				}
+				if (!Terminou441(delta)) return;
 				cli.SendVerbo("trn_cancelar");
 				Passar();
 				break;
@@ -269,12 +274,15 @@ public partial class RoboDeTorneio : Node
 				_participantes = [.. servidor.NpcsDoTorneioDeTeste, cli.LocalId];
 				_censo = new GameServer.CensoDaArena();
 				GameServer.EscutaDoTorneio = [];   // os anuncios, pro fim da MINHA luta (ver `AmostrarMinhaLuta`)
+				// (2026-12-18, o pedido 441) A contagem continua durante as fotos. Contar todos os quadros.
+				_tomada441 = Fotos441(World.Instancia!, servidor.TorneioDeTeste.Alem.Arena, "torneio-441-alem", Conferir).GetEnumerator();
 				Passar();
 				break;
 			}
 			case 21:
 				// A PRIMEIRA LUTA: a contagem regressiva, e o censo a cada quadro desde ja.
 				Contar(servidor);
+				if (!Terminou441(delta)) return;
 				if (servidor.FaseDoTorneioDeTeste != "Luta" && _t < 20) return;
 				Conferir(servidor.FaseDoTorneioDeTeste == "Luta", $"em {_t:0.0}s a primeira luta do Outro Mundo comecou");
 				Passar();
@@ -444,6 +452,76 @@ public partial class RoboDeTorneio : Node
 	private int _quadros;
 
 	private void Passar() { _passo++; _t = 0; }
+
+	// (2026-12-18, o pedido 441) A mesma camera de bancada para as tres arenas. As fotos sao do
+	// mundo do cliente, com as pessoas nas posicoes que vieram do servidor.
+	private IEnumerator<double>? _tomada441;
+	private double _espera441;
+
+	private bool Terminou441(double delta)
+	{
+		if (_tomada441 == null) return true;
+		_espera441 -= delta;
+		if (_espera441 > 0) return false;
+		if (_tomada441.MoveNext())
+		{
+			_espera441 = _tomada441.Current;
+			return false;
+		}
+		_tomada441.Dispose();
+		_tomada441 = null;
+		_espera441 = 0;
+		return true;
+	}
+
+	internal static IEnumerable<double> Fotos441(World mundo, Jandirus.Core.World.Arena piso, string nome, Action<bool, string> conferir)
+	{
+		if (DisplayServer.GetName() == "headless") yield break;
+		var visor = mundo.GetViewport();
+		var anterior = visor.GetCamera2D();
+		var tela = mundo.GetViewportRect().Size;
+		const int tile = Jandirus.Core.World.ZoneCollision.TileSize;
+		var centro = new Vector2(piso.Centro.X, piso.Centro.Y);
+		// Pixels inteiros por bloco, com folga para os pilares do Cell e as cadeiras do Alem.
+		float escala = MathF.Floor(MathF.Min(tela.X / (piso.Largura + 8), tela.Y / (piso.Altura + 10))) / tile;
+		var camera = new Camera2D { Position = centro, Zoom = Vector2.One * escala };
+		List<CanvasLayer> ocultas = [];
+		mundo.AddChild(camera);
+		try
+		{
+			foreach (var c in mundo.GetTree().Root.FindChildren("*", "CanvasLayer", true, false).OfType<CanvasLayer>())
+				if (c.Visible && Transformacao.EhDeInterface(c)) { ocultas.Add(c); c.Visible = false; }
+			camera.MakeCurrent();
+			yield return 1.7;
+			Foto("geral");
+
+			// Do lado de fora, enquadrar a pessoa junto com a borda mais proxima.
+			// Se o jogador ja entrou no palco, mirar a beirada sul.
+			var sul = new Vector2(centro.X, (piso.Y2 + 1) * tile);
+			var eu = mundo.PosicaoDesenhadaDe(GameClient.Instance!.LocalId) ?? sul;
+			var borda = new Vector2(Math.Clamp(eu.X, piso.X1 * tile, (piso.X2 + 1) * tile),
+									Math.Clamp(eu.Y, piso.Y1 * tile, (piso.Y2 + 1) * tile));
+			float distancia = eu.DistanceTo(borda);
+			camera.Position = distancia == 0 || distancia > 8 * tile ? sul : distancia > 4 * tile ? borda.Lerp(eu, .5f) : borda;
+			camera.Zoom = Vector2.One * 2;
+			yield return 0.6;
+			Foto("linha");
+		}
+		finally
+		{
+			if (anterior != null && IsInstanceValid(anterior)) anterior.MakeCurrent();
+			camera.QueueFree();
+			foreach (var c in ocultas) if (IsInstanceValid(c)) c.Visible = true;
+		}
+
+		void Foto(string vista)
+		{
+			using var img = visor.GetTexture().GetImage();
+			string arquivo = $"{nome}-{vista}.png";
+			conferir(visor.GetCamera2D() == camera && img != null && !img.IsEmpty() && img.SavePng("user://" + arquivo) == Error.Ok,
+				"441. Foto da arena em " + arquivo);
+		}
+	}
 
 	/// <summary>A foto do painel pro olho do dono; headless nao renderiza e a nota diz isso.</summary>
 	private void Fotografar(string nome)

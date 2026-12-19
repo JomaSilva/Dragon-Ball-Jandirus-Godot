@@ -97,12 +97,12 @@ public partial class GameServer
 			// ---------------------------------------------------------------- c. mais rapido gasta mais por segundo
 			double lento = UmSegundo(pod, Naves.PassoPorTique(1));
 			double rapido = UmSegundo(pod, Naves.PassoPorTique(Naves.VelocidadeMaxima));
-			double distanciaLenta = Andar(pod, Naves.PassoPorTique(1), 195);
+			double distanciaLenta = Andar(pod, Naves.PassoPorTique(1), 5 * Naves.VelocidadeMaxima);
 			double distanciaRapida = Andar(pod, Naves.PassoPorTique(Naves.VelocidadeMaxima), 5);
 			checa("**MAIS RAPIDO, MAIS POR SEGUNDO** (*\"se a nave viaja mt rapido, ela gasta mais combustivel por segundo ja q ela viaja uma maior distancia "
-				  + "por segundo\"*): um segundo no degrau 1 gasta 0,25/s, no 39 gasta 9,75/s -- e a MESMA distancia custa o mesmo tanque nas duas",
-				  Math.Abs(lento - 0.25) < 0.01 && Math.Abs(rapido - 9.75) < 0.05 && Math.Abs(distanciaLenta - distanciaRapida) < 0.01,
-				  $"lento {lento:0.###}/s; rapido {rapido:0.###}/s; 1.040 px devagar {distanciaLenta:0.###}, depressa {distanciaRapida:0.###}");
+				  + "por segundo\"*): um segundo no degrau 1 gasta 0,25/s, no 40 gasta 10/s -- e a MESMA distancia custa o mesmo tanque nas duas",
+				  Math.Abs(lento - 0.25) < 0.01 && Math.Abs(rapido - 10) < 0.05 && Math.Abs(distanciaLenta - distanciaRapida) < 0.01,
+				  $"lento {lento:0.###}/s; rapido {rapido:0.###}/s; 1.067 px devagar {distanciaLenta:0.###}, depressa {distanciaRapida:0.###}");
 			GastoPorTempoDeTeste = true;
 			double lentoRelogio, rapidoRelogio;
 			try { lentoRelogio = UmSegundo(pod, Naves.PassoPorTique(1)); rapidoRelogio = UmSegundo(pod, Naves.PassoPorTique(Naves.VelocidadeMaxima)); }

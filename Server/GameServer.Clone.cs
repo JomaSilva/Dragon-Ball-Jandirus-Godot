@@ -503,6 +503,7 @@ public partial class GameServer
 		if (TicarQuemParaOTempo(npc, dt)) return;
 		// (2026-11-13, o pedido 232h) O BABIDI nao decide nada: ele segue o Fat Boo -- ver `GameServer.Babidi.cs`
 		if (SeguindoOBoo(npc, dt)) return;
+		if (SeguindoGuia412(npc, dt)) return;
 
 		// DAQUI PRA BAIXO E DECISAO, e o contador marca a fronteira. Ver <see cref="_decisoesDaMente"/>:
 		// ele e o unico instrumento que separa "desligada" de "chamada de vez em quando", que sao as
@@ -514,7 +515,9 @@ public partial class GameServer
 		// Antes de qualquer decisao, e de proposito. Um feixe chegando nao e uma opcao tatica -- e
 		// uma coisa que vai acertar em menos de um segundo, e o DM tratou isso FORA da arvore de
 		// decisao, com recarga propria (`NPCAI.dm:374`). Ver `TickDoContraFeixe`.
-		TickDoContraFeixe(npc, NowMs());
+		// (2026-12-17, o pedido 421) O Yakon gira e suga. Tambem nao rebate raios por reflexo.
+		bool yakon421 = npc.Papel?.Molde.Id == "yakon";
+		if (!yakon421) TickDoContraFeixe(npc, NowMs());
 
 		// --- 1. DE QUEM E ESTE CORPO, E ATRAS DE QUEM ELE VAI ---------------------
 		ServerPlayer? presa;
@@ -589,6 +592,9 @@ public partial class GameServer
 				npc.SigAtributos = "";
 			}
 
+			// (2026-12-17, o pedido 421) A repeticao mantem a mesma luta da nave, sem perseguir nem saltar ate o dono.
+			if (yakon421) { TicarDreno421(npc, NowMs()); return; }
+
 			// ============================ SEM PAREDE, A COLEIRA ============================
 			// A mente perdeu a borda a pedido do dono, e a parede fazia uma coisa que ninguem tinha
 			// escrito: ela devolvia quem fugia. Este ramo persegue sem raio e sem desistencia (duas
@@ -603,8 +609,8 @@ public partial class GameServer
 			// ============================================================================
 			if (DimensaoMental.FugiuDoDono(npc.Pos, dono.Pos)) ReaparecerNaFrente(npc, dono);
 
-			presa = dono;
-			destino = dono.Pos;
+			presa = PresaDoReplay417(npc, dono);
+			destino = presa.Pos;
 		}
 		else if (_splitformsG12.TryGetValue(npc.Id, out SplitformG12? copiaDividida))
 		{
@@ -727,6 +733,8 @@ public partial class GameServer
 			// O CONGELAMENTO ANTI-LAG NAO MORA MAIS AQUI -- ele subiu pro passo 0 (`MenteDormindo`),
 			// porque nesta altura o custo que ele existe pra evitar JA FOI PAGO: `PresaDoNpc` de um
 			// chefe e uma varredura da zona inteira.
+			// (2026-12-17, o pedido 421) O Yakon fica onde esta e drena o Ki de quem se aproxima.
+			if (yakon421) { TicarDreno421(npc, NowMs()); return; }
 			presa = PresaDoNpc(npc);
 
 			// ============================ HABITANTE TEM VIDA DIARIA ============================

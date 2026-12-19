@@ -71,7 +71,7 @@ public partial class GameServer
 	/// <summary>C2: a nave explode -- o golpe que derruba, sem algoz (o mesmo da bancada).</summary>
 	internal void PalcoCS_Explodir(int nave)
 	{
-		if (_naves.FirstOrDefault(x => x.Id == nave) is { } n) EstragarNave(n, Math.Max(n.ArmaduraMax, 1) * 5, null);
+		if (_naves.FirstOrDefault(x => x.Id == nave) is { } n) DestruirNave(n, null);
 	}
 
 	/// <summary>

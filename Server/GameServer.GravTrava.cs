@@ -46,7 +46,7 @@ public sealed partial class GameServer
 		ManterOPesoNoAlvo(corpo);   // o desmaio, na hora
 
 		bool mexeu = false;
-		foreach (Obra o in _noChao)
+		foreach (Obra o in MaquinasComTrava420())
 		{
 			if (o.Gravidade is not { Trava: true } g) continue;
 			if (g.Grav <= 0 && g.MudaEm == 0) continue;
@@ -56,6 +56,13 @@ public sealed partial class GameServer
 
 			if (!TravaQueNaoDesligaDeTeste)
 			{
+				// (2026-12-15, o pedido 399) Qualquer um dos dois pode cair. A carga que vale e a do jogador, uma vez so,
+				// antes de LerOsCampos remover de uma vez todos os campos que a queda desligou.
+				if (g.Grav > 0 && TreinoDeAmizadeDe(corpo) is { CargaNaQueda: null } t && EhORivalDe(t.Npc, t.Jogador)
+					&& t.Jogador.Ficha.gravmult > 0 && t.Jogador.Zone.Equals(o.Zona)
+					&& CampoDeGravidade.Alcanca(o.X, o.Y, g.Range, t.Jogador.Pos, g.Cheias))
+					t.CargaNaQueda = t.Jogador.Ficha.CargaAtualDoTreino();
+
 				g.Grav = 0;
 				g.MudaEm = 0;
 				g.Pedida = 0;

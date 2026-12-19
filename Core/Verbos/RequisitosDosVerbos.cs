@@ -422,6 +422,9 @@ public static class RequisitosDosVerbos
 		// (2026-10-17) AS SKILLS DO DNA (o adendo do dono): um botao por skill que o sangue do bio da e que ele ainda nao tem, enquanto houver vaga
 		// (ate seis). Uma por vez, pra sempre. Ver `Races.SkillsRaciais` e `GameServer.SkillsDoDna.cs`.
 		.. DaEscolhaDoDna(),
+		// (2026-12-16, o pedido 403) O mesmo requisito vale para a lista, a busca e a tecla.
+		new("hab:evoluir", "Evoluir", AbaSkills, Fato(Fatos.EvolucaoDoDemonio, "evolução demoníaca disponível"),
+			"não pode evoluir neste corpo"),
 		// `PodeRegenerar` (`GameServer.Raciais.cs`): o Namekuseijin pela raca, e quem COMPROU a skill `Regenerate`
 		// (arvores de Alien, Android e Demonio) -- esse ja tem o botao da propria skill, com o mesmo nome.
 		new("hab:regenerar", "Regenerar", AbaSkills, Raca("Namekian").Ou(Tecnica("Regenerate")), "seu corpo nao regenera assim"),

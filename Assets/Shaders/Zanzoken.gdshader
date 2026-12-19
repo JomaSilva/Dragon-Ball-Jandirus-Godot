@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://Assets/Shaders/Pele419.gdshaderinc"
 
 // 0 = inteiro, 1 = sumiu. E o relogio da miragem.
 uniform float desfeito : hint_range(0.0, 1.0) = 0.0;
@@ -74,7 +75,9 @@ void fragment() {
 	// da camada, pelo mesmo motivo do `Borrao.gdshader` (ver la): este material ENTRA NO LUGAR do
 	// que pinta o corpo, e sem eles a miragem de um Majin azul nascia rosa e a de um Super Saiyajin
 	// God, de cabelo preto. De fabrica (tinta zero, soma, brilho um) nada muda.
-	if (tinta_modo == 1) {
+	if (pele_seletiva) {
+		c.rgb = pintar_pele(c.rgb, uv, tinta);
+	} else if (tinta_modo == 1) {
 		float luz = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 		c.rgb = clamp(tinta * (luz * 2.0), 0.0, 1.0);
 	} else {

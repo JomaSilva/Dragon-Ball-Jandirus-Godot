@@ -42,9 +42,8 @@ public sealed partial class GameServer
 	private void SobreAAguaSagrada(ServerPlayer pl)
 	{
 		if (ObraQueAceita(pl, AguaSagrada.VerboSobre) == null) { Avisar(pl, "não há jarro da Água Ultra Divina por perto."); return; }
-		Avisar(pl, "a Água Ultra Divina solta o potencial que você guardou treinando e lutando, e deixa um pouco mais dele em você -- mas "
-				   + "o corpo precisa de resistência física pra aguentar. Sem ela, é meio a meio: metade das vezes a água MATA.");
-		Avisar(pl, "na primeira vez que você aguenta, o vigor máximo sobe. Depois de um gole, uma hora até o próximo.");
+		Avisar(pl, "Conquiste 500 de BP. Uma vitória dá 150 de BP e +5% de ganho de BP, domínio da gravidade e regeneração de vida e Ki.");
+		Avisar(pl, "A Água Ultra Divina só funciona uma vez. Sem resistência física, há 50% de risco de morte. O primeiro sucesso aumenta o vigor.");
 	}
 
 	/// <summary>O `verb/Drink()` (`EarthRanks.dm:187-226`). As fases seguintes sao do <see cref="TickDaAguaSagrada"/>.</summary>
@@ -58,15 +57,8 @@ public sealed partial class GameServer
 		// UM GOLE DE CADA VEZ. No DM o verb pode ser chamado de novo durante os `sleep` do anterior, e cada
 		// chamada e um proc a mais correndo -- ali e um furo, e aqui nao ha por que copia-lo.
 		if (_golesDeAgua.Exists(g => g.Id == pl.Id)) { Avisar(pl, "você ainda está com a água na boca."); return; }
-
-		// (2026-10-26) A AGUA SE BEBE DE NOVO, DE HORA EM HORA -- o dono: *"repetiveis, 1h de recarga e a agua pode matar"*. O risco vale a
-		// cada gole. O androide de absorcao nao tira nada dela (so uma tech de upgrade solta o banco dele -- `PorQueNaoLibera`).
-		if (PorQueNaoLibera(pl, comRecarga: true, proprio: true, exigeBanco: false) is { } recusa)
-		{
-			Avisar(pl, "você bebe a Água Ultra Divina... e nada acontece.");
-			Avisar(pl, recusa);
-			return;
-		}
+		if (CorpoEmprestado417(pl)) { Avisar(pl, CorpoIndisponivel417); return; }
+		if (pl.Ficha.RecusaDaAgua417() is { } recusa) { Avisar(pl, recusa); return; }
 
 		bool aguenta = AguaSagrada.Aguenta(pl.Ficha.Ephysdef, SorteioDaAguaDeTeste ?? _rng.NextDouble());
 
@@ -133,28 +125,24 @@ public sealed partial class GameServer
 		}
 	}
 
-	/// <summary>
-	/// O QUE A AGUA DA. (2026-10-26) O BANCO DO POTENCIAL, COMO NO DU (`Skills.dm:2770-2773`; o dono, o pedido 95): ela SOLTA o banco 1x
-	/// (`LiberarOPotencial`) e POE nele 10% do BP base, minguando a cada gole (`GainKnobs.AguaPoeNoBanco`, dividido pelos goles + 1). O
-	/// vigor maximo sobe 20% so na PRIMEIRA agua que se aguenta (o `sacredwater` do DM, `:205`). Era um quinto do `capcheck(BPMod *
-	/// relBPmax)`, uma vez na vida -- e a quem tinha bilhoes dava bilhoes.
-	/// </summary>
+	// (2026-12-16, o pedido 417) Nenhuma retirada do banco. O premio e unico mesmo se o gole acabar na saida.
 	private void DarOQueAAguaDa(ServerPlayer pl)
 	{
 		Jandirus.Core.Stats.Fighter f = pl.Ficha;
+		double antes = f.BP;
+		if (CorpoEmprestado417(pl)) { Avisar(pl, CorpoIndisponivel417); return; }
+		if (!f.ReceberAgua417()) { Avisar(pl, f.RecusaDaAgua417() ?? CorpoIndisponivel417); return; }
 		if (f.sacredwater < 1)
 		{
 			f.sacredwater = 1;
 			f.maxstamina *= AguaSagrada.GanhoDeVigor;
 			Avisar(pl, "!!* O seu VIGOR aumentou *!!");
 		}
-
-		if (!f.TemPotencialGuardado) Avisar(pl, "não havia potencial guardado pra soltar -- mas a água deixa um pouco dele em você.");
-		LiberarOPotencial(pl, pl, Jandirus.Core.Stats.GainKnobs.LiberaAAgua, autor: "a Água Ultra Divina", exigeBanco: false);
-		f.hiddenpotential += f.BP * Jandirus.Core.Stats.GainKnobs.AguaPoeNoBanco / (f.golesDaAgua + 1);
-		f.golesDaAgua++;
-		f.liberarPotencialEm = NowMs() + Jandirus.Core.Stats.GainKnobs.RecargaDaLiberacaoMs;
-		MandarFicha(pl);
+		Avisar(pl, "Água Ultra Divina! +150 de BP e +5% de ganho de BP, domínio da gravidade e regeneração de vida e Ki.");
+		Avisar(pl, Jandirus.Core.Stats.PoderNaFrase.EmNumero(ScouterMostra(pl, pl, antes, f.BP))
+			? $"!!* O seu PODER DE LUTA aumentou: {antes:N0} -> {f.BP:N0} *!!"
+			: $"!!* Você se sente {Jandirus.Core.Stats.PoderNaFrase.QuantoMaisForte(antes, f.BP)} *!!");
+		AtualizarTreino417(pl);
 	}
 
 	/// <summary>

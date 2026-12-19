@@ -84,9 +84,8 @@ public sealed partial class GameServer
 			// ---- C1b) um dia se escreve no singular
 			Interacoes.Acao[] mesaPadrao = Interacoes.De(Alem.TipoDoEnma);
 			string passePadrao = mesaPadrao.FirstOrDefault(a => a.Verbo == "enma_passe").Rotulo ?? "";
-			AfirmarCusto("C1b. UM DIA SE ESCREVE NO SINGULAR: o botao padrao da mesa do Enma diz \"1 dia\", e o resumo dos custos tambem",
-					  passePadrao == "Visitar os vivos (100.000 zeni, 1 dia)" && CustosDoAlem.PrazoDoPasse == "1 dia"
-					  && CustosDoAlem.Resumo().EndsWith("zeni por 1 dia", StringComparison.Ordinal), $"'{passePadrao}' / {CustosDoAlem.Resumo()}");
+			AfirmarCusto("C1b. A compatibilidade dos dados nao traz de volta a visita",
+					  passePadrao.Length == 0 && CustosDoAlem.PrazoDoPasse == "1 dia", passePadrao);
 
 			// ---- C2) a volta paga
 			ServerPlayer adm = Forjar(1, "bancada: o admin");
@@ -97,14 +96,14 @@ public sealed partial class GameServer
 				AdminCustosDoAlem(adm, "hakai 3");
 			});
 			bool aoLado = PalcoV30_MortoAoLadoDoEnma(morto.Id, 1_000_000);
+			morto.Alma417.EnmaEm = NowMs() - 1;
 			EnmaReviverPorZeni(morto);
 			double pagou = 1_000_000 - morto.Ficha.Zeni;
 			ServerPlayer apagado = Forjar(3, "bancada: o apagado por Hakai");
 			apagado.Ficha.hakai_mark = true;
 			double precoDoApagado = PrecoDoEnmaPara(apagado);
-			AfirmarCusto("C2. a VOLTA: o admin muda o preco pelo verb da aba Admin e o Enma cobra EXATAMENTE ele; quem levou Hakai paga o multiplicador novo",
-					  aoLado && !morto.Ficha.dead && Math.Abs(pagou - 350_000) < 0.5 && Math.Abs(precoDoApagado - 1_050_000) < 0.5
-					  && mudou.Any(s => s.Contains("350.000")),
+			AfirmarCusto("C2. Nem a configuracao antiga nem o Hakai cobram a volta",
+					  aoLado && !morto.Ficha.dead && pagou == 0 && precoDoApagado == 0,
 					  $"ao lado {aoLado}; vivo {!morto.Ficha.dead}; pagou {pagou:N0}; o apagado {precoDoApagado:N0}; {string.Join(" | ", mudou)}");
 
 			// ---- C3) o passe
@@ -117,9 +116,9 @@ public sealed partial class GameServer
 			double pagouOPasse = 1_000_000 - visitante.Ficha.Zeni;
 			long prazo = visitante.Ficha.passe_do_enma_ate - antes;
 			long tresDias = (long)(3 * Espaco.SegundosPorDiaInGame * 1000);
-			AfirmarCusto("C3. o PASSE: o preco novo sai da ficha, e o prazo e o dos DIAS novos",
-					  Math.Abs(pagouOPasse - 50_000) < 0.5 && Math.Abs(prazo - tresDias) < 5_000,
-					  $"pagou {pagouOPasse:N0}; prazo {prazo / 1000.0:0} s (3 dias = {tresDias / 1000.0:0} s)");
+			AfirmarCusto("C3. O passe fica indisponivel mesmo com configuracao antiga",
+					  pagouOPasse == 0 && visitante.Ficha.passe_do_enma_ate == 0 && Alem.EhOAlem(visitante.Zone),
+					  $"pagou {pagouOPasse:N0}, prazo {prazo} (antigo {tresDias})");
 
 			// ---- C4) o arquivo
 			string gravado = File.Exists(caminho) ? File.ReadAllText(caminho) : "";
@@ -149,8 +148,8 @@ public sealed partial class GameServer
 			Interacoes.Acao[] mesa = Interacoes.De(Alem.TipoDoEnma);
 			string volta = mesa.FirstOrDefault(a => a.Verbo == "enma_reviver").Rotulo ?? "";
 			string passe = mesa.FirstOrDefault(a => a.Verbo == "enma_passe").Rotulo ?? "";
-			AfirmarCusto("C6. o BOTAO da mesa do Enma escreve os numeros novos",
-					  volta == "Voltar à vida (350.000 zeni)" && passe == "Visitar os vivos (50.000 zeni, 3 dias)", $"'{volta}' / '{passe}'");
+			AfirmarCusto("C6. A mesa usa tempo, independentemente das antigas configuracoes",
+					  volta == "Voltar à vida após 15 minutos" && passe.Length == 0, $"'{volta}' / '{passe}'");
 
 			// ---- C7) (2026-12-06, o pedido 299) o arquivo de antes do padrao de um dia
 			// O `servidor.json` vai inteiro a cada gravacao: o de antes desta data guarda "7" sem ninguem ter escolhido. Os arquivos daqui sao
@@ -223,40 +222,14 @@ public sealed partial class GameServer
 			List<string> carimbo = Ouvir(() => EnmaPasse(deUmDia, "Earth"));
 			long prazoDeUmDia = deUmDia.Ficha.passe_do_enma_ate - antesDoCarimbo;
 			List<string> ditas = [.. oferta, .. livro, .. carimbo];
-			AfirmarCusto("C9. O PASSE PADRAO, COMPRADO DE VERDADE, VALE UM DIA DO JOGO (24 min de relogio) -- e o Enma fala no singular: a oferta da mesa, o "
-					  + "livro dos mundos, o carimbo e a descida dizem \"1 dia\", e ninguem diz \"1 dias\"",
-					  aoLadoDeNovo && Math.Abs(prazoDeUmDia - 24 * 60 * 1000) < 5_000
-					  && oferta.Any(s => s.Contains("zeni, 1 dia entre os vivos")) && livro.Any(s => s.Contains("zeni, 1 dia entre os vivos"))
-					  && carimbo.Any(s => s.Contains("\"1 dia entre os vivos")) && carimbo.Any(s => s.Contains("O passe vence em 1 dia do jogo."))
-					  && !ditas.Any(s => s.Contains("1 dias")),
-					  $"prazo {prazoDeUmDia / 1000.0:0} s; {string.Join(" | ", ditas)}");
-
-			// ---- C10) (2026-12-06, a revisao do pedido 299) as frases de UM dia tem ingles
-			// As sete linhas do singular entraram no `lingua-en.json` com o pedido 299: sem elas, a de "dias" nao casa com "1 dia" e o jogador de
-			// lingua inglesa le a frase meio a meio. E o tradutor do jogo, com o dicionario do disco, nas frases OUVIDAS em C9, nos dois botoes
-			// da mesa (o padrao, que tem linha propria, e o de outro preco, que sai pelo molde) e no resumo que o admin le.
+			AfirmarCusto("C9. O Enma fala da espera. O pedido antigo com e sem planeta e recusado.",
+					  aoLadoDeNovo && prazoDeUmDia == -antesDoCarimbo && oferta.Any(s => s.Contains("15 minutos"))
+					  && livro.Any(s => s.Contains("Não há visitas")) && carimbo.Any(s => s.Contains("Não há visitas")),
+					  string.Join(" | ", ditas));
 			var ingles = Jandirus.Core.Lingua.Tradutor.DoJson(Godot.FileAccess.GetFileAsString("res://Assets/Data/lingua-en.json"));
-			List<string> resumoDito = Ouvir(() => AdminCustosDoAlem(adm, ""));
-			AdminCustosDoAlem(adm, "passe 50000");
-			string botaoDeOutroPreco = Interacoes.De(Alem.TipoDoEnma).FirstOrDefault(a => a.Verbo == "enma_passe").Rotulo ?? "";
-			CustosDoAlem.Padrao();
-			string[] emIngles = [.. ditas.Select(s => ingles.Traduzir(s)), ingles.Traduzir(passePadrao), ingles.Traduzir(botaoDeOutroPreco),
-								 .. resumoDito.Select(s => ingles.Traduzir(s))];
-			string[] frasesDeUmDia =
-			[
-				"\"Or, for 100.000 zeni, 1 day among the living -- dead, halo and all, and back here at the end.",
-				"opens the book of worlds: \"For 100.000 zeni, 1 day among the living -- still dead, halo and all.",
-				"stamps a pass on your record: \"1 day among the living -- not one more.",
-				"halo on your head. The pass expires in 1 in-game day.",
-				"Visit the living (100,000 zeni, 1 day)",
-				"Visit the living (50.000 zeni, 1 day)",
-				"pass 100.000 zeni for 1 day.",
-			];
-			string[] semIngles = [.. frasesDeUmDia.Where(e => !emIngles.Any(s => s.Contains(e, StringComparison.Ordinal)))];
-			AfirmarCusto("C10. AS FRASES DE UM DIA TEM INGLES (o tradutor do jogo, com o dicionario do disco): a oferta, o livro, o carimbo, a descida, "
-					  + "os dois botoes da mesa (o padrao e o de outro preco) e o resumo dos custos saem inteiros, com \"1 day\"",
-					  semIngles.Length == 0 && !emIngles.Any(s => s.Contains("1 dia", StringComparison.Ordinal)),
-					  (semIngles.Length == 0 ? "" : "FALTOU: " + string.Join(" | ", semIngles) + " -- ") + string.Join(" | ", emIngles));
+			AfirmarCusto("C10. O botao e a recusa da visita tem traducao no dicionario do jogo",
+					  ingles.Traduzir(volta) == "Return to life after 15 minutes"
+					  && carimbo.Any(s => ingles.Traduzir(s).Contains("cannot visit the living")), ingles.Traduzir(volta));
 
 			// ---- C11) (2026-12-06, o pedido 300) a porcentagem dos ganhos ate a derrota do Vegeta, pelo verb da aba Admin
 			// O dono: *"adicione a opcao do adm pode mudar tb o valor do corte (vai ter como ele escolher a % dos ganhos ate derrota de vegeta, o

@@ -415,7 +415,7 @@ public sealed partial class GameServer
 	// ---------------------------------------------------------------- morto
 	private void ItOMorto()
 	{
-		GD.Print("[teleporte] -- morto pro mundo dos vivos: a passagem que ja existia");
+		GD.Print("[teleporte] -- morto sem acesso aos vivos");
 		Vec2 chao = CorredorLivre(16);
 		ServerPlayer vivo = ItCorpo("Vivo", chao, 8_000, 1, "it_vivo");
 		ServerPlayer morto = ItCorpo("Morto", chao + new Vec2(4 * T, 0), 5_000, TransmissaoEmNiveis.Universo, "it_morto");
@@ -425,27 +425,10 @@ public sealed partial class GameServer
 		morto.MorteJaViajou = true;
 		morto.Ficha.Ki = morto.Ficha.MaxKi;
 		var ida = ItViajar(morto, vivo.Name);
-		AfirmarIt("T10. o morto chega ao vivo e a passagem arma (de pe, por um prazo)",
-			ida.Comecou && morto.Zone.Hash == vivo.Zone.Hash && ItPerto(morto, vivo)
-			&& morto.Ficha.dead && morto.EmPassagem && morto.PassagemAte > NowMs(),
-			$"passagem {morto.EmPassagem} prazo {morto.PassagemAte - NowMs()}");
-		ItLimpar();
+		AfirmarIt("T10. A Transmissao nao oferece uma visita ao morto",
+			!ida.Comecou && morto.Zone.Hash != vivo.Zone.Hash && morto.Ficha.dead && !morto.EmPassagem
+			&& morto.Ficha.Ki == morto.Ficha.MaxKi, $"zona {morto.Zone.Name}");
 
-		vivo = ItCorpo("Vivo", chao, 8_000, 1, "it_vivo2");
-		morto = ItCorpo("Morto", chao + new Vec2(4 * T, 0), 5_000, TransmissaoEmNiveis.Universo, "it_morto2");
-		MoveToZone(morto.Id, ZoneKey.Premade(Alem.ZonaDoOutroMundo), new Vec2(30 * T, 30 * T));
-		morto.Ficha.dead = true;
-		morto.Ficha.KO = false;
-		morto.MorteJaViajou = true;
-		morto.Ficha.Ki = morto.Ficha.MaxKi;
-		TransmissaoSemPassagemDeTeste = true;
-		try
-		{
-			ItViajar(morto, vivo.Name);
-			AfirmarIt("(defeito injetado: sem a passagem) chega sem o prazo -- a mesma regua REPROVA",
-				morto.Zone.Hash == vivo.Zone.Hash && !morto.EmPassagem);
-		}
-		finally { TransmissaoSemPassagemDeTeste = false; }
 		ItLimpar();
 	}
 

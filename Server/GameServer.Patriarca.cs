@@ -52,10 +52,7 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
-	/// FALAR COM O GRANDE PATRIARCA -- o `Guru/Click()` do DM (`PlanetPopulation.dm:220-234`), na ordem dele: longe, ele pede pra chegar
-	/// perto; caido, nao ouve; o malvisto do povo dele e mandado embora; e o resto desperta -- pelo liberador unico do banco do potencial
-	/// (`LiberarOPotencial`, o do Unlock Potential, da Agua, do ritual e do desejo). As falas sao as do DM, com o nome do corpo no lugar do
-	/// "Guru" cravado. (2026-10-26) O GURU SOLTA O BANCO 1,25x, de hora em hora (o dono, o pedido 95) -- era o despertar uma vez na vida.
+	/// (2026-12-16, o pedido 417) Distancia, estado e reputacao antes da bencao unica por personagem.
 	///
 	/// DIVERGENCIA DECLARADA: diante do Guru caido o DM fica calado (`if(dead || KO) return`); aqui o servidor responde -- o menu so
 	/// PEDE, e um pedido sem resposta parece botao quebrado.
@@ -82,7 +79,8 @@ public sealed partial class GameServer
 			Avisar(pl, $"{guru.Name}: \"Sinto o sofrimento do meu povo em suas mãos... Saia da minha frente.\"");
 			return;
 		}
-		if (PorQueNaoLibera(pl, comRecarga: true, proprio: true) is { } recusa)
+		if (CorpoEmprestado417(pl) || pl.Ficha.KO || pl.Ficha.dead) { Avisar(pl, CorpoIndisponivel417); return; }
+		if (pl.Ficha.RecusaDoGuru417() is { } recusa)
 		{
 			Avisar(pl, $"{guru.Name}: \"Não há o que eu desperte em você agora, jovem guerreiro.\"");
 			Avisar(pl, recusa);
@@ -91,6 +89,8 @@ public sealed partial class GameServer
 
 		AvisarPertoG3(guru, RaioDaVista, $"{guru.Name} põe a mão sobre a cabeça de {pl.Name}...");
 		Avisar(pl, $"{guru.Name}: \"Desperte... AGORA!\" Uma torrente de poder oculto explode de dentro de você!");
-		LiberarOPotencial(pl, pl, Jandirus.Core.Stats.GainKnobs.LiberaOGuru, autor: guru.Name);
+		if (!pl.Ficha.ReceberGuru417()) return;
+		Avisar(pl, "Bênção do Grande Patriarca! +20% de velocidade de carga e +10% de regeneração de Ki, ganho de BP e domínio da gravidade.");
+		AtualizarTreino417(pl);
 	}
 }

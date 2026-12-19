@@ -46,6 +46,8 @@ public partial class GameServer
 			ALetraEOPrazoEOVigor(pl);
 			ARespiracao(pl);
 			OEmbatePausa(pl);
+			// (2026-12-17, o pedido 420) A camara usa as mesmas portas do treino focado.
+			ProvarRobos420(pl);
 		}
 		catch (Exception e)
 		{

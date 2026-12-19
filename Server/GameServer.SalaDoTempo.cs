@@ -404,8 +404,7 @@ public sealed partial class GameServer
 		// MENU DA PORTA, e nao uma mensagem de boas-vindas. Quem vai ser preso tem que saber, antes
 		// de atravessar, que o unico jeito de sair sozinho e morrendo.
 		// =============================================================================================
-		Avisar(pl, "  preso e sem ninguém pra soltar, só resta MORRER pra sair -- e morrer cobra o");
-		Avisar(pl, "  preço de sempre (karma, o julgamento do Enma, o revive por Zeni, idade).");
+		Avisar(pl, "Sem ninguém para abrir a porta, só a morte permite sair. A espera de Enma e o julgamento de karma continuam valendo.");
 		// (2026-10-27) a porta fechada no comeco do mundo (o pedido 112): a regra, e o estado deste mundo
 		long agoraDaRegra = NowMs();
 		Avisar(pl, SalaDoTempoAberta(agoraDaRegra)

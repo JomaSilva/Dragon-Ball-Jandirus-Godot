@@ -494,6 +494,7 @@ public partial class GameServer
 		// quem treina, e cair e a aula -- com as consequencias de derrota, apanhar de proposito viraria fabrica de
 		// Zenkai. Pelo mesmo argumento do corte de cima, ele mora no funil. Ver `GameServer.BillsTreino.cs`.
 		if (TreinoDivinoEntre(vitima, algoz)) return;
+		BaixaMundo412(algoz, vitima);
 		// (2026-10-21) NEM NUM TREINO DE AMIZADE COM UM HABITANTE -- o molde do treino com o Bills. Ver `GameServer.Amizade.cs`.
 		if (TreinoDeAmizadeEntre(vitima, algoz)) return;
 

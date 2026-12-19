@@ -44,15 +44,20 @@ public partial class GameServer
 	// =====================================================================
 	// O LUGAR, POR E TIRAR
 	// =====================================================================
+	// (2026-12-18, o pedido 429) O aviso de Namek e a partida, nao o pouso. Ate o Cui desembarcar,
+	// nem uma coordenada gravada pela versao anterior da direito a obra ou colisao no mapa.
+	private static bool AguardarOCui429(EloDaSaga elo, EstadoDoElo est) =>
+		elo.Id == Namek429 && est.Fase == FaseDaSaga.Contando;
+
 	/// <summary>
-	/// O MARCO DISPAROU: a nave do elo aparece agora. A de um disparo anterior (o elo re-disparado pelo admin) sai antes, e o lugar e sorteado
+	/// O MARCO DISPAROU: a nave do Babidi aparece agora. A de um disparo anterior (o elo re-disparado pelo admin) sai antes, e o lugar e sorteado
 	/// de novo.
 	/// </summary>
 	private void ErguerANaveDoElo(EloDaSaga elo, EstadoDoElo est)
 	{
 		TirarANaveDoElo(elo);
 		est.TemNave = false;
-		if (elo.Nave == null || !SortearOLugarDaNave(elo, est)) return;
+		if (elo.Nave == null || AguardarOCui429(elo, est) || !SortearOLugarDaNave(elo, est)) return;
 		PorANaveDoElo(elo, est);
 	}
 
@@ -166,7 +171,8 @@ public partial class GameServer
 		{
 			if (elo.Nave == null) continue;
 			EstadoDoElo? est = _sagas.Do(elo.Id);
-			bool deveEstar = est is { TemNave: true, Fase: FaseDaSaga.Contando or FaseDaSaga.EmCurso } && !ZonaMorta(ZoneKey.Premade(elo.Planeta));
+			bool deveEstar = est is { TemNave: true, Fase: FaseDaSaga.Contando or FaseDaSaga.EmCurso }
+				&& !AguardarOCui429(elo, est) && !ZonaMorta(ZoneKey.Premade(elo.Planeta));
 			bool esta = NaveDoEloNoMundo(elo) != null;
 			if (deveEstar && !esta) PorANaveDoElo(elo, est!);
 			else if (!deveEstar && esta) TirarANaveDoElo(elo);
@@ -186,13 +192,21 @@ public partial class GameServer
 	/// </summary>
 	private Vec2? PontoAoLadoDaNave(EloDaSaga elo, EstadoDoElo est, ChefeDaSaga ficha, ZoneKey zona)
 	{
-		if (!est.TemNave || !zona.Equals(ZoneKey.Premade(elo.Planeta))) return null;
+		if (!zona.Equals(ZoneKey.Premade(elo.Planeta))) return null;
+		// (2026-12-18, o pedido 429) Escolher o lugar com o planeta disponivel. Colocar a obra so
+		// quando o primeiro chefe existir, sem publicar uma nave vazia se o nascimento falhar.
+		bool chegada = AguardarOCui429(elo, est) || elo.Id == Extra429 && est.Fase == FaseDaSaga.Contando;
+		if (!est.TemNave && (!chegada || elo.Nave == null || !SortearOLugarDaNave(elo, est))) return null;
 		// O PLANETA ACABOU DE VOLTAR: o `RessuscitarPlaneta` chama a chegada de quem esperava NA HORA, antes do tique das naves (1 Hz) -- a nave
 		// volta antes de quem sai dela, ou eles nasceriam num lugar qualquer com o mundo ouvindo que sairam da nave
-		if (NaveDoEloNoMundo(elo) == null && !ZonaMorta(zona)) PorANaveDoElo(elo, est);
-		if (NaveDoEloNoMundo(elo) == null) return null;
+		if (!chegada && NaveDoEloNoMundo(elo) == null)
+		{
+			if (!ZonaMorta(zona)) PorANaveDoElo(elo, est);
+			if (NaveDoEloNoMundo(elo) == null) return null;
+		}
 		const float T = ZoneCollision.TileSize;
-		(float dx, float dy) = NaveDaSaga.Vaga(VagaNaNave(elo, ficha));
+		int ordem = VagaNaNave(elo, ficha);
+		(float dx, float dy) = elo.Id == "boo" ? SagaDoBuu.VagaDoBabidi421(ficha.Molde, ordem) : NaveDaSaga.Vaga(ordem);
 		var alvo = new Vec2(est.NaveX + dx * T, est.NaveY + dy * T);
 		return MapaDaZonaOuCatalogo(zona)?.PontoLivrePerto(alvo) ?? alvo;
 	}
@@ -240,23 +254,28 @@ public partial class GameServer
 			{
 				if (_moldes?.Get(novo.Molde) is not { } molde) continue;
 				bool passado = deEntao.Exists(c => c.Fase != FaseDoChefe.ACaminho && EsperaPor(elo, c.Molde, novo.Molde));
+				var fase = passado ? FaseDoChefe.Consumido : FaseDoChefe.ACaminho;
+				int restantes = passado ? 0 : dias;
+				// (2026-12-17, o pedido 421) A insercao entre dois chefes que ja saiam juntos preserva a luta em curso.
+				if (elo.Id == "boo" && novo.Molde == SagaDoBuu.MoldeDoYakon)
+					(fase, restantes) = SagaDoBuu.MigrarYakon421(deEntao, fase, restantes);
 				est.Chefes.Add(new EstadoDoChefe
 				{
 					Molde = novo.Molde,
-					Fase = passado ? FaseDoChefe.Consumido : FaseDoChefe.ACaminho,
-					DiasRestantes = passado ? 0 : dias,
+					Fase = fase,
+					DiasRestantes = restantes,
 					Bps = Sagas.Pinar(molde, MediaDoServidor()),
 				});
 				mudou = true;
 				GD.Print($"[server] sagas: o elo '{elo.Id}' ja tinha disparado sem '{novo.Molde}' (o dado mudou) -- ele entra "
-					   + (passado ? "CONSUMIDO: quem dependia dele ja chegou" : $"a caminho, com {dias} dia(s)"));
+					   + $"na fase {fase}, com {restantes} dia(s)");
 			}
 			if (faltam.Count > 0)   // na ordem da lista do dado, como no disparo
 				est.Chefes = [.. est.Chefes.OrderBy(c => { int i = Array.FindIndex(elo.Chefes, f => string.Equals(f.Molde, c.Molde, StringComparison.OrdinalIgnoreCase)); return i < 0 ? int.MaxValue : i; })];
 
 			// A NAVE QUE O DADO GANHOU, se ainda ha quem saia dela
-			if (elo.Nave != null && !est.TemNave
-				&& est.Chefes.Exists(c => c.Fase == FaseDoChefe.ACaminho && FichaDoChefeDoElo(elo, c.Molde) is { AoLadoDaNave: true })
+			if (elo.Nave != null && !est.TemNave && !AguardarOCui429(elo, est)
+				&& (elo.Id == Namek429 || est.Chefes.Exists(c => c.Fase == FaseDoChefe.ACaminho && FichaDoChefeDoElo(elo, c.Molde) is { AoLadoDaNave: true }))
 				&& SortearOLugarDaNave(elo, est))
 				mudou = true;
 		}

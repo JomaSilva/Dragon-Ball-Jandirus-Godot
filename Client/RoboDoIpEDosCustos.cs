@@ -95,22 +95,20 @@ public partial class RoboDoIpEDosCustos : Node
 				rol.EnsureControlVisible(fundo);
 				await Quadros(4);
 			}
-			bool campoNovo = Achar<LineEdit>(menu, l => l.Text == "350.000") != null;
+			bool campoNovo  = Achar<LineEdit>(menu, l => l.Text == "350.000") == null;
 			Fotografar("ipecustos-2-aba-admin-custos");
-			Conferir(chegou && cartao != null && campoNovo,
-					 "C1. O CARTAO \"CUSTOS DO OUTRO MUNDO\" DA ABA ADMIN mostra os numeros que o verb dela gravou [chegou "
-					 + $"{chegou}; cartao {cartao != null}; campo da volta com 350.000 {campoNovo}; {CustosDoAlem.Resumo()}]");
+			Conferir(chegou && cartao != null && campoNovo, "C1. O cartao nao oferece mais um campo de preco.");
 			menu.Fechar();
 			await Quadros(3);
 
 			// ---------------------------------------------------------------- C2: a mesa do Enma com o preco novo
 			bool naMesa = srv.PalcoV30_MortoAoLadoDoEnma(eu, 1_000_000);
 			bool morto = naMesa && await Ate(() => cli.Sheet.Morto && Alem.EhOAlem(cli.Zone.Name), 15);
-			const string BotaoNovo = "Voltar à vida (350.000 zeni)";
+			const string BotaoNovo = "Voltar à vida após 15 minutos";
 			bool aberto = morto && await AbrirOMenuDoEnma(e, BotaoNovo);
 			await Segundos(0.6);
 			Fotografar("ipecustos-3-mesa-do-enma");
-			Conferir(aberto, $"C2. A MESA DO ENMA ESCREVE O PRECO NOVO no botao [{(aberto ? BotaoNovo : string.Join(" | ", e.BotoesDesenhados()))}]");
+			Conferir(aberto, $"C2. A MESA DO ENMA ESCREVE A ESPERA no botao [{(aberto ? BotaoNovo : string.Join(" | ", e.BotoesDesenhados()))}]");
 			if (e.NaTela) Tecla(Key.Escape);
 			await Quadros(3);
 
@@ -118,12 +116,12 @@ public partial class RoboDoIpEDosCustos : Node
 			// (2026-12-06) O padrao do passe e 1 dia do jogo, e o botao escreve o prazo no singular: "1 dia", e nao "1 dias".
 			srv.PalcoIP_MudarCustos(eu, "revive 200000", "passe 100000", $"dias {Alem.DiasDoPasseDoEnma}");
 			bool noPadrao = await Ate(() => CustosDoAlem.PrecoDoPasse == 100_000 && CustosDoAlem.DiasDoPasse == 1, 5);
-			const string BotaoDoPasse = "Visitar os vivos (100.000 zeni, 1 dia)";
+			const string BotaoDoPasse = "Voltar à vida após 15 minutos";
 			bool padraoAberto = noPadrao && await AbrirOMenuDoEnma(e, BotaoDoPasse);
 			await Segundos(0.6);
 			Fotografar("ipecustos-4-mesa-do-enma-padrao");
-			Conferir(padraoAberto, "C3. COM OS CUSTOS PADRAO A MESA DO ENMA OFERECE O PASSE DE UM DIA, no singular "
-					 + $"[{(padraoAberto ? BotaoDoPasse : string.Join(" | ", e.BotoesDesenhados()))}; {CustosDoAlem.Resumo()}]");
+			Conferir(padraoAberto && !e.BotoesDesenhados().Any(x => x.Contains("Visitar os vivos")),
+				"C3. A mesa continua sem o passe mesmo com o servidor no padrao antigo.");
 			if (e.NaTela) Tecla(Key.Escape);
 			srv.PalcoV30_Reviver(eu);
 

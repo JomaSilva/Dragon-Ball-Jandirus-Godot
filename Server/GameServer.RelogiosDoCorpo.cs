@@ -179,7 +179,7 @@ public partial class GameServer
 		}
 
 		// ============================ O VIGOR (E O KI) QUE NAO ACABAM -- dono, 2026-10-15 ============================
-		// O Majin trava o vigor no cheio; o androide de energia infinita, o vigor e o Ki (`Nutricao.ManterOsInfinitos`).
+		// (2026-12-18, o pedido 448) O motor trava o Ki e, sem sangue Majin, o vigor (`Nutricao.ManterOsInfinitos`).
 		// POR ULTIMO, depois de todo relogio acima que gasta (a forma, a carga, o voo, o nado): o que eles cobraram neste
 		// tique volta no mesmo tique, e a ficha que sai pro cliente ja sai cheia.
 		// ===========================================================================================================

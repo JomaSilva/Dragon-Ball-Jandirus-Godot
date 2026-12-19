@@ -136,6 +136,14 @@ public partial class RoboDoTorneioDoCell : Node
 				cell != 0 && mundo.CorpoDeTeste(cell) != null && srv.PalcoTC_Fase() == "Esperando", $"cell {cell}; fase {srv.PalcoTC_Fase()}");
 		if (cell == 0) yield break;
 		Fotografar("tc-1-o-cell-espera-na-arena");
+		// (2026-12-18, o pedido 441) A clareira recebida pela rede, antes do primeiro desafio.
+		if (Jandirus.Core.World.ArenaCell429.Terreno(cli.ClareiraDoCell429) is { } lote441)
+		{
+			var piso441 = Jandirus.Core.World.ArenaCell429.Piso(lote441);
+			foreach (double pausa in RoboDeTorneio.Fotos441(mundo, piso441, "tc-441-cell", (ok, foto) => Afirmar(foto, ok)))
+				yield return pausa;
+		}
+		else Afirmar("441. O piso do Cell chegou ao cliente", false);
 
 		srv.PalcoTC_Desafiar(eu);
 		for (int i = 0; i < 50 && srv.PalcoTC_Fase() != "Luta"; i++) yield return 0.2;

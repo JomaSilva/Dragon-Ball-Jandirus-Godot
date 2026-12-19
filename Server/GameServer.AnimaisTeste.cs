@@ -202,6 +202,7 @@ public sealed partial class GameServer
 			LimparFauna();
 			_fauna.Clear();
 			_especies = null;
+			_semDinos429 = null;
 
 			// ================================================================ 1. o dado
 			GD.Print("[animais] -- 1) o dado: os moldes, a forca fixa, a arte e a carne --");
@@ -214,8 +215,8 @@ public sealed partial class GameServer
 			Checa("nenhum molde de bicho tem problema de dado (folha, forca, carne, peso)", problemas.Count == 0, string.Join(" | ", problemas));
 			Checa("**A FORCA E FIXA POR ESPECIE**: `bpMin` = `bpMax`, e nenhum acompanha os jogadores (`bpRelativo` zero)",
 				  especies.All(m => m.BpMin == m.BpMax && m.BpRelativo <= 0));
-			Checa("...na faixa do pedido: de 10 a 100 de BP",
-				  especies.All(m => m.BpMax is >= 10 and <= 100), $"{especies.Min(m => m.BpMax):0} a {especies.Max(m => m.BpMax):0}");
+			Checa("...na faixa do pedido: de 1 a 50 de BP",
+				  especies.All(m => m.BpMax is >= 1 and <= 50), $"{especies.Min(m => m.BpMax):0} a {especies.Max(m => m.BpMax):0}");
 			Checa("ha MANSOS (nao atacam) e ha BRAVOS (atacam quem chega perto)",
 				  especies.Any(m => m.Animal!.Bravo) && especies.Any(m => !m.Animal!.Bravo),
 				  $"{especies.Count(m => !m.Animal!.Bravo)} mansos, {especies.Count(m => m.Animal!.Bravo)} bravos");
@@ -256,7 +257,7 @@ public sealed partial class GameServer
 			if (mapa == null) return;
 
 			ZoneKey mirante = ZoneKey.Premade("Lookout"), alem = ZoneKey.Premade(Alem.ZonaDoOutroMundo);
-			Checa("**NUNCA no Mirante, no alem, na Sala do Tempo, em interior nem no espaco**",
+			Checa("**NUNCA no Mirante, no alem, na Sala do Tempo, em interior comum nem no espaco**",
 				  !RecebeFauna(mirante) && !RecebeFauna(alem) && !RecebeFauna(ZoneKey.Premade(Alem.ZonaDoCeu))
 				  && !RecebeFauna(ZoneKey.Premade(Alem.ZonaDoInferno)) && !RecebeFauna(ZoneKey.Premade("Hyperbolic_Time_Chamber"))
 				  && !RecebeFauna(ZoneKey.Interior("Interdimension", (ulong)pl.Id)) && !RecebeFauna(Espaco.Zona(SeedDoUniverso)));
@@ -395,7 +396,12 @@ public sealed partial class GameServer
 				{
 					if (Sistemas.Do(SeedDoUniverso, sx, sy) is not { } s) continue;
 					foreach (PlanetaNoEspaco p in s.Planetas())
-						if (!p.Premade && !PlanetaMorto(p) && MundoProcedural.DaSeed(p.Seed, p.Nome).Lado <= 300) { sorteado = p; break; }
+					{
+						// (2026-12-18, o pedido 429) A prova de zona vazia precisa de um planeta sem habitantes antes da fauna.
+						if (p.Premade || PlanetaMorto(p) || Civilizacao.Tem(p) || p.Nome == Yardrat.Nome || p.Nome == Sistemas.NomeDeVampa) continue;
+						if (_zones.TryGetValue(Espaco.ZonaDe(p).Hash, out var presentes) && presentes.Count > 0) continue;
+						if (MundoProcedural.DaSeed(p.Seed, p.Nome).Lado <= 300) { sorteado = p; break; }
+					}
 				}
 			Checa("(montagem) ha um planeta gerado pequeno por perto", sorteado != null);
 			if (sorteado is { } gerado)
@@ -473,6 +479,62 @@ public sealed partial class GameServer
 				  AnimaisDeTeste(makyo).NaZona == 0 && !ZoneList(makyo.Hash).Any(EhAnimal));
 			Descartar(emMakyo);
 
+			// (2026-12-18, o pedido 429) Testar o sorteio usado no nascimento, inclusive a ausencia nos demais planetas.
+			(string Nome, int Bp)[] tabela429 = [
+				("galinha", 1), ("sapo", 1), ("tartaruga", 2), ("vaca", 5), ("lobo", 10), ("leao", 10),
+				("dino", 25), ("trex", 50), ("triceratops", 35), ("morcego", 10), ("ovelha", 15),
+			];
+			Checa("D429.8 A fauna recebe o BP fixo de cada especie, incluindo o ptero antigo, sem mudar morcego e ovelha",
+				tabela429.All(t => especies.Find(m => m.Id == "animal_" + t.Nome) is { } b
+					&& b.BpMin == t.Bp && b.BpMax == t.Bp && Animais.BpDe(b) == t.Bp),
+				string.Join(", ", especies.Select(m => $"{m.Id}={Animais.BpDe(m)}")));
+
+			bool Dino429(MoldeDeNpc m) => m.Id is "animal_trex" or "animal_triceratops";
+			var antigo429 = especies.Find(m => m.Id == "animal_dino");
+			Checa("D429.1 DinoBird preservado e novas especies no fim da tabela, com BP, carne e temperamento proprios",
+				antigo429?.Animal?.Folha == "Animal DinoBird" && Animais.IndiceDaFolha("Animal DinoBird") == 2
+				&& Animais.IndiceDaFolha("TRex") == 9 && Animais.IndiceDaFolha("Triceratops") == 10
+				&& especies.Find(m => m.Id == "animal_trex") is { BpMax: 50, Animal: { Folha: "TRex", Bravo: true, Carne: 3 } }
+				&& especies.Find(m => m.Id == "animal_triceratops") is { BpMax: 35, Animal: { Folha: "Triceratops", Bravo: false, Carne: 3 } });
+
+			ZoneKey pre429 = ZoneKey.Procedural("Verdejante-2", 2);
+			ZoneKey comum429 = ZoneKey.Procedural("Verdejante-2", 3);
+			int mundos429 = Enumerable.Range(0, 10000).Count(i => Animais.PlanetaComDinos429(ZoneKey.Procedural("Teste", (ulong)i)));
+			Checa("D429.2 Terra e um em dez mundos naturais por seed, sem sortear por nome, tempo ou ordem de visita",
+				EspeciesDoPlaneta429(terra).Count(Dino429) == 2 && EspeciesDoPlaneta429(pre429).Count(Dino429) == 2
+				&& Animais.PlanetaComDinos429(ZoneKey.Procedural("Batizado", 2)) && !EspeciesDoPlaneta429(comum429).Any(Dino429)
+				&& mundos429 is >= 900 and <= 1100, $"{mundos429}/10000");
+			Checa("D429.3 Sem os novos dinos em outros pre-feitos, mundos especiais ou espaco. A fauna comum permanece",
+				Espaco.PreFeitos().Where(p => p.Nome != "Earth").All(p => !EspeciesDoPlaneta429(Espaco.ZonaDe(p)).Any(Dino429))
+				&& !Animais.PlanetaComDinos429(ZoneKey.Procedural(Yardrat.Nome, 2))
+				&& !Animais.PlanetaComDinos429(ZoneKey.Procedural(Sistemas.NomeDeVampa, 2))
+				&& !Animais.PlanetaComDinos429(Espaco.Zona(SeedDoUniverso))
+				&& EspeciesDoPlaneta429(comum429).SequenceEqual(especies.Where(m => !Dino429(m))));
+			LimparFauna();
+			foreach (MoldeDeNpc dino429 in especies.Where(Dino429))
+			{
+				double antes429 = especies.TakeWhile(m => m != dino429).Sum(m => m.Animal!.Peso);
+				SorteioDeAnimalDeTeste = (antes429 + dino429.Animal!.Peso / 2) / especies.Sum(m => m.Animal!.Peso);
+				ServerPlayer? vivo429 = null;
+				for (int i = 0; i < 180 && vivo429 == null; i++) vivo429 = MaterializarUmAnimal(terra, mapa);
+				Checa($"D429.4 Nasce na Terra pelo peso real: {dino429.Nome}", vivo429 != null && vivo429.Papel?.Molde.Id == dino429.Id
+					&& vivo429.Visual.Corpo == Animais.IndiceDaFolha(dino429.Animal!.Folha));
+			}
+			SorteioDeAnimalDeTeste = null;
+			ZoneKey sala429 = AtlasDeAventura412.De(12, 429);
+			ServerPlayer viajante429 = Gente("Visitante429", "Human", sala429, AtlasDeAventura412.Entrada, 100);
+			Segundos(4);
+			var moradores429 = BichosDe(sala429);
+			Checa("D429.5 Apenas a expedicao pre-historica recebe o par, um por galeria e fora do ponto de chegada",
+				!RecebeFauna(AtlasDeAventura412.De(11, 429)) && !RecebeFauna(AtlasDeAventura412.De(13, 429))
+				&& moradores429.Count == 2 && moradores429.Exists(p => p.Papel?.Molde.Id == "animal_trex")
+				&& moradores429.Exists(p => p.Papel?.Molde.Id == "animal_triceratops")
+				&& moradores429.All(p => Tiles(p.Pos, viajante429.Pos) >= Animais.DistMinDeGenteTiles),
+				string.Join(", ", moradores429.Select(p => p.Name)));
+			Descartar(viajante429);
+			Segundos(1);
+			Checa("D429.6 A expedicao vazia nao guarda bichos", moradores429.Count == 2 && moradores429.All(p => !_players.ContainsKey(p.Id)));
+
 			// ================================================================ daqui em diante, cenas montadas
 			// A FAUNA NATURAL SAI e a chave desliga: as cenas usam bichos postos a mao (pelo `NascerNpc`, a porta
 			// de todo nascimento) numa pista de terra firme, e um lobo de passagem estragaria a medida.
@@ -480,14 +542,15 @@ public sealed partial class GameServer
 			Animais.Ligado = false;
 			_pjProximoCorredor = 8;
 			_pjMapa = mapa;
-			Vec2 pista = CorredorDeTerraFirme(46);
+			Vec2 pista = CorredorDeTerraFirme(Math.Max(46, 10 + especies.Count * 4));
 			ulong lugar = 0x7A0F_0000UL;
 			ServerPlayer? Bicho(string molde, Vec2 onde) => NascerNpc(molde, terra, onde, ++lugar);
 			MoldeDeNpc? moldeDoLobo = _moldes!.Get("animal_lobo"), moldeDaVaca = _moldes.Get("animal_vaca"), moldeDoLeao = _moldes.Get("animal_leao");
 			Checa("(montagem) os moldes do lobo, da vaca e do leao existem", moldeDoLobo != null && moldeDaVaca != null && moldeDoLeao != null);
 			if (moldeDoLobo == null || moldeDaVaca == null || moldeDoLeao == null) return;
 
-			ServerPlayer cacador = Gente("Cacador", "Human", terra, pista, 40);
+			// (2026-12-18, o pedido 429) O tapa continua no mesmo peso relativo ao da vaca, que precisa sobreviver para fugir.
+			ServerPlayer cacador = Gente("Cacador", "Human", terra, pista, Animais.BpDe(moldeDaVaca) * 1.6);
 
 			// ================================================================ 6. a forca fixa
 			GD.Print("[animais] -- 6) a forca nao anda --");
@@ -554,7 +617,7 @@ public sealed partial class GameServer
 				  $"parou a {depoisDaFuga:0.#} tiles da toca, esta a {Tiles(vaca.Pos, pista + new Vec2(6 * T, 0)):0.#}");
 
 			// o defeito: um jogador FRACO (a vaca "brava" nao teria por que ter medo dele), os dois na pista
-			Refazer(cacador, 5);
+			Refazer(cacador, Animais.BpDe(moldeDaVaca) / 5);
 			Refazer(vaca, Animais.BpDe(moldeDaVaca));
 			Mudar(vaca, pista + new Vec2(6 * T, 0));
 			cacador.Pos = pista + new Vec2(4 * T, 0);
@@ -612,7 +675,7 @@ public sealed partial class GameServer
 			GD.Print("[animais] -- 8b) a voz do bicho: o som da especie no lugar da frase --");
 			VozDeBicho vozDoLobo = Animais.VozDe("Wolf");
 			bool SomDeLobo(string som) => vozDoLobo.Bravo.Contains(som) || vozDoLobo.Ferido.Contains(som);
-			Checa("**CADA ESPECIE TEM O SOM DELA**: as nove folhas de bicho tem voz propria, com som de quem ataca e de quem apanha, e nenhum som se repete entre especies",
+			Checa("**CADA ESPECIE TEM O SOM DELA**: as folhas de bicho tem voz propria, com som de quem ataca e de quem apanha, e nenhum som se repete entre especies",
 				  Animais.Folhas.All(folha => Animais.TemVozPropria(folha) && Animais.VozDe(folha) is { Bravo.Length: > 0, Ferido.Length: > 0 })
 				  && Animais.Folhas.SelectMany(folha => Animais.VozDe(folha).Bravo.Concat(Animais.VozDe(folha).Ferido)).GroupBy(som => som).All(grupo => grupo.Count() == 1)
 				  && !Animais.TemVozPropria("Unicornio") && Animais.VozDe("Unicornio").Bravo.Length > 0,
@@ -1028,10 +1091,13 @@ public sealed partial class GameServer
 			// ================================================================ 11. sem abuso
 			GD.Print("[animais] -- 11) bicho nao e fonte de BP, de Zenkai nem de treino --");
 			ServerPlayer novato = Gente("Novato", "Saiyan", terra, pista + new Vec2(20 * T, 0), 5);
-			ServerPlayer? leao = Bicho("animal_leao", novato.Pos + new Vec2(1 * T, 0));
+			// (2026-12-18, o pedido 429) So nesta prova do abuso, manter a disparidade de 20 vezes sem alterar a fauna.
+			MoldeDeNpc leaoForte429 = moldeDoLeao.Copiar();
+			leaoForte429.BpMin = leaoForte429.BpMax = 100;
+			ServerPlayer? leao = NascerAnimal(leaoForte429, terra, novato.Pos + new Vec2(T, 0), ++lugar);
 			if (leao == null) { Checa("(montagem) o leao nasceu", false); return; }
 			Checa("(montagem) o novato e um Saiyajin (tem Zenkai) vinte vezes mais fraco que o leao",
-				  novato.Ficha.HasZenkai() && leao.Ficha.expressedBP > novato.Ficha.expressedBP * 10,
+				  novato.Ficha.HasZenkai() && leao.Ficha.expressedBP > novato.Ficha.expressedBP * 10 && Animais.BpDe(moldeDoLeao) == 10,
 				  $"{novato.Ficha.expressedBP:0.#} contra {leao.Ficha.expressedBP:0.#}");
 
 			Checa("**SOCAR BICHO RENDE COMO UM SOCO SEM BONUS**: o gap de poder contra um leao nao multiplica o ganho",
@@ -1044,6 +1110,8 @@ public sealed partial class GameServer
 			}
 			finally { Animais.BonusDeLutaDeTeste = false; }
 
+			// (2026-12-18, o pedido 429) A derrota so libera Zenkai acumulado. As duas quedas partem do mesmo banco do novato.
+			novato.Ficha.zenkaiGuardado = 1;
 			double bpDoNovato = novato.Ficha.BP;
 			AoPerderALuta(novato, leao, morreu: false);
 			Checa("**SER DERRUBADO POR UM BICHO NAO DA ZENKAI**", novato.Ficha.BP == bpDoNovato, $"BP {novato.Ficha.BP:0.##}");
@@ -1092,7 +1160,7 @@ public sealed partial class GameServer
 			Atacar(saco, Protocol.Golpe.Leve);
 			Checa("quem REVIDA esta lutando: o golpe do proprio jogador no bicho liga a luta de verdade dele",
 				  saco.Combate.LutandoDeVerdade > 0, $"{saco.Combate.LutandoDeVerdade:0.#} s");
-			Checa("...e o leao, de tanto bater, continua com a forca do molde", leao.Ficha.BP == Animais.BpDe(moldeDoLeao) || TickESeMantem(leao, moldeDoLeao),
+			Checa("...e o leao, de tanto bater, continua com a forca do molde", leao.Ficha.BP == Animais.BpDe(leaoForte429) || TickESeMantem(leao, leaoForte429),
 				  $"BP {leao.Ficha.BP:0.######}");
 
 			Checa("o inimigo comum continua sem nascer (o `NascerNpc` o recusa)", NascerNpc("saibaman", terra, pista, ++lugar) == null);

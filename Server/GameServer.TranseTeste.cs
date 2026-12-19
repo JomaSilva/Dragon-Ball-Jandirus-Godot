@@ -347,7 +347,7 @@ public partial class GameServer
 			// =====================================================================
 			// 8) O VIGOR DO MAJIN
 			// =====================================================================
-			GD.Print("[transe] -- 8) o piso de meio tanque saiu: o Majin trava no cheio e o bio, sozinho, nao tem nada (2026-10-15: `--v030teste`) --");
+			GD.Print("[transe] -- 8) o piso de meio tanque saiu: o Majin e o bio, sozinhos, podem se esgotar (2026-12-18, o pedido 448) --");
 			static double DepoisDeUmaPassada(string raca, double vigor)
 			{
 				// `Statify` ANTES: e ele quem escreve a vontade e o mod de vigor que dividem o dreno -- sem eles a
@@ -362,7 +362,7 @@ public partial class GameServer
 			double bio = DepoisDeUmaPassada("BioAndroid", 3), humano = DepoisDeUmaPassada("Human", 3), majin = DepoisDeUmaPassada("Majin", 3);
 			Checa("**O BIO-ANDROIDE NAO TEM MAIS O PISO DE MEIO TANQUE** (o dono, 2026-10-15: *\"bio androide sozinho N tem nada\"* -- o vigor dele e o das racas doadoras, medido na `--v030teste`): com 3% de vigor, a passada do estomago o deixa nos 3% (menos o dreno)",
 				  bio <= 3, $"bio={bio:0.##}");
-			Checa("...e o Humano e o Majin tambem: o Majin nao tem piso aqui -- o vigor dele trava NO CHEIO no tique do corpo (`Nutricao.ManterOsInfinitos`)",
+			Checa("...e o Humano e o Majin tambem: nenhum deles tem piso de vigor",
 				  humano <= 3 && majin <= 3, $"humano={humano:0.##} majin={majin:0.##}");
 
 			Jandirus.Core.Races.SangueDoBio.BioComOsPassivosDeAntesDeTeste = true;

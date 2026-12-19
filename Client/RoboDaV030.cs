@@ -13,8 +13,7 @@ namespace Jandirus.Client;
 /// do jogo de antes injetado em cada familia:
 ///
 ///   R  A RAIVA EMBAIXO DA VIDA: o painel do canto escreve "COM RAIVA" e "FURIOSO", e some calmo (item 4);
-///   T  O RABO QUE NAO VOLTA: com a ferida aberta o boneco do HUD diz "rabo: ARRANCADO"; cicatrizada, a linha some
-///      (itens 3 e 19);
+///   T  O RABO QUE NAO VOLTA: some no corte e a ferida sai da ficha quando cicatriza (itens 3 e 19);
 ///   C  OS AVISOS PINTADOS: o de raiva e o de zenkai chegam no tom proprio, moram na aba Sistema e saem com a cor deles
 ///      (item 20);
 ///   W  OS PESOS COM A ARTE ESCOLHIDA: o icone da mochila e o desenho no chao sao os da arte, e o painel oferece "Ate o
@@ -227,23 +226,26 @@ public partial class RoboDaV030 : Node
 	// =====================================================================
 	private async Tarefa T_ORaboQueCicatriza(GameClient cli, Jandirus.Server.GameServer srv, Hud hud)
 	{
-		Nota("--- T: o rabo que nao volta cicatriza, e o aviso sai do boneco ---");
+		Nota("--- T: o rabo que nao volta some no corte e a ferida cicatriza ---");
 		if (hud.FindChild("Corpo", true, false) is not BodyDoll boneco) { Checa("(montagem) o boneco do HUD existe", false); return; }
 		try
 		{
 			bool arrancou = srv.PalcoV30_RaboPerdido(cli.LocalId, 600);
-			bool aberta = await Ate(() => boneco.TextoDoRaboDeTeste == "rabo: ARRANCADO", 3);
+			// (2026-12-18, o pedido 438) A ferida continua no pacote do dono ate fechar, sem texto nem cauda na silhueta.
+			bool Ferida() => cli.Corpo.Exists(p => p.Nome == "Rabo" && p.Decepado && p.Perdido);
+			bool SemCauda() => !boneco.CaudaNaTelaDeTeste && !boneco.GetChildren().OfType<Label>().Any(l => l.Visible);
+			bool aberta = await Ate(() => Ferida() && SemCauda(), 3);
 			srv.PalcoV30_PassarOTempoDaFerida(601);
-			bool sumiu = await Ate(() => boneco.TextoDoRaboDeTeste == "", 3);
-			Checa("**O RABO QUE NAO VOLTA CICATRIZA**: com a ferida aberta o boneco diz \"rabo: ARRANCADO\"; passados os dez minutos, a linha sai -- o corpo de agora nao tem rabo",
-				  arrancou && aberta && sumiu, $"arrancou {arrancou}; aberta {aberta}; sumiu {sumiu}; agora '{boneco.TextoDoRaboDeTeste}'");
+			bool sumiu = await Ate(() => !cli.Corpo.Exists(p => p.Nome == "Rabo") && SemCauda(), 3);
+			Checa("**O RABO QUE NAO VOLTA CICATRIZA**: some ao perder e a ferida fecha aos dez minutos",
+				  arrancou && aberta && sumiu, $"arrancou {arrancou}, aberta {aberta}, sumiu {sumiu}, agora {Ferida()}");
 
 			Jandirus.Core.Combat.Feridas.RaboPerdidoSangraPraSempreDeTeste = true;
 			srv.PalcoV30_RaboPerdido(cli.LocalId, 600);
 			srv.PalcoV30_PassarOTempoDaFerida(601);
 			await Segundos(1.0);
-			Injeta("(o rabo sangra pra sempre) dez minutos depois o boneco ainda diz \"rabo: ARRANCADO\" -- *\"esse aviso deveria sumir pq n tem necessidade\"*",
-				   boneco.TextoDoRaboDeTeste == "rabo: ARRANCADO", $"agora '{boneco.TextoDoRaboDeTeste}'");
+			Injeta("(o rabo sangra pra sempre) dez minutos depois a ferida ainda aparece na ficha do dono",
+				   Ferida() && SemCauda(), $"ferida {Ferida()}, painel sem cauda {SemCauda()}");
 		}
 		finally
 		{
@@ -865,51 +867,18 @@ public partial class RoboDaV030 : Node
 	// =====================================================================
 	private async Tarefa J_OPasseDoEnma(GameClient cli, Jandirus.Server.GameServer srv)
 	{
-		Nota("--- J: o morto com o passe do Enma desce na Terra de pe -- na minha tela ele nao e o cadaver deitado (item 11) ---");
+		Nota("--- J: a visita do morto foi encerrada ---");
 		bool naMesa = srv.PalcoV30_MortoAoLadoDoEnma(cli.LocalId, Jandirus.Core.World.Alem.PrecoDoPasseDoEnma);
 		bool morto = naMesa && await Ate(() => cli.Sheet.Morto && Jandirus.Core.World.Alem.EhOAlem(cli.Zone.Name), 15);
 		Checa("(montagem) morto, ao lado do Enma, com os 100.000 zeni", morto, $"na mesa {naMesa}; zona {cli.Zone.Name}");
 		if (!morto) { srv.PalcoV30_Reviver(cli.LocalId); return; }
 		try
 		{
-			// (adendo 18) O QUE O JOGADOR FAZ: a tecla E na mesa do Enma, "Visitar os vivos", e o mundo da LISTA -- nada de digitar (*"ao
-			// escolher um planeta pra ficar por 7 dias deveria ser uma lista e nao ter q digitar o nome"*). Os botoes sao os que o menu
-			// DESENHOU (`BotoesDesenhados`), apertados pelo mesmo sinal do dedo (`ApertarDesenhado`).
-			if (MenuDeInteracao.Instancia is not { } menu) { Checa("(montagem) o menu da tecla E existe", false); return; }
-			string rotulo = Jandirus.Core.Tech.Interacoes.De(Jandirus.Core.World.Alem.TipoDoEnma).First(a => a.Verbo == "enma_passe").Rotulo;
-			async System.Threading.Tasks.Task<bool> AbrirOPasse()
-			{
-				if (menu.NaTela) { GetViewport().PushInput(new InputEventKey { PhysicalKeycode = Key.Escape, Keycode = Key.Escape, Pressed = true }); await Quadros(3); }
-				// a tecla so vale com o Enma AO ALCANCE na minha tela -- a dica do pe dela ("[E] Enma Daioh") diz que o Outro Mundo ja carregou
-				await Ate(() => menu.DicaNaTela.Contains("Enma"), 10);
-				GetViewport().PushInput(new InputEventKey { PhysicalKeycode = Key.E, Keycode = Key.E, Pressed = true });
-				return await Ate(() => menu.NaTela && menu.BotoesDesenhados().Contains(rotulo), 5) && menu.ApertarDesenhado(rotulo);
-			}
-
-			// O JOGO DE ANTES PRIMEIRO (o livro so no chat): a pagina abre e fica "consultando", sem mundo nenhum pra apertar
-			Jandirus.Server.GameServer.PasseSemListaDeTeste = true;
-			bool abriuSemLista = await AbrirOPasse();
-			await Segundos(1.5);
-			bool semMundos = abriuSemLista && !menu.BotoesDesenhados().Contains("Terra");
-			Jandirus.Server.GameServer.PasseSemListaDeTeste = false;
-			Injeta("(o livro so no chat, o jogo de antes) a pagina do passe abre sem mundo nenhum pra apertar", semMundos,
-				   $"botoes: {string.Join(" | ", menu.BotoesDesenhados())}");
-
-			bool abriu = await AbrirOPasse();
-			bool lista = abriu && await Ate(() => menu.BotoesDesenhados().Contains("Terra"), 5);
-			Checa("**A LISTA DOS MUNDOS NA MINHA TELA** (*\"deveria ser uma lista e nao ter q digitar o nome\"*): no menu do Enma, \"Visitar os vivos\" abre uma pagina com um botao por mundo (a Terra, Namek...) -- e nenhuma caixa de texto",
-				  lista && menu.BotoesDesenhados().Contains("Namek") && !menu.CaixaDeTextoNaTela,
-				  $"abriu {abriu}; botoes: {string.Join(" | ", menu.BotoesDesenhados())}");
-			menu.ApertarDesenhado("Terra");
-			bool desceu = await Ate(() => cli.Zone.Name == "Earth" && cli.Sheet.Morto && cli.Sheet.EmVisita, 20);
-			Checa("**O PASSE NA MINHA TELA**: o botao \"Terra\" da lista me poe na Terra MORTO, com o bit do passe na ficha -- e o meu corpo nao se ve deitado (`LocalPlayer.Caido`)",
-				  desceu && !LocalPlayer.Caido(cli.Sheet),
-				  $"zona {cli.Zone.Name}; morto {cli.Sheet.Morto}; visita {cli.Sheet.EmVisita}; caido {LocalPlayer.Caido(cli.Sheet)}");
-
-			LocalPlayer.VisitaDeitaDeTeste = true;
-			bool caido = LocalPlayer.Caido(cli.Sheet);
-			LocalPlayer.VisitaDeitaDeTeste = false;
-			Injeta("(o cliente ignora o bit do passe) o morto que visita os vivos se veria deitado na propria tela, como o cadaver -- o jogo de antes", caido);
+			bool semPasse = !Jandirus.Core.Tech.Interacoes.De(Jandirus.Core.World.Alem.TipoDoEnma).Any(a => a.Verbo == "enma_passe");
+			cli.SendVerbo("enma_passe", "Earth");
+			await Segundos(1);
+			Checa("O menu e o pedido direto nao levam o morto aos vivos",
+				semPasse && cli.Sheet.Morto && !cli.Sheet.EmVisita && Jandirus.Core.World.Alem.EhOAlem(cli.Zone.Name), cli.Zone.Name);
 		}
 		finally
 		{
@@ -930,7 +899,7 @@ public partial class RoboDaV030 : Node
 	/// </summary>
 	private async Tarefa IT_APassagemDoMorto(GameClient cli, Jandirus.Server.GameServer srv)
 	{
-		Nota("--- IT: o morto transmite pra um vivo -- na minha tela, meio transparente por 5 s, e de volta ao Outro Mundo (adendo 18) ---");
+		Nota("--- IT: o morto nao sai do Outro Mundo por Transmissao ---");
 		string alvo = srv.PalcoV30_MortoComUmVivoNaTerra(cli.LocalId);
 		bool pronto = alvo.Length > 0 && await Ate(() => cli.Sheet.Morto && Jandirus.Core.World.Alem.EhOAlem(cli.Zone.Name)
 																	  && PosseDoCliente.Atual.SabeTecnica("Instant_Transmission"), 15);
@@ -940,25 +909,8 @@ public partial class RoboDaV030 : Node
 		try
 		{
 			cli.SendHabilidade($"Instant_Transmission:{alvo}");
-			bool chegou = await Ate(() => cli.Zone.Name == "Earth" && cli.Sheet.Morto && cli.Sheet.EmVisita, 8);
-			ulong chegouEm = Time.GetTicksMsec();
-			bool transparente = chegou && await Ate(() => Math.Abs(Alfa() - CharacterVisual.AlfaDaPassagem) < 0.01f, 2);
-			Checa("**O MORTO TRANSMITE PRA UM VIVO, MEIO TRANSPARENTE**: na Terra, morto e DE PE (o bit da ficha, nao me vejo deitado), e o meu boneco a meia opacidade",
-				  chegou && transparente && !LocalPlayer.Caido(cli.Sheet),
-				  $"zona {cli.Zone.Name}; morto {cli.Sheet.Morto}; de pe {cli.Sheet.EmVisita}; alfa {Alfa():0.##}");
-
-			CharacterVisual.PassagemOpacaDeTeste = true;
-			World.Instancia?.VisualLocalDeTeste?.MostrarDePassagem(true);
-			bool opacoComODefeito = Math.Abs(Alfa() - 1f) < 0.01f;
-			CharacterVisual.PassagemOpacaDeTeste = false;
-			World.Instancia?.VisualLocalDeTeste?.MostrarDePassagem(GameClient.Instance?.DePassagem.Contains(cli.LocalId) == true);
-			Injeta("(o desenho sem a passagem, o jogo de antes) o meu boneco ficaria opaco entre os vivos", opacoComODefeito, $"alfa {Alfa():0.##}");
-
-			bool voltou = await Ate(() => Jandirus.Core.World.Alem.EhOAlem(cli.Zone.Name), 9);
-			double durou = (Time.GetTicksMsec() - chegouEm) / 1000.0;
-			bool opaco = voltou && await Ate(() => Math.Abs(Alfa() - 1f) < 0.01f, 2);
-			Checa("**EM 5 s A ALMA VOLTA**: de volta ao Outro Mundo, e o meu boneco opaco de novo",
-				  voltou && opaco && durou > 4.0 && durou < 7.5, $"voltou {voltou} em {durou:0.#} s; alfa {Alfa():0.##}");
+			bool chegou = await Ate(() => cli.Zone.Name == "Earth" || cli.Sheet.EmVisita, 8);
+			Checa("Sem visita, sem transparencia e ainda morto", !chegou && cli.Sheet.Morto && Math.Abs(Alfa() - 1f) < 0.01f, cli.Zone.Name);
 		}
 		finally
 		{

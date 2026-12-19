@@ -57,6 +57,28 @@ public partial class GameServer
 
 	private readonly Dictionary<int, long> _prontoAbsorver = [];
 
+	// (2026-12-16, o pedido 404) Compara o corpo escolhido pelo servidor, inclusive na mira por id e na cauda do agarramento.
+	// Rival e companheiro de qualquer dono ficam de fora. O laco e o treino valem apenas para o par, inclusive no folego do fim.
+	// A pergunta vem antes de MarcarAgressao, que apagaria a amizade. Nenhuma regra de combate comum passa por aqui.
+	private const string RecusaDePredacao = "Não dá para usar essa técnica em um rival ou NPC amigo.";
+
+	private bool ProtegidoDeAbsorcao(ServerPlayer? pl, ServerPlayer alvo)
+	{
+		if (alvo.Peer != null) return false;
+		if (_corposDosRivais.ContainsKey(alvo.Id)) return true;
+		if (_companheiros.ContainsKey(alvo.Id)) return true;
+		if (pl == null) return false;
+		if (LacoDe(alvo, pl) is { Pontos: > 0 }) return true;
+		return TreinoDeAmizadeEntre(pl, alvo) || NoFolegoDoTreino(pl, alvo);
+	}
+
+	private bool RecusarPredacao(ServerPlayer? pl, ServerPlayer alvo)
+	{
+		if (!ProtegidoDeAbsorcao(pl, alvo)) return false;
+		if (pl != null) Avisar(pl, RecusaDePredacao);
+		return true;
+	}
+
 	/// <summary>
 	/// ABSORVER. O verb `Absorb` do `obj/Bio_Absorb`, que a skill `bioabsorb` ("Tail Absorb") da.
 	///
@@ -159,6 +181,7 @@ public partial class GameServer
 	/// </summary>
 	private void EstocadaDeAbsorcao(ServerPlayer pl, ServerPlayer alvo)
 	{
+		if (RecusarPredacao(pl, alvo)) return;   // (2026-12-16, o pedido 404) A estocada.
 		long agora = NowMs();
 		if (_prontoEstocar.TryGetValue(pl.Id, out long pronta) && agora < pronta) return;
 		if (alvo.Ficha.AndroideAbsorcao)
@@ -260,6 +283,8 @@ public partial class GameServer
 			return;
 		}
 
+		if (RecusarPredacao(pl, alvo)) return;   // (2026-12-16, o pedido 404) O nocauteado do Bio.
+
 		// O ANDROIDE DE ABSORCAO E MAQUINA POR DENTRO (o dono: *"nao funciona em androides de absorçao de energia, mas em androides de energia
 		// infinita funciona"*). O de energia infinita passa -- e e o atalho da escada (`ContarAbsorcaoDoBio`).
 		if (alvo.Ficha.AndroideAbsorcao)
@@ -297,6 +322,12 @@ public partial class GameServer
 			{
 				_execucoesDoBio.Remove(id);
 				if (pl != null) Avisar(pl, "a absorção se desfaz.");
+				continue;
+			}
+			// (2026-12-16, o pedido 404) A relacao pode ter mudado antes da ultima gota.
+			if (RecusarPredacao(pl!, alvo!))
+			{
+				_execucoesDoBio.Remove(id);
 				continue;
 			}
 			if (agora < e.FechaEm) continue;
@@ -470,9 +501,7 @@ public partial class GameServer
 
 		GD.Print($"[server] {pl.Name}: MORREU e despertou o SSJ2 do bio-androide (BP {f.BP:N0})");
 
-		Avisar(pl, "seu corpo destrocado se RECOMPOE -- o nucleo bio-androide se recusa a morrer. "
-				   + "Relampagos DOURADOS rasgam a carapaca: a MORTE acendeu o que faltava no DNA "
-				   + "Saiyajin. O SUPER SAIYAJIN 2 e seu.");
+		Avisar(pl, "Seu corpo se RECOMPÕE! Relâmpagos dourados rasgam a carapaça. A morte despertou seu DNA Saiyajin. O Super Saiyajin 2 é seu.");
 		if (marco > 0) Avisar(pl, $"voce rompeu um patamar: daqui pra frente treinar rende {marco:0.#}x.");
 
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))

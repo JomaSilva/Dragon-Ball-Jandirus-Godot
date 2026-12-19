@@ -861,7 +861,10 @@ public sealed class Cinematica
 	/// depois de cortar o outro. Ver <see cref="Efeito.DescargaNoCeu"/>, que e o mesmo desenho num pulso.
 	/// ============================================================================================================
 	/// </summary>
-	public bool OCeuDescarrega => Forma == Catalogo.IdSsj1 && Musica.Length > 0;
+	// (2026-12-16, o pedido 406) A evolucao e uma cena avulsa. O mesmo ceu da estreia do SSJ1,
+	// com a mesma cadencia, o clarao, o trovao e a restricao de planeta. As versoes curtas ficam de fora.
+	public bool OCeuDescarrega => Musica.Length > 0
+		&& (Forma == Catalogo.IdSsj1 || ReferenceEquals(this, Cinematicas.EvolucaoDoDemon));
 
 	private Beat[] _beats = [];
 
@@ -3471,7 +3474,7 @@ public static class Cinematicas
 		Beats =
 		[
 			new(0.0, Efeito.Tremor, Som: "rockmoving",
-				Narra: "o corpo destroçado está se RECOMPONDO -- o núcleo bio-androide se recusa a morrer!"),
+				Narra: "O corpo destroçado está se RECOMPONDO!"),
 			new(2.0, Efeito.Tremor, Som: "chargeaura",
 				Narra: "relâmpagos DOURADOS rasgam a carapaça -- a MORTE acendeu o que faltava no DNA Saiyajin!"),
 			new(4.0, Efeito.Tremor),
@@ -3642,6 +3645,32 @@ public static class Cinematicas
 			],
 		};
 	}
+
+	// (2026-12-16, o pedido 403) DemonEvolve.dm. Dezesseis ciclos de um segundo e mais doze com aura.
+	// O tremor de cada ciclo precede o sleep. Aos 28 s os dois aneis cercam a troca de corpo e a cratera.
+	// O servidor usa este mesmo relogio e confirma a mudanca. Nao ha degrau para equipar ou reverter.
+	public static readonly Cinematica EvolucaoDoDemon = new()
+	{
+		Forma = "",
+		Musica = "Dragon Ball Z Dokkan Battle - PHY LR Super Janemba OST (Extended).mp3",
+		CorPropria = "7827ac",
+		SegundosPreso = 28.0,
+		Beats =
+		[
+			new(0, Efeito.Nada, Som: "rockmoving"),
+			new(3, Efeito.Tremor),
+			new(7, Efeito.Tremor),
+			new(11, Efeito.Tremor),
+			new(15, Efeito.Tremor),
+			new(16, Efeito.AuraGrande | Efeito.Tremor | Efeito.FeixesNoChao, Som: "chargeaura"),
+			new(18, Efeito.Tremor),
+			new(21, Efeito.Tremor),
+			new(24, Efeito.Tremor),
+			new(27, Efeito.Tremor),
+			new(28, Efeito.AnelDeChoque, Som: "aura"),
+			new(28, Efeito.Assumir | Efeito.AnelDeChoque, Som: "powerup"),
+		],
+	};
 
 	/// <summary>A forma 1 -- o Kai absorvido (`majin_advance_form(1, null)`, `:148` e `:230`). Sem passagem.</summary>
 	public static readonly Cinematica MajinForma1 = MajinEvoluindo(1,

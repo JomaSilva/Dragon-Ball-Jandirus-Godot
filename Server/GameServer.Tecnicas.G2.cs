@@ -622,7 +622,8 @@ public partial class GameServer
 		double luta = FatorDaLuta(pl, alvo);
 		if (luta > 0) pl.Ficha.AttackGain(_rng, luta * pl.Ficha.FightGainMult(alvo.Ficha, EhMeuMestre(pl, alvo), EhColegaDeMestre(pl, alvo)));
 		if (luta > 0 && r.Encostou)   // (2026-10-28, o pedido 148) quem apanha, pela propria barra
-			alvo.Ficha.AttackGain(_rng, FatorDaLuta(pl, alvo, quemGanha: alvo) * alvo.Ficha.FightGainMult(pl.Ficha, EhMeuMestre(alvo, pl), EhColegaDeMestre(alvo, pl)));
+			alvo.Ficha.AttackGain(_rng, FatorDaLuta(pl, alvo, quemGanha: alvo) *
+				alvo.Ficha.FightGainMult(pl.Ficha, EhMeuMestre(alvo, pl), EhColegaDeMestre(alvo, pl)), recebido: true);
 
 		// O CONTRA CONTINUA VALENDO. Deixar o punho ignorar a guarda perfeita faria dele o jeito
 		// de furar o sistema de contra-ataque -- e ai ninguem mais usaria soco.

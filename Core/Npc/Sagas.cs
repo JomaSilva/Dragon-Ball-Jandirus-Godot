@@ -573,6 +573,14 @@ public sealed class EstadoDoElo
 /// <summary>Tudo o que a cadeia guarda entre reinicios. E o savefile "BossEvents" do original.</summary>
 public sealed class EstadoDasSagas
 {
+	// (2026-12-18, o pedido 429) Clareira escolhida por Cell ao abrir os jogos. Zero ate a construcao neste wipe.
+	public int ClareiraDoCell429;
+	// (2026-12-18, o pedido 441) Um save antigo reservou apenas 11 x 12. Validar o gramado maior antes de usa-lo.
+	public bool ArenaAmpliada441;
+
+	// (2026-12-18, o pedido 429) A revanche vive fora da cadeia. Um save anterior nao inventa uma vitoria nem gera chefes.
+	public EstadoDoElo? Revanche429;
+
 	public List<EstadoDoElo> Elos = [];
 
 	/// <summary>

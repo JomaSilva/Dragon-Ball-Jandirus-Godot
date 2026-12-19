@@ -128,17 +128,47 @@ public sealed partial class GameServer
 	/// </summary>
 	internal static string LinhaDoQuem(string nome, string raca, string zona) => $"  {nome} ({raca}) está em {zona}";
 
+	// (2026-12-18, o pedido 448) A mensagem nao escolhe corpo, identidade, forma ativa nem roupa. Aplica todas as cores ou nenhuma.
+	private void TrocarCoresBio448(ServerPlayer pl, string arg)
+	{
+		if (!EhJogador(pl) || !Jandirus.Core.Races.BioAndroids.EhBio(pl.Race) || !Jandirus.Core.Races.SangueDoBio.EhBio(pl.Ficha)
+			|| CorpoEmprestado417(pl) || pl.LookDeFusao != null || DisfarceDe(pl) != null || EmCena(pl) || RecusaOComandoDeCorpo(pl))
+		{
+			Avisar(pl, "As cores só podem ser alteradas no seu próprio corpo de Bio-Androide.");
+			return;
+		}
+		if (Protocol.LerPaletaBio448(arg) is not { } novas)
+		{
+			Avisar(pl, "Paleta de Bio-Androide inválida.");
+			return;
+		}
+		if (Protocol.PaletaBio448(pl.Visual) != arg)
+		{
+			pl.Visual.CopiarCoresBio448(novas);
+			pl.LookDoMajin?.CopiarCoresBio448(novas);
+			Persistir(pl);
+			ReapresentarAparencia(pl);
+		}
+		Avisar(pl, "Cores do Bio-Androide salvas.");
+	}
+
 	/// <summary>
 	/// O canal unico. Comando + argumento.
 	/// </summary>
 	private void Verbo(ServerPlayer pl, string cmd, string arg)
 	{
+		// (2026-12-17, o pedido 422) A plateia nao participa do duelo.
+		if (Assiste422(pl) && cmd != Jandirus.Core.Tech.Interacoes.VerboDaSaida422) return;
 		// (2026-10-19) AO LEME NAO SE USA PODER, e alguns poderes viajam por este canal (a tecla de uma forma, o gatilho da arma, o
 		// Materializar, a Genkidama, as ordens das copias): a lista e o portao moram em `GameServer.Leme.cs`.
+		if (NaLiga412(pl) && cmd != "mundo412" && (ContagemLiga412(pl) || Artes412(pl) || cmd != "forma")) return;
 		if (VerboDePoder(cmd) && RecusarAoLeme(pl)) return;
 
 		// O BANCO ANTES DO RESTO. Sao tres comandos com prefixo proprio e uma guarda so (estar
 		// perto de um caixa), entao eles moram num arquivo separado -- ver GameServer.Banco.cs.
+		if (cmd == "mundo412") { Mundo412(pl, arg); return; }
+		if (cmd == "rota417") { RumoDaCarta417(pl, arg); return; }
+		if (cmd == "bio_cores") { TrocarCoresBio448(pl, arg); return; }
 		if (ComandoDeBanco(pl, cmd, arg)) return;
 		// (2026-11-26, o pedido 257) O COMANDO DE ADMIN QUE MORA FORA DO FUNIL (os `trn_*` de admin, o `sdb_reset`) deixa o rastro dos
 		// outros -- o `admin.log` e o aviso que so os outros admins leem --, DEPOIS de rodar, como no funil. Quais sao, diz a tabela
