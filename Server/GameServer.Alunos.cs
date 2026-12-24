@@ -370,10 +370,11 @@ public partial class GameServer
 			_pessoasDoDiario[sig] = p;
 			_diariosSujos = true;
 		}
-		if (p.Nome != pl.Name || p.Raca != pl.Race)
+		string raca = RacaDaPessoa(pl);   // (2026-12-24, o pedido 484) o nome e o da pessoa: com a raca do corpo tomado ao lado, o cartao contava a posse
+		if (p.Nome != pl.Name || p.Raca != raca)
 		{
 			p.Nome = pl.Name;
-			p.Raca = pl.Race;
+			p.Raca = raca;
 			_diariosSujos = true;
 		}
 		p.VistoEm = agora;
@@ -465,7 +466,7 @@ public partial class GameServer
 		ServerPlayer? corpo = CorpoDaAssinatura(sig);
 		_pessoasDoDiario.TryGetValue(sig, out PessoaDoDiario? lembrada);
 		string nome = corpo?.Name ?? (lembrada is { Nome.Length: > 0 } ? lembrada.Nome : NomeDaAssinatura(sig));
-		string raca = corpo?.Race ?? lembrada?.Raca ?? "";
+		string raca = corpo != null ? RacaDaPessoa(corpo) : lembrada?.Raca ?? "";
 		if (PoderNoPainelDeTeste && corpo != null) raca = ((long)corpo.Ficha.BP).ToString();
 		return new PessoaNoPainel(sig, nome, raca, corpo != null,
 								  corpo != null ? 0 : ProgressoDeAluno.Ha(lembrada?.VistoEm ?? 0, agora), 0);
@@ -574,6 +575,7 @@ public partial class GameServer
 	/// </summary>
 	private void EnsinarPeloCartao(ServerPlayer mestre, string sigAluno)
 	{
+		// (2026-12-24, o pedido 484) o cartao diz o nome do REGISTRO, e a conversa acaba com o nome com que comecou -- como na licao
 		if (!EhPessoa(mestre) || sigAluno.Length == 0 || MestreDe(sigAluno) != mestre.Assinatura)
 		{
 			Avisar(mestre, SoPraAlunoSeu);
@@ -594,10 +596,14 @@ public partial class GameServer
 				Avisar(mestre, $"fique de frente para {aluno.Name} pra guiá-lo numa transformação.");
 				return;
 			}
+			_nomeNoCartao = aluno.Name;
 			UsarHabilidade(mestre, "mst_ensinar");
 		}
-		finally { mestre.AlvoId = alvoDeAntes; }
+		finally { (mestre.AlvoId, _nomeNoCartao) = (alvoDeAntes, null); }
 	}
+
+	/// <summary>(2026-12-24, o pedido 484) O nome do cartao, so durante o gesto dele -- ver <see cref="EnsinarPeloCartao"/>.</summary>
+	private string? _nomeNoCartao;
 
 	/// <summary>
 	/// "ENSINAR...", NO CARTAO DE UM ALUNO (dono, 2026-10-13: *"dar pra ensinar mais skills pros alunos e tb técnicas

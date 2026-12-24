@@ -434,7 +434,7 @@ public sealed partial class GameServer
 	private void ExtrairDna(ServerPlayer pl, ItemDef def)
 	{
 		ServerPlayer? vitima = _players.Values
-			.Where(o => o != pl && EhJogador(o) && o.Zone.Equals(pl.Zone) && (o.Ficha.KO || o.Ficha.dead))
+			.Where(o => o != pl && EhJogador(o) && o.Zone.Equals(pl.Zone) && (o.Ficha.KO || o.Ficha.dead) && !HospedeEscondido(o))   // (483) como o `ColherDna`
 			.OrderBy(o => Vec2.Distance(o.Pos, pl.Pos))
 			.FirstOrDefault(o => Vec2.Distance(o.Pos, pl.Pos) <= AlcanceDeUso);
 		if (vitima == null) { Avisar(pl, "não há ninguém caído ao seu alcance: o doador precisa estar nocauteado, ao seu lado."); return; }
@@ -442,7 +442,7 @@ public sealed partial class GameServer
 		int numero = NumeroDoCofre(def.Id);
 		List<Amostra> guardadas = numero != 0 && _cofreDeTech.Amostras.TryGetValue(numero, out List<Amostra>? ja) ? ja : [];
 		if (guardadas.Count >= BioMaxDna) { Avisar(pl, $"o recipiente só comporta {BioMaxDna} amostras."); return; }
-		if (guardadas.Any(a => a.Assinatura == vitima.Assinatura)) { Avisar(pl, $"o recipiente já tem uma amostra de {vitima.Name}."); return; }
+		if (guardadas.Any(a => a.Assinatura == vitima.Assinatura)) { Avisar(pl, $"o recipiente já tem uma amostra de {vitima.NomeVisto}."); return; }
 
 		if (numero == 0)
 		{
@@ -453,7 +453,7 @@ public sealed partial class GameServer
 		guardadas.Add(AmostraDe(vitima));   // a mesma agulha do laboratorio -- ver `GameServer.SangueDoBio.cs`
 		_cofreDeTech.Amostras[numero] = guardadas;
 		GravarOCofreDeTech();
-		Avisar(pl, $"amostra coletada e guardada no recipiente: {Jandirus.Core.Races.NomeDaRaca.Bonito(vitima.Race)} de {vitima.Name} "
+		Avisar(pl, $"amostra coletada e guardada no recipiente: {Jandirus.Core.Races.NomeDaRaca.Bonito(vitima.Race)} de {vitima.NomeVisto} "
 				   + $"({guardadas.Count}/{BioMaxDna}).");
 		Avisar(vitima, "alguém enfia uma agulha em você enquanto você está caído.");
 	}
@@ -708,7 +708,7 @@ public sealed partial class GameServer
 		Avisar(pl, $"-- {NomeDaObra(o)}: {NomeVisivel(paciente)} --");
 		Avisar(pl, $"  idade física: {f.Idade:0}" + (auge > 0 ? $" | o declínio começa aos {auge:0}" : " | este corpo não envelhece"));
 		Avisar(pl, $"  raça: {Jandirus.Core.Races.NomeDaRaca.Bonito(paciente.Race)}" + (f.Class.Length > 0 ? $" ({f.Class})" : "")
-				   + $" | gênero: {paciente.Genero}");
+				   + $" | gênero: {GeneroDoCorpo(paciente)}");
 		Avisar(pl, $"  dano: {Math.Round(100 - f.HP):0}% | energia: {f.Ki:N0} | gravidade dominada: {Math.Round(f.GravMastered):0}x");
 		foreach (Jandirus.Core.Combat.BodyPart parte in c.Corpo.Partes)
 			Avisar(pl, parte.Decepado ? $"  {parte.Nome}: FALTANDO" : LinhaDoMembroNoScanner(parte.Nome, parte.Vida, parte.VidaMax));

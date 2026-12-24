@@ -20,6 +20,8 @@ public sealed class ServerPlayer
 	/// mundo, aparece no snapshot dos outros e apanha normalmente, so nao recebe nada.
 	/// </summary>
 	public NetPeer? Peer;
+	// (2026-12-19, o pedido 452) Por conexao e por personagem. O login sempre reenvia uma busca existente.
+	internal BuscaGalactica? BuscaEnviada452;
 	public string Name = "";
 	public ZoneKey Zone;
 	// (2026-12-17, o pedido 422) A fila de Yakon nao atravessa uma queda do jogador nem o reinicio.
@@ -1172,6 +1174,13 @@ public sealed class ServerPlayer
 	public long AvisoDaBarreiraAte;
 
 	public int TiquesDeVoo;
+
+	/// <summary>(2026-12-22, o pedido 481) O golpe desenhado da vez e o tique em que ele foi escolhido. Ver `Protocol.ProximoGolpe`.</summary>
+	public byte GolpeDesenhado;
+	public int GolpeNoTique = -1;
+
+	/// <summary>(2026-12-22, o pedido 481) Um golpe ou um raio esta levando este corpo pelo ar, acordado ou nao. E a hora do quadro de voo.</summary>
+	public bool LevadoPeloGolpe => TiquesDeVoo > 0 || ArrastoRestante > 0;
 	public Vec2 RumoDoVoo;
 
 	/// <summary>
@@ -1511,6 +1520,11 @@ public sealed class ServerPlayer
 	/// </summary>
 	public Protocol.Poder PoderesConcedidos;
 
+	// (2026-12-20, o pedido 476) So na sessao. O aparelho volta equipado do save, o visor espera a tecla G.
+	internal uint? GeracaoVisorScouter;
+	internal ulong ZonaVisorScouter;
+	internal List<Protocol.LeituraScouter>? UltimaLeituraScouter;
+
 	/// <summary>
 	/// ============================ O PROXIMO PASSO DA MORTE (relogio real, ms) ============================
 	/// Ele se chamava `RenasceEm` e queria dizer uma coisa so ("quando este corpo volta a vida").
@@ -1685,6 +1699,12 @@ public sealed class ServerPlayer
 	public string Planeta = "Earth", Genero = "Male", Linhagem = "";
 	public int Idade = 18;
 
+	/// <summary>(2026-12-22, o pedido 481) A idade do ROSTO, quando o corpo mostra outra pessoa (a lembranca na mente). Nula = a dele mesmo.</summary>
+	public int? IdadeDoRosto;
+
+	/// <summary>(2026-12-23, o pedido 482) O tamanho do ROSTO, pelo mesmo motivo. Nulo = o da propria ficha (`Fighter.tamanhoNosMods`).</summary>
+	public Tamanho? TamanhoDoRosto;
+
 	/// <summary>(2026-10-18) A versao da inteligencia da raca nesta ficha -- ver `CharacterSave.InteligenciaVersao` e `GameServer.MigrarInteligencia`.</summary>
 	public int InteligenciaVersao;
 
@@ -1801,8 +1821,37 @@ public sealed class ServerPlayer
 	/// <summary>A historia que o jogador escreveu na criacao. Sem efeito mecanico -- ver o verb.</summary>
 	public string Historia = "";
 
-	/// <summary>O porte do corpo (Small/Medium/Large). Mexe em stat, e e permanente.</summary>
+	/// <summary>O porte do corpo (Small/Medium/Large), o ESCOLHIDO na criacao: permanente. O que vale agora e o `Fighter.tamanhoDeAgora`.</summary>
 	public string Porte = "Medium";
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) O NOME QUE OS OUTROS LEEM neste corpo: o da fusao, o do disfarce ou o do corpo tomado, enquanto duram; no resto do
+	/// tempo, o dele. Toda frase que OUTRA pessoa le usa este; o <see cref="Name"/> entregava quem estava la dentro, e segue no registro e no admin.
+	///
+	/// O GOLPE QUE DERRUBA A FUSAO A DESFAZ ANTES DE A FRASE DELE SAIR: ate o fim do tique o corpo ainda atende pelo nome com que caiu
+	/// (<see cref="CaiuFundido"/>). "Voce crava um punho em Gogeta" dizia o nome de quem controlava.
+	/// </summary>
+	public string NomeVisto => CaiuFundido.Nome is { } caiu && CaiuFundido.Tique == GameServer.TiqueDeAgora ? caiu
+		: NomeDaCarona.Length > 0 ? NomeDaCarona : NomeNaTela;
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) O NOME DA FUSAO EM QUE ELE VAI DE CARONA (vazio = nenhuma). Quem se funde responde por ela dos dois lados do volante: o
+	/// corpo do passageiro nao esta em lugar nenhum pra ser visto, e a telepatia e os convites dele diziam quem era a outra metade. So o `VestirAFusao`
+	/// escreve, e o `Separar` apaga.
+	/// </summary>
+	public string NomeDaCarona = "";
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) COM QUE NOME ESTE LEU CADA UM NO ULTIMO CONVITE ENTRE OS DOIS (assinatura -> nome). A resposta chega com o mesmo nome:
+	/// ver `GameServer.NomeNoConvite`. So da sessao.
+	/// </summary>
+	public readonly Dictionary<string, string> NomesDeConvite = new(StringComparer.Ordinal);
+
+	/// <summary>(2026-12-24, o pedido 484) O nome em cima da cabeca dele AGORA, sem a espera do <see cref="NomeVisto"/>: o que vai no pacote da aparencia.</summary>
+	public string NomeNaTela => NomeDeFusao.Length > 0 ? NomeDeFusao : GameServer.DisfarceDe(this)?.Nome ?? Name;
+
+	/// <summary>(2026-12-24, o pedido 484) Com que nome ele caiu fundido, e em que tique do servidor. So o `FusaoAoCair` escreve.</summary>
+	public (string? Nome, int Tique) CaiuFundido;
 
 	/// <summary>
 	/// O NOME DA FUSAO QUE ESTE CORPO ESTA VESTINDO agora (vazio = nenhuma).
@@ -1968,6 +2017,15 @@ public sealed class ServerPlayer
 	public long AtaqueAte;
 
 	/// <summary>
+	/// (2026-12-23, o pedido 481) O `AtaqueAte` do golpe que um arremesso cortou no meio. No pouso ele nao volta a ser desenhado: quem olha via um
+	/// soco no vazio. Zerar o proprio `AtaqueAte` nao serve, porque o alvo de ki conta como soco novo toda mudanca dele.
+	/// </summary>
+	public long GolpeCortado;
+
+	/// <summary>O fim do golpe que ainda esta valendo: zero quando o arremesso o cortou.</summary>
+	public long GolpeAte => AtaqueAte == GolpeCortado ? 0 : AtaqueAte;
+
+	/// <summary>
 	/// ATE QUANDO O CORPO FAZ A POSE DE TIRO POR UM GESTO -- o `flick("Blast", usr)` do Kiai
 	/// (`Ki2.0/Kiai.dm:16`). Relogio real, ms. Enquanto vale, a pose sai `Canalizando` com
 	/// `CanalAtirando` (o `blast` do desenho), SEM canal de ki de verdade: nao prende o corpo, nao
@@ -2007,6 +2065,10 @@ public sealed class ServerPlayer
 	/// </param>
 	public Protocol.Pose Pose(long agoraMs, bool canalDeKi)
 	{
+		// (2026-12-22, o pedido 481) ARREMESSADO, O CORPO VOA, e isso vem antes de tudo -- o dono: *"personagem vai voar pelo knock back com o
+		// frame de voo e nao de KO, KO e so quando ele nao esta no knock back"*. Vale pro desmaiado e pro morto: eles so deitam no pouso. O
+		// raio que carrega alguem ja desenhava assim na tela de quem era levado, e agora desenha em todas.
+		if (LevadoPeloGolpe && !GameServer.KoNoArremessoDeTeste) return Protocol.Pose.Voando;
 		// MORTO CAIDO E MORTO DE PE SAO DUAS COISAS. Enquanto o corpo esta no chao do mundo dos
 		// vivos (os 2 s de <see cref="Jandirus.Core.World.Alem.MsNoChao"/>) ele e um cadaver e
 		// desenha deitado; no Outro Mundo ele levanta e volta a ter poses -- e o `Un_KO()` que o DM
@@ -2017,7 +2079,7 @@ public sealed class ServerPlayer
 		// quem dorme no ar -- e o que mostra o sono na tela e o "z" (`Ocupacao.Dormindo`, `Client/SonoDesenhado.cs`). A 0.4.1 o deitava no
 		// quadro de nocaute, e so o defeito injetado ainda o deita.
 		if (SonoDesde >= 0 && GameServer.SonoDeitadoDeTeste) return Protocol.Pose.Nocauteado;
-		if (agoraMs < AtaqueAte) return Protocol.Pose.Atacando;
+		if (agoraMs < (GameServer.GolpeVoltaNoPousoDeTeste ? AtaqueAte : GolpeAte)) return Protocol.Pose.Atacando;
 
 		// ============================ O RAIO NA MAO, E ELE VEM DEPOIS DO SOCO DE PROPOSITO ============================
 		// O DM faz exatamente esta ordem, e faz por acidente feliz do `Fight()`: socar salva o estado
@@ -2041,6 +2103,8 @@ public sealed class ServerPlayer
 		// O GESTO DE SOPRO (`GestoAte`) e um canal de tiro de meio segundo sem canal nenhum: a mesma
 		// pose, pelo mesmo caminho, e o snapshot acende o `CanalAtirando` junto (ver `EstadoDe`).
 		if (canalDeKi || agoraMs < GestoAte) return Protocol.Pose.Canalizando;
+		// (Ensaio 480) A animacao da guarda acompanha o combate mesmo no ar. A altura continua no campo de voo.
+		if (Combate?.Bloqueando == true) return Protocol.Pose.Bloqueando;
 
 		// A POSE DE VOO ESTAVA DEFINIDA E MORTA: `Protocol.Pose.Voando` existia no enum, o
 		// `CharacterVisual.SetPose` ja mapeava pra animacao "flight", e este metodo NUNCA a
@@ -2065,6 +2129,9 @@ public sealed class ServerPlayer
 
 	/// <summary>O rabo ainda esta no corpo? Falso pra quem nunca teve.</summary>
 	public bool TemRaboAgora() => Combate?.Corpo.Achar("Rabo") is { Decepado: false };
+
+	/// <summary>Inclui o Legendary Primal, o Full Power e o Limit Breaker. A consulta e feita no instante do golpe.</summary>
+	public bool RaboProtegidoPorSsj4() => Jandirus.Core.Forms.Catalogo.Def(Forma.Atual)?.Corpo == Jandirus.Core.Forms.CorpoDeForma.Ssj4;
 
 	public SheetState Sheet() => new()
 	{
@@ -2179,6 +2246,9 @@ public partial class GameServer : Node
 	private int _nextId = 1;
 	private double _accumulator;
 	private int _tickCount;
+
+	/// <summary>(2026-12-24, o pedido 484) O tique que esta correndo -- o que chega da rede entre dois tiques conta no de antes. Ver `ServerPlayer.NomeVisto`.</summary>
+	internal static int TiqueDeAgora => Instance?._tickCount ?? 0;
 	private bool _carregado;
 	private ZoneCatalog? _catalogo;
 	private RaceCatalog? _racas;
@@ -2316,9 +2386,9 @@ public partial class GameServer : Node
 
 		// `to_chat(view(src), "[src] dies from old age.")` -- a zona inteira ve, e nao so ele.
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			Avisar(o, o == pl ? "seu corpo enfim cede ao tempo." : $"{pl.Name} morre de velhice.");
+			Avisar(o, o == pl ? "seu corpo enfim cede ao tempo." : $"{pl.NomeVisto} morre de velhice.");
 
-		GD.Print($"[server] {pl.Name} morreu de velhice aos {pl.Idade} anos ({pl.Ficha.Race}).");
+		GD.Print($"[server] {pl.Name} morreu de velhice aos {IdadeDoCorpo(pl)} anos ({pl.Ficha.Race}).");
 	}
 
 	/// <summary>Um degrau pode ter concedido verb novo: o menu do cliente precisa saber.</summary>
@@ -2495,7 +2565,9 @@ public partial class GameServer : Node
 	{
 		_net = new NetManager(_listener)
 		{
-			AutoRecycle = true,
+			// (2026-12-19, o pedido 451) O callback so carimba e enfileira. Quem le e devolve o pacote e a thread principal.
+			UnsyncedEvents = true,
+			AutoRecycle = false,
 			// CINCO, e nao quinze. O `Send` do LiteNetLib so ENFILEIRA; quem poe o pacote no fio e a
 			// thread de logica, a cada `UpdateTime` ms. Com 15 ms o snapshot de 33,3 ms saia numa
 			// grade de 15 que nao divide 33,3 -- os intervalos de chegada alternavam 30/45 ms sem
@@ -3811,7 +3883,7 @@ public partial class GameServer : Node
 	public void Stop()
 	{
 		if (!Running) return;
-		_net.Stop();
+		PararRecepcao();
 		Running = false;
 		SetProcess(false);
 		_players.Clear();
@@ -4241,32 +4313,10 @@ public partial class GameServer : Node
 		GD.Print($"[server] contas: {_store.Quantas()} em {pasta}");
 	}
 
-	private void Wire()
-	{
-		_listener.ConnectionRequestEvent += AoPedirConexao;   // a senha de entrada E a versao -- ver GameServer.Versao.cs
-		_listener.PeerConnectedEvent += peer => GD.Print($"[server] conexao de {peer.Address}");
-		// (2026-11-23, o pedido 243) cada evento da leitura da rede e cronometrado: o mais caro sai pelo nome quando a leitura e lenta
-		// -- ver `GameServer.Perf.cs`.
-		_listener.PeerDisconnectedEvent += (peer, info) =>
-		{
-			long comeco = System.Diagnostics.Stopwatch.GetTimestamp();
-			Drop(peer);
-			PerfEvento(comeco, PerfSaida);
-		};
-		_listener.NetworkReceiveEvent += (peer, reader, channel, method) =>
-		{
-			long comeco = System.Diagnostics.Stopwatch.GetTimestamp();
-			int tipo = reader.AvailableBytes > 0 ? reader.PeekByte() : 0;
-			try { Handle(peer, reader); }
-			catch (Exception ex) { GD.PushWarning($"[server] pacote invalido de {peer.Address}: {ex.Message}"); }
-			PerfEvento(comeco, tipo);
-		};
-	}
-
 	public override void _Process(double delta)
 	{
 		if (!Running) return;
-		LerARede();   // o `PollEvents`, cronometrado -- `GameServer.Perf.cs`
+		LerARede();
 
 		_accumulator += delta;
 		int tiques = 0;
@@ -4282,7 +4332,7 @@ public partial class GameServer : Node
 
 	public override void _ExitTree()
 	{
-		if (Running) _net.Stop();
+		if (Running) PararRecepcao();
 		Instance = null;
 	}
 
@@ -4318,7 +4368,7 @@ public partial class GameServer : Node
 		|| pl.CorpoAoEvoluir != 0
 		|| NaGosma(pl.Id);
 
-	private void Handle(NetPeer peer, NetPacketReader reader)
+	private void Handle(NetPeer peer, NetPacketReader reader, long recebido)
 	{
 		EspiaoDeEntrada?.Invoke(reader.RawData is { } cru
 			? cru[reader.UserDataOffset..(reader.UserDataOffset + reader.UserDataSize)]
@@ -4369,7 +4419,7 @@ public partial class GameServer : Node
 			case Protocol.C2S.CreateChar:
 				// (2026-10-23) pela porta que RESPONDE ate a excecao com uma recusa -- ver `GameServer.CriacaoRecusada.cs`
 				CriarOuRecusar(peer, reader); break;
-			case Protocol.C2S.InputState: Input(peer, reader); break;
+			case Protocol.C2S.InputState: Input(peer, reader, recebido); break;
 			case Protocol.C2S.Activity:
 			{
 				if (!_byPeer.TryGetValue(peer, out ServerPlayer? a)) break;
@@ -4379,7 +4429,10 @@ public partial class GameServer : Node
 			case Protocol.C2S.Action:
 			{
 				if (!_byPeer.TryGetValue(peer, out ServerPlayer? a)) break;
-				Atacar(a, (Protocol.Golpe)reader.GetByte());
+				byte pedido481 = reader.GetByte();
+				a.GolpeDesenhado = GolpeAceito481(a, (pedido481 >> 4) & 3);   // (2026-12-22, o pedido 481) o que o jogador ja esta vendo na propria tela
+				a.GolpeNoTique = _tickCount;
+				Atacar(a, (Protocol.Golpe)(pedido481 & 1));
 				break;
 			}
 			case Protocol.C2S.Guard:
@@ -4452,6 +4505,9 @@ public partial class GameServer : Node
 				break;
 			}
 
+			case Protocol.C2S.VisorScouter:
+				if (_byPeer.TryGetValue(peer, out ServerPlayer? leitor)) ReceberVisorScouter(leitor, reader);
+				break;
 			case Protocol.C2S.Verbo:
 			{
 				string cmd = reader.GetString(24);
@@ -4759,7 +4815,8 @@ public partial class GameServer : Node
 			{
 				Ocupado = c != null,
 				Nome = c?.Nome ?? "", Raca = c?.Raca ?? "", Classe = c?.Ficha.Class ?? "",
-				Genero = c?.Genero ?? "Male", Idade = c?.Idade ?? 0, BP = c?.Ficha.BP ?? 0,
+				Genero = c?.Genero ?? "Male", Idade = IdadeNaPorta(acc, i), BP = c?.Ficha.BP ?? 0,
+				Tamanho = Tamanhos.Da(c?.Porte), Bebe = c is { BebeRestanteS: > 0 },
 				Visual = c?.Visual ?? new Jandirus.Core.Appearance.Appearance(),
 				// (v0.3.0) A RACA SORTEADA DA VAGA VAZIA (o modo de racas aleatorias) -- ver `GameServer.ModoDeRacas.cs`.
 				RacaSorteada = c == null ? acc.Sorteios[i]?.Raca ?? "" : "",
@@ -5029,6 +5086,8 @@ public partial class GameServer : Node
 		// (v0.3.0) NO MODO DE RACAS ALEATORIAS a ficha nasce com a raca SORTEADA da vaga, diga o cliente o que disser. Antes
 		// da conferencia de proposito: a idade e o genero se ajustam a raca que vale. Ver `GameServer.ModoDeRacas.cs`.
 		else AplicarOSorteio(acc, slot, ficha);
+		// (2026-12-23, o pedido 482) O MAKYO NAO ESCOLHE TAMANHO: a tela nem pergunta, e aqui ele e Small diga o cliente o que disser
+		if (!CharacterDraft.EscolheTamanho(ficha.Race)) ficha.Porte = "Small";
 
 		string motivo = ValidarFicha(ficha, doBebe: bebe != null);
 		if (motivo.Length > 0) { Recusar(peer, motivo); GD.Print($"[server] ficha recusada: {motivo}"); return; }
@@ -5092,9 +5151,10 @@ public partial class GameServer : Node
 		// quem ainda chega com a lista do tamanho errado (o filho, que herda a classe dos pais, ou um
 		// cliente antigo) tem a lista casada pelo DEGRAU, e o que falta vira o padrao do original.
 		if (Jandirus.Core.Races.FormasDeFrost.EhFrost(ficha.Race))
-			visual.FormasDeFrost = Jandirus.Core.Races.FormasDeFrost.Sanear(lutador.Class, visual.FormasDeFrost);
+			visual.TrocarFormasFrost466(Jandirus.Core.Races.FormasDeFrost.Sanear(lutador.Class, visual.FormasDeFrost));
 		else
 			visual.FormasDeFrost.Clear();
+		visual.SanearCoresFrost466(ficha.Race);
 
 		long nasceuEm = NowMs();
 		var novo = new CharacterSave
@@ -5273,8 +5333,9 @@ public partial class GameServer : Node
 		// (2026-10-21) A COMPRA ANTIGA da One Hundred e da One Training somava potencial oculto. Devolve o marco
 		// e o que ela somou, DEPOIS do `Reconciliar` (a razao garantida entra no registro e o `Desfazer` a tira)
 		// e ANTES dos efeitos, que senao reaplicariam o buff de uma skill que o livro ja nao tem.
-		if (_skills != null && pl.Livro != null)
-			pl.ComprasAntigasDevolvidas = Jandirus.Core.Skills.GanhoNaCompra.ReembolsarVersaoAntiga(pl.Ficha, pl.Livro, _skills);
+		var livroNaEntrada = pl.Livro;
+		if (_skills != null && livroNaEntrada != null)
+			pl.ComprasAntigasDevolvidas = Jandirus.Core.Skills.GanhoNaCompra.ReembolsarVersaoAntiga(pl.Ficha, livroNaEntrada, _skills);
 
 		// O `skillpointMod` DA RACA, pro limiar dos marcos do BP -- ver `ConferirMarcosDoBp`. Aqui e nao dentro
 		// do `PrepararSkills` porque ele e estatico e quem tem o catalogo de racas e a instancia.
@@ -5765,6 +5826,8 @@ public partial class GameServer : Node
 		// disso era invisivel pra quem estava olhando. Custa oito bytes uma vez por login.
 		w.Put(SeedDoUniverso);
 		peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+		pl.BuscaEnviada452 = null;
+		EnviarBusca452(pl);
 
 		// A HORA DO MUNDO LOGO NO LOGIN, e nao no primeiro tique de sincronia: o cliente monta a
 		// cena com a luz da hora que ele conhece, e sem isto ele desenharia o primeiro quadro no
@@ -5926,7 +5989,7 @@ public partial class GameServer : Node
 		// no mundo ja fundido -- a fusao e desfeita antes do save.)
 		// CORTADO NO TETO COM QUE O CLIENTE LE (2026-10-19): acima dele o leitor devolve VAZIO, e nao o comeco do nome. Ver
 		// `Protocol.MaxNomeNoFio`.
-		w.Put(Protocol.NomeNoFio(NomeVisivel(p)));
+		w.Put(Protocol.NomeNoFio(p.NomeNaTela));   // (2026-12-24, o pedido 484) o de cima da cabeca, sem a graca do `NomeVisto`
 		// A RACA E O GENERO TAMBEM PASSAM PELO DISFARCE (lote G12): o corpo desenhado sai da raca. (2026-10-18) E pelo corpo que o Neo
 		// Tuffle veste -- o mesmo funil, `DisfarceDe`.
 		w.Put(DisfarceDe(p)?.Raca ?? p.Race);
@@ -5934,7 +5997,8 @@ public partial class GameServer : Node
 		// A APARENCIA QUE O MUNDO VE, e nao a do save -- gemea da linha do nome logo acima, e pelo
 		// mesmo motivo. Ver `ServerPlayer.LookDeFusao`: a roupa e o cabelo da fusao NAO podem
 		// encostar em `pl.Visual`, que vai pro disco a cada 2 minutos.
-		w.PutAppearance(VisualVisivel(p));
+		var visual480 = VisualVisivel(p);
+		w.PutAppearance(visual480);
 
 		// ============================ E O TIPO DE FUSAO DESTE CORPO (0 = nenhuma) ============================
 		// Um byte, ao lado da aparencia, porque ele e um fato do CORPO e nao da forma -- exatamente
@@ -5965,9 +6029,10 @@ public partial class GameServer : Node
 		// pros dois corpos que ele atendia. Ver o campo.
 		if (LookSemTipoDeFusaoDeTeste && p is { Peer: null, Cerebro: not null, Papel: null }) return w;
 
-		w.Put((byte)(p.LookDeFusao != null && FusaoDe(p.Id) is { } fus
-			? (byte)fus.Tipo
-			: 0));
+		// (2026-12-23, o pedido 482) OS BITS 2 E 3 DO MESMO BYTE SAO O TAMANHO ESCOLHIDO NA CRIACAO (zero = Medium): os dois bytes de marcas
+		// la embaixo tem um bit livre so.
+		w.Put((byte)((p.LookDeFusao != null && FusaoDe(p.DonoDoCorpoLargado != 0 ? p.DonoDoCorpoLargado : p.Id) is { } fus ? (byte)fus.Tipo : 0)
+					 | (int)TamanhoNaTela(p) << Protocol.BitDoTamanhoNoLook));
 
 		// ============================ E AS MARCAS DO CORPO (2026-10-13) ============================
 		// Um byte de bits, ao lado do tipo de fusao e pelo mesmo motivo: um fato do CORPO que o desenho precisa e que
@@ -6010,11 +6075,28 @@ public partial class GameServer : Node
 					 // (2026-11-05, o pedido 230i) O BIT 3 E O CORPO 20% MAIOR do molde (o Recoome) -- `MoldeDeNpc.Corpulento`
 					 | (p.Papel?.Molde is { Corpulento: true } ? 8 : 0)
 					 // (2026-12-02, o pedido 281) O BIT 4 E O CABELO BRANCO de quem passou do auge da raca, vivo ou morto
-					 // (`Appearance.CabeloDeVelho`). So no corpo proprio: fundido ou disfarcado, o mundo ve outro. O NPC sai pela idade do
+					 // (`Appearance.CabeloDeVelho`). Fundido ou dentro de outro corpo, o mundo ve outro. O NPC sai pela idade do
 					 // molde (`GameServer.Npc.cs`), que nunca passa do auge; o clone e o reflexo, pela idade copiada do dono.
-					 | (corpoProprio && Jandirus.Core.Races.Envelhecimento.PassouDoAuge(p.Ficha.Race, p.Idade) ? 16 : 0)));
+					 // (2026-12-23, o pedido 482) A lembranca de um jogador, pela idade dele, e quem imita, pela do rosto imitado.
+					 | (p.LookDeFusao == null && p.CorpoDaPosse == null && Jandirus.Core.Races.Envelhecimento.PassouDoAuge(
+						 p.Disfarce?.Raca ?? p.Ficha.Race, p.IdadeDoRosto ?? p.Idade + (p.Disfarce?.DiferencaDeIdade ?? 0)) ? 16 : 0)
+					 // (2026-12-22, o pedido 481) O BIT 5 E O CORPO DE JOVEM, pela raca e pela idade do corpo que o mundo ve.
+					 | (JovemNaTela(p) && !EhBebe(p) ? 32 : 0)
+					 // (2026-12-23, o pedido 481) O BIT 6 E A FOLHA NOVA DO FREEZA DE SAGA, lida da aparencia que o mundo ve: ela segue com o
+					 // cadaver e com quem o imita. Ver `Appearance.Freeza480`.
+					 | (visual480.Freeza480 ? 64 : 0)));
 		return w;
 	}
+
+	/// <summary>
+	/// (2026-12-22, o pedido 481) O CORPO QUE O MUNDO VE E DE JOVEM? A raca e a idade sao as do rosto desenhado: a do imitado, a do hospede do
+	/// Neo Tuffle, a da lembranca erguida na mente. A fusao anda no corpo de quem a controla.
+	/// </summary>
+	private static bool JovemNaTela(ServerPlayer p, int? idade = null) =>
+		Jandirus.Core.Races.Envelhecimento.CorpoJovem(DisfarceDe(p)?.Raca ?? p.Race,
+			p.IdadeDoRosto ?? (idade ?? p.Idade) + (DisfarceDe(p)?.DiferencaDeIdade ?? 0));
+
+
 
 	/// <summary>
 	/// O POTENCIAL DESPERTO APARECE NA PELE DESTE CORPO? -- os tres fatos que o `Catalogo.PotencialMarcaAPele` pede,
@@ -6244,6 +6326,9 @@ public partial class GameServer : Node
 	///
 	/// O campo `CharacterSave.Porte` existe pra MOSTRAR a escolha e pra um recalculo futuro saber
 	/// de onde partir, e nao pra ser reaplicado.
+	///
+	/// (2026-12-23, o pedido 482) Quando o corpo esta noutro tamanho (a crianca, a forma inchada), quem troca o ajuste e o `Statify`, sem tocar
+	/// nos mods. Ver `Fighter.tamanhoDeAgora`.
 	/// ==========================================================================================
 	/// </summary>
 	private static void AplicarPorte(Fighter f, string porte)
@@ -6255,9 +6340,10 @@ public partial class GameServer : Node
 		f.physdefMod *= a.PhysDef;
 		f.kidefMod = f.kidefMod * a.KiDef + a.KiDefSoma;
 		f.kiregenMod += a.KiRegenSoma;
+		f.tamanhoNosMods = Tamanhos.Da(porte);
 	}
 
-	private void Input(NetPeer peer, NetPacketReader reader)
+	private void Input(NetPeer peer, NetPacketReader reader, long recebido)
 	{
 		if (!_byPeer.TryGetValue(peer, out ServerPlayer? pl)) return;
 
@@ -6266,7 +6352,7 @@ public partial class GameServer : Node
 		Vec2 claimed = reader.GetVec();
 		byte flags = reader.GetByte();
 
-		AplicarInput(pl, seq, tempoMs, claimed, flags);
+		AplicarInput(pl, seq, tempoMs, claimed, flags, recebido);
 	}
 
 	/// <summary>
@@ -6274,16 +6360,18 @@ public partial class GameServer : Node
 	/// pacote) pra bancada `--arranqueteste` poder mandar "pacotes" a um corpo forjado sem `NetPeer`:
 	/// foi o unico jeito de reproduzir o arranque desfeito pelos inputs que ja estavam no cabo.
 	/// </summary>
-	internal void AplicarInput(ServerPlayer pl, uint seq, uint tempoMs, Vec2 claimed, byte flags)
+	internal void AplicarInput(ServerPlayer pl, uint seq, uint tempoMs, Vec2 claimed, byte flags, long recebido = 0)
 	{
-		// PACOTE OBSOLETO: foi montado antes do ultimo teleporte, entao a posicao que ele afirma
-		// e de outra vida. Nao valida, nao grava, nao corrige -- so mantem o relogio do dt em dia
-		// (senao o proximo pacote legitimo chega com um dt gigante e vira violacao sozinho).
-		if (seq <= pl.SeqDoTeleporte)
-		{
-			pl.LastInputMs = NowMs();
-			return;
-		}
+		// (2026-12-19, o pedido 451) O estado confiavel enviado antes de C pode cruzar o sequenciado.
+		// Um passo velho nao volta o corpo, nem consome o tempo do proximo. O teleporte ja zerou o credito.
+		if (seq <= pl.SeqDoTeleporte || seq <= pl.SeqInput) { _atrasados451++; return; }
+		uint anterior = pl.SeqInput;
+		long now = NowMs();
+		long espera = recebido == 0 ? 0 : (long)System.Diagnostics.Stopwatch.GetElapsedTime(recebido).TotalMilliseconds;
+		_piorEspera451 = Math.Max(_piorEspera451, espera);
+		// O carimbo e monotono, local ao servidor. Convertemos so a idade para a base de tempo de dash, voo e troca de zona.
+		// Se o evento precede um desses marcos, nao pode repor o tempo que o salto acabou de zerar.
+		long instante = Math.Clamp(now - espera, Math.Min(pl.LastInputMs, now), now);
 		pl.SeqInput = seq;
 
 		// ============================ A HORA EM QUE A POSICAO VALIA ============================
@@ -6398,7 +6486,7 @@ public partial class GameServer : Node
 		bool soRasteja = SoAGravidadeSegura(pl);
 		if (Assiste422(pl) || !PodeMexerOCorpo(pl, rastejando: soRasteja) || SemAsRedeas(pl))
 		{
-			pl.LastInputMs = NowMs();
+			pl.LastInputMs = instante;
 
 			// ============================ QUEM DIRIGE ESCREVE O `Moving` ============================
 			// Nos outros casos desta porta o corpo esta MESMO parado, e zerar aqui e o certo. Com a
@@ -6425,9 +6513,8 @@ public partial class GameServer : Node
 
 		// O DT E DO SERVIDOR. Se o cliente pudesse dizer quanto tempo passou, "passou 1
 		// minuto" viraria teleporte com validacao aprovando.
-		long now = NowMs();
-		float dt = MathF.Max(0f, (now - pl.LastInputMs) / 1000f);
-		pl.LastInputMs = now;
+		float dt = MathF.Max(0f, (instante - pl.LastInputMs) / 1000f);
+		pl.LastInputMs = instante;
 
 		// CORRER E CONCEDIDO, NAO DECLARADO. O cliente PEDE; quem decide e este metodo, e ele
 		// COBRA por segundo de corrida. Sem isto, o bit de "correndo" seria 60% de velocidade
@@ -6518,14 +6605,15 @@ public partial class GameServer : Node
 		// ======================================================================================
 		// (2026-12-18, o pedido 447) O pacote ja traz a posicao na margem de chegada. O passo ainda paga a distancia real.
 		bool planeta447 = mapa != null && Espaco.EhPlaneta(pl.Zone);
-		if (MoveRules.ValidateStep(pl.Pos, claimed, dt, pl.SpeedStat, mapa, ref pl.OrcamentoPx, out Vec2 ok, correndo,
+		if (MoveRules.ValidateStep(pl.Pos, claimed, dt, pl.SpeedStat, mapa, ref pl.OrcamentoPx, out Vec2 ok, out var recusa, correndo,
 								   Voo.ModoNaAltura(pl.Altitude, ModoDeTravessiaDe(pl)), planeta: planeta447))
 		{
 			pl.Pos = ok;
 		}
 		else
 		{
-			bool esperada = now < pl.CorrecaoEsperadaAte;
+			bool esperada = instante < pl.CorrecaoEsperadaAte;
+			Vec2 origem = pl.Pos;
 
 			// ============================ O PACOTE EM VOO NAO DESFAZ O SALTO ============================
 			// Todo salto de posicao (arranque, Zanzoken, pouso) abre uma janela de
@@ -6550,12 +6638,24 @@ public partial class GameServer : Node
 			// de colisao e de velocidade. Se este aviso aparecer, o cliente esta sendo puxado de
 			// volta -- e e exatamente isso que o jogador sente como o personagem tremendo.
 			// (A do dash e a excecao: o servidor moveu o personagem de proposito.)
-			if (!esperada && pl.Corrections % 30 == 1)
-				GD.PushWarning($"[server] {pl.Name}: {pl.Corrections} correcoes de movimento (dt={dt:0.000}s)");
+			// (2026-12-19, o pedido 451) A mesma amostragem de antes, agora distinguindo espera local, lacunas e colisao.
+			if (!esperada)
+			{
+				if (recusa == MoveRules.Recusa.Velocidade) _velocidade451++; else _mapa451++;
+				if (pl.Corrections % 30 == 1)
+				{
+					float Distancia(Vec2 p) => Vec2.Distance(origem, planeta447 ? MoveRules.Perto447(mapa!, origem, p) : p);
+					GD.PushWarning($"[server] {pl.Name}: {pl.Corrections} correcoes de movimento (dt={dt:0.000}s)"
+						+ $" {PerfHora()} motivo={recusa} seq={seq} lacuna={seq - anterior - 1} fila={espera}ms"
+						+ $" pedido={Distancia(claimed):0.0}px aplicado={Distancia(pl.Pos):0.0}px velocidade={MoveRules.SpeedPx(pl.SpeedStat, correndo):0.0}px/s");
+				}
+			}
 
 			var w = Protocol.Begin(Protocol.S2C.Correction);
 			w.Put(pl.SeqInput);
 			w.PutVec(pl.Pos);
+			// (2026-12-19, o pedido 451) Cauda opcional, ausente em deslocamentos impostos e colisoes.
+			if (!esperada && recusa == MoveRules.Recusa.Velocidade && !soRasteja && !pl.Ficha.KO) w.Put((byte)1);
 			pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 		}
 
@@ -7001,6 +7101,7 @@ public partial class GameServer : Node
 		// minutos, e vencer 200 ms depois e invisivel. Ver `GameServer.Pecas.cs`.
 		if (++_tickCount % TicksPorFicha == 0)
 			{ TickFichas(); TickDosNiveis(); TickDasFeridas(); TickDasAureolas(); TickDosCadaveres(); TickDasPecas(); TickDoEfetorG11(); }
+		if (_tickCount % (TicksPorSegundo / 3) == 0) TickDoVisorScouter();   // (2026-12-20, o pedido 476) ate 3 Hz
 		if (_tickCount % TicksEntreFatos == 0) TickDosFatos();   // OS FATOS (o que decide que verbs existem pra cada um: convite na mesa, aluno, dominio...) se LEEM a 5 Hz e so saem quando mudam -- ver `GameServer.Fatos.cs`
 		PerfMarcar(BlocoDoTique.Fichas);
 		// O EMBATE ANDA NO TIQUE CHEIO: os corpos se cruzam a cada 260 ms e as letras tem prazo de
@@ -7058,7 +7159,7 @@ public partial class GameServer : Node
 			if (_tickCount % TicksPorSegundo == 0) TickDoCampeaoDoWipe();   // (2026-10-26) O CAMPEAO DO MUNDO ANTERIOR: os 50%, a volta do reinicio e o derrotado que sai -- ver `GameServer.CampeaoDoWipe.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDosViloes();     // OS VILOES AVULSOS (item 12 do playtest de 2026-10-10): o relogio de cada planeta com gente, e o prazo de quem esta de pe -- ver `GameServer.Viloes.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDosAnimais();    // OS ANIMAIS (dono, 2026-10-10): a fauna de cada planeta com gente -- quem nasce, quem some, a forca fixa e as carcacas. Ver `GameServer.Animais.cs`
-			if (_tickCount % TicksPorSegundo == 0) TickDosSentidos();   // OS SENTIDOS (a aba Sense/Scan) ANDAM A 1 Hz: a lista de quem eu sinto so muda quando alguem anda um tile, e so sai quando muda -- ver `GameServer.Sentidos.cs`
+			TickDosSentidos();   // Aba Sense e nivel da Transmissao, a 1 Hz.
 			if (_tickCount % TicksPorSegundo == 0) TickDosServicosDoAlem();   // (2026-10-19) OS SERVICOS DO OUTRO MUNDO a 1 Hz: o prazo, o segundo de meditacao ou treino no lugar certo e o cartao da aba World -- ver `GameServer.ServicosDoAlem.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDosAlunos();     // O DIARIO DO DISCIPULADO (a aba Alunos/Mestre): a fotografia do progresso de cada aluno que esta no mundo, e o disco quando ela muda -- ver `GameServer.Alunos.cs`
 			if (_tickCount % TicksPorSegundo == 0) TickDasIlhas();          // (2026-10-15) AS ILHAS DO OUTRO MUNDO puxam 10x: quem pisa numa (ou sai dela) ganha a gravidade do lugar -- ver `GameServer.GravidadeDoChao.cs`
@@ -7195,6 +7296,8 @@ public partial class GameServer : Node
 			// A ARMADURA NO CORPO, lida da roupa a cada tique: e o que faz vestir, tirar e ser despido caido valerem
 			// na hora, sem um "ligou e esqueceu de desligar" por porta. Ver `VesteArmadura`.
 			pl.Ficha.armadura = VesteArmadura(pl);
+
+			AfirmarOTamanho(pl);   // (2026-12-23, o pedido 482) crianca, forma inchada ou o da criacao -- antes do `Statify` do tique
 
 			pl.Ficha.Tick(agoraMs: NowMs());
 
@@ -7477,6 +7580,7 @@ public partial class GameServer : Node
 
 		ZoneList(pl.Zone.Hash).Remove(pl);
 		pl.Zone = destino;
+		pl.UltimaLeituraScouter = null;   // reenviar mesmo se a viagem de ida e volta coube no mesmo tique do visor
 		pl.Pos = spawn;
 		ZoneList(destino.Hash).Add(pl);
 
@@ -7669,6 +7773,52 @@ public partial class GameServer : Node
 	/// </summary>
 	internal static bool PilotoNaPoseDeVooDeTeste;
 
+	/// <summary>
+	/// DEFEITO INJETADO (`--kbteste`, o pedido 481): o desmaiado atravessa o arremesso inteiro no quadro de nocaute, e o acordado em pe -- o jogo
+	/// de antes de 2026-12-22. Falso em jogo, sempre.
+	/// </summary>
+	internal static bool KoNoArremessoDeTeste;
+
+	/// <summary>
+	/// (2026-12-22, o pedido 481) O GOLPE DESENHADO DESTE RELATO: o que o jogador mandou na tecla, ou um sorteio por tique pra quem o servidor
+	/// golpeia (NPC, tecnica). Um golpe que pega tres corpos no mesmo tique e um golpe so. O acaso daqui nao gasta o do combate (`_rng`).
+	/// </summary>
+	private byte GolpeDesenhadoDe(ServerPlayer a)
+	{
+		if (a.GolpeNoTique != _tickCount)
+		{
+			a.GolpeNoTique = _tickCount;
+			a.GolpeDesenhado = Protocol.ProximoGolpe(a.GolpeDesenhado, a.Combate is { } c ? Feridas.De(c.Corpo).Amputados : default);
+		}
+		return a.GolpeDesenhado;
+	}
+
+	/// <summary>
+	/// (2026-12-23, o pedido 481) O golpe que veio na tecla, conferido: ele vai pra todas as telas, e quem perdeu a perna nao chuta com ela. A
+	/// repeticao nao se confere -- o ultimo golpe que cada ponta conhece pode ser outro sem ninguem ter mentido.
+	/// </summary>
+	private static byte GolpeAceito481(ServerPlayer a, int golpe)
+	{
+		var faltam = a.Combate is { } c ? Feridas.De(c.Corpo).Amputados : default;
+		return (faltam & Protocol.MembroDoGolpe(golpe)) == 0 || GolpeSemConferirDeTeste ? (byte)golpe : Protocol.ProximoGolpe(golpe, faltam);
+	}
+
+	/// <summary>
+	/// (2026-12-23, o pedido 481) CONTA PRA ZONA QUAL GOLPE ESTE CORPO ESTA DANDO quando nao ha relato de acerto nem de erro: sem o numero cada
+	/// tela repetia o ultimo que conhecia, e nenhuma via o mesmo.
+	/// </summary>
+	private void AnunciarGolpeDesenhado481(ServerPlayer p)
+	{
+		if (!GolpeMudoDeTeste) AnunciarGesto(p, (Protocol.GestoDoCorpo)((byte)Protocol.GestoDoCorpo.Golpe + GolpeDesenhadoDe(p)));
+	}
+
+	/// <summary>
+	/// DEFEITOS INJETADOS (`--telas481`): o golpe cortado pelo arremesso volta no pouso; a tecnica dada depois do pouso herda o golpe cortado; o
+	/// golpe da tecla vale sem conferir o membro; o vislumbre e o saco nao contam o golpe; e o Freeza de saga nasce sem a marca da folha nova.
+	/// Falsos em jogo, sempre.
+	/// </summary>
+	internal static bool GolpeVoltaNoPousoDeTeste, TecnicaHerdaOCortadoDeTeste, GolpeSemConferirDeTeste, GolpeMudoDeTeste, FreezaSemMarcaDeTeste;
+
 	private EntityState EstadoDe(ServerPlayer pl, long agora)
 	{
 		// O CANAL E PERGUNTADO UMA VEZ SO, e as duas leituras abaixo (a pose e o byte do canal) saem
@@ -7695,7 +7845,7 @@ public partial class GameServer : Node
 				? (sbyte)Math.Clamp(_relogioDoSnapshot - pl.PosMs, sbyte.MinValue, EntityState.IdadeSaturada)
 				: (sbyte)0,
 			// DE PE, e pra onde olha; DEITADO, e pra onde a cabeca aponta. Mesmo campo.
-			Facing = (byte)(pl.Deitado ? pl.DirecaoDeitado : pl.Facing),
+			Facing = (byte)(pl.Deitado || pl.LevadoPeloGolpe ? pl.DirecaoDeitado : pl.Facing),
 			Moving = pl.Moving,
 			Pose = PoseNoSnapshot(pl, agora, canal),   // (2026-10-18) ao leme, parado ou meditando -- ver `PoseNoSnapshot`
 			// A VIDA NAO VAI MAIS NO SNAPSHOT, e a linha nao voltou junto com o resto do arquivo: o dono
@@ -7704,7 +7854,7 @@ public partial class GameServer : Node
 			// SUA, pelo `MandarFicha`, e ela nao passa por aqui.
 			Rabo = pl.TemRaboAgora(),
 			Oculto = EstaOculto(pl.Id),
-			Deitado = pl.Deitado,
+			Deitado = pl.Deitado || pl.LevadoPeloGolpe,
 			// CORRER E DADO, NAO DEDUCAO. O cliente media a velocidade entre snapshots e comparava com
 			// a velocidade BASE do jogo -- entao quem tinha velocidade alta deixava rastro de corrida
 			// ANDANDO. Ver `EntityState.Correndo`.
@@ -7817,8 +7967,7 @@ public partial class GameServer : Node
 	/// O NOME QUE O MUNDO LE: o da fusao enquanto ela dura, o do personagem no resto do tempo.
 	/// Ver <see cref="ServerPlayer.NomeDeFusao"/> pra saber por que os dois nao sao o mesmo campo.
 	/// </summary>
-	private static string NomeVisivel(ServerPlayer p) =>
-		p.NomeDeFusao.Length > 0 ? p.NomeDeFusao : DisfarceDe(p)?.Nome ?? p.Name;
+	private static string NomeVisivel(ServerPlayer p) => p.NomeVisto;   // (2026-12-24, o pedido 484) a conta mora no corpo
 
 	/// <summary>
 	/// A APARENCIA QUE O MUNDO VE: a da fusao enquanto ela dura, a do personagem no resto do tempo.

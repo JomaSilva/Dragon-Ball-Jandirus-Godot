@@ -285,7 +285,7 @@ public sealed partial class GameServer
 		SalvarMundo412();
 	}
 
-	private void VitoriaLiga412(ServerPlayer p, string nome, string escola)
+	private void VitoriaLiga412(ServerPlayer p, string nome, string escola, string? quem = null)
 	{
 		var d = ArtesDoMundo412;
 		if (!d.Placar.TryGetValue(p.Assinatura, out var palmares)) d.Placar[p.Assinatura] = palmares = new();
@@ -298,13 +298,14 @@ public sealed partial class GameServer
 		if (d.Historico.Count > 256) d.Historico.RemoveAt(0);
 		ProvaDeFaixa412(p);
 		if (estreia) Premiar412(p, "campeao");
-		Anunciar412($"Campeão da liga · {p.Name} · {nome}");
+		Anunciar412($"Campeão da liga · {quem ?? p.NomeVisto} · {nome}");
 	}
 
-	private void CampeaoClassico412(ServerPlayer p, string nome)
+	/// <summary>(2026-12-24, o pedido 484) <paramref name="quem"/> e o nome dele na chave: o jornal conta o campeao que o chat acabou de anunciar.</summary>
+	private void CampeaoClassico412(ServerPlayer p, string nome, string quem)
 	{
 		if (!_aberto412 || _limpezaEmCurso || !EhJogador(p)) return;
-		VitoriaLiga412(p, nome, "");
+		VitoriaLiga412(p, nome, "", quem);
 		SalvarMundo412();
 	}
 
@@ -377,10 +378,10 @@ public sealed partial class GameServer
 			t.Linha(l.EmCampo ? "Combate em curso" : "Inscrições abertas");
 			foreach (var c in l.Lista)
 			{
-				if (c.Fora) t.Linha($"Eliminado · {c.Corpo.Name}");
-				else if (l.Regra == Modalidade412.Planetas) t.Linha($"{c.Corpo.Name} representa {c.Zona.Name}");
-				else if (l.Regra == Modalidade412.Racial) t.Linha($"{c.Corpo.Name} · raça {c.Raca}");
-				else t.Linha(l.Tamanho > 1 ? $"Lado {c.Lado} · {c.Corpo.Name}" : c.Corpo.Name);
+				if (c.Fora) t.Linha($"Eliminado · {c.Corpo.NomeVisto}");
+				else if (l.Regra == Modalidade412.Planetas) t.Linha($"{c.Corpo.NomeVisto} representa {c.Zona.Name}");
+				else if (l.Regra == Modalidade412.Racial) t.Linha($"{c.Corpo.NomeVisto} · raça {c.Raca}");
+				else t.Linha(l.Tamanho > 1 ? $"Lado {c.Lado} · {c.Corpo.NomeVisto}" : c.Corpo.NomeVisto);
 			}
 			if (l.Procurar(p) != null)
 			{

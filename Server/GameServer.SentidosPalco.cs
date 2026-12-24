@@ -15,7 +15,7 @@ public partial class GameServer
 	private double _bpAntesDoPalcoSN = -1;
 
 	/// <summary>
-	/// OS CORPOS DO PALCO, a leste do jogador e todos CONHECIDOS dele (a aba escreve o nome de quem se conhece): o Abaixo (60 milhoes) e o
+	/// OS CORPOS DO PALCO, perto do jogador e todos CONHECIDOS dele (a aba escreve o nome de quem se conhece): o Abaixo (60 milhoes) e o
 	/// Acima (160 milhoes) pro teto do scouter; o Dourado (Golden Apple) e um Supremo Kaioh NPC pro ki divino; e um corpo por nivel do Sense
 	/// -- o Vizinho (4 tiles), o NaRegiao (40), o NoPlaneta (120), o NoEspaco (no sistema da Terra) e o EmNamek. Falso sem jogador.
 	/// </summary>
@@ -29,13 +29,14 @@ public partial class GameServer
 			return o;
 		}
 		Conhecido(StCorpo("Abaixo", Em(c, 3, -2), 60_000_000));
-		Conhecido(StCorpo("Acima", Em(c, 5, -2), 160_000_000));
+		Conhecido(StCorpo("Acima", Em(c, -2, -2), 160_000_000));
 		Conhecido(StCorpo("Dourado", Em(c, 7, -2), 20_000)).Ficha.Class = Jandirus.Core.Forms.DespertarDivino.ClasseDeKiDivino;
 		if (_moldes?.Todos.FirstOrDefault(m => m.Id == "supremo_kaioh") is { } mk)
 		{
 			ServerPlayer k = StCorpo("Kaioh", Em(c, 9, -2), 20_000);
 			k.Papel = new PapelDeNpc(mk, 3);
 			k.Conta = "";
+			TrocarAparencias(k);
 		}
 		Conhecido(StCorpo("Vizinho", Em(c, 4, 2), 9_000));
 		Conhecido(StCorpo("NaRegiao", Em(c, 40, 0), 9_000));
@@ -47,7 +48,20 @@ public partial class GameServer
 		noEspaco.Pos = terra.Pos + new Vec2((float)terra.Raio * 2, 0);
 		ZoneList(noEspaco.Zone.Hash).Add(noEspaco);
 		Conhecido(StCorpoEm("EmNamek", "Namek", 9_000));
+		// (2026-12-20, o pedido 476) Corpos de verdade para medir o ponto da seta com a camera e a posicao interpolada.
+		foreach (ServerPlayer o in ZoneList(eu.Zone.Hash).ToArray())
+			if (o.Name is "Abaixo" or "Acima" or "Vizinho" or "Dourado" or "NaRegiao" or "NoPlaneta") TrocarAparencias(o);
+		if (_moldes?.Get("animal_galinha") is { } galinha)
+			NascerAnimal(galinha, eu.Zone, Em(c, -3, 0), 476);
 		return true;
+	}
+
+	internal void PalcoSN_Aproximar476(int eu, int id, bool perto, bool acima = false)
+	{
+		if (!_players.TryGetValue(eu, out var pl) || !_players.TryGetValue(id, out var alvo) || alvo.Name != "NaRegiao") return;
+		alvo.Pos = perto ? Em(pl.Pos, 1, 2) : Em(pl.Pos, 40, 0);
+		alvo.Ficha.BP = acima ? 160_000_000 : perto ? 48_000 : 9_000;
+		alvo.Ficha.PowerLevel();
 	}
 
 	/// <summary>Liga ou desliga o scouter do jogador -- o bit `Poder.Scouter`, como o equipar o acende.</summary>

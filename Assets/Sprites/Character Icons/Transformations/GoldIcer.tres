@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=127 format=3]
+[gd_resource type="SpriteFrames" load_steps=128 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Transformations/GoldIcer.png" id="1_atlas"]
 
@@ -502,6 +502,10 @@ region = Rect2(192, 360, 32, 40)
 atlas = ExtResource("1_atlas")
 region = Rect2(224, 360, 32, 40)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_125"]
+atlas = ExtResource("1_atlas")
+region = Rect2(256, 360, 32, 40)
+
 [resource]
 animations = [{
 "frames": [{
@@ -1004,7 +1008,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_115")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -1062,5 +1066,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"kb",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_125")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

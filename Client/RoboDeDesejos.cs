@@ -81,6 +81,7 @@ public partial class RoboDeDesejos : Node
 	private void Fim()
 	{
 		_acabou = true;
+		M?.SoltarACameraDaCena(this);   // tambem se o roteiro falhar entre os dois planos do pedido 479
 		MenuDeDesejos.FicaAbertaSemDragaoDeTeste = false;
 		MenuDeDesejos.CobreOHudDeTeste = false;
 		// (o roteiro desliga os de baixo no proprio passo; aqui e pra uma excecao no meio dele nao os deixar ligados.)
@@ -134,6 +135,27 @@ public partial class RoboDeDesejos : Node
 		return img;
 	}
 
+	// (2026-12-21, o pedido 479) A primeira Super usa os 28x28 do quadro de uma estrela, sem a margem do atlas.
+	// O aumento 440/28 nao e inteiro. No centro de cada texel opaco, a foto de longe deve dar a cor dele,
+	// inclusive a sombra, o reflexo e a estrela. A medida parte do centro que o servidor mandou.
+	private static int PixelsDaSuper479(World mundo, Image? foto, Vector2 centro, float raio)
+	{
+		if (foto == null || mundo.GetNodeOrNull<Sprite2D>("SuperEsferas/Super1/Disco")?.Texture is not AtlasTexture quadro
+			|| quadro.Region != new Rect2(2, 2, 28, 28) || quadro.GetImage() is not { } arte || arte.GetSize() != new Vector2I(28, 28)) return -1;
+		int acertos = 0;
+		for (int y = 0; y < 28; y++)
+		for (int x = 0; x < 28; x++)
+		{
+			Color esperado = arte.GetPixel(x, y);
+			if (esperado.A8 == 0) continue;
+			Vector2 ponto = centro + new Vector2(x - 13.5f, y - 13.5f) * (raio / 14f);
+			if (ponto.X < 0 || ponto.Y < 0 || ponto.X >= foto.GetWidth() || ponto.Y >= foto.GetHeight()) continue;
+			Color visto = foto.GetPixel((int)ponto.X, (int)ponto.Y);
+			if (Math.Abs(visto.R8 - esperado.R8) <= 2 && Math.Abs(visto.G8 - esperado.G8) <= 2 && Math.Abs(visto.B8 - esperado.B8) <= 2) acertos++;
+		}
+		return acertos;
+	}
+
 	/// <summary>
 	/// QUANTO DE UM DISCO DA FOTO E LARANJA -- a cor da Super Esfera -- e onde cai o centro da mancha. E a regua
 	/// de "ela esta DESENHADA ali": um node na arvore com a posicao certa nao e pixel na tela (ja se pagou por
@@ -156,7 +178,9 @@ public partial class RoboDeDesejos : Node
 				noDisco++;
 
 				Color c = foto.GetPixel(x, y);
-				if (!(c.R > 0.55f && c.G > 0.18f && c.G < 0.78f && c.B < 0.40f && c.R > c.G + 0.08f)) continue;
+				// (2026-12-21, o pedido 479) O aro da arte nova e #f8c800. G=200 fica um nivel acima do corte antigo.
+				bool aro = Math.Abs(c.R8 - 248) <= 2 && Math.Abs(c.G8 - 200) <= 2 && c.B8 <= 2;
+				if (!aro && !(c.R > 0.55f && c.G > 0.18f && c.G < 0.78f && c.B < 0.40f && c.R > c.G + 0.08f)) continue;
 				laranjas++;
 				somaX += x;
 				somaY += y;
@@ -178,6 +202,13 @@ public partial class RoboDeDesejos : Node
 		int eu = cli.LocalId;
 
 		srv.EmbateDeFoto_CeuLimpo(eu);
+		if (OS.GetCmdlineArgs().Contains("--super479"))
+		{
+			srv.PalcoDosDesejosDeTeste(eu);
+			yield return 1.5;
+			foreach (var passo in SuperNaTela479(cli, srv, eu)) yield return passo;
+			yield break;
+		}
 
 		// ------------------------------------------------------------ 0) um mundo SEM estatua
 		Nota("-- 0) antes do palco: um mundo sem estatua --");
@@ -515,13 +546,70 @@ public partial class RoboDeDesejos : Node
 				&& srv.CicloDasSupersAgoraDeTeste == ciclo + 1,
 				$"zeni {zeniNaTerra:N0} -> {srv.CorpoDosDesejosDeTeste(eu)?.Zeni:N0}, ciclo {ciclo} -> {srv.CicloDasSupersAgoraDeTeste}");
 
+		foreach (var passo in SuperNaTela479(cli, srv, eu)) yield return passo;
+		World mundo = M!;
+		Vec2 esfera = srv.OndeEstaASuper(1);
+		var esferaNoMundo = new Vector2(esfera.X, esfera.Y);
+		ciclo = srv.SupersNaMaoDeTeste(eu);   // ...e as sete de novo com ele, pro pedido
+		for (double t = 0; t < 3 && cli.MinhasSupers != SuperEsferas.Total; t += 0.1) yield return 0.1;
+
+		// ---- e, com a esfera na tela, o Super Shenron
+		Nota("-- 10c) o Super Shenlong, AO LADO da Super Esfera: os desejos acendem e o pedido entra --");
+		menu.Abrir();
+		menu.IrPara("World");
+		yield return 0.6;
+		// (o cartao se acha pelo metadado do titulo, como a `--diagabas` os acha.)
+		PanelContainer? cartaoDoSuper = menu.PaginaDeTeste("World") is { } abaNoEspaco
+			? Todos(abaNoEspaco).OfType<PanelContainer>().FirstOrDefault(p => p.HasMeta("titulo") && p.GetMeta("titulo").AsString() == "O pedido ao Super Shenlong")
+			: null;
+		Afirmar("no espaco o cartao do pedido e o do SUPER SHENLONG: 'Ver os desejos' continua la, e 'Derrubar a estátua' nao (nao ha estatua no espaco)",
+				cartaoDoSuper != null && BotaoDe(cartaoDoSuper, "Ver os desejos") != null && BotaoDe(cartaoDoSuper, "Derrubar a estátua") == null);
+		apertou = ApertarNaAbaWorld("Ver os desejos");
+		for (double t = 0; t < 3 && !(janela.NaTela && janela.NomeDesenhado == "SUPER SHENLONG"); t += 0.1) yield return 0.1;
+		yield return 0.4;
+		linhas = janela.LinhasDesenhadas();
+		Afirmar("(b) AO LADO de uma Super Esfera 'Ver os desejos' abre a janela do SUPER SHENLONG com os desejos ACESOS e sem a frase do portao: "
+				+ "SUPER SHENLONG atende UM desejo",
+				apertou && janela.NaTela && janela.NomeDesenhado == "SUPER SHENLONG" && janela.EtapaDeTeste == "Lista"
+				&& linhas.Exists(l => l.Id == "sdb_riqueza" && l.Pode) && linhas.Exists(l => l.Id == "sdb_supremo" && l.Pode)
+				&& !janela.EstadoDesenhado.Contains(fraseDoPortao, StringComparison.Ordinal)
+				&& janela.EstadoDesenhado.Contains("atende UM desejo", StringComparison.Ordinal),
+				$"apertou={apertou} '{janela.NomeDesenhado}' | '{janela.EstadoDesenhado}' | {string.Join(",", linhas.Select(l => l.Id + (l.Pode ? "" : "(x)")))}");
+		Fotografar("desejos-06-super-shenron");
+
+		zeniAntes = srv.CorpoDosDesejosDeTeste(eu)?.Zeni ?? -1;
+		janela.ApertarLinha("sdb_riqueza");
+		yield return 0.3;
+		janela.ApertarBotao("Pedir");
+		for (double t = 0; t < 4 && janela.NaTela; t += 0.1) yield return 0.1;
+		yield return 0.3;
+		Afirmar("RIQUEZA COLOSSAL pela janela, ao lado da esfera: +5.000.000 no servidor, as sete se consomem (o ciclo anda) e a janela fecha",
+				Math.Abs((srv.CorpoDosDesejosDeTeste(eu)?.Zeni ?? 0) - (zeniAntes + Desejos.ZeniDoSuperDesejo)) < 1
+				&& srv.CicloDasSupersAgoraDeTeste == ciclo + 1 && !janela.NaTela,
+				$"zeni {zeniAntes:N0} -> {srv.CorpoDosDesejosDeTeste(eu)?.Zeni:N0}, ciclo {ciclo} -> {srv.CicloDasSupersAgoraDeTeste}, naTela {janela.NaTela}");
+
+		// ---- AS SETE SE ESPALHARAM: a desenhada vai junto
+		for (double t = 0; t < 3 && mundo.SuperEsferasDesenhadasDeTeste().Exists(e => e.NoMundo.DistanceTo(esferaNoMundo) < 1f); t += 0.1) yield return 0.1;
+		var naTela = mundo.SuperEsferasDesenhadasDeTeste();
+		Vec2 nova = srv.OndeEstaASuper(1);
+		Afirmar("as sete se espalharam com o desejo: a esfera desenhada SOME do lugar antigo junto, e o que fica na tela e so o que o servidor "
+				+ "manda agora, nos lugares novos",
+				!naTela.Exists(e => e.NoMundo.DistanceTo(esferaNoMundo) < 1f) && (nova - esfera).Length > 1000
+				&& naTela.Count == cli.Supers.Count
+				&& naTela.All(e => { Vec2 p = srv.OndeEstaASuper(e.Numero); return e.NoMundo.DistanceTo(new Vector2(p.X, p.Y)) < 0.5f; }),
+				$"{naTela.Count} desenhada(s) de {cli.Supers.Count} na lista; a #1 foi de {esferaNoMundo} pra ({nova.X:0}, {nova.Y:0})");
+	}
+
+	// (2026-12-21, o pedido 479) O roteiro completo e a foto isolada passam pela mesma sequencia de verificacoes.
+	private IEnumerable SuperNaTela479(GameClient cli, GameServer srv, int eu)
+	{
 		// ------------------------------------------------------------ 10b) as Super Esferas na tela
 		// "faça as super esferas aparecerem" (dono, 2026-10-11). O servidor ja mandava as que estao no recorte de
 		// chunk do corpo e o cliente nao desenhava nenhuma: o jogador era mandado pra "ao lado" de uma coisa que nao
 		// existia na tela. Daqui pra baixo o robo vai ao espaco e mede o que se VE -- e so entao pede o desejo.
 		Nota("-- 10b) as SUPER ESFERAS NA TELA: longe nao ha nada; ao lado, ela esta no pixel que o servidor diz --");
 		World mundo = M!;
-		ciclo = srv.SupersNaMaoDeTeste(eu);   // as sete de novo (o defeito de cima as consumiu), nas posicoes do ciclo novo
+		int ciclo = srv.SupersNaMaoDeTeste(eu);   // as sete de novo (o defeito de cima as consumiu), nas posicoes do ciclo novo
 
 		// ATE LA PELO CAMINHO DAS OUTRAS BANCADAS: a roupa espacial entra pela mochila (um humano sufoca em 20 s no
 		// vacuo -- a `--diagnav` ja pagou por isso) e o corpo vai pelo `MoveToZone` do servidor, como na
@@ -529,7 +617,7 @@ public partial class RoboDeDesejos : Node
 		bool traje = srv.TrajeNaMochilaDeTeste(eu);
 		Vec2 esfera = srv.OndeEstaASuper(1);
 		var esferaNoMundo = new Vector2(esfera.X, esfera.Y);
-		// A UM TILE DELA, e nao em cima: "ao lado" e estar dentro do alcance (2 tiles), e e isso que se mede.
+		// A metade do alcance de invocar, fora do centro do disco.
 		Vec2 aoLadoDela = esfera + new Vec2(SuperEsferas.AlcanceDeInvocar * 0.5f, 0);
 		Vec2 longeDeTodas = srv.LongeDasSupersDeTeste(1);
 
@@ -560,7 +648,7 @@ public partial class RoboDeDesejos : Node
 		yield return 2.5;   // o corpo assenta, e a camera com ele, antes de medir pixel
 
 		float ateAEsfera = mundo.PosicaoLocal is { } corpo ? corpo.DistanceTo(esferaNoMundo) : float.MaxValue;
-		Afirmar("(montagem) agora AO LADO: no espaco, a menos de `AlcanceDeInvocar` (2 tiles) da Super Esfera 1, com as sete",
+		Afirmar("(montagem) agora AO LADO: no espaco, a menos do alcance de invocar a Super Esfera 1, com as sete",
 				Espaco.EhEspaco(cli.Zone) && ateAEsfera <= SuperEsferas.AlcanceDeInvocar && cli.MinhasSupers == SuperEsferas.Total,
 				$"zona '{cli.Zone.Name}', a {ateAEsfera:0} px da esfera (alcance {SuperEsferas.AlcanceDeInvocar:0}), supers {cli.MinhasSupers}");
 
@@ -573,17 +661,41 @@ public partial class RoboDeDesejos : Node
 				&& naTela.All(e => cli.Supers.Exists(s => s.Numero == e.Numero && s.Pos.DistanceTo(e.NoMundo) < 0.5f))
 				&& uma.Numero == 1 && uma.NoMundo.DistanceTo(esferaNoMundo) < 0.5f,
 				$"{naTela.Count} desenhada(s) de {cli.Supers.Count} na lista; a #1 em {uma.NoMundo}, servidor {esferaNoMundo}");
-		Afirmar("...com a ARTE do original e as estrelas DELA (o quadro de 1 estrela do `SuperDragonball.dmi`), do tamanho do alcance: "
-				+ "128 px de mundo de diametro, 4 tiles",
-				uma.Estrelas == 1 && Math.Abs(uma.Diametro - 2 * SuperEsferas.AlcanceDeReivindicar) < 0.5f && Math.Abs(uma.Diametro - 128f) < 0.5f,
+		Afirmar("S479. A Super de uma estrela tem 440 px de diametro no mundo e o anel marca o raio de reivindicar (220 px)",
+				uma.Estrelas == 1 && Math.Abs(uma.Diametro - 2 * SuperEsferas.AlcanceDeReivindicar) < 0.5f && Math.Abs(uma.Diametro - 440f) < 0.5f,
 				$"quadro de {uma.Estrelas} estrela(s), diametro {uma.Diametro:0.#} px");
 		Afirmar("...e a legenda diz as estrelas e o dono: '1 estrela · SUA'",
 				uma.Legenda == "1 estrela · SUA" && uma.Legenda == SuperEsferaDesenhada.Legenda(1, cli.LocalName, true), uma.Legenda);
 
+		// (2026-12-21, o pedido 479) Na camera do jogador a Super ocupa 1320 px a 3x. Medir um trecho acima da estrela.
+		float zoomDoJogo = mundo.ZoomDaCameraDeTeste;
+		Vector2 noJogo = GetViewport().GetCanvasTransform() * esferaNoMundo;
+		Image? perto479 = Fotografar("desejos-07-zoom-do-jogo");
+		var detalhe479 = LaranjaNoDisco(perto479, noJogo + Vector2.Up * (38f * zoomDoJogo), 8f * zoomDoJogo);
+		Afirmar("S479. Na camera do jogador aparece o trecho da Super acima da estrela, onde o servidor a colocou",
+				uma.NaTela.DistanceTo(noJogo) < 1.5f && GetViewport().GetVisibleRect().HasPoint(noJogo) && perto479 != null && detalhe479.Fracao > 0.75f,
+				$"zoom {zoomDoJogo}, diametro {uma.Diametro * zoomDoJogo:0} px, laranja no detalhe {detalhe479.Fracao:P0}");
+
+		// So a bancada abre a camera a 1x. O centro do disco fica 180 px a direita do meio, livre do chat e do painel do corpo.
+		void PlanoAberto479()
+		{
+			// O aviso inicial do jornal pode cobrir o quadrante inferior direito na foto isolada.
+			AvisoDoJornal.Instancia?.Esconder();
+			mundo.EnquadrarACena(this, 1, esferaNoMundo - (mundo.PosicaoLocal ?? esferaNoMundo) - new Vector2(180, 0));
+		}
+		PlanoAberto479();
+		yield return 0.5;
+		uma = mundo.SuperEsferasDesenhadasDeTeste().Find(e => e.Numero == 1);
 		Image? daEsfera = Fotografar("desejos-07-a-super-esfera");
 		float zoom = mundo.ZoomDaCameraDeTeste;
 		Vector2 pixelDoServidor = GetViewport().GetCanvasTransform() * esferaNoMundo;   // onde o servidor diz, pela camera
 		float raioNaTela = SuperEsferaDesenhada.Raio * zoom;
+		Rect2 janela479 = GetViewport().GetVisibleRect();
+		Afirmar("S479. O plano aberto mostra o disco, o halo e a legenda inteira",
+				zoom == 1f && janela479.Grow(-raioNaTela - 6).HasPoint(pixelDoServidor)
+				&& mundo.GetNodeOrNull<Label>("SuperEsferas/Super1/Legenda") is { } rotulo && rotulo.IsVisibleInTree()
+				&& janela479.Encloses(new Rect2(rotulo.GetGlobalTransformWithCanvas().Origin, rotulo.Size * zoom)),
+				$"zoom {zoom}, raio {raioNaTela}, centro {pixelDoServidor}");
 		(float laranja, Vector2 centroDaMancha) = LaranjaNoDisco(daEsfera, pixelDoServidor, raioNaTela);
 		Afirmar("...NA TELA: o node esta no pixel que a posicao do servidor da pela camera, dentro do quadro -- e na FOTO ha um disco laranja ali "
 				+ "(mais da metade do disco, com o centro da mancha no centro dele)",
@@ -662,28 +774,33 @@ public partial class RoboDeDesejos : Node
 		for (double t = 0; t < 4 && cli.SinalDourado.Length > 0; t += 0.1) yield return 0.1;
 
 		// ---- DE LONGE: fora do anel ela ja esta inteira na tela -- e dali o dragao ainda nao atende
-		// O corpo vai pra cima e pra esquerda dela, pra a bola cair embaixo e a direita do meio da tela: e o pedaco
-		// sem HUD (a caixa de fala mora embaixo a esquerda, o boneco de vida em cima a direita), e a regua de pixel
-		// mede o disco sem nada na frente.
-		Vec2 deLonge = esfera + new Vec2(-100, -40);
+		// Onze tiles deixam o corpo fora do raio de 220 por mais de meia vez o raio, sem obstruir o disco.
+		Vec2 deLonge = esfera + new Vec2(-352, 0);
 		srv.MoveToZone(eu, srv.ZonaDoEspaco, deLonge);
 		yield return 2.5;
 		for (double t = 0; t < 3 && !mundo.SuperEsferasDesenhadasDeTeste().Exists(e => e.Numero == 1); t += 0.1) yield return 0.1;
+		yield return 0.5;
+		PlanoAberto479();
 		yield return 0.5;
 		uma = mundo.SuperEsferasDesenhadasDeTeste().Find(e => e.Numero == 1);
 		float deQuantoLonge = mundo.PosicaoLocal is { } corpoLa ? corpoLa.DistanceTo(esferaNoMundo) : 0f;
 		Image? fotoDeLonge = Fotografar("desejos-08-de-longe");
 		Vector2 pixelDeLonge = GetViewport().GetCanvasTransform() * esferaNoMundo;
 		(float laranjaDeLonge, Vector2 manchaDeLonge) = LaranjaNoDisco(fotoDeLonge, pixelDeLonge, raioNaTela);
-		Afirmar("DE LONGE (a mais de 3 tiles: fora do alcance) ela esta INTEIRA na tela, no pixel que o servidor diz -- e sem nada na frente "
+		Afirmar("DE LONGE (fora do raio de reivindicar e do alcance de invocar) ela esta INTEIRA na tela, no pixel que o servidor diz -- e sem nada na frente "
 				+ "o disco e laranja em mais de 3/4, com o centro da mancha no centro dele",
-				deQuantoLonge > SuperEsferas.AlcanceDeInvocar * 1.5f && uma.Numero == 1 && uma.NaTela.DistanceTo(pixelDeLonge) < 1.5f
+				deQuantoLonge > Math.Max(SuperEsferas.AlcanceDeInvocar, SuperEsferas.AlcanceDeReivindicar) * 1.5f
+				&& uma.Numero == 1 && uma.NaTela.DistanceTo(pixelDeLonge) < 1.5f && mundo.ZoomDaCameraDeTeste == zoom
 				&& GetViewport().GetVisibleRect().Grow(-raioNaTela).HasPoint(pixelDeLonge)
 				&& fotoDeLonge != null && laranjaDeLonge > 0.75f && manchaDeLonge.DistanceTo(pixelDeLonge) < raioNaTela * 0.12f,
 				$"a {deQuantoLonge:0} px dela; node {uma.NaTela}, servidor {pixelDeLonge}; laranja em {laranjaDeLonge:P0} do disco, "
 				+ $"centro da mancha {manchaDeLonge}");
 
-		// DALI O DRAGAO AINDA NAO ATENDE: a bola esta na tela e o corpo esta FORA do anel dela -- o anel e o alcance.
+		int iguais479 = PixelsDaSuper479(mundo, fotoDeLonge, pixelDeLonge, raioNaTela);
+		Afirmar("S479. As cores dos 608 pixels opacos da primeira Super aparecem na foto sem o corpo na frente",
+				iguais479 == 608, $"{iguais479}/608");
+
+		// Dali o dragao ainda nao atende. O corpo esta alem do anel e do alcance de invocar.
 		const string recusaNoEspaco = "ao seu alcance";
 		List<string> ouvidoDeLonge = [];
 		GameServer.EscutaDeAvisos = ouvidoDeLonge;
@@ -692,7 +809,7 @@ public partial class RoboDeDesejos : Node
 		yield return 0.3;
 		GameServer.EscutaDeAvisos = null;
 		Afirmar("...e de la, FORA do anel, o pedido e recusado (\"não há Super Esfera ao seu alcance\"): as sete continuam com ele e o ciclo "
-				+ "nao anda -- DENTRO do anel ele entra (o 10c)",
+				+ "nao anda -- a um tile do centro ele entra (o 10c)",
 				ouvidoDeLonge.Exists(f => f.Contains(recusaNoEspaco, StringComparison.Ordinal))
 				&& cli.MinhasSupers == SuperEsferas.Total && srv.CicloDasSupersAgoraDeTeste == ciclo,
 				$"supers {cli.MinhasSupers}, ciclo {ciclo} -> {srv.CicloDasSupersAgoraDeTeste}, ouviu: {string.Join(" | ", ouvidoDeLonge)}");
@@ -701,6 +818,9 @@ public partial class RoboDeDesejos : Node
 		srv.MoveToZone(eu, srv.ZonaDoEspaco, aoLadoDela);
 		yield return 2.5;
 		for (double t = 0; t < 3 && !mundo.SuperEsferasDesenhadasDeTeste().Exists(e => e.Numero == 1); t += 0.1) yield return 0.1;
+
+		PlanoAberto479();
+		yield return 0.5;
 
 		// ---- DE QUEM ELA E: a posse troca de mao com alguem olhando
 		string LegendaDaUm() => mundo.SuperEsferasDesenhadasDeTeste().Find(e => e.Numero == 1).Legenda ?? "";
@@ -720,53 +840,10 @@ public partial class RoboDeDesejos : Node
 				+ "sair do lugar",
 				LegendaDaUm() == $"1 estrela · de {ladrao}" && cli.MinhasSupers == SuperEsferas.Total - 1,
 				$"legenda '{LegendaDaUm()}', placar {cli.MinhasSupers}");
-		ciclo = srv.SupersNaMaoDeTeste(eu);   // ...e as sete de novo com ele, pro pedido
-		for (double t = 0; t < 3 && cli.MinhasSupers != SuperEsferas.Total; t += 0.1) yield return 0.1;
-
-		// ---- e, com a esfera na tela, o Super Shenron
-		Nota("-- 10c) o Super Shenlong, AO LADO da Super Esfera: os desejos acendem e o pedido entra --");
-		menu.Abrir();
-		menu.IrPara("World");
-		yield return 0.6;
-		// (o cartao se acha pelo metadado do titulo, como a `--diagabas` os acha.)
-		PanelContainer? cartaoDoSuper = menu.PaginaDeTeste("World") is { } abaNoEspaco
-			? Todos(abaNoEspaco).OfType<PanelContainer>().FirstOrDefault(p => p.HasMeta("titulo") && p.GetMeta("titulo").AsString() == "O pedido ao Super Shenlong")
-			: null;
-		Afirmar("no espaco o cartao do pedido e o do SUPER SHENLONG: 'Ver os desejos' continua la, e 'Derrubar a estátua' nao (nao ha estatua no espaco)",
-				cartaoDoSuper != null && BotaoDe(cartaoDoSuper, "Ver os desejos") != null && BotaoDe(cartaoDoSuper, "Derrubar a estátua") == null);
-		apertou = ApertarNaAbaWorld("Ver os desejos");
-		for (double t = 0; t < 3 && !(janela.NaTela && janela.NomeDesenhado == "SUPER SHENLONG"); t += 0.1) yield return 0.1;
-		yield return 0.4;
-		linhas = janela.LinhasDesenhadas();
-		Afirmar("(b) AO LADO de uma Super Esfera 'Ver os desejos' abre a janela do SUPER SHENLONG com os desejos ACESOS e sem a frase do portao: "
-				+ "SUPER SHENLONG atende UM desejo",
-				apertou && janela.NaTela && janela.NomeDesenhado == "SUPER SHENLONG" && janela.EtapaDeTeste == "Lista"
-				&& linhas.Exists(l => l.Id == "sdb_riqueza" && l.Pode) && linhas.Exists(l => l.Id == "sdb_supremo" && l.Pode)
-				&& !janela.EstadoDesenhado.Contains(fraseDoPortao, StringComparison.Ordinal)
-				&& janela.EstadoDesenhado.Contains("atende UM desejo", StringComparison.Ordinal),
-				$"apertou={apertou} '{janela.NomeDesenhado}' | '{janela.EstadoDesenhado}' | {string.Join(",", linhas.Select(l => l.Id + (l.Pode ? "" : "(x)")))}");
-		Fotografar("desejos-06-super-shenron");
-
-		zeniAntes = srv.CorpoDosDesejosDeTeste(eu)?.Zeni ?? -1;
-		janela.ApertarLinha("sdb_riqueza");
-		yield return 0.3;
-		janela.ApertarBotao("Pedir");
-		for (double t = 0; t < 4 && janela.NaTela; t += 0.1) yield return 0.1;
-		yield return 0.3;
-		Afirmar("RIQUEZA COLOSSAL pela janela, ao lado da esfera: +5.000.000 no servidor, as sete se consomem (o ciclo anda) e a janela fecha",
-				Math.Abs((srv.CorpoDosDesejosDeTeste(eu)?.Zeni ?? 0) - (zeniAntes + Desejos.ZeniDoSuperDesejo)) < 1
-				&& srv.CicloDasSupersAgoraDeTeste == ciclo + 1 && !janela.NaTela,
-				$"zeni {zeniAntes:N0} -> {srv.CorpoDosDesejosDeTeste(eu)?.Zeni:N0}, ciclo {ciclo} -> {srv.CicloDasSupersAgoraDeTeste}, naTela {janela.NaTela}");
-
-		// ---- AS SETE SE ESPALHARAM: a desenhada vai junto
-		for (double t = 0; t < 3 && mundo.SuperEsferasDesenhadasDeTeste().Exists(e => e.NoMundo.DistanceTo(esferaNoMundo) < 1f); t += 0.1) yield return 0.1;
-		naTela = mundo.SuperEsferasDesenhadasDeTeste();
-		Vec2 nova = srv.OndeEstaASuper(1);
-		Afirmar("as sete se espalharam com o desejo: a esfera desenhada SOME do lugar antigo junto, e o que fica na tela e so o que o servidor "
-				+ "manda agora, nos lugares novos",
-				!naTela.Exists(e => e.NoMundo.DistanceTo(esferaNoMundo) < 1f) && (nova - esfera).Length > 1000
-				&& naTela.Count == cli.Supers.Count
-				&& naTela.All(e => { Vec2 p = srv.OndeEstaASuper(e.Numero); return e.NoMundo.DistanceTo(new Vector2(p.X, p.Y)) < 0.5f; }),
-				$"{naTela.Count} desenhada(s) de {cli.Supers.Count} na lista; a #1 foi de {esferaNoMundo} pra ({nova.X:0}, {nova.Y:0})");
+		Fotografar("desejos-08-novo-dono");
+		mundo.SoltarACameraDaCena(this);
+		yield return 0.5;
+		Afirmar("S479. A camera volta ao zoom de jogo depois das fotos",
+				!mundo.CameraDaCenaDeTeste.Ligada && mundo.ZoomDaCameraDeTeste == zoomDoJogo);
 	}
 }

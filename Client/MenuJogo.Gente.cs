@@ -346,7 +346,7 @@ public partial class MenuJogo
 		var fatos = new VBoxContainer();
 		fatos.SetMeta("detalhes", "abertos");
 		fatos.AddThemeConstantOverride("separation", 1);
-		Linha("Idade", $"{d.Idade} anos  ·  {Jandirus.Core.Races.Envelhecimento.Fase(c.Raca, d.Idade)}", null, fatos);
+		Linha("Idade", $"{Jandirus.Core.Races.Envelhecimento.Anos(d.Idade)}  ·  {Jandirus.Core.Races.Envelhecimento.Fase(c.Raca, d.Idade)}", null, fatos);
 		// RACA SEM GENERO (Namekuseijin, Saibaman...) NAO GANHA A LINHA: a ficha delas carrega um valor de fabrica.
 		if (Array.IndexOf(Jandirus.Core.Races.CharacterDraft.SemGenero, c.Raca) < 0)
 			Linha("Gênero", d.Genero switch { "Male" => "masculino", "Female" => "feminino", _ => d.Genero }, null, fatos);
@@ -610,7 +610,7 @@ public partial class MenuJogo
 				DeslocamentoDoRelogio = FaseDe(nome),
 			};
 			moldura.AddChild(boneco);
-			boneco.Vestir(cat, v.Aparencia, v.Raca, v.Genero);
+			boneco.VestirQuandoDer(cat, v.Aparencia, v.Raca, v.Genero);   // (2026-12-23, o pedido 481)
 			moldura.TooltipText = "como você viu essa pessoa da última vez";
 		}
 		else
@@ -628,6 +628,9 @@ public partial class MenuJogo
 		}
 		return moldura;
 	}
+
+	/// <summary>So pra bancada (`--telas481`): o retrato da aba People desta pessoa.</summary>
+	internal static Control RetratoDeTeste(string nome) => Retrato(nome, EscalaDoRetrato);
 
 	/// <summary>A fase de cada pessoa no relogio do mundo (0..10 s), determinista pelo nome -- o `GetHashCode` de string muda por processo.</summary>
 	private static double FaseDe(string nome)

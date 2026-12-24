@@ -54,12 +54,31 @@ public partial class RoboDasAbas
 			List<string> nomes = Todos(c).OfType<Button>().Select(b => b.Text).ToList();
 			return nomes.SequenceEqual(nomes.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
 		}));
-		Checa("cartao com 2+ verbs usa DUAS colunas; cartao de um verb so, largura toda", temas.All(c =>
+		// (2026-12-19, o pedido 453) Uma coluna de indice mais uma de fichas. Cada acao tem um unico endereco em cada lado.
+		var telas = Todos(pg).OfType<HBoxContainer>().SingleOrDefault(h => h.Name == "Acoes453");
+		List<Button> indice = Todos(pg).OfType<Button>().Where(b => b.HasMeta("acao453")).ToList();
+		List<Control> fichas = Todos(pg).OfType<Control>().Where(c => c.HasMeta("ficha453")).ToList();
+		Checa("duas colunas: cada verbo tem uma entrada no indice e uma ficha com seu botao de verdade",
+			telas?.GetChildCount() == 2 && indice.Count == verbos.Count && fichas.Count == verbos.Count && verbos.All(v =>
+				indice.Count(b => b.GetMeta("acao453").AsString() == v.Nome && telas.GetChild(0).IsAncestorOf(b)) == 1 &&
+				fichas.Count(c => c.GetMeta("ficha453").AsString() == v.Nome && telas.GetChild(1).IsAncestorOf(c)
+					&& BotaoDeTextoExato(c, v.Nome) != null && (v.Descricao.Length == 0 || Rotulo(c, v.Descricao) != null)) == 1));
+		string[] alvos = ["Training Session", "Toggle Knockback", "Minerar", "Jornal Galactico"];
+		for (int i = 0; i < alvos.Length; i++)
 		{
-			int n = Todos(c).OfType<Button>().Count();
-			bool grade = Todos(c).OfType<GridContainer>().Any(g => g.Columns == 2);
-			return n >= 2 ? grade : !grade;
-		}));
+			menu.SelecionarOutros453(i);
+			await Quadros(2);
+			string nome = alvos[i];
+			Button? item = indice.SingleOrDefault(x => x.GetMeta("acao453").AsString() == nome);
+			if (item != null) await Clicar(item);
+			Button? acao = BotaoDeTextoExato(pg, nome);
+			Checa("indice e ficha na mesma acao: " + nome, menu.IndiceOutros453 == i && item is { ButtonPressed: true }
+				&& item.IsVisibleInTree() && acao != null && Ancestral<ScrollContainer>(acao) is { } rolagem
+				&& rolagem.GetGlobalRect().HasPoint(acao.GetGlobalRect().GetCenter()));
+			await Guardar($"acoes453-{i}", await Foto());
+		}
+		menu.SelecionarOutros453(0);
+		await Quadros(2);
 		int contados = temas.Sum(c => Todos(c).OfType<Button>().Count());
 		Checa("a soma dos botoes dos cartoes e exatamente a lista de verbs (nenhum repetido, nenhum a mais)", contados == verbos.Count, $"{contados} botoes pra {verbos.Count} verbs");
 
@@ -137,13 +156,17 @@ public partial class RoboDasAbas
 		await Quadros(2);
 		Image? foto = await Foto();
 		await Guardar("depois-10-other", foto);
-		if (temas.Count > 0)
+		if (temas.Count > 0 && Ancestral<ScrollContainer>(temas[0]) is { } leitura)
 		{
-			(Color cor, float frac) = Moda(foto, Caixa(temas[0].GetGlobalRect(), 4));
-			ChecaNoPixel("o primeiro cartao e pintado com a paleta do tema (moda de pixel do retangulo dele)", foto != null,
-						 NaPaleta(cor), $"moda {Hex(cor)} ({frac * 100:0}% do cartao), paleta {string.Join(" ", Paleta().Select(Hex))}");
+			// (2026-12-19, o pedido 453) A borda e o fundo da primeira ficha visivel na coluna de leitura.
+			leitura.ScrollVertical = 0;
+			await Quadros(3);
+			foto = await Foto();
+			(Color cor, float frac) = Moda(foto, Caixa(temas[0].GetGlobalRect().Intersection(leitura.GetGlobalRect()), 4));
+			ChecaNoPixel("a primeira ficha usa o azul do painel de acoes (moda do retangulo visivel)", foto != null,
+						 Perto(cor, new Color("132135")), $"moda {Hex(cor)} ({frac * 100:0}% da ficha), esperada #132135");
 			Color borda = CorDaBordaDeCima(foto, temas[0]);
-			ChecaNoPixel("...e a borda dele e a borda comum do tema (Tema.Borda), nao a laranja nem a vermelha", foto != null,
+			ChecaNoPixel("...e a borda azul do painel de acoes, nao a laranja nem a vermelha", foto != null,
 						 CorDaBordaMaisProxima(borda) == "Borda", $"{Hex(borda)} -> {CorDaBordaMaisProxima(borda)}");
 		}
 

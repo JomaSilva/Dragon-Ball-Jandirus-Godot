@@ -787,8 +787,39 @@ public sealed partial class GameServer
 			TickDaForma(s, dt);
 			AfirmarMb("CONTROLE: com o rabo no lugar, o tique da forma mantem o SSJ4", s.Forma.Atual == "ssj4", s.Forma.Atual);
 
+			s.Combate.Carencia = 0;
+			foreach (string id in new[] { "ssj4", "ssj4_full_power", "ssj4_limit_breaker",
+				"primal_legendary4", "primal_legendary4_full_power", "primal_legendary4_limit_breaker" })
+			{
+				s.Forma.Entrar(id);
+				double ki = s.Ficha.Ki;
+				s.Combate.Ferir(rabo, rabo.VidaMax, letal: true, doMundo: true);
+				AfirmarMb($"{id} protege so a amputacao do rabo, sem custo de Ki",
+					rabo.Vida == 0 && s.Combate.Arrancar(rabo).Count == 0 && s.TemRaboAgora() && s.Ficha.Ki == ki);
+				rabo.Vida = rabo.VidaMax;
+			}
+
+			// O golpe pelas costas pode arrancar uma cauda ate intacta. Compare a mesma luta com e sem SSJ4.
+			ServerPlayer a = MbCorpo("mbGolpeNasCostas");
+			a.Combate.Letal = true;
+			s.Combate.NaoSeFere = true; // isola a regra das costas da lesao no membro sorteado
+			s.Ficha.KO = true;
+			foreach (var parte in s.Combate.Corpo.Partes) parte.Vida = parte.VidaMax * 0.5;
+			rabo.Vida = rabo.VidaMax;
+			GolpeResultado Costas() => MeleeResolver.Resolver(a.Combate, s.Combate, 180, new Random(480), addDano: 1000);
+			var protegido = Costas();
+			AfirmarMb("o golpe pelas costas em SSJ4 nao anuncia perda de rabo",
+				protegido.Dano > MeleeResolver.DanoQueArrancaRabo && !protegido.RaboArrancado && s.TemRaboAgora());
+			s.Forma.Entrar(Jandirus.Core.Forms.Catalogo.IdDoPiso(Perfil(s)));
+			AfirmarMb("na base o mesmo golpe volta a arrancar o rabo", Costas().RaboArrancado && rabo.Decepado);
+			s.Ficha.KO = false;
+			s.Combate.NaoSeFere = false;
+			s.Combate.Corpo.Curar(double.MaxValue);
+			s.Combate.SincronizarVida();
+
+			// Estado legado inconsistente: o rabo ja estava fora quando o SSJ4 foi restaurado.
+			s.Forma.Entrar("ssj4");
 			bool desfeitoComDefeito;
-			s.Combate.Arrancar(rabo);
 			s.Ficha.Ki = s.Ficha.MaxKi;
 			try
 			{

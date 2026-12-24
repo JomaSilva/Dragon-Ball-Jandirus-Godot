@@ -54,7 +54,7 @@ namespace Jandirus.Server;
 ///       alimentado (ou de outra esfera) com a esfera grande (item 32).
 ///   V.  O VIGOR E O KI -- o treino cansa e para; o meditar rende menos; o soco e o voo gastam Ki; o Ki acima de
 ///       100% escorre, mais depressa quanto maior; e o teto do jogo e 200% (itens 6, 23, 29, 30, 33 e 35).
-///   S.  O SCOUTER E O SENSE COM OS NPCs -- o scouter le o BP do NPC comum, e os dois dizem o nome dele (item 14).
+///   S.  O SCOUTER E O SENSE COM OS NPCs -- o visor le o BP do NPC comum. A aba Sense diz o nome dele.
 ///   A.  O AGARRAO -- estrangular nao e soco e planta quem aperta; o carregado vai colado e nao marcha; quem se
 ///       debate so vira (item 36).
 ///   M.  O MAJIN NAO SANGRA -- a mascara que a tela recebe dele so tem a amputacao, e o membro arrancado nao deixa
@@ -1538,7 +1538,7 @@ public sealed partial class GameServer
 	// =====================================================================
 	private void OsNpcsNosSentidosV21()
 	{
-		GD.Print("[v021] -- S) O SCOUTER LE O BP DOS NPCs, E O SENSE E O SCOUTER DIZEM O NOME DELES (item 14)");
+		GD.Print("[v021] -- S) O SCOUTER LE O BP DOS NPCs, E O SENSE DIZ O NOME DELES (item 14)");
 		LimparEmbatesDaBancada();
 		LimparTudoDaBancada();
 		float tile = ZoneCollision.TileSize;
@@ -1564,10 +1564,10 @@ public sealed partial class GameServer
 
 		// ---- o SENSE: o nome do NPC
 		eu.Poderes |= Protocol.Poder.Sense;
-		(bool scanDoSense, List<Protocol.PresencaState> sense) = SentidosDe(eu);
+		var sense = SentidosDe(eu);
 		Protocol.PresencaState? guardaNoSense = Acha(sense, guarda, 6), estranhoNoSense = Acha(sense, estranho, 8);
 		AfirmarV21("**O SENSE DIZ O NOME DO NPC**: o guarda a seis tiles vem com o nome dele (e sem assinatura) -- antes ia so \"???\"",
-				   !scanDoSense && guardaNoSense is { Nome: "Guarda da Cidade", Assinatura: "" }, $"nome '{guardaNoSense?.Nome}'");
+				   guardaNoSense is { Nome: "Guarda da Cidade", Assinatura: "" }, $"nome '{guardaNoSense?.Nome}'");
 		AfirmarV21("...sem o BP dele (no Sense o numero nunca viaja): so o poder relativo",
 				   guardaNoSense is { } g && double.IsNaN(g.Bp) && Math.Abs(g.PoderRelativo - 40) < 1.5f, $"bp {guardaNoSense?.Bp}; relativo {guardaNoSense?.PoderRelativo}%");
 		AfirmarV21("...e o JOGADOR desconhecido continua sem nome, com a assinatura (a identidade dele e que se esconde)",
@@ -1575,24 +1575,21 @@ public sealed partial class GameServer
 
 		// ---- o SCOUTER: o BP do NPC comum
 		eu.Poderes |= Protocol.Poder.Scouter;
-		(bool scan, List<Protocol.PresencaState> lido) = SentidosDe(eu);
-		Protocol.PresencaState? guardaNoScan = Acha(lido, guarda, 6);
-		AfirmarV21("**O SCOUTER LE O BP DO NPC COMUM**, com o nome dele: o guarda aparece no scan com o poder exato",
-				   scan && guardaNoScan is { Nome: "Guarda da Cidade", Chefe: false } && guardaNoScan.Value.Bp == Math.Round(guarda.Ficha.expressedBP, MidpointRounding.AwayFromZero),
-				   $"nome '{guardaNoScan?.Nome}', bp {guardaNoScan?.Bp} (dele: {guarda.Ficha.expressedBP:0})");
-		AfirmarV21("...ate quarenta tiles: o lavrador a sessenta fica fora, e o CHEFE a setenta continua dentro",
-				   Acha(lido, longe, 60) == null && Acha(lido, rei, 70) is { Chefe: true, Nome: "Chefe Distante" },
-				   string.Join(", ", lido.Select(p => $"{p.Nome}@{p.Distancia}")));
+		// (2026-12-20, o pedido 476) O visor identifica o corpo pelo id, em todo o mapa.
+		var lido = LeiturasSn(eu);
+		AfirmarV21("o visor le o BP do NPC comum sem perder a aba Sense",
+			lido.Any(p => p.Corpo == guarda.Id && p.Bp == Math.Round(guarda.Ficha.expressedBP, MidpointRounding.AwayFromZero))
+			&& Acha(SentidosDe(eu), guarda, 6) is { Nome: "Guarda da Cidade" }, Nomes(lido));
+		AfirmarV21("o lavrador a sessenta tiles e o chefe a setenta entram juntos no visor",
+			lido.Any(p => p.Corpo == longe.Id) && lido.Any(p => p.Corpo == rei.Id), Nomes(lido));
 
 		NpcSemNomeNemLeituraDeTeste = true;
 		try
 		{
-			(_, List<Protocol.PresencaState> scanDeAntes) = SentidosDe(eu);
-			eu.Poderes &= ~Protocol.Poder.Scouter;
-			(_, List<Protocol.PresencaState> senseDeAntes) = SentidosDe(eu);
-			AfirmarV21("(defeito injetado: o NPC sem nome nem leitura) o guarda some do scan e volta a ser \"???\" no Sense -- a v0.2.0",
-					   Acha(scanDeAntes, guarda, 6) == null && Acha(senseDeAntes, guarda, 6) is { Nome: "" },
-					   $"scan: {string.Join(", ", scanDeAntes.Select(p => $"{p.Nome}@{p.Distancia}"))}; sense: '{Acha(senseDeAntes, guarda, 6)?.Nome}'");
+			var scanDeAntes = LeiturasSn(eu);
+			var senseDeAntes = SentidosDe(eu);
+			AfirmarV21("(defeito injetado) o guarda some do visor e perde o nome no Sense",
+				!scanDeAntes.Any(p => p.Corpo == guarda.Id) && Acha(senseDeAntes, guarda, 6) is { Nome: "" }, Nomes(scanDeAntes));
 		}
 		finally { NpcSemNomeNemLeituraDeTeste = false; }
 

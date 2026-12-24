@@ -153,6 +153,8 @@ public partial class RoboDasAbas : Node
 		await F16_Admin(menu, cli);
 		await F17_Alunos(menu, cli);
 		await Teclas.ComTeclasDeTesteDoGuia(() => F18_Guia(menu, cli)); // (2026-12-14, o pedido 376)
+		await ConferirIndice453(menu);
+		await ConferirEfeitos453(menu, cli);
 		F99_ATiraAntesXDepois();
 
 		menu.Fechar();
@@ -281,6 +283,8 @@ public partial class RoboDasAbas : Node
 	/// <summary>Um botao pelo TEXTO, exato primeiro e prefixo depois. So conta se estiver visivel.</summary>
 	private static Button? Botao(Node raiz, string texto, bool soVisivel = true)
 	{
+		// (2026-12-19, o pedido 453) Abrir o grupo antes de procurar a aba visivel pelo seu identificador.
+		if (raiz is MenuJogo menu && menu.AbasDeTeste.Contains(texto)) return menu.DestinoDeTeste453(texto);
 		List<Button> vistos = Todos(raiz).OfType<Button>().Where(b => !soVisivel || b.IsVisibleInTree()).ToList();
 		return vistos.FirstOrDefault(b => string.Equals(b.Text, texto, StringComparison.OrdinalIgnoreCase))
 			?? vistos.FirstOrDefault(b => b.Text.StartsWith(texto, StringComparison.OrdinalIgnoreCase));
@@ -383,7 +387,7 @@ public partial class RoboDasAbas : Node
 	}
 
 	private static IEnumerable<Color> Paleta() =>
-		[Tema.Fundo, Tema.Painel, Tema.PainelClaro, Tema.PainelAceso, Tema.PainelApagado, new Color(0.06f, 0.07f, 0.10f)];
+		[new Color("132135"), Tema.Fundo, Tema.Painel, Tema.PainelClaro, Tema.PainelAceso, Tema.PainelApagado, new Color(0.06f, 0.07f, 0.10f)];
 
 	private static bool Perto(Color a, Color b) =>
 		Math.Abs(a.R - b.R) <= 0.035f && Math.Abs(a.G - b.G) <= 0.035f && Math.Abs(a.B - b.B) <= 0.035f;

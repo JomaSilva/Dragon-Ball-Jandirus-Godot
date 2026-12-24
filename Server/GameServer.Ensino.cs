@@ -18,7 +18,7 @@ namespace Jandirus.Server;
 /// (2026-10-13) Maior que zero = a licao e uma TECNICA DE KI que o mestre inventou (o id dela na lista DELE), e o
 /// `Path` vem vazio. Ver `GameServer.OferecerTecnica`.
 /// </param>
-public sealed record PedidoDeLicao(string SigMestre, string NomeDoMestre, string Path, long Ate, int Tecnica = 0);
+public sealed record PedidoDeLicao(string SigMestre, string NomeDoMestre, string Path, long Ate, int Tecnica = 0, string NomeDoAluno = "");
 
 /// <summary>
 /// O ENSINO DE SKILL, LADO DO SERVIDOR -- porte de
@@ -111,6 +111,8 @@ public partial class GameServer
 		if (aluno == null) { Avisar(mestre, "nao ha ninguem na sua frente."); return; }
 		// (2026-10-27) nem licao entre personagens do mesmo IP (o pedido 110) -- ver `GameServer.MesmoIp.cs`
 		if (MesmoIp(mestre, aluno)) { Avisar(mestre, FraseDoMesmoIp); return; }
+		// (2026-12-24, o pedido 484) o cartao do aluno responde com o nome do cartao: com o do corpo, dizia de longe em quem ele esta
+		string chamado = alvo != null ? aluno.Name : aluno.NomeVisto;
 
 		Skill? s = _skills.Get(path);
 		long agora = NowMs();
@@ -119,17 +121,17 @@ public partial class GameServer
 
 		if (r != RecusaDeLicao.Pode)
 		{
-			Avisar(mestre, PorQueNaoEnsina(r, s, aluno, mestre, agora));
+			Avisar(mestre, PorQueNaoEnsina(r, s, aluno, mestre, agora, chamado));
 			return;
 		}
 
 		// A RECARGA CORRE A PARTIR DAQUI. Ver o cabecalho do metodo.
 		mestre.RecargaDaLicao = agora + (long)(EnsinoDeSkill.RecargaSegundos * 1000);
 
-		aluno.PedidoDeLicao = new PedidoDeLicao(mestre.Assinatura, mestre.Name, s!.Path,
-			agora + (long)(EnsinoDeSkill.PrazoDaOfertaSegundos * 1000));
+		aluno.PedidoDeLicao = new PedidoDeLicao(mestre.Assinatura, mestre.NomeVisto, s!.Path,
+			agora + (long)(EnsinoDeSkill.PrazoDaOfertaSegundos * 1000), NomeDoAluno: chamado);
 
-		Avisar(mestre, $"voce comeca a mostrar {s.Nome} a {aluno.Name}.");
+		Avisar(mestre, $"voce comeca a mostrar {s.Nome} a {chamado}.");
 		// A MENSAGEM DIZ OS DOIS NUMEROS, como a caixa do DM (`:48`) -- inclusive a parte que
 		// costuma surpreender: **os marcos nao somem**. Sem essa frase o jogador junta marcos
 		// achando que vai gastar, e nunca descobre que so precisava chegar la.
@@ -137,10 +139,10 @@ public partial class GameServer
 		// (2026-10-13) NA LICAO DO MESTRE ELES SOMEM, e a frase diz o contrario com a mesma clareza -- ver
 		// `EnsinoDeSkill.LicaoDeMestre`. O aviso de tela (o cartao com Aceitar e Recusar) sai do `PedidosDe`.
 		Avisar(aluno, EnsinoDeSkill.LicaoDeMestre(s, EhMeuMestre(aluno, mestre))
-			? $"o seu mestre {mestre.Name} se oferece pra te ensinar {s.Nome}, que ele nao ensinaria a um estranho. "
+			? $"o seu mestre {mestre.NomeVisto} se oferece pra te ensinar {s.Nome}, que ele nao ensinaria a um estranho. "
 			  + $"Custa {EnsinoDeSkill.Custo(s)} marco(s) e voce tem {aluno.Livro.MarcosLivres} -- esta licao GASTA os marcos "
 			  + $"(e esquecer nao os devolve). Aceite ou recuse no aviso da tela ({EnsinoDeSkill.PrazoDaOfertaSegundos:0} s)."
-			: $"{mestre.Name} se oferece pra te ensinar {s.Nome}. "
+			: $"{mestre.NomeVisto} se oferece pra te ensinar {s.Nome}. "
 			  + $"Exige {EnsinoDeSkill.Custo(s)} marco(s) e voce tem {aluno.Livro.MarcosLivres} -- "
 			  + "e aprender NAO gasta marco nenhum. Aceite ou recuse no aviso da tela "
 			  + $"({EnsinoDeSkill.PrazoDaOfertaSegundos:0} s).");
@@ -181,7 +183,7 @@ public partial class GameServer
 	/// kit skill por skill pra descobrir o que passa.
 	/// </summary>
 	private string PorQueNaoEnsina(RecusaDeLicao r, Skill? s, ServerPlayer aluno,
-								   ServerPlayer mestre, long agora) => r switch
+								   ServerPlayer mestre, long agora, string nome) => r switch
 	{
 		RecusaDeLicao.NaoExiste => "essa habilidade nao existe.",
 		RecusaDeLicao.TreinoInsuficiente => "Para ensinar uma técnica exclusiva, conquiste 75 mil de BP e complete 2 h de atividade neste personagem.",
@@ -194,23 +196,23 @@ public partial class GameServer
 			"o Potential Unleashed não se ensina: só o Ritual Místico do Velho Kaiohshin o desperta, feito por um Kaioshin.",
 		// (2026-10-27) Idem: a regra inteira, pra quem nao e Kai saber que o caminho e despertar o ki divino.
 		RecusaDeLicao.SemKiDivino =>
-			$"o Kai Kai só se ensina a quem é Kai ou já despertou o ki divino (God Ki) -- {aluno.Name} não tem nenhum dos dois.",
+			$"o Kai Kai só se ensina a quem é Kai ou já despertou o ki divino (God Ki) -- {nome} não tem nenhum dos dois.",
 		// (2026-12-08, o pedido 333) Idem: a regra inteira, e o caminho que sobrou (a arvore racial do Makyo).
 		RecusaDeLicao.DoMakyo =>
 			$"{s?.Nome ?? "isso"} é uma habilidade racial do Makyo e não se ensina: só se aprende na árvore racial do Makyo.",
 		RecusaDeLicao.NaoEDoCorpoDele => s != null && Jandirus.Core.Skills.SkillsFechadas.De(s.Path) is { } fechada
 			? $"{s.Nome} ainda nao existe neste jogo (falta {fechada.Falta}): nem um mestre a ensina."
-			: $"{s?.Nome ?? "isso"} nao e do corpo de {aluno.Name}: nem um mestre ensina o que a raca ou a classe dele nao alcanca.",
+			: $"{s?.Nome ?? "isso"} nao e do corpo de {nome}: nem um mestre ensina o que a raca ou a classe dele nao alcanca.",
 		RecusaDeLicao.AprendeuDeAlguem =>
 			$"{s?.Nome ?? "isso"} foi ENSINADO a voce, e quem aprendeu de um mestre nao repassa.",
 		RecusaDeLicao.SemAssinatura => "essa criatura nao tem identidade propria.",
 		RecusaDeLicao.EleMesmo => "ninguem ensina a si mesmo.",
-		RecusaDeLicao.AlunoJaSabe => $"{aluno.Name} ja sabe isso.",
-		RecusaDeLicao.Longe => $"{aluno.Name} precisa estar colado em voce.",
+		RecusaDeLicao.AlunoJaSabe => $"{nome} ja sabe isso.",
+		RecusaDeLicao.Longe => $"{nome} precisa estar colado em voce.",
 		RecusaDeLicao.Recarga =>
 			$"voce acabou de ensinar ({(mestre.RecargaDaLicao - agora) / 1000.0:0.#} s).",
 		RecusaDeLicao.SemMarcos =>
-			$"{aluno.Name} ainda nao andou o bastante: precisa TER {(s != null ? EnsinoDeSkill.Custo(s) : 0)} "
+			$"{nome} ainda nao andou o bastante: precisa TER {(s != null ? EnsinoDeSkill.Custo(s) : 0)} "
 			+ $"marco(s) livre(s) e tem {aluno.Livro.MarcosLivres} "
 			+ (s != null && EnsinoDeSkill.LicaoDeMestre(s, EhMeuMestre(aluno, mestre))
 				? "(a licao de mestre GASTA os marcos)." : "(nenhum sera gasto)."),
@@ -242,7 +244,7 @@ public partial class GameServer
 		if (mestre == null) { Avisar(aluno, $"{p.NomeDoMestre} nao esta mais por aqui."); return; }
 
 		// A LICAO ERA UMA TECNICA DE KI DO MESTRE (2026-10-13): outra resposta, com as mesmas duas pontas.
-		if (p.Tecnica > 0) { ResponderATecnica(aluno, mestre, p.Tecnica, aceitou); return; }
+		if (p.Tecnica > 0) { ResponderATecnica(aluno, mestre, p, aceitou); return; }
 
 		Skill? s = _skills.Get(p.Path);
 		if (!aceitou)
@@ -250,7 +252,7 @@ public partial class GameServer
 			// AS DUAS MENSAGENS DO DM (`:59-60`): o mestre fica sabendo. Ensinar e um gesto entre
 			// duas pessoas, e um "nao" mudo faria o mestre achar que o verb quebrou.
 			Avisar(aluno, $"voce decide nao aprender {s?.Nome ?? "isso"} agora.");
-			Avisar(mestre, $"{aluno.Name} escolheu nao aprender {s?.Nome ?? "isso"}.");
+			Avisar(mestre, $"{p.NomeDoAluno} escolheu nao aprender {s?.Nome ?? "isso"}.");
 			return;
 		}
 
@@ -258,9 +260,9 @@ public partial class GameServer
 
 		if (r != RecusaDeLicao.Pode)
 		{
-			string porque = PorQueNaoEnsina(r, s, aluno, mestre, NowMs());
+			string porque = PorQueNaoEnsina(r, s, aluno, mestre, NowMs(), p.NomeDoAluno);
 			Avisar(aluno, porque);
-			Avisar(mestre, $"a licao com {aluno.Name} nao fechou: {porque}");
+			Avisar(mestre, $"a licao com {p.NomeDoAluno} nao fechou: {porque}");
 			return;
 		}
 
@@ -278,11 +280,11 @@ public partial class GameServer
 		AplicarEfeitos(aluno);
 
 		Avisar(aluno, doMestre
-			? $"o seu mestre {mestre.Name} te ensinou {s!.Nome}! Custou {EnsinoDeSkill.Custo(s)} marco(s) "
+			? $"o seu mestre {p.NomeDoMestre} te ensinou {s!.Nome}! Custou {EnsinoDeSkill.Custo(s)} marco(s) "
 			  + $"(restam {aluno.Livro.MarcosLivres}) -- e voce nao pode repassar isto a ninguem."
-			: $"{mestre.Name} te ensinou {s!.Nome}! Seus marcos continuam intactos "
+			: $"{p.NomeDoMestre} te ensinou {s!.Nome}! Seus marcos continuam intactos "
 			  + $"({aluno.Livro.MarcosLivres}) -- mas voce nao pode repassar isto a ninguem.");
-		Avisar(mestre, $"{aluno.Name} aprendeu {s.Nome}.");
+		Avisar(mestre, $"{p.NomeDoAluno} aprendeu {s.Nome}.");
 		GD.Print($"[server] ensino: {mestre.Name} ensinou '{s.Nome}' a {aluno.Name} "
 			   + $"({(doMestre ? "licao de mestre: custou" : "limiar")} {EnsinoDeSkill.Custo(s)} marcos, o aluno segue com {aluno.Livro.MarcosLivres})");
 	}
@@ -305,23 +307,25 @@ public partial class GameServer
 	/// </summary>
 	private void OferecerTecnica(ServerPlayer mestre, ServerPlayer aluno, int id)
 	{
-		if (PorQueNaoEnsinaATecnica(mestre, aluno, id, out TecnicaCustomizada? t, conferirRecarga: true) is { Length: > 0 } porque)
+		string chamado = aluno.Name;   // (2026-12-24, o pedido 484) so o cartao do aluno chega aqui
+		if (PorQueNaoEnsinaATecnica(mestre, aluno, id, out TecnicaCustomizada? t, conferirRecarga: true, chamado) is { Length: > 0 } porque)
 		{ Avisar(mestre, porque); return; }
 
 		long agora = NowMs();
 		mestre.RecargaDaLicao = agora + (long)(EnsinoDeSkill.RecargaSegundos * 1000);
-		aluno.PedidoDeLicao = new PedidoDeLicao(mestre.Assinatura, mestre.Name, "",
-			agora + (long)(EnsinoDeSkill.PrazoDaOfertaSegundos * 1000), Tecnica: id);
+		aluno.PedidoDeLicao = new PedidoDeLicao(mestre.Assinatura, mestre.NomeVisto, "",
+			agora + (long)(EnsinoDeSkill.PrazoDaOfertaSegundos * 1000), Tecnica: id, NomeDoAluno: chamado);
 
-		Avisar(mestre, $"voce comeca a mostrar {t!.Nome} a {aluno.Name}.");
-		Avisar(aluno, $"o seu mestre {mestre.Name} se oferece pra te ensinar a tecnica {t.Nome}. "
+		Avisar(mestre, $"voce comeca a mostrar {t!.Nome} a {chamado}.");
+		Avisar(aluno, $"o seu mestre {mestre.NomeVisto} se oferece pra te ensinar a tecnica {t.Nome}. "
 					+ $"Aceite ou recuse no aviso da tela ({EnsinoDeSkill.PrazoDaOfertaSegundos:0} s).");
 	}
 
 	/// <summary>Por que a tecnica nao passa deste mestre pra este aluno agora -- vazio quando passa.</summary>
 	private string PorQueNaoEnsinaATecnica(ServerPlayer mestre, ServerPlayer aluno, int id, out TecnicaCustomizada? t,
-										   bool conferirRecarga)
+										   bool conferirRecarga, string? nome = null)
 	{
+		nome ??= aluno.NomeVisto;
 		t = mestre.Customizadas.Find(x => x.Id == id && x.Criada);
 		if (MesmoIp(mestre, aluno)) return FraseDoMesmoIp;   // (2026-10-27) o pedido 110 -- ver `GameServer.MesmoIp.cs`
 		if (!EhMeuMestre(aluno, mestre)) return "a tecnica que voce inventou so se ensina a um aluno seu.";
@@ -330,35 +334,36 @@ public partial class GameServer
 		if (!PodePassarKi417(mestre, aluno, t)) return LimiteDeKi417;
 		if (mestre.Zone.Hash != aluno.Zone.Hash
 			|| Vec2.Distance(mestre.Pos, aluno.Pos) / ZoneCollision.TileSize > EnsinoDeSkill.TilesDaLicao)
-			return $"{aluno.Name} precisa estar colado em voce.";
+			return $"{nome} precisa estar colado em voce.";
 		if (conferirRecarga && mestre.RecargaDaLicao > NowMs())
 			return $"voce acabou de ensinar ({(mestre.RecargaDaLicao - NowMs()) / 1000.0:0.#} s).";
 
 		if (!TecnicaCustomizada.TipoAberto(t.Tipo, v => SabeTecnica(aluno, v)))
-			return $"{aluno.Name} ainda nao abriu esse tipo de tecnica: precisa aprender {TecnicaCustomizada.NomeDaQueAbre(t.Tipo)} antes.";
+			return $"{nome} ainda nao abriu esse tipo de tecnica: precisa aprender {TecnicaCustomizada.NomeDaQueAbre(t.Tipo)} antes.";
 		if (aluno.Customizadas.Count >= TecnicaCustomizada.Maximo)
-			return $"{aluno.Name} ja tem as {TecnicaCustomizada.Maximo} tecnicas que cabem na cabeca.";
-		string nome = t.Nome;
-		if (aluno.Customizadas.Exists(x => x.Ensinada && x.Nome == nome))
-			return $"{aluno.Name} ja aprendeu {t.Nome}.";
+			return $"{nome} ja tem as {TecnicaCustomizada.Maximo} tecnicas que cabem na cabeca.";
+		string tecnica = t.Nome;
+		if (aluno.Customizadas.Exists(x => x.Ensinada && x.Nome == tecnica))
+			return $"{nome} ja aprendeu {t.Nome}.";
 		return "";
 	}
 
 	/// <summary>A resposta do aluno a uma tecnica oferecida: tudo e revalidado, e a copia entra no menor slot livre dele.</summary>
-	private void ResponderATecnica(ServerPlayer aluno, ServerPlayer mestre, int id, bool aceitou)
+	private void ResponderATecnica(ServerPlayer aluno, ServerPlayer mestre, PedidoDeLicao p, bool aceitou)
 	{
+		int id = p.Tecnica;
 		TecnicaCustomizada? daMesa = mestre.Customizadas.Find(x => x.Id == id);
 		if (!aceitou)
 		{
 			Avisar(aluno, $"voce decide nao aprender {daMesa?.Nome ?? "a tecnica"} agora.");
-			Avisar(mestre, $"{aluno.Name} escolheu nao aprender {daMesa?.Nome ?? "a tecnica"}.");
+			Avisar(mestre, $"{p.NomeDoAluno} escolheu nao aprender {daMesa?.Nome ?? "a tecnica"}.");
 			return;
 		}
 
-		if (PorQueNaoEnsinaATecnica(mestre, aluno, id, out TecnicaCustomizada? t, conferirRecarga: false) is { Length: > 0 } porque)
+		if (PorQueNaoEnsinaATecnica(mestre, aluno, id, out TecnicaCustomizada? t, conferirRecarga: false, p.NomeDoAluno) is { Length: > 0 } porque)
 		{
 			Avisar(aluno, porque);
-			Avisar(mestre, $"a licao com {aluno.Name} nao fechou: {porque}");
+			Avisar(mestre, $"a licao com {p.NomeDoAluno} nao fechou: {porque}");
 			return;
 		}
 
@@ -371,8 +376,8 @@ public partial class GameServer
 		MandarCustomizadas(aluno);
 		if (EhJogador(aluno)) Persistir(aluno);
 
-		Avisar(aluno, $"o seu mestre {mestre.Name} te ensinou a tecnica {t.Nome}! Ela esta entre as suas -- mas voce nao pode repassa-la a ninguem.");
-		Avisar(mestre, $"{aluno.Name} aprendeu {t.Nome}.");
+		Avisar(aluno, $"o seu mestre {p.NomeDoMestre} te ensinou a tecnica {t.Nome}! Ela esta entre as suas -- mas voce nao pode repassa-la a ninguem.");
+		Avisar(mestre, $"{p.NomeDoAluno} aprendeu {t.Nome}.");
 		GD.Print($"[server] ensino: {mestre.Name} ensinou a tecnica '{t.Nome}' a {aluno.Name} (slot {livre})");
 	}
 

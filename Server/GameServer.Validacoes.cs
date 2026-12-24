@@ -287,7 +287,7 @@ public sealed partial class GameServer
 		if (pl.SalaPreso && NaSala(pl))
 			return "você está preso na Sala do Tempo: só o Guardião da Terra (ou um administrador) solta.";
 		if (PresoQueEsteCorpoCarrega(pl) is { } carga)
-			return $"{NomeVisivel(carga)} está preso na Sala do Tempo e está dentro de você: com ele, você também não sai -- {SoQuemSoltaDaSala}";
+			return $"{NomePra(pl, carga)} está preso na Sala do Tempo e está dentro de você: com ele, você também não sai -- {SoQuemSoltaDaSala}";
 		if (DentroDeUmMajin(pl)) return "daqui de dentro não: a saída é vencer a imagem de quem absorveu você.";
 		if (pl.Selo.Preso) return "daqui de dentro não: você está selado.";
 		if (EhOSelo(pl.Zone)) return "daqui de dentro não: você é o passageiro de uma fusão.";
@@ -531,6 +531,8 @@ public sealed partial class GameServer
 		if (_fundidos.TryGetValue(pl.Id, out FusaoAtiva? f) && f.Dono == pl && f.Passageiro.SalaPreso) return f.Passageiro;
 		foreach (AbsorvidoPeloMajin rec in AbsorvidosPor(pl.Id))
 			if (rec.Quem != 0 && _players.TryGetValue(rec.Quem, out ServerPlayer? dentro) && dentro.SalaPreso) return dentro;
+		// (2026-12-24, o pedido 483) e o hospede do Neo Tuffle: o preso nocauteado e possuido saia da Sala dentro dele
+		if (PosseDoTuffleDe(pl.Id) is { Permanente: false } posse && posse.Tuffle == pl && posse.Hospede.SalaPreso) return posse.Hospede;
 		return null;
 	}
 

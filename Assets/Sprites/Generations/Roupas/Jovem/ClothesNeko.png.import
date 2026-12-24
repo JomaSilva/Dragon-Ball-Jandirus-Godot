@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://ch7vywba2nfuv"
+path="res://.godot/imported/ClothesNeko.png-fad9641dfb03153a54e2b3b6ee1d7409.image"
+
+[deps]
+
+source_file="res://Assets/Sprites/Generations/Roupas/Jovem/ClothesNeko.png"
+dest_files=["res://.godot/imported/ClothesNeko.png-fad9641dfb03153a54e2b3b6ee1d7409.image"]
+
+[params]
+

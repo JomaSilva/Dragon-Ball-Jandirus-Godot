@@ -98,6 +98,8 @@ public partial class LocalPlayer : Node2D
 
 	private Facing _facing = Facing.South;
 	private Vec2 _pos;
+	// (2026-12-19, o pedido 451) So guarda movimento livre feito por este corpo, nunca deslocamento imposto pelo servidor.
+	internal readonly PassosPendentes451 Passos451 = new();
 	private double _sendAccumulator;
 	/// <summary>Quanto tempo de passo ainda nao saiu pro servidor (o relogio do envio de 30 Hz). A `--diagcparado` aperta o C no quadro
 	/// em que o envio NAO sai e ja ha passo pendente, pra o contra-exemplo do pedido 288 ter o que perder.</summary>
@@ -109,6 +111,8 @@ public partial class LocalPlayer : Node2D
 
 	private Protocol.Activity _atividade = Protocol.Activity.Parado;
 	private double _ataqueAte;
+	/// <summary>(2026-12-23, o pedido 481) Quanto falta da POSE do golpe. O arremesso a acaba; o `_ataqueAte` segue travando a tecla ate a recarga vencer.</summary>
+	private double _poseDoGolpe481;
 	private bool _guarda;
 
 	/// <summary>
@@ -519,7 +523,7 @@ public partial class LocalPlayer : Node2D
 
 		if (GameClient.Instance is not { } cli) return;
 
-		cli.Corrected += OnCorrected;
+		cli.PosicaoCorrigida451 += OnCorrected;
 		// A velocidade vem da FICHA que o servidor calculou. Andar mais rapido do que ele
 		// concedeu so gera correcao, entao nao existe motivo pra divergir.
 		cli.SheetUpdated += OnSheet;
@@ -534,7 +538,7 @@ public partial class LocalPlayer : Node2D
 	public override void _ExitTree()
 	{
 		if (GameClient.Instance is not { } cli) return;
-		cli.Corrected -= OnCorrected;
+		cli.PosicaoCorrigida451 -= OnCorrected;
 		cli.SheetUpdated -= OnSheet;
 		cli.ZoneChanged -= OnZone;
 		cli.MineracaoMudou -= OnMineracao;
@@ -566,13 +570,15 @@ public partial class LocalPlayer : Node2D
 		// diferentes -- ver `CharacterVisual.VoarPara`.
 		var dir = (Facing)((ficha.Estado >> 6) & 3);
 		_dirDoCorpo = dir;   // a folha do voo tambem sai daqui -- ver _Process
-		if (_caido) _visual.DeitarPor(dir);
+		// (2026-12-22, o pedido 481) O ARREMESSO VEM ANTES DA QUEDA: o desmaiado que ainda voa usa o quadro de voo, e so deita no pouso.
+		if (ficha.Empurrado && !ficha.PuxadoNaFusao) _visual.Arremessar(dir);
+		else if (_caido) _visual.DeitarPor(dir);
 		// O PUXAO DA FUSAO NAO GIRA O CORPO. Ele e dirigido pelo servidor como o arremesso (mesmo bit
 		// `Empurrado`, mesma correcao, mesmo deslize), mas quem esta sendo puxado pro outro esta DE PE
 		// -- com a rotacao do arremesso, dois lutadores atraidos no eixo vertical apareceriam de cabeca
 		// pra baixo deslizando um pro outro. Ver `SheetState.PuxadoNaFusao`.
-		else if (ficha.Empurrado && !ficha.PuxadoNaFusao) _visual.VoarPara(dir);
 		else _visual.GirarPara(default);
+		bool pousou = _empurrado && !_puxadoNaFusao && !ficha.Empurrado;
 		_empurrado = ficha.Empurrado;   // o servidor esta dirigindo o corpo: ver _Process
 		_agarrado = ficha.Agarrado;     // ...e este diz que alguem o segura: a tecla de andar vira a luta. Ver `Debatendo`
 		_segurando = ficha.Segurando;           // ...EU seguro alguem: o soco nao e soco, e o aperto. Ver `LerAcoes`
@@ -585,6 +591,14 @@ public partial class LocalPlayer : Node2D
 		}
 		_puxadoNaFusao = ficha.PuxadoNaFusao;   // ...e este diz que ele NAO esta sendo arremessado
 		_nadando = ficha.Nadando;       // ...e este diz por ONDE ele passa: ver _nadando
+		// (2026-12-23, o pedido 481) QUEM POUSA ACORDADO ESCOLHE A POSE AQUI, e o golpe que o arremesso cortou acaba, como no servidor
+		// (`ServerPlayer.GolpeCortado`). Sem isto o corpo ficava no quadro de voo, de pe no chao, e a guarda erguida no pouso nao aparecia, ate o
+		// relogio do golpe vencer: enquanto ele corre o `LerAcoes` nao escolhe pose nenhuma.
+		if (pousou && !_caido && !VooFicaNoPousoDeTeste)
+		{
+			_poseDoGolpe481 = 0;
+			PorAPoseDoCorpo();
+		}
 		_visual.MostrarRabo(ficha.Rabo);
 		// 3% de folga sobre o custo de um segundo de corrida: no fio do Ki, correr e desistir
 		// a cada quadro daria um solavanco a cada passo
@@ -628,6 +642,7 @@ public partial class LocalPlayer : Node2D
 
 	private void OnZone(ZoneKey zona, Vec2 onde)
 	{
+		Passos451.Limpar();
 		if (_ultimaFicha is { } f) _caido = Caido(f);
 
 		// SAIU DE UMA MENTE: o corpo acorda PARADO. O servidor desliga o `med`/`train` na saida do transe
@@ -1176,6 +1191,7 @@ public partial class LocalPlayer : Node2D
 		// ============================ (2026-10-18) OBSERVANDO UMA NAVE, ESTE CORPO E SO UM OLHO ============================
 		// O corpo de verdade ficou de pe na ponte (`GameServer.NaveObservar.cs`); o que esta aqui fora nao aparece, nao le tecla e nao
 		// declara posicao -- anda com a nave. Mesma forma do ramo "sem as redeas" logo abaixo: nenhuma tecla, nenhum `SendState`.
+		if (_empurrado || _semRedeas || Observando || Possuido) Passos451.Limpar();
 		if (Observando) { SeguirANaveObservada(delta); return; }
 		// (2026-10-18) POSSUIDO PELO NEO TUFFLE, IDEM: o corpo de verdade anda escondido dentro do Tuffle, e eu so assisto -- nenhuma tecla.
 		if (Possuido) { SeguirOPossessor(delta); return; }
@@ -1474,13 +1490,17 @@ public partial class LocalPlayer : Node2D
 		if (dtDoPasso > MaiorDtDoPassoDeTeste) MaiorDtDoPassoDeTeste = dtDoPasso;
 		// (2026-12-18, o pedido 447) O passo visual, a pose e o rumo sao locais, mesmo no quadro que atravessa o zero.
 		bool planeta = Mapa != null && World.Instancia?.Mapa447 == Mapa;
+		ModoDeTravessia modo = Voo.ModoNaAltura(_altitude, ModoDoCorpo);
 		_pos = MoveRules.Advance(_pos, dir, dtDoPasso, SpeedStat,
-			Mapa, out _, _correndo, Voo.ModoNaAltura(_altitude, ModoDoCorpo), vizinhos, planeta);
+			Mapa, out _, _correndo, modo, vizinhos, planeta);
 		Vec2 proxima = planeta ? MoveRules.Perto447(Mapa!, antes, _pos) : _pos;
 		// ...E SEGURANDO UM RAIO COM AS MAOS, SO FICA O PASSO QUE SAIU ATRAVESSADO A ELE (ver `EixoDoRaioQueSeguro`). A
 		// tecla ja foi peneirada la em cima; isto e pro passo que uma quina (ou um corpo) entortou pra ao longo do raio,
 		// e pro do piloto automatico: o servidor mede o DESLOCAMENTO, e este e o deslocamento.
 		if (eixoDoRaio is { } eixoDoPasso && !Jandirus.Core.Combat.KiContraCorpo.PassoAtravessado(proxima - antes, eixoDoPasso)) _pos = proxima = antes;
+		// (2026-12-19, o pedido 451) O passo e o deslocamento efetivo, ja limitado por parede, velocidade e borda do planeta.
+		if (porQueNaoAnda.Length == 0 && eixoDoRaio == null) Passos451.Andar(proxima - antes, Mapa, modo, planeta);
+		else Passos451.Limpar();
 		Desenhar();
 
 		// ANDANDO = saiu do lugar, nao = apertou a tecla. Empurrando a parede o personagem
@@ -1574,7 +1594,7 @@ public partial class LocalPlayer : Node2D
 		// e o SOCO (o espaco nao e letra, e o corpo ja esta preso pelo `Stun`).
 		// ==================================================================================================================
 		bool subir = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Teclas.Segura417("subir");
-		bool descer = !Foco.AtalhosMudos && !TravadoPeloTorneio &&Teclas.Segura417("descer");
+		bool descer = !Foco.AtalhosMudos && !TravadoPeloTorneio && Teclas.Descer476(GameClient.Instance?.Atributos.Tem(Protocol.Poder.Scouter) == true);
 		// (v0.2.1) O PILOTO QUE DECOLA SEGURA A SUBIDA: o mesmo bit da tecla, e quem responde e o servidor.
 		if (PilotoSegurandoASubida()) { subir = true; descer = false; }
 		// (2026-12-06, a revisao do pedido 288) ...e a descarga da tecla C repete os dois pedidos -- ver `LerTeclaC`
@@ -1609,7 +1629,7 @@ public partial class LocalPlayer : Node2D
 			_sendAccumulator -= SendInterval;
 			// (AGARRADO, o bit de "andando" leva a INTENCAO: o corpo nao sai do lugar, e apertar a direcao e se
 			// debater -- o servidor le exatamente este bit no `Input`, antes de recusar o passo. Ver `Debatendo`.)
-			GameClient.Instance?.SendState(_pos, _facing, andando || Debatendo, _correndo, subir, descer);   // o servidor recebe o EXATO
+			Passos451.Enviar(GameClient.Instance?.SendState(_pos, _facing, andando || Debatendo, _correndo, subir, descer) ?? 0);
 		}
 	}
 
@@ -1725,9 +1745,11 @@ public partial class LocalPlayer : Node2D
 	/// </summary>
 	public void GolpeDoServidor(Vector2 alvo)
 	{
-		if (_ataqueAte > 0 || GolpeDoServidorSemPoseDeTeste) return;
+		if (_poseDoGolpe481 > 0 || GolpeDoServidorSemPoseDeTeste) return;
 		Vec2 rumo = new(alvo.X - _pos.X, alvo.Y - _pos.Y);
+		double recarga = _ataqueAte;   // a do golpe que um arremesso cortou continua correndo
 		PosarDeGolpe(Protocol.AttackPoseMs / 1000.0, MoveRules.FacingFrom(rumo, _facing));
+		_ataqueAte = Math.Max(_ataqueAte, recarga);
 	}
 
 	/// <summary>
@@ -1736,8 +1758,13 @@ public partial class LocalPlayer : Node2D
 	/// </summary>
 	public static bool GolpeDoServidorSemPoseDeTeste;
 
-	/// <summary>O corpo esta na pose de soco agora (o relogio `_ataqueAte` armado). Pra bancada.</summary>
-	public bool PosandoGolpeDeTeste => _ataqueAte > 0;
+	/// <summary>DEFEITO INJETADO (`--telas481`): quem e arremessado no meio do golpe pousa e o golpe continua mandando na pose. Falso em jogo, sempre.</summary>
+	internal static bool VooFicaNoPousoDeTeste;
+
+	/// <summary>O corpo esta na pose de soco agora (o relogio `_poseDoGolpe481` armado). Pra bancada.</summary>
+	public bool PosandoGolpeDeTeste => _poseDoGolpe481 > 0;
+	/// <summary>A tecla de atacar ainda espera a recarga do ultimo golpe. Pra bancada.</summary>
+	internal bool RecarregandoGolpeDeTeste => _ataqueAte > 0;
 
 	public void PosarDeGolpe(double segundos, Facing? olhar = null)
 	{
@@ -1752,7 +1779,7 @@ public partial class LocalPlayer : Node2D
 			_visual.SetMotion(d, false);
 		}
 
-		_ataqueAte = segundos;
+		_ataqueAte = _poseDoGolpe481 = segundos;
 		_visual.RestartState("attack", segundos);
 	}
 
@@ -1764,6 +1791,7 @@ public partial class LocalPlayer : Node2D
 	private void LerAcoes(bool andando, double delta)
 	{
 		if (_ataqueAte > 0) _ataqueAte -= delta;
+		if (_poseDoGolpe481 > 0) _poseDoGolpe481 -= delta;
 
 		if (_caido)
 		{
@@ -1829,6 +1857,7 @@ public partial class LocalPlayer : Node2D
 		if (guardaAgora != _guarda)
 		{
 			_guarda = guardaAgora;
+			_guardaAte481 = _guarda ? Time.GetTicksMsec() + 400 : 0;
 			GameClient.Instance?.SendGuard(_guarda);
 		}
 
@@ -1888,15 +1917,18 @@ public partial class LocalPlayer : Node2D
 			// (E a marca responde pelo salto DESTE golpe e de mais nenhum -- ver `OrigemDoSalto`.)
 			MarcarSaida();
 
-			_ataqueAte = dura;
+			_ataqueAte = _poseDoGolpe481 = dura;
 			// a animacao e ESTICADA pra caber no golpe: com a cadencia nova (~0,33 s) o ciclo
 			// que veio do .dmi (~0,8 s) nao terminaria antes do proximo soco
 			//
 			// (2026-10-13) COM ALGUEM NA MAO O GOLPE NAO E SOCO: ele alterna o estrangulamento
 			// (`GameServer.EstrangularEmVezDeSocar`), e a pose de soco nao toca -- *"estrangular um inimigo q ta no
 			// teu grab, nao deveria tocar a animaçao de socar"*. O pedido continua indo: quem aperta e o servidor.
-			if (!_segurando || EstrangularTocaOSocoDeTeste) _visual.RestartState("attack", dura);
-			GameClient.Instance?.SendAction(golpe);
+			// (2026-12-22, o pedido 481) SOCO OU CHUTE, sorteado aqui e contado ao servidor: os outros veem o golpe que eu vi.
+			int desenho481 = _visual.ProximoGolpe();
+			if (!_segurando || EstrangularTocaOSocoDeTeste) _visual.RestartState("attack", dura, desenho481);
+			_guardaAte481 = 0;   // o servidor baixa a guarda de quem soca -- ver `GuardaErguida481`
+			GameClient.Instance?.SendAction(golpe, desenho481);
 		}
 
 		LerAtividade(andando);
@@ -1906,13 +1938,13 @@ public partial class LocalPlayer : Node2D
 		_visual.EmVoo = _altitude > 0f || _nadando;
 
 		// a pose de soco tem prioridade enquanto dura
-		if (_ataqueAte > 0) return;
+		if (_poseDoGolpe481 > 0) return;
 
 		PorAPoseDoCorpo();
 	}
 
 	/// <summary>
-	/// A POSE DO CORPO ACORDADO -- voo/nado, treino, meditacao ou parado.
+	/// A POSE DO CORPO ACORDADO -- guarda, voo/nado, treino, meditacao ou parado.
 	///
 	/// ============================ POR QUE ELA VIROU FUNCAO ============================
 	/// Ela era o fim do <see cref="LerAcoes"/>, e o `if (_caido)` de la em cima RETORNA antes de
@@ -1978,11 +2010,11 @@ public partial class LocalPlayer : Node2D
 			return;
 		}
 
+		// (2026-12-22, o pedido 481) A GUARDA ERGUIDA TEM DESENHO -- o dono: *"O botao de guarda vai usar os frames de guarda"*. O tiro e o soco
+		// continuam com prioridade, na mesma ordem do `ServerPlayer.Pose`.
+		if (GuardaErguida481) { _visual.SetPose(Protocol.Pose.Bloqueando); return; }
 		if (_altitude > 0f || _nadando) { _visual.SetState("flight"); return; }
 
-		// NAO existe pose de guarda nos .dmi (o corpo tem meditate, train, attack, flight, ko e
-		// mais nada) -- entao guardar mostra a pose parada, e quem avisa que a guarda esta
-		// erguida e o HUD. Inventar arte aqui so daria um personagem em pose errada.
 		_visual.SetState(_atividade switch
 		{
 			Protocol.Activity.Treinando => "train",
@@ -1993,6 +2025,14 @@ public partial class LocalPlayer : Node2D
 			_ => "default",
 		});
 	}
+
+	/// <summary>
+	/// (2026-12-22, o pedido 481) A GUARDA QUE VALE, e nao a tecla. Socar com o ALT preso baixa a guarda no servidor (`ca.Guardar(false)`) e so
+	/// solta-lo e apertar de novo a ergue; sem perguntar a ficha eu me via defendendo e os outros nao. A tecla recem apertada vale por conta
+	/// propria ate a ficha responder, pra a pose sair na hora.
+	/// </summary>
+	private bool GuardaErguida481 => _guarda && (_ultimaFicha?.Guarda == true || Time.GetTicksMsec() < _guardaAte481);
+	private ulong _guardaAte481;
 
 	/// <summary>
 	/// T TREINA, M MEDITA.
@@ -2364,7 +2404,8 @@ public partial class LocalPlayer : Node2D
 		// TODO pacote, antes de qualquer recusa (`GameServer.AplicarInput`), e a carga nao prende a altura -- a descarga com os dois falsos
 		// fazia o corpo que descia voando parar (ou subir pro andar de pairar) ate o envio seguinte, ate 33 ms depois.
 		if (quer && !_carregando && !CSemDescargaDeTeste)
-			GameClient.Instance?.SendState(_pos, _facing, _saiuDoLugarNoQuadro || Debatendo, _correndo, _querSubir, _querDescer, confiavel: true);
+			Passos451.Enviar(GameClient.Instance?.SendState(_pos, _facing, _saiuDoLugarNoQuadro || Debatendo, _correndo,
+				_querSubir, _querDescer, confiavel: true) ?? 0);
 
 		if (Teclas.Apertou417("transformar"))
 		{
@@ -2597,8 +2638,14 @@ public partial class LocalPlayer : Node2D
 	/// posicao EXATA, nao so no no -- senao o proximo quadro parte da posicao antiga e a
 	/// correcao e engolida.
 	/// </summary>
-	private void OnCorrected(Vec2 pos)
+	private void OnCorrected(uint seq, Vec2 pos, bool repetir)
 	{
+		// (2026-12-19, o pedido 451) Ordem de reposicionar ou perda do controle local encerra o historico antes de qualquer retorno.
+		if (!repetir || PorQueNaoAnda.Length != 0 || EixoDoRaioQueSeguro != null || LevadoNoColo)
+		{
+			Passos451.Limpar();
+			repetir = false;
+		}
 		// NO MEIO DO VOO a correcao tambem REVELA O RUMO: e a diferenca entre onde o servidor diz
 		// que estou e onde eu estava. Sem isso o cliente nao teria como deslizar sozinho -- o rumo
 		// do arremesso nunca viaja num campo proprio.
@@ -2615,8 +2662,17 @@ public partial class LocalPlayer : Node2D
 		if (Possuido) { _alvoDaPosse = pos; return; }   // (2026-10-18) e possuido pelo Neo Tuffle, idem: e so mais um ponto do corpo que eu sigo
 		// NO COLO, a posicao e a do corpo que me leva, DESENHADO (2026-10-13): a correcao crua me poria a frente dele.
 		if (LevadoNoColo) return;
+		bool planeta = Mapa != null && World.Instancia?.Mapa447 == Mapa;
+		if (repetir)
+		{
+			World.Instancia?.MontarGradeDeCorpos(_corpos);
+			var vizinhos = new Vizinhanca(_corpos, GameClient.Instance?.LocalId ?? 0, Voo.Andar(_altitude));
+			pos = Passos451.Corrigir(seq, pos, Mapa, Voo.ModoNaAltura(_altitude, ModoDoCorpo), planeta, vizinhos);
+		}
+		bool cruzou = planeta && !MoveRules.Perto447(Mapa!, _pos, pos).Equals(pos);
 		_pos = pos;
 		Desenhar();
+		if (cruzou) World.Instancia?.Cruzou447();
 	}
 
 	/// <summary>Ate onde o servidor ja arremessou o corpo. O cliente desliza ate aqui.</summary>
@@ -2640,6 +2696,7 @@ public partial class LocalPlayer : Node2D
 	/// </summary>
 	public void Teleportar(Vec2 pos)
 	{
+		Passos451.Limpar();
 		_pos = pos;
 		// O ALVO DA POSSESSAO VAI JUNTO. Sem isto, quem for teleportado enquanto o servidor dirige o
 		// corpo seria puxado de volta pelo alvo antigo no quadro seguinte -- ate o proximo snapshot

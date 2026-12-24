@@ -54,6 +54,9 @@ public sealed class HospedeiroSalvo
     public List<int> FormasDespertadas = [], FormasEstreadas = [], PortasCortadas = [];
     public Dictionary<string, double> Maestrias = [];
     public bool? GradesLigados, CPelasDivinas, CPeloMistico;
+
+    /// <summary>(2026-12-24, o pedido 483) Os niveis das tecnicas da copia. Nulo no save de antes, que os misturava com os do proprio Tuffle.</summary>
+    public Jandirus.Core.Skills.NivelSave? Niveis;
 }
 
 /// <summary>Tudo que sobrevive ao logout de um personagem.</summary>
@@ -1493,6 +1496,54 @@ public sealed class AccountStore(string pasta)
     // =====================================================================
     // PONTE COM O JOGADOR VIVO
     // =====================================================================
+    /// <summary>
+    /// O QUE E SO DA SESSAO E NAO PODE VOLTAR DO DISCO, em toda ficha que sai dele: a do personagem e (2026-12-24, o pedido 483) a do corpo que ele tomou
+    /// de vez (`RetomarOHospedeiro`), que so passava por uma das curas daqui.
+    /// </summary>
+    internal static void LimparODaSessao(Jandirus.Core.Stats.Fighter f)
+    {
+        // ============================ O QUE E `tmp` NO DM NAO PODE VOLTAR DO DISCO ============================
+        // A ficha inteira e serializada de proposito (ver `CharacterSave.Ficha`), e o preco disso e
+        // que os campos que no original sao `mob/var/tmp` -- ou seja, EXPLICITAMENTE nao salvos --
+        // voltam do arquivo. O sistema de estudo da Mente (lote G13) tem dois:
+        //
+        //   * `studying` (`KiStatsModule.dm:49`): o save automatico roda a cada 2 minutos, entao um
+        //     save gravado NO MEIO de um estudo traria o bit de volta -- e sem o laco que o sustenta
+        //     (ele morre com a sessao, `EsquecerG13`) o dono ganharia o bonus de exp de "estudando"
+        //     para sempre, sem estar estudando ninguem;
+        //   * `kibuffon` (`Ki2.0/KiBuffs.dm:2`): o logout derruba os buffs e ele cai junto, mas um
+        //     servidor que morra de pe grava com ele ligado -- e a chave sem buff nenhum de pe daria
+        //     exp de Circulacao e a cura do `buffregen` de graca.
+        //
+        // O `buffregen` NAO entra nesta lista: la ele nao e `tmp` (`mob/var/buffregen`, `Mind.dm:497`),
+        // e aqui ele e reescrito no login pelo `Niveis.Aplicar` a partir do nivel da skill.
+        // ==================================================================================================
+        f.studying = 0;
+        f.kibuffon = 0;
+        f.splitformCount = 0;   // (2026-12-24, o pedido 483) as copias somem com o dono, e cada uma contada cortava o poder dele ate a proxima divisao
+
+        // ============================ (v0.3.1) O KAIO-KEN NUNCA ESTA ACESO NO LOGIN ============================
+        // O buff e da SESSAO (`GameServer._buffs`), e o `KaioPcnt` e o numero VIVO dele (1 = apagado, `base.dm:12`), que so
+        // ele escreve. Ate a v0.3.0 o save levava o buff aceso (ver `GameServer.FichaSemOsBuffs`), e quem saia com o
+        // Kaio-ken de pe voltava com o numero preso e sem o buff: a ficha lenta dizia "aceso", o botao mandava apagar, o
+        // servidor (sem buff) acendia OUTRO por cima, e a escolha do multiplicador nunca mais abria -- o "travado no kaioken
+        // times 6" do amigo do dono (2026-10-16). Esta linha e a CURA dos saves gravados assim. O ultimo multiplicador
+        // escolhido (`KaiokenVezes`) fica: e nele que a tela de escolha abre.
+        //
+        // SO O KAIO-KEN TEM CURA EM TODO LOGIN: o `KaioPcnt` e o unico numero de buff que nada alem do buff escreve, e por isso o
+        // valor de descanso dele e sabido. (2026-12-06, o pedido 301: a fera ganhou a dela logo abaixo, pelo mesmo motivo -- o
+        // `giantFormbuff` so e escrito por buff da sessao e descansa em 1. 2026-12-24, o pedido 483: e a defesa do Ki Shield, uma vez so.)
+        // ====================================================================================================
+        if (!GameServer.KaiokenAcesoAtravessaOLoginDeTeste) f.KaioPcnt = 1;
+
+        // (2026-12-06, o pedido 301) A FERA NUNCA ESTA DE PE NO LOGIN: o save gravado de macaco gigante volta sem os numeros dele -- ver
+        // `GameServer.CurarAFeraGravada`.
+        GameServer.CurarAFeraGravada(f);
+
+        // (2026-12-24, o pedido 483) A DEFESA QUE O KI SHIELD DEIXOU NO SAVE sai uma vez -- ver `Fighter.TirarADefesaDoEscudo`.
+        f.TirarADefesaDoEscudo();
+    }
+
     public static CharacterSave DeJogador(ServerPlayer pl, long agora) =>
         // (2026-12-17, o pedido 422) O duelo fica na sessao. No disco, guardar a porta de volta inclusive durante o combate.
         MontarSave422(pl, agora, Arenas422.Eh(pl.Zone)
@@ -1717,6 +1768,7 @@ public sealed class AccountStore(string pasta)
 
         pl.Visual = s.Visual;
         pl.Visual.SanearCoresBio448(s.Raca);
+        if (!pl.Visual.TemCores481()) pl.Visual.LimparCores481();   // (2026-12-22, o pedido 481) uma lista de outro tamanho nao e desta versao
         // (2026-10-23) O BRINCO POTARA DE ROUPA SAI DO CORPO -- ele saiu do guarda-roupa (so enganava: roupa nao funde ninguem), e o da
         // mochila ja saiu no `Sanear` la de cima. Ver `Items.ParDePotara.TirarOsBrincosDeRoupa`.
         Jandirus.Core.Items.ParDePotara.TirarOsBrincosDeRoupa(pl.Visual);
@@ -1734,6 +1786,8 @@ public sealed class AccountStore(string pasta)
             && Jandirus.Core.Races.FormasDeFrost.EhFrost(s.Raca)
             && s.Ficha?.Class == Jandirus.Core.Races.FormasDeFrost.ClasseMutante)
             pl.Visual.FormasDeFrost = Jandirus.Core.Races.FormasDeFrost.DesentortarDoMutante(pl.Visual.FormasDeFrost);
+        // (2026-12-20, o pedido 466) A migracao da lista antiga termina antes de conferir os canais disponiveis.
+        pl.Visual.SanearCoresFrost466(s.Raca);
 
         // ============================ A COR DA AURA: O JOGADOR NAO GUARDA, ELA VEM DO KI ============================
         // (2026-12-11, o pedido 363) O dono: "sincronize a cor da aura com a cor padrao dos ataques de ki do personagem" -- e
@@ -1776,6 +1830,8 @@ public sealed class AccountStore(string pasta)
 
 
         pl.Ficha = s.Ficha;
+        // (2026-12-23, o pedido 482) O save de antes nao diz que tamanho mora nos mods: e o escolhido na criacao, sempre
+        pl.Ficha.tamanhoNosMods = Jandirus.Core.Races.Tamanhos.Da(pl.Porte);
 
         // (2026-12-18, o pedido 430) Quem ja evoluiu apenas troca a folha. Nao executa a cena, o premio nem o desbloqueio outra vez.
         if (pl.Race == "Demon" && Jandirus.Core.Races.EvolucaoDemonio.EhCorpoEvoluido(pl.Visual.Corpo))
@@ -1814,43 +1870,7 @@ public sealed class AccountStore(string pasta)
         }
         else if (pl.Ficha.Weighted > 0 && pl.Ficha.pesoVestido.Length == 0) pl.Ficha.pesoVestido = Jandirus.Core.Items.CatalogoDeItens.Pesos;
 
-        // ============================ O QUE E `tmp` NO DM NAO PODE VOLTAR DO DISCO ============================
-        // A ficha inteira e serializada de proposito (ver `CharacterSave.Ficha`), e o preco disso e
-        // que os campos que no original sao `mob/var/tmp` -- ou seja, EXPLICITAMENTE nao salvos --
-        // voltam do arquivo. Sao dois, os dois do sistema de estudo da Mente (lote G13):
-        //
-        //   * `studying` (`KiStatsModule.dm:49`): o save automatico roda a cada 2 minutos, entao um
-        //     save gravado NO MEIO de um estudo traria o bit de volta -- e sem o laco que o sustenta
-        //     (ele morre com a sessao, `EsquecerG13`) o dono ganharia o bonus de exp de "estudando"
-        //     para sempre, sem estar estudando ninguem;
-        //   * `kibuffon` (`Ki2.0/KiBuffs.dm:2`): o logout derruba os buffs e ele cai junto, mas um
-        //     servidor que morra de pe grava com ele ligado -- e a chave sem buff nenhum de pe daria
-        //     exp de Circulacao e a cura do `buffregen` de graca.
-        //
-        // O `buffregen` NAO entra nesta lista: la ele nao e `tmp` (`mob/var/buffregen`, `Mind.dm:497`),
-        // e aqui ele e reescrito no login pelo `Niveis.Aplicar` a partir do nivel da skill.
-        // ==================================================================================================
-        pl.Ficha.studying = 0;
-        pl.Ficha.kibuffon = 0;
-
-        // ============================ (v0.3.1) O KAIO-KEN NUNCA ESTA ACESO NO LOGIN ============================
-        // O buff e da SESSAO (`GameServer._buffs`), e o `KaioPcnt` e o numero VIVO dele (1 = apagado, `base.dm:12`), que so
-        // ele escreve. Ate a v0.3.0 o save levava o buff aceso (ver `GameServer.FichaSemOsBuffs`), e quem saia com o
-        // Kaio-ken de pe voltava com o numero preso e sem o buff: a ficha lenta dizia "aceso", o botao mandava apagar, o
-        // servidor (sem buff) acendia OUTRO por cima, e a escolha do multiplicador nunca mais abria -- o "travado no kaioken
-        // times 6" do amigo do dono (2026-10-16). Esta linha e a CURA dos saves gravados assim. O ultimo multiplicador
-        // escolhido (`KaiokenVezes`) fica: e nele que a tela de escolha abre.
-        //
-        // SO O KAIO-KEN TEM CURA AQUI: o `KaioPcnt` e o unico numero de buff que nada alem do buff escreve, e por isso o
-        // valor de descanso dele e sabido. Os outros (`Tphysoff`, `DrainMod`, `formsBuff`...) somam com o que e permanente
-        // (forma, equipamento, skill), e um resto deles no save nao se separa do resto da ficha. (2026-12-06, o pedido 301:
-        // a fera ganhou a dela logo abaixo, pelo mesmo motivo -- o `giantFormbuff` so e escrito por buff da sessao e descansa em 1.)
-        // ====================================================================================================
-        if (!GameServer.KaiokenAcesoAtravessaOLoginDeTeste) pl.Ficha.KaioPcnt = 1;
-
-        // (2026-12-06, o pedido 301) A FERA NUNCA ESTA DE PE NO LOGIN: o save gravado de macaco gigante volta sem os numeros dele -- ver
-        // `GameServer.CurarAFeraGravada`.
-        GameServer.CurarAFeraGravada(pl.Ficha);
+        LimparODaSessao(pl.Ficha);
 
         // A IDADE PRECISA CHEGAR NA FICHA, e nao so no jogador: quem calcula poder e ela, e o
         // divisor de idade le daqui. Sem esta linha a curva de `Envelhecimento` receberia sempre o

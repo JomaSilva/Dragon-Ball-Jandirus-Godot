@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Godot;
+using Jandirus.Net;
+using LiteNetLib;
 using Jandirus.Core.Npc;
 using Jandirus.Core.World;
 
@@ -59,6 +61,11 @@ public sealed partial class GameServer
 		/// <summary>ONDE A PATRULHA JA O VIU: as zonas (pela chave de texto) em que a nave dela pousou atras dele, ou em que ele foi denunciado.</summary>
 		public List<string> Avistado = [];
 
+		// (2026-12-19, o pedido 452) A origem (0,0) e a Terra. Nao usar zero como sentinela de ficha antiga.
+		public string UltimoLocal452 = "";
+		public float? BuscaX452, BuscaY452;
+		internal BuscaGalactica? Regiao452;
+
 		/// <summary>Ate quando ele cumpre pena no planeta prisao (ms reais; 0 = livre).</summary>
 		public long PresoAte;
 
@@ -67,6 +74,8 @@ public sealed partial class GameServer
 
 		/// <summary>Quem o denunciou e ate quando a denuncia paga.</summary>
 		public string Denunciante = "", NomeDoDenunciante = "";
+		/// <summary>(2026-12-24, o pedido 484) O nome que quem denunciou leu: a recompensa chega por ele, e nao pelo do corpo em que o procurado foi preso.</summary>
+		public string NomeDenunciado = "";
 		public long DenunciaAte;
 
 		/// <summary>A recompensa que ESTE personagem ganhou e ainda nao recebeu (estava fora do jogo na hora).</summary>
@@ -122,10 +131,10 @@ public sealed partial class GameServer
 	private readonly HashSet<int> _billsDaPatrulha = [];
 
 	/// <summary>
-	/// O NOCAUTE QUE VIRA PRISAO, no proximo pulso (o procurado -> quem o derrubou). Nao na hora: o funil da derrota roda no meio da
+	/// O NOCAUTE QUE VIRA PRISAO, no proximo pulso (o procurado -> o nome com que caiu). Nao na hora: o funil da derrota roda no meio da
 	/// resolucao do golpe, e mudar o corpo de zona ali deixaria o resto do funil (a fusao, o luto) olhando um corpo que ja saiu.
 	/// </summary>
-	private readonly Dictionary<int, int> _prisoesPendentes = [];
+	private readonly Dictionary<int, string> _prisoesPendentes = [];   // (2026-12-24, o pedido 484) o nome com que caiu: a prisao vem no pulso seguinte
 
 	/// <summary>A assinatura do criminoso que a Patrulha passou ao Deus da Destruicao jogador (a morte dele pelas maos do Deus encerra a ficha).</summary>
 	private string _criminosoDoDeus = "";
@@ -160,6 +169,7 @@ public sealed partial class GameServer
 				_patrulha = new Dictionary<string, FichaDaPatrulha>(lido, StringComparer.Ordinal);
 		}
 		catch (Exception e) { GD.PushWarning($"[server] patrulha.json ilegivel: {e.Message}"); }
+		foreach (var ficha in _patrulha.Values) RecuperarPista452(ficha);
 		InscreverOPulsoDaPatrulha();
 	}
 
@@ -179,7 +189,10 @@ public sealed partial class GameServer
 	private void ZerarAPatrulha()
 	{
 		foreach (int alvo in _cacadas.Keys.ToList()) EncerrarACacada(alvo);
+		ZerarRondas452();
 		_patrulha.Clear();
+		foreach (var p in _players.Values)
+			if (p.BuscaEnviada452 != null) EnviarBusca452(p);
 		_prisoesPendentes.Clear();
 		_criminosoDoDeus = "";
 		_patrulhaCarregada = true;
@@ -191,6 +204,8 @@ public sealed partial class GameServer
 	{
 		GarantirAPatrulha();
 		if (!_patrulha.Remove(assinatura, out FichaDaPatrulha? f)) return;
+		foreach (var p in _players.Values)
+			if (p.BuscaEnviada452 != null && p.Assinatura == assinatura) EnviarBusca452(p);
 		SalvarAPatrulha();
 		// (2026-12-06, a revisao do pedido 290) O MEMBRO APAGADO SOME DA ABA CARGOS de quem esta no jogo: sem isto o nome dele ficava na lista
 		// aberta ate outra entrada ou saida (o cliente so pede a lista com a aba vazia). A ficha de quem NAO era membro nao estava na lista:
@@ -238,37 +253,47 @@ public sealed partial class GameServer
 	// O CRIME
 	// =====================================================================
 	/// <summary>O HABITANTE MORTO POR UM JOGADOR -- chamado do gancho da reputacao (`MorreuUmCorpoSemDono`), com o planeta natal do morto.</summary>
-	private void CrimeContraOPovo(ServerPlayer matador, string planeta, bool realeza)
+	private void CrimeContraOPovo(ServerPlayer matador, string planeta, bool realeza, ServerPlayer? vitima = null)
 	{
 		if (!EhPessoa(matador) || matador.Assinatura.Length == 0) return;
 		FichaDaPatrulha f = FichaDe(matador);
 		string nome = NomeDoPlaneta(planeta);
 		f.MortosPorPlaneta[nome] = f.MortosPorPlaneta.GetValueOrDefault(nome) + 1;
-		SomarCrime(matador, f, realeza ? PatrulhaGalactica.PontosPorRealeza : PatrulhaGalactica.PontosPorHabitante);
+		SomarCrime(matador, f, realeza ? PatrulhaGalactica.PontosPorRealeza : PatrulhaGalactica.PontosPorHabitante,
+			vitima ?? matador);
 	}
 
 	/// <summary>O PLANETA DESTRUIDO -- chamado do `ConsumarDestruicao`, com o algoz resolvido.</summary>
-	private void CrimeDePlaneta(ServerPlayer algoz, string planeta)
+	private void CrimeDePlaneta(ServerPlayer algoz, ZoneKey zona, string nome)
 	{
 		if (!EhPessoa(algoz) || algoz.Assinatura.Length == 0) return;
 		FichaDaPatrulha f = FichaDe(algoz);
-		f.PlanetasDestruidos.Add(NomeDoPlaneta(planeta));
-		SomarCrime(algoz, f, PatrulhaGalactica.PontosPorPlaneta);
+		f.PlanetasDestruidos.Add(NomeDoPlaneta(zona.Name));
+		// (2026-12-19, o pedido 452) O algoz pode estar longe quando o planeta enfim explode.
+		SomarCrime(algoz, f, PatrulhaGalactica.PontosPorPlaneta, mundo: zona, nome: nome);
 	}
 
-	/// <summary>Soma os pontos; ao subir de nivel, o procurado fica sabendo -- e o jornal tambem.</summary>
-	private void SomarCrime(ServerPlayer quem, FichaDaPatrulha f, double pontos)
+	/// <summary>
+	/// Soma os pontos; ao subir de nivel, o procurado fica sabendo -- e o jornal tambem. (2026-12-24, o pedido 484) <paramref name="nome"/> e o de quem
+	/// comecou o que so agora virou crime: a noticia do planeta destruido, na mesma edicao, diz ele.
+	/// </summary>
+	private void SomarCrime(ServerPlayer quem, FichaDaPatrulha f, double pontos, ServerPlayer? vitima = null, ZoneKey? mundo = null, string nome = "")
 	{
 		int antes = PatrulhaGalactica.Nivel(f.Pontos);
 		f.Pontos += pontos;
 		int depois = PatrulhaGalactica.Nivel(f.Pontos);
+		// (2026-12-19, o pedido 452) Mesmo sem subir de nivel, um crime muda o ponto de partida da busca.
+		var local = vitima ?? quem;
+		var zona = mundo ?? ZonaDoCeuDe(local);
+		MarcarBusca452(f, zona, Espaco.EhEspaco(zona) ? local.Pos : CorpoDaZona(zona)?.Pos);
+		EnviarBusca452(quem);
 		if (depois > antes)
 		{
 			string recompensa = PatrulhaGalactica.Recompensa(depois).ToString("N0", Pt);
 			Avisar(quem, $"PATRULHA GALÁCTICA: você agora é PROCURADO, nível {depois} de {PatrulhaGalactica.NivelMaximo} -- recompensa de "
 						 + $"{recompensa} zeni pela sua cabeça ({CrimesDe(f)}).");
 			GD.Print($"[patrulha] {quem.Name} subiu pro nivel {depois} ({f.Pontos:0} pontos): {CrimesDe(f)}");
-			Noticiar(TipoDeNoticia.Procurado, $"{quem.Name} é PROCURADO pela Patrulha Galáctica (nível {depois}): {CrimesDe(f)}. "
+			Noticiar(TipoDeNoticia.Procurado, $"{(nome.Length > 0 ? nome : quem.NomeVisto)} é PROCURADO pela Patrulha Galáctica (nível {depois}): {CrimesDe(f)}. "
 											+ $"Recompensa: {recompensa} zeni.", chave: "procurado:" + quem.Assinatura);   // um procurado, uma noticia por dia
 		}
 		SalvarAPatrulha();
@@ -293,7 +318,7 @@ public sealed partial class GameServer
 	/// pergunta da agenda dela no pulso -- e a de quem a REARMA: o pulso de 10 Hz se desliga sozinho quando nenhuma agenda tem trabalho, e
 	/// quem poe trabalho tem de religa-lo (`LigarPulso`). O tique do ceu pergunta a cada segundo (`TickDoCalendario`).
 	/// </summary>
-	private bool PatrulhaTemTrabalho => _patrulha.Count > 0 || _cacadas.Count > 0 || _prisoesPendentes.Count > 0;
+	private bool PatrulhaTemTrabalho => _patrulha.Count > 0 || _cacadas.Count > 0 || _prisoesPendentes.Count > 0 || _rondas452.Count > 0;
 
 	/// <summary>O tique da Patrulha pendurado no pulso de 10 Hz (`InscreverNoPulso`): a prisao pendente a cada pulso, o resto uma vez por segundo.</summary>
 	private void InscreverOPulsoDaPatrulha()
@@ -330,17 +355,19 @@ public sealed partial class GameServer
 				|| NivelDeProcurado(alvo) == 0 || PresoNaPatrulha(alvo))
 				EncerrarACacada(c.Alvo);
 
+		TickRondas452();
 		foreach (ServerPlayer pl in _players.Values.ToList())
 		{
 			if ((pl.Peer == null && !PatrulhaVeCorpoSemTelaDeTeste) || !EhPessoa(pl) || pl.Assinatura.Length == 0) continue;
 			if (FichaOuNulo(pl) is not { } f) continue;
+			EnviarBusca452(pl);
 
 			// ---- A PRISAO
 			if (f.PresoAte > 0)
 			{
 				if (agora < f.PresoAte)
 				{
-					if (!pl.Ficha.dead && !NaZonaDaPrisao(pl.Zone))
+					if (!pl.Ficha.dead && !NaZonaDaPrisao(pl.Zone) && !HospedeEscondido(pl))   // (483) dentro do Neo Tuffle ele espera: sai, e a Patrulha o leva
 						LevarPraPrisao(pl, "PATRULHA GALÁCTICA: a sua pena ainda não acabou -- a Patrulha te leva de volta ao "
 										   + PatrulhaGalactica.NomeDaPrisao + ".");
 					continue;
@@ -420,7 +447,7 @@ public sealed partial class GameServer
 
 		Avisar(pl, $"PATRULHA GALÁCTICA: {pontos.Count} naves da Patrulha descem do céu perto de você -- um patrulheiro em cada, pra te prender "
 				   + $"(procurado, nível {nivel}: {CrimesDe(f)}).");
-		AvisarPerto(pl, $"naves da Patrulha Galáctica descem do céu perto de {pl.Name}: {pontos.Count} patrulheiros vêm prendê-lo!");
+		AvisarPerto(pl, $"naves da Patrulha Galáctica descem do céu perto de {pl.NomeVisto}: {pontos.Count} patrulheiros vêm prendê-lo!");
 		GD.Print($"[patrulha] {pontos.Count} nave(s) descem atras de {pl.Name} em {pl.Zone.Name}: um patrulheiro em cada, nivel {nivel}");
 		PousarAsNavesDaVez();   // a primeira pousa agora
 	}
@@ -492,7 +519,15 @@ public sealed partial class GameServer
 	/// </summary>
 	private ServerPlayer? NascerUmPatrulheiro(ServerPlayer alvo, Vec2 onde, double poder, ulong lugar)
 	{
-		if (NascerNpc(PatrulhaGalactica.MoldeDoPatrulheiro, alvo.Zone, onde, lugar) is not { } npc) return null;
+		if (NascerAgente452(alvo.Zone, onde, poder, lugar) is not { } npc) return null;
+		_patrulheiroDe[npc.Id] = alvo.Id;
+		return npc;
+	}
+
+	// (2026-12-19, o pedido 452) Ronda e esquadrao compartilham o molde e o equipamento. So o esquadrao pertence a uma cacada.
+	private ServerPlayer? NascerAgente452(ZoneKey zona, Vec2 onde, double poder, ulong lugar)
+	{
+		if (NascerNpc(PatrulhaGalactica.MoldeDoPatrulheiro, zona, onde, lugar, media: 1000) is not { } npc) return null;
 		npc.Ficha.BP = Math.Max(1, poder);
 		npc.Ficha.Statify();
 		npc.Ficha.PowerLevel();
@@ -507,7 +542,6 @@ public sealed partial class GameServer
 			npc.Visual.Roupa.AddRange(RoupaDeNpc.Vestir(_visual, npc.Race, npc.Genero, lugar, [armadura]));
 			TrocarAparencias(npc);
 		}
-		_patrulheiroDe[npc.Id] = alvo.Id;
 		return npc;
 	}
 
@@ -575,12 +609,12 @@ public sealed partial class GameServer
 	{
 		// (2026-10-31, o pedido 198i) o foragido da missao derrotado pelo membro -- ver `GameServer.CargoDaPatrulha.cs`
 		MissaoAoDerrotar(vitima, algoz);
-		if (_patrulheiroDe.TryGetValue(algoz.Id, out int alvo) && alvo == vitima.Id)
+		if ((_patrulheiroDe.TryGetValue(algoz.Id, out int alvo) && alvo == vitima.Id) || RondaSobre452(algoz.Id, vitima.Id))
 		{
 			if (morreu && _billsDaPatrulha.Contains(algoz.Id)) JusticaDoDeus(vitima, "o Deus da Destruição, Bills");
 			else if (!morreu && NivelDeProcurado(vitima) > 0)
 			{
-				_prisoesPendentes[vitima.Id] = algoz.Id;
+				_prisoesPendentes[vitima.Id] = vitima.NomeVisto;
 				LigarPulso();   // a prisao e no proximo pulso: ele tem de estar armado
 			}
 			return;
@@ -588,14 +622,15 @@ public sealed partial class GameServer
 		if (morreu && _criminosoDoDeus.Length > 0 && vitima.Assinatura == _criminosoDoDeus && ContaDoDeus.Length > 0
 			&& string.Equals(algoz.Conta, ContaDoDeus, StringComparison.OrdinalIgnoreCase))
 		{
-			JusticaDoDeus(vitima, $"o Deus da Destruição, {algoz.Name}");
+			JusticaDoDeus(vitima, $"o Deus da Destruição, {algoz.NomeVisto}", algoz.Name);
 			return;
 		}
-		if (_patrulheiroDe.TryGetValue(vitima.Id, out int deQuem) && deQuem == algoz.Id && EhPessoa(algoz) && !_billsDaPatrulha.Contains(vitima.Id))
+		if (((_patrulheiroDe.TryGetValue(vitima.Id, out int deQuem) && deQuem == algoz.Id) || _rondas452.ContainsKey(vitima.Id))
+			&& EhPessoa(algoz) && !_billsDaPatrulha.Contains(vitima.Id))
 		{
 			FichaDaPatrulha f = FichaDe(algoz);
 			f.PatrulheirosDerrotados++;
-			SomarCrime(algoz, f, PatrulhaGalactica.PontosPorPatrulheiro);
+			SomarCrime(algoz, f, PatrulhaGalactica.PontosPorPatrulheiro, vitima);
 		}
 	}
 
@@ -603,11 +638,11 @@ public sealed partial class GameServer
 	private void CumprirAsPrisoesPendentes()
 	{
 		if (_prisoesPendentes.Count == 0) return;
-		foreach (int id in _prisoesPendentes.Keys.ToList())
+		foreach ((int id, string nome) in _prisoesPendentes.ToList())
 		{
 			_prisoesPendentes.Remove(id);
 			if (_players.TryGetValue(id, out ServerPlayer? pl) && !pl.Ficha.dead && NivelDeProcurado(pl) > 0)
-				Prender(pl, null, 0, "nocauteado pela Patrulha Galáctica");
+				Prender(pl, null, 0, "nocauteado pela Patrulha Galáctica", nome);
 		}
 	}
 
@@ -615,7 +650,7 @@ public sealed partial class GameServer
 	/// A PRISAO: a pena do nivel no planeta prisao, a ficha zerada, a recompensa paga (a quem entregou o corpo, e os 25% de quem denunciou
 	/// dentro do prazo), e o mundo ouve.
 	/// </summary>
-	private void Prender(ServerPlayer pl, ServerPlayer? entregador, double parte, string comoFoi)
+	private void Prender(ServerPlayer pl, ServerPlayer? entregador, double parte, string comoFoi, string nome)
 	{
 		FichaDaPatrulha f = FichaDe(pl);
 		int nivel = PatrulhaGalactica.Nivel(f.Pontos);
@@ -625,48 +660,54 @@ public sealed partial class GameServer
 		string crimes = CrimesDe(f);
 		long agora = NowMs();
 
-		if (entregador != null && parte > 0) PagarARecompensa(entregador.Assinatura, entregador.Name, recompensa * parte, $"pela entrega de {pl.Name}");
+		if (entregador != null && parte > 0) PagarARecompensa(entregador.Assinatura, entregador.Name, recompensa * parte, $"pela entrega de {nome}");
 		// quem denunciou E entregou leva a entrega so (100%, e nao 125%)
 		if (f.Denunciante.Length > 0 && agora <= f.DenunciaAte && f.Denunciante != entregador?.Assinatura)
-			PagarARecompensa(f.Denunciante, f.NomeDoDenunciante, recompensa * PatrulhaGalactica.ParteDaDenuncia, $"pela denúncia de {pl.Name}");
+			PagarARecompensa(f.Denunciante, f.NomeDoDenunciante, recompensa * PatrulhaGalactica.ParteDaDenuncia,
+							 $"pela denúncia de {(f.NomeDenunciado.Length > 0 ? f.NomeDenunciado : nome)}");
 
 		f.PresoAte = agora + (long)(minutos * 60_000);
 		ZerarOsCrimes(f);
+		EnviarBusca452(pl);
 		SalvarAPatrulha();
 		EncerrarACacada(pl.Id);
-		MissaoAoPrender(pl, entregador);   // (2026-10-31, o pedido 198i) a missao de quem o entregou -- ver `GameServer.CargoDaPatrulha.cs`
+		MissaoAoPrender(pl, entregador, nome);   // (2026-10-31, o pedido 198i) a missao de quem o entregou -- ver `GameServer.CargoDaPatrulha.cs`
 
 		if (pl.Ficha.KO) pl.Combate.Levantar();
 		LevarPraPrisao(pl, $"PATRULHA GALÁCTICA: você foi preso ({comoFoi}) -- {minutos:0} minutos no {PatrulhaGalactica.NomeDaPrisao} pelos "
 						   + $"seus crimes ({crimes}). Ninguém sai daqui antes de a pena acabar.");
-		AnunciarNoMundo($"a Patrulha Galáctica prendeu {pl.Name} ({comoFoi}): {minutos:0} minutos no {PatrulhaGalactica.NomeDaPrisao}.");
-		Noticiar(TipoDeNoticia.Preso, $"{pl.Name} foi PRESO pela Patrulha Galáctica ({comoFoi}): {minutos:0} minutos no "
+		AnunciarNoMundo($"a Patrulha Galáctica prendeu {nome} ({comoFoi}): {minutos:0} minutos no {PatrulhaGalactica.NomeDaPrisao}.");
+		Noticiar(TipoDeNoticia.Preso, $"{nome} foi PRESO pela Patrulha Galáctica ({comoFoi}): {minutos:0} minutos no "
 									  + $"{PatrulhaGalactica.NomeDaPrisao}. Os crimes: {crimes}.");
-		GD.Print($"[patrulha] {pl.Name} preso por {minutos:0} min ({comoFoi}); recompensa {recompensa:N0}");
+		GD.Print($"[patrulha] {pl.Name} preso por {minutos:0} min ({comoFoi}{(entregador != null ? $" [{entregador.Name}]" : "")}); recompensa {recompensa:N0}");
 	}
 
 	private static void ZerarOsCrimes(FichaDaPatrulha f)
 	{
 		f.Pontos = 0;
+		f.UltimoLocal452 = "";
+		f.BuscaX452 = f.BuscaY452 = null;
+		f.Regiao452 = null;
 		f.MortosPorPlaneta.Clear();
 		f.PlanetasDestruidos.Clear();
 		f.PatrulheirosDerrotados = 0;
-		f.Denunciante = f.NomeDoDenunciante = "";
+		f.Denunciante = f.NomeDoDenunciante = f.NomeDenunciado = "";
 		f.DenunciaAte = 0;
 		f.ProximaOndaEm = 0;   // (2026-12-09, o pedido 346) a ficha limpa nao guarda onda
 	}
 
 	/// <summary>O criminoso eliminado pelo Deus da Destruicao (o Bills chamado, ou o jogador com o titulo): a ficha se encerra, e o jornal conta.</summary>
-	private void JusticaDoDeus(ServerPlayer vitima, string quem)
+	private void JusticaDoDeus(ServerPlayer vitima, string quem, string deVerdade = "Bills")
 	{
 		if (FichaOuNulo(vitima) is not { } f || PatrulhaGalactica.Nivel(f.Pontos) == 0) return;
 		string crimes = CrimesDe(f);
 		ZerarOsCrimes(f);
+		EnviarBusca452(vitima);
 		SalvarAPatrulha();
 		if (vitima.Assinatura == _criminosoDoDeus) _criminosoDoDeus = "";
-		AnunciarNoMundo($"{quem} eliminou {vitima.Name}: o equilíbrio do universo foi restaurado.");
-		Noticiar(TipoDeNoticia.Desequilibrio, $"{quem} eliminou {vitima.Name}, procurado por {crimes}: o equilíbrio do universo foi restaurado.");
-		GD.Print($"[patrulha] {quem} eliminou {vitima.Name}; a ficha foi encerrada");
+		AnunciarNoMundo($"{quem} eliminou {vitima.NomeVisto}: o equilíbrio do universo foi restaurado.");
+		Noticiar(TipoDeNoticia.Desequilibrio, $"{quem} eliminou {vitima.NomeVisto}, procurado por {crimes}: o equilíbrio do universo foi restaurado.");
+		GD.Print($"[patrulha] {quem} [{deVerdade}] eliminou {vitima.Name}; a ficha foi encerrada");
 	}
 
 	/// <summary>O corpo vai pro planeta prisao, no ponto de chegada dele.</summary>
@@ -833,6 +874,9 @@ public sealed partial class GameServer
 		GarantirAPatrulha();
 		var aqui = _players.Values.Where(o => o != pl && EhPessoa(o) && o.Zone.Equals(pl.Zone) && !o.Ficha.dead && NivelDeProcurado(o) > 0
 											  && !PresoNaPatrulha(o)).ToList();
+		// (2026-12-24, o pedido 484) UM CORPO, UMA DENUNCIA: o hospede escondido sai da lista quando quem o veste tambem e procurado -- o nome que se ve e o mesmo
+		HashSet<int> procurados = [.. aqui.Select(o => o.Id)];
+		aqui.RemoveAll(o => HospedeEscondido(o) && procurados.Contains(o.PossuidoPor));
 		if (aqui.Count == 0) { Avisar(pl, "não há nenhum procurado pela Patrulha Galáctica neste planeta."); return; }
 		if (NivelDeProcurado(pl) > 0) { Avisar(pl, "a Patrulha Galáctica não aceita a denúncia de um procurado."); return; }
 		long agora = NowMs();
@@ -841,13 +885,17 @@ public sealed partial class GameServer
 			FichaDaPatrulha f = FichaDe(o);
 			string chave = ChaveDoAvistamento(o.Zone);
 			if (!f.Avistado.Contains(chave)) f.Avistado.Add(chave);
+			// (2026-12-19, o pedido 452) A denuncia no planeta e uma pista. A zona espacial sozinha nao prova proximidade.
+			if (!EhOlhoDeFora(pl) && (Espaco.EhPlaneta(o.Zone) || (Espaco.EhEspaco(o.Zone) && Enxerga452(pl, o))))
+				Avistar452(o, salvar: false);
 			f.Denunciante = pl.Assinatura;
 			f.NomeDoDenunciante = pl.Name;
+			f.NomeDenunciado = o.NomeVisto;
 			f.DenunciaAte = agora + (long)(PatrulhaGalactica.MinutosDaDenuncia * 60_000);
 			if (_cacadas.TryGetValue(o.Id, out Cacada? c) && !c.Pousou)
 				c.ChegaEm = Math.Min(c.ChegaEm, agora + (long)(PatrulhaGalactica.SegundosNoPlanetaConhecido * 1000));
 			double parte = PatrulhaGalactica.Recompensa(PatrulhaGalactica.Nivel(f.Pontos)) * PatrulhaGalactica.ParteDaDenuncia;
-			Avisar(pl, $"você denuncia {o.Name} à Patrulha Galáctica: se ele for preso nos próximos {PatrulhaGalactica.MinutosDaDenuncia:0} "
+			Avisar(pl, $"você denuncia {o.NomeVisto} à Patrulha Galáctica: se ele for preso nos próximos {PatrulhaGalactica.MinutosDaDenuncia:0} "
 					   + $"minutos, {PatrulhaGalactica.ParteDaDenuncia * 100:0}% da recompensa ({parte.ToString("N0", Pt)} zeni) são seus.");
 			GD.Print($"[patrulha] {pl.Name} denunciou {o.Name} em {o.Zone.Name}");
 		}
@@ -864,7 +912,7 @@ public sealed partial class GameServer
 		const int T = ZoneCollision.TileSize;
 		ServerPlayer? caido = _players.Values
 			.Where(o => o != pl && EhPessoa(o) && o.Zone.Equals(pl.Zone) && o.Ficha.KO && !o.Ficha.dead && NivelDeProcurado(o) > 0
-						&& (o.Pos - pl.Pos).Length <= PatrulhaGalactica.TilesDaEntrega * T)
+						&& !HospedeEscondido(o) && (o.Pos - pl.Pos).Length <= PatrulhaGalactica.TilesDaEntrega * T)
 			.OrderBy(o => (o.Pos - pl.Pos).LengthSquared).FirstOrDefault();
 		if (caido == null)
 		{
@@ -873,13 +921,13 @@ public sealed partial class GameServer
 		}
 		if (caido.UltimoAgressor != pl.Id)
 		{
-			Avisar(pl, $"quem derrubou {caido.Name} não foi você: só quem o nocauteou o entrega à Patrulha Galáctica.");
+			Avisar(pl, $"quem derrubou {caido.NomeVisto} não foi você: só quem o nocauteou o entrega à Patrulha Galáctica.");
 			return;
 		}
-		string frase = $"uma nave da Patrulha Galáctica desce, os patrulheiros recolhem o corpo desmaiado de {caido.Name} e sobem com ele.";
+		string frase = $"uma nave da Patrulha Galáctica desce, os patrulheiros recolhem o corpo desmaiado de {caido.NomeVisto} e sobem com ele.";
 		Avisar(pl, frase);
 		AvisarPerto(pl, frase);
-		Prender(caido, pl, PatrulhaGalactica.ParteDaEntrega, $"entregue por {pl.Name}");
+		Prender(caido, pl, PatrulhaGalactica.ParteDaEntrega, $"entregue por {pl.NomeVisto}", caido.NomeVisto);
 	}
 
 	/// <summary>`patrulha_ficha` -- a ficha do proprio personagem: o nivel, os crimes, a recompensa, a pena.</summary>
@@ -917,7 +965,7 @@ public sealed partial class GameServer
 	private void ChamarODeusDaDestruicao(ServerPlayer criminoso, Cacada c)
 	{
 		string planeta = NomeDoPlaneta(criminoso.Zone.Name);
-		Noticiar(TipoDeNoticia.Desequilibrio, $"{criminoso.Name} derrotou a Patrulha Galáctica no nível máximo em {planeta}: um criminoso causa "
+		Noticiar(TipoDeNoticia.Desequilibrio, $"{criminoso.NomeVisto} derrotou a Patrulha Galáctica no nível máximo em {planeta}: um criminoso causa "
 											+ "desequilíbrio no universo, e o Deus da Destruição foi avisado.");
 		if (ContaDoDeus.Length > 0)
 		{
@@ -940,7 +988,76 @@ public sealed partial class GameServer
 		_billsDaPatrulha.Add(bills.Id);
 		c.Patrulheiros.Add(bills.Id);
 		Avisar(criminoso, "o céu escurece... o DEUS DA DESTRUIÇÃO, BILLS, desce em pessoa: \"Então é você quem desequilibra o meu universo.\"");
-		AnunciarNoMundo($"o Deus da Destruição, Bills, desceu em {planeta} atrás de {criminoso.Name}!");
+		AnunciarNoMundo($"o Deus da Destruição, Bills, desceu em {planeta} atrás de {criminoso.NomeVisto}!");
 		GD.Print($"[patrulha] o Bills desceu atras de {criminoso.Name} em {criminoso.Zone.Name} (BP {bills.Ficha.BP:N0})");
+	}
+
+	// (2026-12-19, o pedido 452) A posicao do piloto no espaco ja e a do casco. Um passageiro dentro da nave
+	// nao esta exposto. O registro da zona procedural ja contem as coordenadas sem ter que gerar o mundo.
+	private Vec2? OndeEsta452(ServerPlayer pl) => Espaco.EhEspaco(pl.Zone) ? pl.Pos : CorpoDaZona(pl.Zone)?.Pos;
+
+	private static void MarcarBusca452(FichaDaPatrulha f, ZoneKey zona, Vec2? onde)
+	{
+		if (onde is not { } p || !BuscaGalactica.CentroValido(p)) return;
+		f.UltimoLocal452 = ChaveDoAvistamento(zona);
+		if (f.BuscaX452 == p.X && f.BuscaY452 == p.Y) return;
+		f.BuscaX452 = p.X;
+		f.BuscaY452 = p.Y;
+		f.Regiao452 = null;
+	}
+
+	private BuscaGalactica? RegiaoDaFicha452(FichaDaPatrulha f)
+	{
+		int nivel = PatrulhaGalactica.Nivel(f.Pontos);
+		if (nivel == 0 || f.PresoAte > NowMs()) return null;
+		if (f.Regiao452 is { } atual && atual.Nivel == nivel) return atual;
+		if (f.BuscaX452 is not { } x || f.BuscaY452 is not { } y) return null;
+		return f.Regiao452 = BuscaGalactica.Criar(SeedDoUniverso, new Vec2(x, y), nivel);
+	}
+
+	private BuscaGalactica? BuscaDoProcurado452(ServerPlayer pl) =>
+		!pl.Ficha.dead && EhPessoa(pl) && (pl.Peer != null || PatrulhaVeCorpoSemTelaDeTeste) && FichaOuNulo(pl) is { } f
+			? RegiaoDaFicha452(f) : null;
+
+	// (2026-12-19, o pedido 452) As fichas antigas nao guardavam coordenadas. Se existe um mundo reconhecivel
+	// na ficha, a busca comeca nele. Nunca revelar um esconderijo novo so porque o personagem entrou.
+	private void RecuperarPista452(FichaDaPatrulha f)
+	{
+		if (f.BuscaX452 is { } x && f.BuscaY452 is { } y && BuscaGalactica.CentroValido(new Vec2(x, y))) return;
+		f.BuscaX452 = f.BuscaY452 = null;
+		if (PatrulhaGalactica.Nivel(f.Pontos) == 0) return;
+		var conhecidos = Espaco.PreFeitos().ToArray();
+		foreach (string nome in f.PlanetasDestruidos.AsEnumerable().Reverse().Concat(f.MortosPorPlaneta.Keys.Reverse()).Concat(f.Avistado.AsEnumerable().Reverse()))
+		foreach (var p in conhecidos)
+		{
+			var z = Espaco.ZonaDe(p);
+			if (nome != NomeDoPlaneta(p.Nome) && nome != ChaveDoAvistamento(z)) continue;
+			MarcarBusca452(f, z, p.Pos);
+			return;
+		}
+	}
+
+	private void EnviarBusca452(ServerPlayer pl)
+	{
+		if (pl.Peer == null) return;
+		var busca = FichaOuNulo(pl) is { } f ? RegiaoDaFicha452(f) : null;
+		if (ReferenceEquals(busca, pl.BuscaEnviada452)) return;
+		var w = Protocol.Begin(Protocol.S2C.BuscaDaPatrulha);
+		w.Put((byte)(busca?.Nivel ?? 0));
+		if (busca != null) w.PutVec(busca.Centro);
+		pl.Peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+		pl.BuscaEnviada452 = busca;
+	}
+
+	// (2026-12-19, o pedido 452) Um segundo avistamento dentro da mancha nao arrasta o radar junto com o alvo.
+	private void Avistar452(ServerPlayer pl, bool salvar = true)
+	{
+		if (OndeEsta452(pl) is not { } pos || FichaOuNulo(pl) is not { } f || PatrulhaGalactica.Nivel(f.Pontos) == 0) return;
+		if (RegiaoDaFicha452(f) is { } busca && busca.Faixa(pos) != 0) return;
+		MarcarBusca452(f, pl.Zone, pos);
+		string chave = ChaveDoAvistamento(pl.Zone);
+		if (Espaco.EhPlaneta(pl.Zone) && !f.Avistado.Contains(chave)) f.Avistado.Add(chave);
+		EnviarBusca452(pl);
+		if (salvar) SalvarAPatrulha();
 	}
 }

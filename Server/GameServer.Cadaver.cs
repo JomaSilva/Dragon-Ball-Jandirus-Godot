@@ -157,6 +157,10 @@ public sealed partial class GameServer
 			Genero = morto.Genero,
 			Planeta = morto.Planeta,
 			LastInputMs = NowMs(),
+			// (2026-12-22, o pedido 481) E A IDADE, que tambem e aparencia: o bebe, o jovem e o de cabelo branco deixam o corpo que tinham
+			Idade = morto.Idade,
+			IdadeDoRosto = morto.IdadeDoRosto,   // (2026-12-23, o pedido 482) a do Reflexo de quem era crianca
+			BebeRestanteS = morto.BebeRestanteS,
 
 			// ============================ A FICHA NASCE ZERADA, E ISSO E O ITEM 6 ============================
 			// `new Fighter()` -- BP 1, sem buff, sem forma, sem skill. O cadaver **nao sabe** quem foi
@@ -164,7 +168,11 @@ public sealed partial class GameServer
 			// viaja no snapshot desde o corte de sigilo), e nao ha nada pra somar na media do servidor
 			// (`EhJogador` ja o corta pelo `Peer` nulo).
 			// ============================================================================================
-			Ficha = new Jandirus.Core.Stats.Fighter { Name = Cadaver.NomeDo(morto.Name), Race = morto.Race },
+			Ficha = new Jandirus.Core.Stats.Fighter
+			{
+				Name = Cadaver.NomeDo(morto.Name), Race = morto.Race,
+				tamanhoNosMods = TamanhoEscolhido(morto),   // (2026-12-23, o pedido 482) o corpo no chao tem o tamanho de quem caiu
+			},
 
 			// A APARENCIA E O UNICO CAMPO QUE VEM DO MORTO -- `A.icon = icon` + `A.overlays += overlays`.
 			// CÓPIA e nao a instancia: o `Sanear` do catalogo reescreve a lista que recebe, e dois corpos
@@ -505,7 +513,7 @@ public sealed partial class GameServer
 
 		// `to_chat(view(), "[usr] buries [name]")` -- a zona inteira, e nao so quem cavou.
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o.Peer != null) Avisar(o, $"{pl.Name} enterra o {corpo.Name}.");
+			if (o.Peer != null) Avisar(o, $"{pl.NomeVisto} enterra o {corpo.Name}.");
 
 		DesfazerOCadaver(corpo);
 	}

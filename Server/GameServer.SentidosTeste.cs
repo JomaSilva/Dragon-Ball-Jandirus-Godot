@@ -7,15 +7,14 @@ using LiteNetLib.Utils;
 namespace Jandirus.Server;
 
 /// <summary>
-/// BANCADA `--sentidosteste` -- A ABA SENSE/SCAN PELO FUNIL DO SERVIDOR.
+/// BANCADA `--sentidosteste` -- O SENSE E O VISOR PELO FUNIL DO SERVIDOR.
 ///
 /// ============================ O QUE ELA MEDE, E POR QUE CADA PARTE ============================
 ///   1. (2026-10-18) OS CINCO NIVEIS do Sense (`SenseEmNiveis`) -- campo de visao, regiao, planeta, sistema e universo -- e quem fica de
 ///      fora de cada um: o escondido, o Android, o piso de 5 de BP, o NPC (so ate a regiao; de longe, so jogador e chefe); o nome so de
 ///      quem se conhece; o poder RELATIVO (e nunca o absoluto); o rumo do `get_dir`; o piso da arvore da Mente; e como a skill sobe;
-///   2. O SCOUTER (Scan): a area inteira com BP EXATO e coordenadas, NPC so se for chefe, e o scouter
-///      vencendo a skill quando os dois existem;
-///   3. O SIGILO NO FIO: o pacote aberto com o LEITOR DO CLIENTE -- no Sense todo BP e NaN, no Scan e
+///   2. (2026-12-20, o pedido 476) O VISOR com G, separado da aba Sense. Mapa inteiro, NPC, jogador e bicho.
+///   3. O SIGILO NO FIO: os dois pacotes abertos pelos leitores do cliente. No Sense todo BP e NaN, no visor vai
 ///      o numero; nenhum byte sobrando. E a familia que a INJECAO tem que derrubar (um BP absoluto
 ///      escrito no ramo do Sense de `GameServer.Sentidos.cs` a deixa vermelha);
 ///   4. O REENVIO: a 1 Hz, so pra quem sente, e so quando a lista muda.
@@ -52,7 +51,7 @@ public partial class GameServer
 	public void RodarBancadaDosSentidos()
 	{
 		_snOk = _snFalhou = 0;
-		GD.Print("[sentidos] ================ A ABA SENSE/SCAN: ALCANCES, IDENTIDADE, SIGILO E REENVIO ================");
+		GD.Print("[sentidos] ================ O SENSE E O VISOR: ALCANCES, IDENTIDADE, SIGILO E REENVIO ================");
 		if (_skills == null)
 		{
 			AfirmarSn("o catalogo de skills carregou", false);
@@ -65,8 +64,10 @@ public partial class GameServer
 		try
 		{
 			OsAlcancesDoSense();
-			LimparTudoDaBancada();   // o Scan le a zona INTEIRA: os corpos da familia anterior entrariam nele
+			LimparTudoDaBancada();   // o visor le a zona INTEIRA: os corpos da familia anterior entrariam nele
 			OScouterLeExato();
+			LimparTudoDaBancada();
+			OVisorNoFio();
 			LimparTudoDaBancada();
 			OSigiloNoFio();
 			LimparTudoDaBancada();
@@ -171,7 +172,7 @@ public partial class GameServer
 	private static Vec2 Em(Vec2 c, int tilesX, int tilesY) =>
 		c + new Vec2(tilesX * ZoneCollision.TileSize, tilesY * ZoneCollision.TileSize);
 
-	/// <summary>Acha a presenca de um corpo na lista: pela assinatura (desconhecido) ou pelo nome (conhecido/Scan).</summary>
+	/// <summary>Acha a presenca de um corpo na lista: pela assinatura (desconhecido) ou pelo nome (conhecido).</summary>
 	private static Protocol.PresencaState? Acha(List<Protocol.PresencaState> lista, ServerPlayer pl)
 	{
 		foreach (Protocol.PresencaState p in lista)
@@ -229,8 +230,7 @@ public partial class GameServer
 		List<Protocol.PresencaState> NoNivel(int n)
 		{
 			eu.Niveis.Por(sense, n);
-			(bool scan, List<Protocol.PresencaState> l) = SentidosDe(eu);
-			return scan ? [] : l;
+			return SentidosDe(eu);
 		}
 
 		// ---- NIVEL 1: O CAMPO DE VISAO (e o 0, a skill comprada e nao treinada) ----
@@ -321,7 +321,7 @@ public partial class GameServer
 		AfirmarSn("...e o BP absoluto continua NaN em todos os alcances", l5.Count >= 5 && l5.All(p => double.IsNaN(p.Bp)));
 		SenseSemNiveisDeTeste = true;
 		List<Protocol.PresencaState> semNiveis;
-		try { semNiveis = SentidosDe(eu).Lista; }
+		try { semNiveis = SentidosDe(eu); }
 		finally { SenseSemNiveisDeTeste = false; }
 		AfirmarSn("   DEFEITO INJETADO (o Sense de antes, so pelo contador da Mente): no nivel 5 ele so ve o campo de visao -- a regua de cima reprovaria",
 				  Acha(semNiveis, tita) == null && Acha(semNiveis, longe) == null && Acha(semNiveis, perto) != null, Nomes(semNiveis));
@@ -408,11 +408,11 @@ public partial class GameServer
 		eu.Niveis.Por(sense, 1);
 		AfirmarSn("preparo: Basic Ki Awareness no nivel 100 escreve kiawarenessskill 20 (o motor de niveis, como a --arvoreteste prova)",
 				  Math.Abs(eu.Ficha.kiawarenessskill - 20) < 1e-9, $"{eu.Ficha.kiawarenessskill}");
-		List<Protocol.PresencaState> lm20 = SentidosDe(eu).Lista;
+		List<Protocol.PresencaState> lm20 = SentidosDe(eu);
 		AfirmarSn("O PISO DA ARVORE DA MENTE: com o Sense no nivel 1 e o contador em 20 (o segundo alcance do DM), ele sente o PLANETA",
 				  NivelDoSense(eu) == AlcancePlaneta && Acha(lm20, distante) != null && Acha(lm20, astronauta) == null, Nomes(lm20));
 		eu.Ficha.kiawarenessskill = PericiaDaGalaxia;
-		List<Protocol.PresencaState> lm60 = SentidosDe(eu).Lista;
+		List<Protocol.PresencaState> lm60 = SentidosDe(eu);
 		AfirmarSn("...e com o contador em 60 (a galaxia do DM), o SISTEMA -- o universo so pelo nivel 5 da skill",
 				  NivelDoSense(eu) == AlcanceSistema && Acha(lm60, astronauta) != null && Acha(lm60, tita) == null, Nomes(lm60));
 		eu.Ficha.kiawarenessskill = 0;
@@ -439,67 +439,168 @@ public partial class GameServer
 
 		// ---- CONTRA-EXEMPLO: sem a skill nao ha lista ----
 		ServerPlayer cego = StCorpo("Cego", Em(c, 8, 0), 10_000);
-		(bool scanCego, List<Protocol.PresencaState> lc) = SentidosDe(cego);
+		var lc = SentidosDe(cego);
 		AfirmarSn("CONTRA-EXEMPLO: um corpo sem a skill (e sem scouter) nao sente ninguem -- lista vazia, modo Sense",
-				  !scanCego && lc.Count == 0 && !TemSense(cego), $"{lc.Count}");
+				  lc.Count == 0 && !TemSense(cego), $"{lc.Count}");
 	}
 
 	// =====================================================================
 	// 2) O SCOUTER
 	// =====================================================================
+	// (2026-12-20, o pedido 476) As outras bancadas de sigilo medem a mesma varredura do visor, agora pelo id.
+	private List<Protocol.LeituraScouter> LeiturasSn(ServerPlayer eu)
+	{
+		var lista = new List<Protocol.LeituraScouter>();
+		LerNoScouter(eu, lista);
+		return lista;
+	}
+
+	private static Protocol.LeituraScouter? Acha(List<Protocol.LeituraScouter> lista, ServerPlayer pl)
+	{
+		foreach (var leitura in lista) if (leitura.Corpo == pl.Id) return leitura;
+		return null;
+	}
+
+	private static string Nomes(List<Protocol.LeituraScouter> lista) =>
+		string.Join(", ", lista.Select(p => $"#{p.Corpo} em {p.Pos} com {p.Bp}"));
+
 	private void OScouterLeExato()
 	{
-		GD.Print("[sentidos] -- 2) O SCOUTER (Scan): BP exato, coordenadas, so chefe entre os NPCs");
+		GD.Print("[sentidos] -- 2) O SCOUTER: toda a zona, BP efetivo e posicao precisa, sem ocupar a aba Sense");
 		Vec2 c = CorredorLivre(28);
-		ServerPlayer eu = StCorpo("Olho", c, 10_000);   // SEM a skill: scouter e aparelho
+		ServerPlayer eu = StCorpo("Olho", c, 10_000);
 		ServerPlayer perto = StCorpo("Perto2", Em(c, 4, 0), 8_500);
-		ServerPlayer longe = StCorpo("Longe2", Em(c, 22, 0), 12_000);
+		ServerPlayer longe = StCorpo("Longe2", Em(c, 80, 0), 12_000);
+		ServerPlayer outroMapa = StCorpoEm("Fora2", "Namek", 10_000);
 		ServerPlayer escondido = StCorpo("Escondido2", Em(c, 2, 0), 9_000);
 		escondido.Ficha.isconcealed = true;
+		ServerPlayer relaxado = StCorpo("Relaxado2", Em(c, 3, 0), 9_000);
+		relaxado.Ficha.relaxado = true;
+		relaxado.Ficha.expressedBP = 5;
+		ServerPlayer hospede = StCorpo("Hospede2", Em(c, 1, 0), 9_000);
+		hospede.PossuidoPor = 99;
+		ServerPlayer corpo = StCorpo("Cadaver2", Em(c, 5, 0), 9_000);
+		corpo.ECadaver = true;
+		ServerPlayer fraco = StCorpo("Fraco2", Em(c, 6, 0), 1);
+		fraco.Ficha.expressedBP = 1;
 		eu.PoderesConcedidos |= Protocol.Poder.Scouter;
 		AplicarPoderes(eu);
-		AfirmarSn("preparo: o scouter ligado acende `Poder.Scouter` (TemScouter) sem skill nenhuma", TemScouter(eu) && !TemSense(eu));
+		AfirmarSn("o aparelho sem a skill nao concede Sense", TemScouter(eu) && !TemSense(eu) && SentidosDe(eu).Count == 0);
+		perto.Ficha.expressedBP = 275.5;
+		var l = LeiturasSn(eu);
+		AfirmarSn("o BP efetivo arredondado, e nao o base", Acha(l, perto) is { Bp: 276 } && perto.Ficha.BP != 276, Nomes(l));
+		AfirmarSn("jogador a 80 tiles dentro do mapa, sem cortar nem aproximar a posicao", Acha(l, longe) is { } x && x.Pos.Equals(longe.Pos), Nomes(l));
+		AfirmarSn("isconcealed sozinho com BP ainda alto continua legivel, como no antigo scouter", Acha(l, escondido) != null);
+		escondido.Ficha.expressedBP = 5;
+		l = LeiturasSn(eu);
+		AfirmarSn("sem eu, outros mapas, corpo oculto, relaxado, hospede, cadaver ou pessoa abaixo do piso",
+			Acha(l, eu) == null && Acha(l, outroMapa) == null && Acha(l, escondido) == null && Acha(l, relaxado) == null
+			&& Acha(l, hospede) == null && Acha(l, corpo) == null && Acha(l, fraco) == null, Nomes(l));
 
-		(bool scan, List<Protocol.PresencaState> l) = SentidosDe(eu);
-		AfirmarSn("o modo e Scan", scan);
-		Protocol.PresencaState? pp = Acha(l, perto);
-		AfirmarSn("o Perto vem com o BP EXATO (`FullNum(round(expressedBP,1))`, HtmlUI.dm:414) e com nome mesmo sem conhecer",
-				  pp is { Nome: "Perto2" } p && Math.Abs(p.Bp - Math.Round(perto.Ficha.expressedBP, MidpointRounding.AwayFromZero)) < 1e-9,
-				  $"{pp?.Bp} vs {perto.Ficha.expressedBP:0}");
-		AfirmarSn("...o Longe (22 tiles) TAMBEM: o scan e a area inteira, sem os 15 tiles", Acha(l, longe) is { Distancia: 22, Rumo: 3 }, Nomes(l));
-		(int px, int py) = TileDe(perto.Pos);
-		AfirmarSn("...com as coordenadas em tiles (`([E.x],[E.y])`)", pp is { } q && q.X == px && q.Y == py, $"({pp?.X},{pp?.Y}) vs ({px},{py})");
-		AfirmarSn("...e sem poder relativo (NaN): o scouter le numero, nao sente",
-				  pp is { } r && float.IsNaN(r.PoderRelativo));
-		AfirmarSn("...o escondido APARECE no scan (o `ui_tab_scan` nao testa isconcealed -- HtmlUI.dm:407-414, reproduzido e anotado)",
-				  Acha(l, escondido) != null, Nomes(l));
+		MoldeDeNpc? chefe = _moldes?.Todos.FirstOrDefault(m => m.EhChefe);
+		MoldeDeNpc? comum = _moldes?.Todos.FirstOrDefault(m => !m.EhChefe && m.Tipo != TipoDeNpc.Animal);
+		MoldeDeNpc? animal = _moldes?.Get("animal_galinha");
+		AfirmarSn("o catalogo tem NPC comum, chefe e uma galinha de 1 BP", comum != null && chefe != null && animal != null && Animais.BpDe(animal) == 1);
+		if (comum == null || chefe == null || animal == null) return;
 
-		MoldeDeNpc? moldeChefe = _moldes?.Todos.FirstOrDefault(m => m.EhChefe);
-		MoldeDeNpc? moldeComum = _moldes?.Todos.FirstOrDefault(m => !m.EhChefe);
-		if (moldeChefe != null && moldeComum != null)
+		ServerPlayer Npc(MoldeDeNpc m, int n, double bp)
 		{
-			ServerPlayer chefe = StCorpo("Chefe", Em(c, 10, 0), 50_000);
-			chefe.Papel = new PapelDeNpc(moldeChefe, 1);
-			chefe.Conta = "";   // NPC: papel e sem conta, como o do mundo
-			ServerPlayer cidadao = StCorpo("Cidadao2", Em(c, 11, 0), 9_000);
-			cidadao.Papel = new PapelDeNpc(moldeComum, 2);
-			cidadao.Conta = "";
-			(_, l) = SentidosDe(eu);
-			AfirmarSn("o chefe NPC aparece no scan, marcado como CHEFE (o `isBoss` do DM)", Acha(l, chefe) is { Chefe: true }, Nomes(l));
-			AfirmarSn("...e o NPC comum TAMBEM, com o BP exato e sem a marca de chefe (dono, 2026-10-13; no DM so o chefe, `HtmlUI.dm:410`)",
-					  Acha(l, cidadao) is { Chefe: false, Nome: "Cidadao2" } lido && lido.Bp == Math.Round(cidadao.Ficha.expressedBP, MidpointRounding.AwayFromZero), Nomes(l));
+			ServerPlayer p = StCorpo("MesmoNome", Em(c, 70 + n, 0), bp);
+			p.Papel = new PapelDeNpc(m, (ulong)n);
+			p.Conta = "";
+			p.Ficha.expressedBP = bp;
+			return p;
 		}
-		else GD.Print("[sentidos]   --    (sem molde de chefe/cidadao no catalogo: a peneira de NPC do scan nao foi medida)");
+		var guarda = Npc(comum, 1, 700);
+		var rei = Npc(chefe, 2, 9000);
+		var bicho = Npc(animal, 3, Animais.BpDe(animal));
+		l = LeiturasSn(eu);
+		AfirmarSn("NPC comum, chefe e animal homonimos alem dos antigos 40 tiles, inclusive galinha de 1 BP",
+			Acha(l, guarda) is { Bp: 700 } && Acha(l, rei) is { Bp: 9000 } && Acha(l, bicho) is { Bp: 1 }, Nomes(l));
+		bicho.Ficha.relaxado = true;
+		AfirmarSn("a excecao para a fauna nao quebra o sigilo de energia", Acha(LeiturasSn(eu), bicho) == null);
+	}
 
-		eu.Livro.Dar(StSense);
-		AplicarPoderes(eu);
-		AfirmarSn("com a skill E o scouter, o scouter vence (a aba Sense vira Scan, HtmlUI.dm:402-404)", SentidosDe(eu).Scan);
+	private void OVisorNoFio()
+	{
+		Vec2 c = CorredorLivre(20);
+		ServerPlayer eu = StCorpo("Lente", c, 10_000);
+		ServerPlayer outro = StCorpo("Vizinho", Em(c, 2, 0), 20_000);
+		outro.Pos = new Vec2(-3.25f, 123.75f);
+		outro.Ficha.expressedBP = 100_000_000;
+		void Pedir(bool ligado, uint geracao)
+		{
+			var pedido = Protocol.Begin(Protocol.C2S.VisorScouter);
+			pedido.Put(ligado);
+			pedido.Put(geracao);
+			var dados = new NetDataReader(pedido.CopyData());
+			dados.GetByte();
+			ReceberVisorScouter(eu, dados);
+		}
+		void Equipado(bool sim)
+		{
+			if (sim) eu.PoderesConcedidos |= Protocol.Poder.Scouter;
+			else eu.PoderesConcedidos &= ~Protocol.Poder.Scouter;
+			AplicarPoderes(eu);
+		}
 
-		eu.PoderesConcedidos &= ~Protocol.Poder.Scouter;
-		AplicarPoderes(eu);
-		(bool scanDepois, List<Protocol.PresencaState> ls) = SentidosDe(eu);
-		AfirmarSn("CONTRA-EXEMPLO: desligado o scouter, a leitura volta a ser Sense e o BP volta a NaN",
-				  !scanDepois && ls.Count > 0 && ls.All(p => double.IsNaN(p.Bp)), Nomes(ls));
+		Pedir(true, 1);
+		AfirmarSn("G sem scouter nao consegue ler", PacoteDoVisorScouter(eu) == null);
+		Equipado(true);
+		AfirmarSn("equipar nao liga o visor, mesmo com pedido anterior", PacoteDoVisorScouter(eu) == null);
+		Pedir(true, 2);
+		Pedir(false, 3);
+		AfirmarSn("desligar antes do tique nao produz leitura", PacoteDoVisorScouter(eu) == null);
+		Pedir(true, 4);
+		var primeiro = PacoteDoVisorScouter(eu);
+		AfirmarSn("primeiro quadro sai sem precisar de Sense", primeiro != null);
+		if (primeiro == null) return;
+		var leitor = new NetDataReader(primeiro.CopyData());
+		byte opcode = leitor.GetByte();
+		var (g, zona, lista) = leitor.GetVisorScouter();
+		AfirmarSn("fio do visor traz geracao, mapa, id, BP ate o teto e coordenadas inclusive negativas",
+			opcode == (byte)Protocol.S2C.VisorScouter && g == 4 && zona == eu.Zone.Hash && leitor.EndOfData
+			&& Acha(lista, outro) is { Bp: 100_000_000 } p && p.Pos.Equals(outro.Pos), Nomes(lista));
+		Pedir(true, 4);
+		AfirmarSn("pedido repetido sem mudanca nao envia nada", PacoteDoVisorScouter(eu) == null);
+		outro.Ficha.expressedBP++;
+		var teto = new NetDataReader(PacoteDoVisorScouter(eu)!.CopyData());
+		teto.GetByte();
+		AfirmarSn("acima do teto chega NaN e o visor parado nao repete a lista", Acha(teto.GetVisorScouter().Lista, outro) is { } a
+			&& double.IsNaN(a.Bp) && PacoteDoVisorScouter(eu) == null);
+		outro.Pos += new Vec2(1, 0);
+		AfirmarSn("uma mudanca so de posicao ja atualiza", PacoteDoVisorScouter(eu) != null);
+		outro.Ficha.relaxado = true;
+		outro.Ficha.expressedBP = 5;
+		var vazio = new NetDataReader(PacoteDoVisorScouter(eu)!.CopyData());
+		vazio.GetByte();
+		AfirmarSn("o ultimo alvo sumiu, o visor recebe lista vazia", vazio.GetVisorScouter().Lista.Count == 0);
+		ZoneList(eu.Zone.Hash).Remove(eu);
+		eu.Zone = ZoneKey.Premade("Namek");
+		ZoneList(eu.Zone.Hash).Add(eu);
+		var viagem = new NetDataReader(PacoteDoVisorScouter(eu)!.CopyData());
+		viagem.GetByte();
+		var mapa = viagem.GetVisorScouter();
+		AfirmarSn("viajar reenvia mesmo duas listas vazias", mapa.Zona != zona && mapa.Zona == eu.Zone.Hash && mapa.Geracao == 4 && mapa.Lista.Count == 0);
+		Pedir(false, 5);
+		AfirmarSn("G desliga o visor sem tirar o scouter", TemScouter(eu) && PacoteDoVisorScouter(eu) == null);
+		Pedir(true, 6);
+		AfirmarSn("religar reenvia mesmo a lista anterior", PacoteDoVisorScouter(eu) != null);
+		Equipado(false);
+		Equipado(true);
+		AfirmarSn("tirar e equipar entre tiques exige novo G", eu.GeracaoVisorScouter == null && PacoteDoVisorScouter(eu) == null);
+		Pedir(true, 7);
+		eu.Poderes &= ~Protocol.Poder.Scouter;
+		AfirmarSn("o tique confere o bit de novo antes de revelar BP", PacoteDoVisorScouter(eu) == null && eu.GeracaoVisorScouter == null);
+
+		var muitos = new List<Protocol.LeituraScouter>();
+		for (int id = 1; id <= 300; id++) muitos.Add(new(id, Em(c, id, 0), id * 1000));
+		var w = Protocol.Begin(Protocol.S2C.VisorScouter);
+		w.PutVisorScouter(8, zona, muitos);
+		var r = new NetDataReader(w.CopyData());
+		r.GetByte();
+		AfirmarSn("300 corpos no mesmo mapa nao param em 255 e custam 16 bytes por corpo",
+			r.GetVisorScouter().Lista.SequenceEqual(muitos) && r.EndOfData && w.Length == 17 + 16 * muitos.Count);
 	}
 
 	// =====================================================================
@@ -512,8 +613,8 @@ public partial class GameServer
 		ServerPlayer eu = StCorpo("Leitor", c, 10_000, sense: true);
 		ServerPlayer outro = StCorpo("Outro", Em(c, 3, 0), 20_000);
 
-		(bool scan, List<Protocol.PresencaState> lista) = SentidosDe(eu);
-		NetDataWriter w = PacoteDeSentidos(scan, (byte)NivelDoSense(eu), lista);
+		var lista = SentidosDe(eu);
+		NetDataWriter w = PacoteDeSentidos((byte)NivelDoSense(eu), lista);
 		var r = new NetDataReader(w.CopyData());
 		byte opcode = r.GetByte();
 		(bool scanLido, byte nivelLido, List<Protocol.PresencaState> lido) = r.GetSentidos();
@@ -531,23 +632,27 @@ public partial class GameServer
 
 		// o mesmo leitor, no universo (o nivel 5): continua sem numero
 		eu.Niveis.Por(Jandirus.Core.Skills.SenseEmNiveis.Path, Jandirus.Core.Skills.SenseEmNiveis.Universo);
-		(scan, lista) = SentidosDe(eu);
-		r = new NetDataReader(PacoteDeSentidos(scan, (byte)NivelDoSense(eu), lista).CopyData());
+		lista = SentidosDe(eu);
+		r = new NetDataReader(PacoteDeSentidos((byte)NivelDoSense(eu), lista).CopyData());
 		r.GetByte();
 		(_, _, lido) = r.GetSentidos();
 		AfirmarSn("...mesmo no universo (nivel 5), sem scouter: nada de numero absoluto no fio", lido.Count > 0 && lido.All(p => double.IsNaN(p.Bp)) && r.EndOfData);
 
-		// o scouter: o numero vai
+		// O tique envia a mesma aba com o scouter equipado. O visor tem um opcode proprio.
 		eu.PoderesConcedidos |= Protocol.Poder.Scouter;
 		AplicarPoderes(eu);
-		(scan, lista) = SentidosDe(eu);
-		r = new NetDataReader(PacoteDeSentidos(scan, 0, lista).CopyData());
-		r.GetByte();
-		(scanLido, _, lido) = r.GetSentidos();
-		po = Acha(lido, outro);
-		AfirmarSn("no pacote de Scan o BP viaja EXATO (o scouter e a porta de leitura, GameServer.Sigilo)",
-				  scanLido && po is { } s && Math.Abs(s.Bp - Math.Round(outro.Ficha.expressedBP, MidpointRounding.AwayFromZero)) < 1e-9 && r.EndOfData,
-				  $"{po?.Bp} vs {outro.Ficha.expressedBP:0}");
+		EscutaDeSentidos = [];
+		TickDosSentidos();
+		NetDataWriter? comScouter = EscutaDeSentidos.FirstOrDefault(e => e.Quem == eu.Id).Pacote;
+		EscutaDeSentidos = null;
+		AfirmarSn("o Sense continua saindo com o scouter equipado", comScouter != null);
+		if (comScouter == null) return;
+		r = new NetDataReader(comScouter.CopyData());
+		opcode = r.GetByte();
+		(scanLido, nivelLido, lido) = r.GetSentidos();
+		AfirmarSn("Sense equipado mantem nivel, alcance e sigilo, sem Scan",
+			opcode == (byte)Protocol.S2C.Sentidos && !scanLido && nivelLido == NivelDoSense(eu) && Acha(lido, outro) != null
+			&& lido.All(p => double.IsNaN(p.Bp)) && r.EndOfData, Nomes(lido));
 	}
 
 	private static bool Igual(Protocol.PresencaState a, Protocol.PresencaState b) =>

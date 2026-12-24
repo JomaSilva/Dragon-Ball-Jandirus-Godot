@@ -36,7 +36,7 @@ public sealed partial class GameServer
 	{
 		Raca = vitima.Race,
 		RacaDoPai = vitima.Ficha.ParentRace,   // ver `Amostra.RacaDoPai`: meio-sangue vale pelos dois
-		Doador = vitima.Name,
+		Doador = vitima.NomeVisto,   // (2026-12-24, o pedido 484) e so o rotulo: quem a identifica e a assinatura
 		Assinatura = vitima.Assinatura,
 		Bp = vitima.Ficha.BP,
 		Skills = [.. SkillsHerdaveis(vitima)],

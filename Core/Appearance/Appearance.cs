@@ -120,6 +120,34 @@ public sealed class Appearance
     }
 
 
+    // (2026-12-22, o pedido 481) As familias dos corpos novos. A casa 0 e a pele, que continua no campo de sempre (`CorPele`). As outras tem o
+    // mesmo sentido em todo corpo (`PaletaCorpo481`), e a escolha atravessa a troca de forma. Nulo = a cor original, e o save antigo nao muda.
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private Rgb?[]? TintasCorpo481 { get; set; }
+
+    public bool TemCores481() => TintasCorpo481 is { Length: PaletaCorpo481.Casas };
+
+    public Rgb? CorDoCorpo481(int casa) =>
+        casa == 0 ? CorPele : (uint)casa < PaletaCorpo481.Casas && TintasCorpo481 is { Length: PaletaCorpo481.Casas } cores ? cores[casa] : null;
+
+    public void PintarCorpo481(int casa, Rgb? cor)
+    {
+        if (casa == 0) { CorPele = cor; return; }
+        if ((uint)casa >= PaletaCorpo481.Casas) return;
+        if (!TemCores481())
+        {
+            if (cor == null) return;
+            TintasCorpo481 = new Rgb?[PaletaCorpo481.Casas];
+        }
+        TintasCorpo481![casa] = cor;
+        if (cor == null && !Array.Exists(TintasCorpo481, c => c.HasValue)) TintasCorpo481 = null;
+    }
+
+    public void LimparCores481() => TintasCorpo481 = null;
+
+    public void CopiarCores481(Appearance original) =>
+        TintasCorpo481 = original.TintasCorpo481 is { Length: PaletaCorpo481.Casas } cores ? [.. cores] : null;
+
     /// <summary>Nome do estilo, como no catalogo. "Bald" = careca.</summary>
     public string Cabelo = "Bald";
 
@@ -156,6 +184,85 @@ public sealed class Appearance
     /// ==================================================================================
     /// </summary>
     public List<string> FormasDeFrost = [];
+
+    // (2026-12-20, o pedido 466) Oito canais por posicao da lista, inclusive quando o mesmo desenho aparece duas vezes.
+    // (2026-12-20, o pedido 466) Nulo deixa o pixel natural. Um save sem pintura continua sem este campo.
+    private const int LarguraFrost466 = 8;
+    private const int EspacoFrost466 = Races.FormasDeFrost.Total * LarguraFrost466;
+
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    private Rgb?[]? TintasFrost466 { get; set; }
+
+    public bool TemTintasFrost466() => TintasFrost466 is { Length: EspacoFrost466 };
+
+    private int CanaisFrost466(int slot) =>
+        (uint)slot < Races.FormasDeFrost.Total && slot < FormasDeFrost.Count && FormasDeFrost[slot] is { Length: > 0 } nome
+            ? Races.PaletaFrost466.Canais(nome) : 0;
+
+    public Rgb? CorFrost466(int slot, int canal) =>
+        TintasFrost466 is { Length: EspacoFrost466 } cores && (uint)canal < CanaisFrost466(slot)
+            ? cores[slot * LarguraFrost466 + canal] : null;
+
+    public void PintarFrost466(int slot, int canal, Rgb? cor)
+    {
+        if ((uint)canal >= CanaisFrost466(slot)) return;
+        if (!TemTintasFrost466())
+        {
+            if (cor == null) return;
+            TintasFrost466 = new Rgb?[EspacoFrost466];
+        }
+        TintasFrost466![slot * LarguraFrost466 + canal] = cor;
+        if (cor == null && !Array.Exists(TintasFrost466!, c => c.HasValue)) TintasFrost466 = null;
+    }
+
+    public void LimparFrost466(int slot = -1)
+    {
+        if (slot == -1) TintasFrost466 = null;
+        else if ((uint)slot < Races.FormasDeFrost.Total && TintasFrost466 is { Length: EspacoFrost466 } cores)
+        {
+            Array.Clear(cores, slot * LarguraFrost466, LarguraFrost466);
+            if (!Array.Exists(cores, c => c.HasValue)) TintasFrost466 = null;
+        }
+    }
+
+    public void CopiarCoresFrost466(Appearance original) =>
+        TintasFrost466 = original.TintasFrost466 is { Length: EspacoFrost466 } cores ? [.. cores] : null;
+
+    public void SanearCoresFrost466(string raca)
+    {
+        if (!Races.FormasDeFrost.EhFrost(raca) || FormasDeFrost.Count is not (3 or 7)
+            || TintasFrost466 is not { Length: EspacoFrost466 } cores)
+        {
+            LimparFrost466();
+            return;
+        }
+        for (int slot = 0; slot < Races.FormasDeFrost.Total; slot++)
+        {
+            int n = CanaisFrost466(slot);
+            Array.Clear(cores, slot * LarguraFrost466 + n, LarguraFrost466 - n);
+        }
+        if (!Array.Exists(cores, c => c.HasValue)) TintasFrost466 = null;
+    }
+
+    // (2026-12-20, o pedido 466) A classe de um filho pode mudar a quantidade de posicoes. A base continua no degrau 5.
+    // (2026-12-20, o pedido 466) Trocar de desenho limpa apenas as regioes desse degrau.
+    public void TrocarFormasFrost466(List<string> novas)
+    {
+        var anteriores = FormasDeFrost;
+        var tintas = TintasFrost466;
+        FormasDeFrost = novas;
+        LimparFrost466();
+        if (tintas is not { Length: EspacoFrost466 }) return;
+        for (int d = 1; d <= Races.FormasDeFrost.Total; d++)
+        {
+            int antes = Races.FormasDeFrost.SlotDoDegrau(d, anteriores.Count);
+            int agora = Races.FormasDeFrost.SlotDoDegrau(d, novas.Count);
+            if (antes < 0 || agora < 0 || anteriores[antes] != novas[agora]) continue;
+            int n = CanaisFrost466(agora);
+            for (int canal = 0; canal < n; canal++)
+                if (tintas[antes * LarguraFrost466 + canal] is { } cor) PintarFrost466(agora, canal, cor);
+        }
+    }
 
     /// <summary>
     /// ============================ A COR DA CHAMA DESTE PERSONAGEM ============================
@@ -299,6 +406,13 @@ public sealed class Appearance
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Bebe;
 
+    // (2026-12-21, o pedido 480) A previa do corpo jovem e as bancadas o pedem explicitamente.
+    // Nao e uma escolha de idade do personagem e nao vai para o save.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Jovem480;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Freeza480;
+
     /// <summary>
     /// (2026-10-18) ESTE CORPO ESTA POSSUIDO PELO NEO TUFFLE: o cabelo fica branco-acinzentado (<see cref="CinzaDoTuffle"/>), de toda
     /// raca -- o Saiyajin tambem, que nao aceita a cor escolhida na criacao. Irmao do <see cref="Bebe"/>: o bit 1 do segundo byte de marcas
@@ -341,14 +455,23 @@ public sealed class Appearance
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CorpoDoTuffle;
 
+    /// <summary>
+    /// (2026-12-23, o pedido 482) O TAMANHO ESCOLHIDO NA CRIACAO (os bits 2 e 3 do byte da fusao no `S2C.PeerLook`). So aparece no corpo de adulto;
+    /// o de crianca e a forma inchada tem o seu. Ver `Races.Tamanhos` e `CharacterVisual.AplicarOPorte`.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Races.Tamanho Tamanho;
+
     public Appearance Copiar() => new()
     {
         Corpo = Corpo, Tom = Tom, CorPele = CorPele,
         CorJanemba = CorJanemba, CorJanemba2 = CorJanemba2,
         TintasBio448 = TintasBio448 is { Length: EspacoBio448 } tintas ? [.. tintas] : null,
+        TintasCorpo481 = TintasCorpo481 is { Length: PaletaCorpo481.Casas } familias ? [.. familias] : null,
         Cabelo = Cabelo, CorCabelo = CorCabelo, CorOlho = CorOlho,
         Roupa = [.. Roupa],   // `PecaDeRoupa` e imutavel: copiar a lista basta
         FormasDeFrost = [.. FormasDeFrost],
+        TintasFrost466 = TintasFrost466 is { Length: EspacoFrost466 } frost ? [.. frost] : null,
         // O CLONE HERDA A CHAMA DO DONO, que e o `A.AuraR = AuraR` do `CopyMaker.dm:98`. Esquecer
         // esta linha nao quebra nada: faz o clone nascer com a cor do fallback, calado, e isso so
         // aparece jogando -- este metodo lista campo a campo e e o unico lugar onde isso pode
@@ -368,9 +491,12 @@ public sealed class Appearance
         SemSangue = SemSangue,
         Corpulento = Corpulento,
         Bebe = Bebe,
+        Jovem480 = Jovem480,
+        Freeza480 = Freeza480,
         CabeloDoTuffle = CabeloDoTuffle,
         CabeloDeVelho = CabeloDeVelho,
         CorpoDoTuffle = CorpoDoTuffle,
+        Tamanho = Tamanho,
     };
 }
 
@@ -577,9 +703,60 @@ public static class CorDeAura
 /// entao tingir a roupa de um clone nao pode alcancar o dono. Com classe, o `[.. Roupa]` copiaria
 /// as REFERENCIAS e as duas listas apontariam pras mesmas pecas.
 /// </summary>
-public readonly record struct PecaDeRoupa(string Caminho, Rgb? Cor)
+public readonly record struct PecaDeRoupa(string Caminho, Rgb? Cor, string Cores470 = "")
 {
     public PecaDeRoupa(string caminho) : this(caminho, null) { }
+
+    // (2026-12-20, o pedido 470) Uma entrada por familia pintada: indice de 0 a 7 e RRGGBB.
+    // A ordem e fixa. A lista e imutavel, portanto copiar o visual ou a roupa da fusao nao compartilha tinta mutavel.
+    internal static bool Formato470(string cores, int canais)
+    {
+        if (cores.Length > 56 || cores.Length % 7 != 0) return false;
+        int anterior = -1;
+        for (int p = 0; p < cores.Length; p += 7)
+        {
+            int canal = cores[p] - '0';
+            if (canal <= anterior || canal >= canais) return false;
+            anterior = canal;
+            for (int j = p + 1; j < p + 7; j++)
+                if (!char.IsAsciiDigit(cores[j]) && !(cores[j] >= 'A' && cores[j] <= 'F')) return false;
+        }
+        return true;
+    }
+
+    public bool Valida470()
+    {
+        if (string.IsNullOrEmpty(Cores470)) return true;
+        if (Cor != null || !Formato470(Cores470, PaletaRoupa470.Canais(Caminho))) return false;
+        for (int p = 0; p < Cores470.Length; p += 7)
+        {
+            int i = Cores470[p] - '0';
+            if (Equals(Cor470(i), PaletaRoupa470.Padrao(Caminho, i))) return false;
+        }
+        return true;
+    }
+
+    public Rgb? Cor470(int i)
+    {
+        if ((uint)i >= 8 || string.IsNullOrEmpty(Cores470)) return null;
+        for (int p = 0; p + 7 <= Cores470.Length; p += 7)
+            if (Cores470[p] - '0' == i && int.TryParse(Cores470.AsSpan(p + 1, 6), System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture, out int rgb))
+                return new Rgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        return null;
+    }
+
+    public PecaDeRoupa Pintar470(int i, Rgb? cor)
+    {
+        if ((uint)i >= (uint)PaletaRoupa470.Canais(Caminho)) return this;
+        if (Equals(cor, PaletaRoupa470.Padrao(Caminho, i))) cor = null;
+        string anterior = Cores470 ?? "";
+        int pos = 0;
+        while (pos < anterior.Length && anterior[pos] - '0' < i) pos += 7;
+        int fim = pos < anterior.Length && anterior[pos] - '0' == i ? pos + 7 : pos;
+        string entrada = cor is { } c ? $"{i}{c.R:X2}{c.G:X2}{c.B:X2}" : "";
+        return new PecaDeRoupa(Caminho, null, anterior[..pos] + entrada + anterior[fim..]);
+    }
 
     // SEM CONVERSAO IMPLICITA PRA `string`, de proposito. Ela faria todo consumidor antigo
     // continuar compilando e DESCARTAR a cor em silencio -- que e o unico modo de falha que um
@@ -619,6 +796,7 @@ public sealed class PecaDeRoupaConverter : System.Text.Json.Serialization.JsonCo
 
             string caminho = "";
             Rgb? cor = null;
+            string familias = "";
             while (r.Read() && r.TokenType != System.Text.Json.JsonTokenType.EndObject)
             {
                 if (r.TokenType != System.Text.Json.JsonTokenType.PropertyName) continue;
@@ -630,9 +808,14 @@ public sealed class PecaDeRoupaConverter : System.Text.Json.Serialization.JsonCo
                     cor = r.TokenType == System.Text.Json.JsonTokenType.Null
                         ? null
                         : System.Text.Json.JsonSerializer.Deserialize<Rgb>(ref r, o);
+                else if (string.Equals(campo, nameof(PecaDeRoupa.Cores470), StringComparison.OrdinalIgnoreCase)
+                         && r.TokenType == System.Text.Json.JsonTokenType.String)
+                    familias = r.GetString() ?? "";
                 else r.Skip();
             }
-            if (caminho.Length > 0) fora.Add(new PecaDeRoupa(caminho, cor));
+            if (caminho.Length == 0) continue;
+            var peca = new PecaDeRoupa(caminho, cor, familias);
+            fora.Add(peca.Valida470() ? peca : new PecaDeRoupa(caminho, cor));
         }
         return fora;
     }
@@ -648,6 +831,7 @@ public sealed class PecaDeRoupaConverter : System.Text.Json.Serialization.JsonCo
             w.WritePropertyName(nameof(PecaDeRoupa.Cor));
             if (p.Cor is { } c) System.Text.Json.JsonSerializer.Serialize(w, c, o);
             else w.WriteNullValue();
+            if (!string.IsNullOrEmpty(p.Cores470)) w.WriteString(nameof(PecaDeRoupa.Cores470), p.Cores470);
             w.WriteEndObject();
         }
         w.WriteEndArray();

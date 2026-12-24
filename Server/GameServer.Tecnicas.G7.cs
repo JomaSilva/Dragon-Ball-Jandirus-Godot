@@ -196,7 +196,7 @@ public sealed partial class GameServer
 		AvancarG3(pl, alvo, ZoneCollision.TileSize);
 		if (Vec2.Distance(alvo.Pos, pl.Pos) > ColadoG7)
 		{
-			Avisar(pl, $"{alvo.Name} ficou longe demais e o golpe corta o ar.");
+			Avisar(pl, $"{alvo.NomeVisto} ficou longe demais e o golpe corta o ar.");
 			return null;
 		}
 		return alvo;
@@ -247,7 +247,7 @@ public sealed partial class GameServer
 		if (avanca) AvancarG3(pl, alvo, ZoneCollision.TileSize);
 		if (Vec2.Distance(alvo.Pos, pl.Pos) > ColadoG7)
 		{
-			Avisar(pl, $"{alvo.Name} ficou longe demais e o combo corta o ar.");
+			Avisar(pl, $"{alvo.NomeVisto} ficou longe demais e o combo corta o ar.");
 			return;
 		}
 
@@ -264,7 +264,7 @@ public sealed partial class GameServer
 			"One_Two_Five" => "jab, cruzado e uppercut",
 			_ => "cruzado, jab e uppercut",
 		};
-		Avisar(pl, $"voce encaixa {nome} em {alvo.Name} (-{custo:0} de energia).");
+		Avisar(pl, $"voce encaixa {nome} em {alvo.NomeVisto} (-{custo:0} de energia).");
 		MandarEfeito(pl, "barragem", total + 200);
 
 		// O PRIMEIRO GOLPE SAI AGORA e o resto entra na agenda de 0,1 s do lote G3 -- a mesma regra
@@ -387,8 +387,8 @@ public sealed partial class GameServer
 		GolpeG3(pl, alvo, addDano: 4, nivel: 3);
 		alvo.Voando = false;
 		MandarEfeito(alvo, "voo", 0);
-		Avisar(alvo, $"{pl.Name} arranca voce do ar e te leva junto pro chao.");
-		Avisar(pl, $"voce derruba {alvo.Name} do ar.");
+		Avisar(alvo, $"{pl.NomeVisto} arranca voce do ar e te leva junto pro chao.");
+		Avisar(pl, $"voce derruba {alvo.NomeVisto} do ar.");
 	}
 
 	/// <summary>
@@ -474,7 +474,7 @@ public sealed partial class GameServer
 		// com o giro ja comecado.
 		if (!GiroSemVoltaDeTeste)
 		{
-			pl.AtaqueAte = Math.Max(pl.AtaqueAte, NowMs() + Protocol.GiroMs);
+			pl.AtaqueAte = Math.Max(TecnicaHerdaOCortadoDeTeste ? pl.AtaqueAte : pl.GolpeAte, NowMs() + Protocol.GiroMs);
 			AnunciarGesto(pl, Protocol.GestoDoCorpo.Giro);
 		}
 
@@ -525,11 +525,11 @@ public sealed partial class GameServer
 		}
 
 		GolpeResultado r = GolpeG3(pl, alvo, addDano: 0, nivel: 2);
-		if (!r.Encostou) { Avisar(pl, $"{alvo.Name} escapa do golpe atordoante."); return; }
+		if (!r.Encostou) { Avisar(pl, $"{alvo.NomeVisto} escapa do golpe atordoante."); return; }
 
 		Travar(alvo, 2.5);
-		Avisar(alvo, $"o golpe de {pl.Name} te deixa sem reacao.");
-		Avisar(pl, $"{alvo.Name} fica sem reacao por dois segundos e meio.");
+		Avisar(alvo, $"o golpe de {pl.NomeVisto} te deixa sem reacao.");
+		Avisar(pl, $"{alvo.NomeVisto} fica sem reacao por dois segundos e meio.");
 	}
 
 	/// <summary>
@@ -557,11 +557,11 @@ public sealed partial class GameServer
 		AvancarG3(pl, alvo, ZoneCollision.TileSize);
 		if (Vec2.Distance(alvo.Pos, pl.Pos) > ColadoG7)
 		{
-			Avisar(pl, $"{alvo.Name} sai do seu alcance."); return;
+			Avisar(pl, $"{alvo.NomeVisto} sai do seu alcance."); return;
 		}
 
 		bool voava = alvo.Voando;
-		AvisarPertoG3(pl, 8 * ZoneCollision.TileSize, $"{alvo.Name} e derrubado por {pl.Name}!");
+		AvisarPertoG3(pl, 8 * ZoneCollision.TileSize, $"{alvo.NomeVisto} e derrubado por {pl.NomeVisto}!");
 
 		if (voava)
 		{
@@ -616,7 +616,7 @@ public sealed partial class GameServer
 
 		pl.Ficha.Ki -= custo;
 		_prontoG3[pl.Id] = agora + 3000;   // o `sleep(30)` que segura o `dashtired`
-		Avisar(pl, $"voce acende o Ki e se lanca contra {alvo.Name}.");
+		Avisar(pl, $"voce acende o Ki e se lanca contra {alvo.NomeVisto}.");
 
 		AvancarG3(pl, alvo, 35 * ZoneCollision.TileSize);
 		if (Vec2.Distance(alvo.Pos, pl.Pos) > ColadoG7)
@@ -625,7 +625,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		AvisarPertoG3(pl, 3 * ZoneCollision.TileSize, $"{pl.Name} se joga em cima de {alvo.Name}!");
+		AvisarPertoG3(pl, 3 * ZoneCollision.TileSize, $"{pl.NomeVisto} se joga em cima de {alvo.NomeVisto}!");
 		GolpeG3(pl, alvo, addDano: 15, nivel: 3);   // `MeleeAttack(15)`
 	}
 
@@ -701,8 +701,8 @@ public sealed partial class GameServer
 		Travar(alvo, 0.4);
 		GolpeG3(pl, alvo, addDano: dmg, nivel: pelasCostas ? 3 : 2);
 		Avisar(pl, pelasCostas
-			? $"voce acerta {alvo.Name} pelas costas."
-			: $"voce apunhala {alvo.Name} de frente -- vale menos.");
+			? $"voce acerta {alvo.NomeVisto} pelas costas."
+			: $"voce apunhala {alvo.NomeVisto} de frente -- vale menos.");
 	}
 
 	// =====================================================================
@@ -810,8 +810,8 @@ public sealed partial class GameServer
 		}
 
 		Falar(pl, Protocol.Fala.Diz, "Scattering Bullet!");
-		Avisar(pl, $"{saiu} esferas se abrem em volta de voce e miram {alvo.Name}.");
-		Avisar(alvo, $"{saiu} esferas de {pl.Name} se acendem em volta dele -- e todas olham pra voce.");
+		Avisar(pl, $"{saiu} esferas se abrem em volta de voce e miram {alvo.NomeVisto}.");
+		Avisar(alvo, $"{saiu} esferas de {pl.NomeVisto} se acendem em volta dele -- e todas olham pra voce.");
 	}
 
 	/// <summary>DEFEITO INJETADO (`--chefesteste`): a bola do Spirit Gun volta a carregar o BP multiplicado -- o jogo de antes. Falso em jogo, sempre.</summary>

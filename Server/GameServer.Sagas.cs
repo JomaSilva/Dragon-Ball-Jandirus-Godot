@@ -1334,10 +1334,10 @@ public partial class GameServer
 		// porque fama e sobre quem eram os mortos e alma e sobre o que voce fez.
 		KarmaPorDerrotarChefe(matador);
 
-		AnunciarNoMundo($"{matador.Name} é aclamado(a) como HERÓI pelo povo de {NomeDoPlaneta(elo.Planeta)}!");
+		AnunciarNoMundo($"{matador.NomeVisto} é aclamado(a) como HERÓI pelo povo de {NomeDoPlaneta(elo.Planeta)}!");
 		// (2026-10-31, o pedido 198) ...e o JORNAL GALACTICO conta quem derrotou o vilao de saga -- ver `GameServer.JornalGalactico.cs`.
 		string planeta = Arenas422.Eh(corpo.Zone) ? corpo.Zone.Name : elo.Planeta;
-		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{matador.Name} derrotou {corpo.Name} em {NomeDoPlaneta(planeta)} e foi aclamado(a) como herói.");
+		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{matador.NomeVisto} derrotou {corpo.Name} em {NomeDoPlaneta(planeta)} e foi aclamado(a) como herói.");
 	}
 
 	// =====================================================================
@@ -1537,6 +1537,14 @@ public partial class GameServer
 		if (texto.Length == 0) return;
 		foreach (ServerPlayer p in _players.Values) if (p.Peer != null) Avisar(p, texto);
 		EscutaDasSagas?.Add(texto);
-		GD.Print($"[saga] {texto}");
+		GD.Print($"[saga] {texto}{DeQuemFala(texto)}");
 	}
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) PRO LOG: o anuncio diz o nome que se ve, e quem administra precisa saber de quem ele e -- " [Goku = Kuririn]" pra cada
+	/// corpo tomado, fundido ou disfarcado que a frase cita.
+	/// </summary>
+	private string DeQuemFala(string texto) =>
+		string.Concat(_players.Values.Where(o => EhPessoa(o) && o.NomeVisto.Length > 0 && o.NomeVisto != o.Name && texto.Contains(o.NomeVisto, StringComparison.Ordinal))
+			.Select(o => $" [{o.NomeVisto} = {o.Name}]"));
 }

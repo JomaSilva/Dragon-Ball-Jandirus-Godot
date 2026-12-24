@@ -108,6 +108,7 @@ public partial class RoboDaCorDoRastro : Node
 #if DEBUG
 			ProvarRetratos430();
 			await Pele419();
+			await Roupa470();
 #endif
 			await OMajinAzul();
 			await OMestico();
@@ -162,14 +163,48 @@ public partial class RoboDaCorDoRastro : Node
 			var ap = lidos["Nilo"].Aparencia;
 			ap.CorJanemba = new Rgb(40, 51, 62);
 			ap.CorJanemba2 = Rgb.Preto;
+			ap.Jovem480 = true;   // (2026-12-23, o pedido 481) a v3 guarda tambem se o corpo e jovem, no fim de cada retrato
+			ap.Tamanho = Jandirus.Core.Races.Tamanho.Grande;   // (o pedido 482) e a v4, o tamanho escolhido
+			ap.Bebe = ap.CabeloDeVelho = true;   // no mesmo byte dele
 			byte[] atual = VistosDeGente.GravarRetratos430(lidos);
+			var v2 = new LiteNetLib.Utils.NetDataWriter();   // os mesmos retratos como a v2 os gravava, sem a idade
+			v2.Put(2);
+			v2.Put(lidos.Count);
+			var v3 = new LiteNetLib.Utils.NetDataWriter();   // e como a v3, sem o tamanho
+			v3.Put(3);
+			v3.Put(lidos.Count);
+			foreach ((string nome, VistosDeGente.Visto v) in lidos)
+			{
+				v2.Put(nome); v2.Put(v.Raca); v2.Put(v.Genero);
+				v2.PutAppearance(v.Aparencia);
+				v3.Put(nome); v3.Put(v.Raca); v3.Put(v.Genero);
+				v3.PutAppearance(v.Aparencia);
+				v3.Put(v.Aparencia.Jovem480);
+			}
 			lidos.Clear();
 			VistosDeGente.LerRetratos430(atual, lidos);
-			Conferir(new LiteNetLib.Utils.NetDataReader(atual).GetInt() == 2 && lidos.Count == 2
+			Conferir(new LiteNetLib.Utils.NetDataReader(atual).GetInt() == 4 && lidos.Count == 2
 				&& lidos.TryGetValue("Nilo", out var novo) && novo.Aparencia is
-				{ Corpo: 113, CorJanemba: { R: 40, G: 51, B: 62 }, CorJanemba2: { R: 0, G: 0, B: 0 } }
-				&& lidos.TryGetValue("Taro", out var outro) && outro.Aparencia.Corpo == 1 && outro.Aparencia.CorJanemba == null,
-				"(V430.2) a primeira gravacao em v2 permite cores personalizadas sem alterar o retrato seguinte");
+				{ Corpo: 113, Jovem480: true, Tamanho: Jandirus.Core.Races.Tamanho.Grande, CorJanemba: { R: 40, G: 51, B: 62 }, CorJanemba2: { R: 0, G: 0, B: 0 } }
+				&& lidos.TryGetValue("Taro", out var outro) && outro.Aparencia is
+				{ Corpo: 1, Jovem480: false, Tamanho: Jandirus.Core.Races.Tamanho.Medio, CorJanemba: null },
+				"(V430.2) a gravacao em v4 guarda as cores personalizadas, a idade e o tamanho sem alterar o retrato seguinte");
+			Conferir(lidos.TryGetValue("Nilo", out var bebe) && bebe.Aparencia is { Bebe: true, CabeloDeVelho: true }
+				&& lidos.TryGetValue("Taro", out var crescido) && crescido.Aparencia is { Bebe: false, CabeloDeVelho: false },
+				"(V430.5) e as marcas de bebe e de cabelo branco, so em quem as tem");
+			lidos.Clear();
+			VistosDeGente.LerRetratos430(v3.CopyData(), lidos);
+			Conferir(lidos.Count == 2 && lidos.TryGetValue("Nilo", out var terceiro) && terceiro.Aparencia is
+				{ Corpo: 113, Jovem480: true, Tamanho: Jandirus.Core.Races.Tamanho.Medio, CorJanemba: { R: 40, G: 51, B: 62 } }
+				&& lidos.TryGetValue("Taro", out var tres) && tres.Raca == "Human" && tres.Aparencia is { Corpo: 1, Jovem480: false },
+				"(V430.4) o arquivo v3, gravado sem o tamanho, ainda abre com a idade dos dois retratos");
+			lidos.Clear();
+			VistosDeGente.LerRetratos430(v2.CopyData(), lidos);
+			Conferir(lidos.Count == 2 && lidos.TryGetValue("Nilo", out var segundo) && segundo.Aparencia is
+				{ Corpo: 113, Jovem480: false, CorJanemba: { R: 40, G: 51, B: 62 }, CorJanemba2: { R: 0, G: 0, B: 0 } }
+				&& lidos.TryGetValue("Taro", out var ultimo) && ultimo.Raca == "Human"
+				&& ultimo.Aparencia is { Corpo: 1, Jovem480: false, CorJanemba: null },
+				"(V430.3) o arquivo v2, gravado sem a idade, ainda abre com as cores dos dois retratos");
 		}
 		catch (Exception e) { Conferir(false, "(V430.1) leitura dos retratos consecutivos", e.ToString()); }
 	}
@@ -437,22 +472,29 @@ public partial class RoboDaCorDoRastro : Node
 		var ap = new Appearance { Cabelo = "Goku", CorCabelo = roxo };
 		(Node2D corpo, CharacterVisual vis, RastroDeCorrida rastro) = NovoCorpo(ap, "Halfbreed", comRabo: true, Facing.East);
 
-		// (2026-12-18, o pedido 449) O piscar entre as duas fotos da cauda troca pixels do rosto. Usar o mesmo
-		// quadro do corpo em todas as cores. A comparacao continua contando TODOS os pixels que mudaram.
+		// (2026-12-18, o pedido 449) O quadro do corpo fica preso, o mesmo em todas as cores. A comparacao continua contando TODOS os pixels
+		// que mudaram.
+		// (2026-12-23, o pedido 481) O corpo novo nao pisca, e os dois quadros da piscada viraram o mesmo desenho. O segundo quadro da cauda
+		// agora e o do passo de lado, em que as pernas se abrem e a raiz dela desce um ponto.
 		vis.QuadroDoCorpoPresoDeTeste = 3;
 		Image comCor = await Foto();
 		vis.QuadroDoCorpoPresoDeTeste = 1;
-		using Image piscada = await Foto();
-		GD.Print($"[corrastro] C449. Mesma cor em dois quadros do piscar: {Comparar(comCor, piscada).Diferentes} pixels diferentes");
+		vis.SetMotion(Facing.East, true);
+		using Image andando = await Foto();
+		int passo = Comparar(comCor, andando).Diferentes;
 		vis.QuadroDoCorpoPresoDeTeste = 3;
+		vis.SetMotion(Facing.East, false);
 		CharacterVisual.RaboSemACorDoCabeloDeTeste = true;
 		vis.Vestir(_cat, ap, "Halfbreed", "Male");
 		Image cru = await Foto();
 		vis.QuadroDoCorpoPresoDeTeste = 1;
-		using Image cruPiscando = await Foto();
+		vis.SetMotion(Facing.East, true);
+		using Image cruAndando = await Foto();
 		vis.QuadroDoCorpoPresoDeTeste = 3;
-		(int cauda, int certa) = ContarSoma(cruPiscando, piscada, roxo);
-		Conferir(cauda > 30 && certa == cauda, "C449. O RABO NA PISCADA tambem recebe metade do roxo", $"{certa} de {cauda} px");
+		vis.SetMotion(Facing.East, false);
+		(int cauda, int certa) = ContarSoma(cruAndando, andando, roxo);
+		Conferir(passo > 500 && cauda > 30 && certa == cauda, "C449. O RABO NO PASSO tambem recebe metade do roxo",
+			$"{certa} de {cauda} px; o passo muda {passo} px do parado (piso 500)");
 		CharacterVisual.RaboSemACorDoCabeloDeTeste = false;
 		vis.Vestir(_cat, ap, "Halfbreed", "Male");
 
@@ -882,6 +924,12 @@ public partial class RoboDaCorDoRastro : Node
 	/// Fotos: C apagado sem ferida, A apagado com ferida, B aceso com ferida. F = os pixels do desenho em que A difere de C. Em F, com o
 	/// rubro DEPOIS das feridas, B seria Rubro(A) em todos; com ele antes, o hematoma (cor propria, misturada a 0,88) fica por cima e
 	/// B se afasta de Rubro(A) na maior parte de F. Fora de F o corpo segue a conta (B e Rubro(C)). Entra e sai apagado, sem ferida.
+	///
+	/// (2026-12-23, o pedido 481) FORA DA FERIDA E ONDE ELA NAO PINTA NADA. A borda da mancha e mole: num ponto escuro (o olho e a linha da
+	/// base nova) ela muda ate 3 niveis do corpo apagado, que a folga esconde, e mais do que isso do corpo aceso, que e mais claro. Esses
+	/// pontos caiam no resto e a conta reprovava com o shader na ordem certa. Uma quarta foto pinta a MESMA ferida de verde: o ponto que muda
+	/// nela e nao esta em F e a BEIRA, contada a parte e com teto. O mapa dos membros vai junto, como o jogo faz na folha nova
+	/// (`CharacterVisual.PorMembros481`).
 	/// </summary>
 	private async Task AFeridaPorCima(CharacterVisual vis)
 	{
@@ -898,7 +946,16 @@ public partial class RoboDaCorDoRastro : Node
 		m.SetShaderParameter("f_hema", new float[] { 1f, 1f, 1f, 1f, 1f });
 		m.SetShaderParameter("f_sang", new float[] { 0f, 0f, 0f, 0f, 0f });
 		m.SetShaderParameter("ferida_semente", 3.7f);
+		bool membros = CamadaDoCorpo(vis)?.SpriteFrames.HasMeta("g480") == true;
+		m.SetShaderParameter("membros_tem", membros);
+		if (membros) m.SetShaderParameter("membros", Geracoes480.Membros(vis.Jovem480).Textura);
 		Image comFerida = await Foto();
+		Variant roxo = m.GetShaderParameter("cor_hematoma"), roxo2 = m.GetShaderParameter("cor_hematoma2");
+		m.SetShaderParameter("cor_hematoma", new Color(0f, 1f, 0f));
+		m.SetShaderParameter("cor_hematoma2", new Color(0f, 1f, 0f));
+		Image mancha = await Foto();
+		m.SetShaderParameter("cor_hematoma", roxo);
+		m.SetShaderParameter("cor_hematoma2", roxo2);
 		vis.Kaioken(true);
 		Image acesoFerido = await Foto();
 		vis.Kaioken(false);
@@ -906,8 +963,9 @@ public partial class RoboDaCorDoRastro : Node
 		m.SetShaderParameter("f_hema", new float[] { 0f, 0f, 0f, 0f, 0f });
 		m.SetShaderParameter("f_sang", new float[] { 0f, 0f, 0f, 0f, 0f });
 		m.SetShaderParameter("ferida_semente", 0f);
+		m.SetShaderParameter("membros_tem", false);
 
-		int w = semFerida.GetWidth(), ferida = 0, longeDoLavado = 0, resto = 0, restoFora = 0;
+		int w = semFerida.GetWidth(), ferida = 0, longeDoLavado = 0, beira = 0, resto = 0, restoFora = 0;
 		for (int y = 0; y < semFerida.GetHeight(); y++)
 			for (int x = 0; x < w; x++)
 			{
@@ -918,17 +976,18 @@ public partial class RoboDaCorDoRastro : Node
 					ferida++;
 					if (Longe(b, Rubro(a))) longeDoLavado++;
 				}
+				else if (mancha.GetPixel(x, y) != c) beira++;
 				else
 				{
 					resto++;
 					if (Longe(b, Rubro(c))) restoFora++;
 				}
 			}
-		Conferir(n > 400 && ferida > 60 && longeDoLavado * 2 > ferida && resto > 400 && restoFora == 0,
+		Conferir(n > 400 && ferida > 60 && longeDoLavado * 2 > ferida && beira * 2 < ferida && resto > 400 && restoFora == 0,
 			"(K11) A FERIDA FICA POR CIMA DO RUBRO: o hematoma aceso nao e o hematoma lavado, e o resto do corpo segue a conta",
 			$"caixa do quadro {caixaMin} a {caixaMax}; {n} px de desenho; a ferida acende em {ferida} px (piso 60); neles a foto acesa "
-			+ $"fica longe de Rubro(ferido apagado) em {longeDoLavado} (tem de passar de {ferida / 2}); fora da ferida, {restoFora} de {resto} px "
-			+ $"longe de Rubro(apagado sem ferida)");
+			+ $"fica longe de Rubro(ferido apagado) em {longeDoLavado} (tem de passar de {ferida / 2}); na beira mole, {beira} px (teto "
+			+ $"{ferida / 2}); fora da ferida, {restoFora} de {resto} px longe de Rubro(apagado sem ferida)");
 	}
 
 	/// <summary>

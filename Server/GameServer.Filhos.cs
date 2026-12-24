@@ -165,17 +165,18 @@ public sealed partial class GameServer
 	/// `try_have_child` depois do `input()`, `Mating.dm:183-187`). A ordem e a de quem ensina: primeiro o que da pra mudar (chegar perto,
 	/// acordar, declarar), depois o que e do corpo.
 	/// </summary>
-	internal string PorQueNaoTemFilho(ServerPlayer a, ServerPlayer b)
+	internal string PorQueNaoTemFilho(ServerPlayer a, ServerPlayer b, string? nome = null)
 	{
 		if (!EhJogador(a) || !EhJogador(b) || a == b) return "ter um filho é coisa de dois jogadores.";
 		// A MORTE E A REGRA AQUI: o `mate_pair_ok` recusa o morto (`Mating.dm:34`). Nao e trava de luta -- essa o morto nao tem.
 		if (a.Ficha.dead || b.Ficha.dead) return "os mortos não têm filhos.";
 		if (a.Ficha.KO || b.Ficha.KO) return "vocês dois precisam estar acordados.";
 		if (a.Zone.Hash != b.Zone.Hash || Vec2.Distance(a.Pos, b.Pos) > Filhos.TilesDoPedido * ZoneCollision.TileSize)
-			return $"{b.Name} precisa estar do seu lado.";
+			return $"{nome ?? b.NomeVisto} precisa estar do seu lado.";
 		if (a.Social.RelacaoCom(b.Assinatura) != Relacao.Amor)
-			return $"ter um filho é coisa de quem se ama: declare AMOR por {b.Name} na aba People (e {b.Name} por você).";
-		if (!AmorCorrespondido(a, b)) return $"{b.Name} ainda não declarou amor por você.";
+			return b.NomeVisto == b.Name ? $"ter um filho é coisa de quem se ama: declare AMOR por {b.NomeVisto} na aba People (e {b.NomeVisto} por você)."
+				: "ter um filho é coisa de quem se ama: declarem AMOR um pelo outro na aba People.";   // (o pedido 484) a linha da aba tem outro nome
+		if (!AmorCorrespondido(a, b)) return $"{b.NomeVisto} ainda não declarou amor por você.";
 		if (!Filhos.SexosOpostos(a.Genero, b.Genero)) return "um casal precisa ser de sexos opostos para ter um filho.";
 		// A RACA E A DO CORPO (`ServerPlayer.Race`, a que vai pro save): a conversao em androide escreve so ela -- a da ficha so a
 		// acompanha no proximo login.
@@ -187,12 +188,12 @@ public sealed partial class GameServer
 		// o Neo Tuffle num corpo de crianca, a fusao com uma crianca.
 		foreach (ServerPlayer p in (ReadOnlySpan<ServerPlayer>)[a, b])
 			if (IdadeQueConta(p) < Filhos.IdadeParaGerar(p.Race))
-				return $"{(p == a ? "você ainda é" : $"{p.Name} ainda é")} jovem demais para ter filhos ({Filhos.IdadeParaGerar(p.Race)} anos).";
+				return $"{(p == a ? "você ainda é" : $"{p.NomeVisto} ainda é")} jovem demais para ter filhos ({Filhos.IdadeParaGerar(p.Race)} anos).";
 		if (Filhos.RacaDoFilho(a.Race, b.Race).Length == 0)
 			return "raças diferentes não têm filho -- só Humano, Saiyajin e meio-Saiyajin se misturam (o androide de energia infinita conta como Humano).";
 		ServerPlayer mae = a.Genero == "Female" ? a : b;
 		if (BebeDaMae(mae.Assinatura) is { } jaVem)
-			return jaVem.DeOvo ? $"{mae.Name} já tem um ovo a caminho." : $"{mae.Name} já espera um bebê de {jaVem.Pai}.";
+			return jaVem.DeOvo ? $"{mae.NomeVisto} já tem um ovo a caminho." : $"{mae.NomeVisto} já espera um bebê de {jaVem.Pai}.";
 		return "";
 	}
 
@@ -244,7 +245,7 @@ public sealed partial class GameServer
 			+ (ovo.Linhagens.Length > 0 ? $", linhagem {string.Join("/", ovo.Linhagens)}" : ""));
 		// `"[usr] lays an egg!"` pra quem esta perto (`view(9)`, `Mating.dm:228`) -- aqui, a zona dele.
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (EhJogador(o)) Avisar(o, $"{pl.Name} põe um ovo! Ele vai chocar como o próximo personagem que alguém criar.");
+			if (EhJogador(o)) Avisar(o, $"{pl.NomeVisto} põe um ovo! Ele vai chocar como o próximo personagem que alguém criar.");
 		Avisar(pl, "quem criar um personagem novo vai ser convidado a nascer do seu ovo -- até você mesmo, em outro slot.");
 	}
 
@@ -336,9 +337,10 @@ public sealed partial class GameServer
 		}
 		string nao = PorQueNaoTemFilho(pl, par);
 		if (nao.Length > 0) { Avisar(pl, nao); return; }
-		par.PedidoDeFilho = new PedidoDeFilho(pl.Assinatura, pl.Name, NowMs() + (long)(Filhos.PrazoDoPedidoSegundos * 1000));
-		Avisar(pl, $"você pede a {par.Name} pra terem um filho.");
-		Avisar(par, $"{pl.Name} quer ter um filho com você. Aceite ou recuse (você tem {Filhos.PrazoDoPedidoSegundos:0} s).");
+		par.PedidoDeFilho = new PedidoDeFilho(pl.Assinatura, pl.NomeVisto, NowMs() + (long)(Filhos.PrazoDoPedidoSegundos * 1000));
+		AnotarOsNomes(pl, par);
+		Avisar(pl, $"você pede a {par.NomeVisto} pra terem um filho.");
+		Avisar(par, $"{pl.NomeVisto} quer ter um filho com você. Aceite ou recuse (você tem {Filhos.PrazoDoPedidoSegundos:0} s).");
 	}
 
 	/// <summary>A resposta de quem foi pedido. O "sim" revalida TUDO -- entre o pedido e a resposta alguem pode ter se afastado ou caido.</summary>
@@ -352,17 +354,19 @@ public sealed partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "você prefere esperar.");
-			Avisar(quem, $"{pl.Name} prefere esperar.");   // `"[M] prefere esperar."` (`Mating.dm:187`)
+			Avisar(quem, $"{NomeNoConvite(quem, pl)} prefere esperar.");   // `"[M] prefere esperar."` (`Mating.dm:187`) -- (2026-12-24, o pedido 484)
 			return;
 		}
-		string nao = PorQueNaoTemFilho(quem, pl);
+		string nao = PorQueNaoTemFilho(quem, pl, NomeNoConvite(quem, pl));
 		if (nao.Length > 0) { Avisar(pl, nao); Avisar(quem, nao); return; }
 
 		BebeACaminho b = Conceber(quem, pl);
 		// `"[mom] esta gravida! ..."` pra quem esta perto (`view(9)`, `Mating.dm:198`) -- aqui, a zona dela.
-		ServerPlayer mae = pl.Assinatura == b.SigMae ? pl : quem;
+		// (2026-12-24, o pedido 484) os nomes que se veem: os dois estao ali. O registro do bebe segue com os de verdade.
+		ServerPlayer mae = pl.Assinatura == b.SigMae ? pl : quem, pai = mae == pl ? quem : pl;
 		foreach (ServerPlayer o in ZoneList(mae.Zone.Hash))
-			if (EhJogador(o)) Avisar(o, $"{b.Mae} está grávida! O bebê de {b.Pai} e {b.Mae} vai nascer como o próximo personagem que alguém criar.");
+			if (EhJogador(o))
+				Avisar(o, $"{mae.NomeVisto} está grávida! O bebê de {pai.NomeVisto} e {mae.NomeVisto} vai nascer como o próximo personagem que alguém criar.");
 		foreach (ServerPlayer o in (ReadOnlySpan<ServerPlayer>)[pl, quem])
 			Avisar(o, "quem criar um personagem novo vai ser convidado a nascer como o filho de vocês -- até você mesmo, em outro slot.");
 	}
@@ -573,13 +577,14 @@ public sealed partial class GameServer
 		Avisar(filho, b.DeOvo ? $"você nasceu! Saiu do ovo de {b.Mae}." : $"você nasceu! Filho(a) de {b.Pai} e {b.Mae}.");
 		if (!aoLadoDaMae) Avisar(filho, HistoriaDoBerco(berco));
 		ServerPlayer? mae = JogadorDaAssinatura(b.SigMae);
-		if (mae != null) Avisar(mae, b.DeOvo ? $"{filho.Name} saiu do seu ovo!" : $"{filho.Name} nasceu de você!");
+		if (mae != null) Avisar(mae, b.DeOvo ? $"{filho.NomeVisto} saiu do seu ovo!" : $"{filho.NomeVisto} nasceu de você!");
 		// QUEM ESTA EM VOLTA VE O PARTO -- o `"[src] just popped out of [M]!"` pra `view()` (`SpawnPoints.dm:142`): a zona de quem nasceu,
 		// que e a da mae ou a do ovo (com quem o pos longe dali, ou fora do jogo).
+		string daMae = b.DeOvo ? b.Mae : mae?.NomeVisto ?? b.Mae;   // (2026-12-24, o pedido 484) no parto ela esta ali; quem pos o ovo pode estar longe
 		if (aoLadoDaMae)
 			foreach (ServerPlayer o in ZoneList(filho.Zone.Hash))
-				if (EhJogador(o) && o != mae && o != filho)
-					Avisar(o, b.DeOvo ? $"{filho.Name} acaba de sair do ovo de {b.Mae}!" : $"{filho.Name} acaba de nascer de {b.Mae}!");
-		if (JogadorDaAssinatura(b.SigPai) is { } pai) Avisar(pai, $"{filho.Name}, o seu filho com {b.Mae}, nasceu!");
+				if (EhJogador(o) && o != mae && o != filho && o.Assinatura != b.SigPai)   // (2026-12-24, o pedido 484) o pai le a frase dele, logo abaixo
+					Avisar(o, b.DeOvo ? $"{filho.NomeVisto} acaba de sair do ovo de {daMae}!" : $"{filho.NomeVisto} acaba de nascer de {daMae}!");
+		if (JogadorDaAssinatura(b.SigPai) is { } pai) Avisar(pai, $"{filho.NomeVisto}, o seu filho com {b.Mae}, nasceu!");
 	}
 }

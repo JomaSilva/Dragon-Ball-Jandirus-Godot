@@ -303,7 +303,7 @@ public partial class GameServer
 		ColherFalasEscTec(falas);
 		falas2 = ApertarEscTec(a, "Study_Other:#" + d.Id);
 		AfirmarEscTec("E14. Study_Other nu (sem marcado) manda a janela com o Boneco, e o #id comeca o estudo",
-				   janelaCerta && _estudoG13.TryGetValue(a.Id, out string? estudado) && estudado == "Boneco" && !Disse(falas, "Study_Other:"),
+				   janelaCerta && _estudoG13.TryGetValue(a.Id, out int estudado) && estudado == d.Id && !Disse(falas, "Study_Other:"),
 				   $"{EmTextoEscTec(j)} | {Ultimos(falas)} | {Ultimos(falas2)}");
 		LimparCenaEscTec();
 

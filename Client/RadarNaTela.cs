@@ -19,9 +19,9 @@ namespace Jandirus.Client;
 /// do lado certo. A que alguem carrega ganha um anel; as que estao na SUA mao ficam em roda do centro.
 /// Um clique no disco troca o alcance (`RadarDeEsferas.AlcancesEmTiles`), como o botao do radar do anime.
 ///
-/// SEM SHADER, de proposito: tudo e `_Draw` com circulo, arco e linha -- o material padrao do canvas, que
-/// ja esta compilado desde o primeiro quadro do jogo. O disco pode nascer no meio de uma luta (alguem te
-/// da um radar) sem custar um engasgo de primeiro uso.
+/// (2026-12-19, o pedido 457) A carcaca e a grade verde vem do sprite montado. O feixe, o brilho e as
+/// esferas continuam no canvas, sempre em relacao ao centro do vidro, abaixo do botao.
+///
 /// ================================================================================================
 ///
 /// O LUGAR: um quadrado de <see cref="Diametro"/> px a <see cref="Margem"/> px do canto. O convite do
@@ -44,10 +44,15 @@ public partial class RadarNaTela : Control
 	/// </summary>
 	public static float LarguraOcupada => Instancia is { Visible: true } ? Diametro + Margem + 8f : 0f;
 
-	// A PALETA DO APARELHO: o verde-escuro do radar do anime, e o amarelo das esferas.
-	private static readonly Color Chapa = new("0b2414eb");
-	private static readonly Color Grade = new("3fbf6a59");
-	private static readonly Color Aro = new("5fe08ad9");
+	// (2026-12-19, o pedido 457) Os 93 px opacos de altura do sprite de 96 cabem no mesmo quadrado.
+	// O vidro vai de (11,18) a (84,87). O alcance deixa espaco pro brilho e pro anel da esfera carregada.
+	private static readonly Rect2 Aparelho = new(-3, -2, 176, 176);
+	private const float Escala = 176f / 96f;
+	private const float RaioVidro = 35f * Escala;
+	private Texture2D _radar = null!;
+	private readonly Godot.Bitmap _recorte = new();
+	private static readonly Color Letra = new("eefff3");
+	private static readonly Color Sombra = new("0a2716");
 	private static readonly Color Feixe = new("7dffa8");
 	private static readonly Color Eu = new("e9fff0");
 	public static readonly Color Amarelo = new("ffd23a");
@@ -84,8 +89,8 @@ public partial class RadarNaTela : Control
 	public int AlcanceDeTeste => RadarDeEsferas.AlcancesEmTiles[_degrau];
 
 	/// <summary>O centro do disco e o raio util (onde a borda prende os sinais), em pixels deste node.</summary>
-	public Vector2 Centro => Size / 2f;
-	public float RaioUtil => Size.X / 2f - 10f;
+	public Vector2 Centro => Aparelho.Position + new Vector2(48, 53) * Escala;
+	public float RaioUtil => RaioVidro - 10f;
 
 	public override void _Ready()
 	{
@@ -95,7 +100,11 @@ public partial class RadarNaTela : Control
 		OffsetRight = -Margem;
 		OffsetTop = -(Diametro + Margem);
 		OffsetBottom = -Margem;
-		MouseFilter = MouseFilterEnum.Stop;   // so dentro do circulo: ver `_HasPoint`
+		MouseFilter = MouseFilterEnum.Stop;
+		TextureFilter = TextureFilterEnum.Nearest;
+		_radar = GD.Load<Texture2D>("res://Assets/UI/RadarDoDragao.png");
+		using var imagem = _radar.GetImage();
+		if (imagem != null && !imagem.IsEmpty()) _recorte.CreateFromImageAlpha(imagem);
 		TooltipText = "Dragon Radar: as Esferas do Dragão ACORDADAS deste mundo. Você é o centro; o norte é em cima.\n"
 					+ "Clique para trocar o alcance.";
 		_fonte = ThemeDB.FallbackFont;
@@ -109,8 +118,13 @@ public partial class RadarNaTela : Control
 		if (Instancia == this) Instancia = null;
 	}
 
-	/// <summary>O CLIQUE SO VALE DENTRO DO CIRCULO: os cantos do quadrado continuam sendo mundo (o duplo clique de marcar alvo passa).</summary>
-	public override bool _HasPoint(Vector2 ponto) => (ponto - Centro).LengthSquared() <= Centro.X * Centro.X;
+	// (2026-12-19, o pedido 457) O botao de cima e o disco aceitam o clique. A parte transparente deixa marcar alvo no mundo.
+	public override bool _HasPoint(Vector2 ponto)
+	{
+		if (!new Rect2(Vector2.Zero, Size).HasPoint(ponto)) return false;
+		Vector2I pixel = (Vector2I)((ponto - Aparelho.Position) / Escala);
+		return _recorte.GetSize() != Vector2I.Zero && _recorte.GetBit(pixel.X, pixel.Y);
+	}
 
 	public override void _GuiInput(InputEvent e)
 	{
@@ -175,16 +189,8 @@ public partial class RadarNaTela : Control
 	public override void _Draw()
 	{
 		Vector2 c = Centro;
-		float r = Size.X / 2f - 3f;
-
-		DrawCircle(c, r + 3f, new Color(0, 0, 0, 0.45f));
-		DrawCircle(c, r, Chapa);
-
-		// A GRADE: dois aneis e a cruz. O anel de fora e o alcance; os de dentro, um e dois tercos dele.
-		DrawArc(c, RaioUtil / 3f, 0, Mathf.Tau, 40, Grade, 1f, true);
-		DrawArc(c, RaioUtil * 2f / 3f, 0, Mathf.Tau, 56, Grade, 1f, true);
-		DrawLine(c - new Vector2(r, 0), c + new Vector2(r, 0), Grade, 1f);
-		DrawLine(c - new Vector2(0, r), c + new Vector2(0, r), Grade, 1f);
+		float r = RaioVidro - 2f;
+		DrawTextureRect(_radar, Aparelho, false);
 
 		// A VARREDURA: a linha da frente e o rastro que apaga atras dela.
 		const int Rastro = 16;
@@ -196,7 +202,12 @@ public partial class RadarNaTela : Control
 					 new Color(Feixe, i == 0 ? 0.75f : 0.22f * forca * forca), i == 0 ? 1.6f : 3.2f);
 		}
 
-		DrawArc(c, r, 0, Mathf.Tau, 72, Aro, 2f, true);
+		// (2026-12-19, o pedido 457) Os rotulos ficam sobre o metal e os sinais tem a ultima palavra dentro do vidro.
+		if (_fonte != null)
+		{
+			Legenda("N", new Vector2(c.X - 4f, 26f), 11);
+			Legenda(Rotulos[_degrau], new Vector2(Mathf.Round(c.X - _larguras[_degrau] / 2f), 164f), 10);
+		}
 
 		// EU, no centro -- ANTES dos sinais: a esfera que esta em cima de mim tem de aparecer por cima do ponto.
 		DrawCircle(c, 3.4f, Contorno);
@@ -217,9 +228,11 @@ public partial class RadarNaTela : Control
 			DrawCircle(p.Onde, raio, p.NaBorda ? tinta.Darkened(0.12f) : tinta);
 			if (p.Carregada && !p.Comigo) DrawArc(p.Onde, raio + 3.2f, 0, Mathf.Tau, 20, tinta, 1.2f, true);
 		}
+	}
 
-		if (_fonte == null) return;
-		DrawString(_fonte, c + new Vector2(-4f, -r + 14f), "N", HorizontalAlignment.Left, -1, 11, new Color(Aro, 0.9f));
-		DrawString(_fonte, c + new Vector2(-_larguras[_degrau] / 2f, r - 9f), Rotulos[_degrau], HorizontalAlignment.Left, -1, 10, new Color(Aro, 0.85f));
+	private void Legenda(string texto, Vector2 posicao, int tamanho)
+	{
+		DrawStringOutline(_fonte!, posicao, texto, HorizontalAlignment.Left, -1, tamanho, 3, Sombra);
+		DrawString(_fonte!, posicao, texto, HorizontalAlignment.Left, -1, tamanho, Letra);
 	}
 }

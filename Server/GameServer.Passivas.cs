@@ -177,7 +177,7 @@ public sealed partial class GameServer
 		{
 			EstadoRacial.Recarregar(f.RecargasRaciais, Passivas.Demonico, agora, Passivas.RecargaDemonica);
 			Avisar(pl, "DEMONIC SAIYAN! A esfera verde se rompe -- e a cada 15 s o seu Ki e o seu fôlego vão a 300%, até a luta acabar.");
-			AvisarPertoG3(pl, RaioDaVista, $"a esfera verde em volta de {pl.Name} se rompe: um SAIYAJIN DEMONÍACO!", excetoCentro: true);
+			AvisarPertoG3(pl, RaioDaVista, $"a esfera verde em volta de {pl.NomeVisto} se rompe: um SAIYAJIN DEMONÍACO!", excetoCentro: true);
 		}
 	}
 
@@ -276,8 +276,8 @@ public sealed partial class GameServer
 		{
 			double fracao = Passivas.DisrupcaoPorGolpe * d.Racial.RugirContra(Passivas.Disrupcao, agora);
 			d.Racial.AplicarDisrupcao(fracao, agora);
-			Avisar(d, $"o golpe de {a.Name} injeta ki no seu corpo -- o seu fluxo de ki se desregula (Ki máximo -{d.Racial.KiDesregulado * 100:0}%).");
-			Avisar(a, $"SPIRIT DISRUPTION: o ki de {d.Name} se desregula (-{d.Racial.KiDesregulado * 100:0}%).");
+			Avisar(d, $"o golpe de {a.NomeVisto} injeta ki no seu corpo -- o seu fluxo de ki se desregula (Ki máximo -{d.Racial.KiDesregulado * 100:0}%).");
+			Avisar(a, $"SPIRIT DISRUPTION: o ki de {d.NomeVisto} se desregula (-{d.Racial.KiDesregulado * 100:0}%).");
 		}
 		if (!a.Racial.DisrupcaoArmada && a.Racial.DisrupcaoAcertos + a.Racial.DisrupcaoFalhas > 0)
 		{
@@ -401,7 +401,7 @@ public sealed partial class GameServer
 		c.Stun = Math.Max(c.Stun, Passivas.SegundosDaAnimacaoDaRessurreicao);   // preso na animacao
 		c.Invulneravel = true;
 		Avisar(pl, "LEGENDARY RESURRECTION! O corpo se recusa a cair -- e volta MAIS FORTE por 3 minutos. Cair de novo agora é morrer.");
-		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} se ergue do chão envolto em ki verde -- LEGENDARY RESURRECTION!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} se ergue do chão envolto em ki verde -- LEGENDARY RESURRECTION!", excetoCentro: true);
 		GD.Print($"[server] {pl.Name}: Legendary Resurrection");
 	}
 
@@ -470,7 +470,7 @@ public sealed partial class GameServer
 				Avisar(pl, est.PoderMaximo
 					? "MAX POWER! Os musculos incham -- ataque, defesa e velocidade 1,5x, enquanto o Ki aguentar."
 					: "voce solta o Max Power.");
-				if (est.PoderMaximo) AvisarPertoG3(pl, RaioDaVista, $"os musculos de {pl.Name} incham: MAX POWER!", excetoCentro: true);
+				if (est.PoderMaximo) AvisarPertoG3(pl, RaioDaVista, $"os musculos de {pl.NomeVisto} incham: MAX POWER!", excetoCentro: true);
 				return true;
 		}
 
@@ -484,7 +484,7 @@ public sealed partial class GameServer
 				est.FerocidadeAte = agora + (long)(Passivas.SegundosDaFerocidade(degrau) * 1000);
 				EstadoRacial.Recarregar(recargas, id, agora, Passivas.RecargaDaFerocidade);
 				Avisar(pl, $"UNMATCHED FEROCITY! Nada te segura: poder inteiro, sem dreno e sem efeito negativo por {Passivas.SegundosDaFerocidade(degrau):0} s.");
-				AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} ruge -- uma FEROCIDADE PRIMAL toma conta dele!", excetoCentro: true);
+				AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} ruge -- uma FEROCIDADE PRIMAL toma conta dele!", excetoCentro: true);
 				return true;
 
 			case Passivas.Transbordar:
@@ -517,7 +517,7 @@ public sealed partial class GameServer
 				if (nao.Length > 0) { Avisar(pl, nao); return true; }
 				est.DemonicoCargaDesde = agora;
 				Avisar(pl, "DEMONIC SAIYAN: uma esfera verde te envolve -- fique PARADO por 15 s. Andar desfaz a carga.");
-				AvisarPertoG3(pl, RaioDaVista, $"uma esfera de ki verde se forma em volta de {pl.Name}...", excetoCentro: true);
+				AvisarPertoG3(pl, RaioDaVista, $"uma esfera de ki verde se forma em volta de {pl.NomeVisto}...", excetoCentro: true);
 				return true;
 			}
 
@@ -531,7 +531,7 @@ public sealed partial class GameServer
 				est.VontadeAte = agora + (long)(Passivas.SegundosDaVontade * 1000);
 				EstadoRacial.Recarregar(recargas, id, agora, Passivas.RecargaDaVontade);
 				Avisar(pl, "SHEER WILLPOWER: por 15 s nada te derruba -- nem um golpe fatal.");
-				AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} se recusa a cair: SHEER WILLPOWER!", excetoCentro: true);
+				AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} se recusa a cair: SHEER WILLPOWER!", excetoCentro: true);
 				return true;
 
 			case Passivas.Disrupcao:
@@ -601,7 +601,7 @@ public sealed partial class GameServer
 		if (pl.Peer != null && _presosAvisadosG12.Add(pl.Id)) MandarEfeito(pl, Protocol.EfeitoDaTravaDeTecnica, -1);
 		Falar(pl, Protocol.Fala.Diz, "AAAAAAAAAAAAAAHHHHHH!!!");
 		Avisar(pl, $"voce DESABAFA o que transbordava: {Passivas.SegundosDoGrito:0} s gritando, e o ki explode pra todo lado.");
-		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} grita -- e o ki explode pra todo lado!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} grita -- e o ki explode pra todo lado!", excetoCentro: true);
 	}
 
 	/// <summary>O sorteio do grito: os instantes, os rumos, os bercos e as velocidades dos tiros.</summary>
@@ -666,7 +666,7 @@ public sealed partial class GameServer
 			Vec2 rumo = fora.LengthSquared > 1e-4f ? fora.Normalized() : MeleeArea.Frente(pl.Facing);
 			Arremessar(o, rumo, pl.Ficha.expressedBP, ForcaDoSoproG6(pl.Ficha, o.Ficha));
 			MarcarAgressao(o, pl);
-			Avisar(o, $"o kiai de {pl.Name} joga voce longe.");
+			Avisar(o, $"o kiai de {pl.NomeVisto} joga voce longe.");
 		}
 		AnunciarGesto(pl, Protocol.GestoDoCorpo.Kiai);
 	}
@@ -686,8 +686,8 @@ public sealed partial class GameServer
 		est.ExecucaoAlvo = alvo.Id;
 		est.ExecucaoFechaEm = agora + (long)(Passivas.SegundosDaExecucao * 1000);
 		pl.PosDoTiqueRacial = pl.Pos;
-		Avisar(pl, $"RUTHLESS MIND: voce se debruça sobre {alvo.Name}...");
-		Avisar(alvo, $"{pl.Name} se debruça sobre voce -- e nao e pra ajudar.");
+		Avisar(pl, $"RUTHLESS MIND: voce se debruça sobre {alvo.NomeVisto}...");
+		Avisar(alvo, $"{pl.NomeVisto} se debruça sobre voce -- e nao e pra ajudar.");
 	}
 
 	private void AndarAExecucao(ServerPlayer pl, EstadoRacial est, long agora)
@@ -715,10 +715,9 @@ public sealed partial class GameServer
 			Avisar(pl, "a execucao se desfaz.");
 			return;
 		}
-		Avisar(pl, $"RUTHLESS MIND: {alvo.Name} morre devagar -- e todo mundo em volta sente.");
-		AvisarPertoG3(pl, (float)(Passivas.TilesDaMenteCruel * ZoneCollision.TileSize), $"{pl.Name} EXECUTA {alvo.Name} com crueldade -- o seu corpo gela.", excetoCentro: true);
-
+		Avisar(pl, $"RUTHLESS MIND: {alvo.NomeVisto} morre devagar -- e todo mundo em volta sente.");
 		float raio = (float)(Passivas.TilesDaMenteCruel * ZoneCollision.TileSize);
+		AvisarPertoG3(pl, raio, $"{pl.NomeVisto} EXECUTA {alvo.NomeVisto} com crueldade -- o seu corpo gela.", excetoCentro: true);
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash).ToList())
 		{
 			if (o == pl || o == alvo || EhCadaver(o) || o.Combate == null || Vec2.Distance(o.Pos, pl.Pos) > raio) continue;

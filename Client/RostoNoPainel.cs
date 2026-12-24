@@ -155,9 +155,11 @@ public partial class RostoNoPainel : Control
 		}
 
 		// GoldIcer sobre uma base de 32 traz o rosto na propria folha de 40. Os olhos ficam a 18 px dos pes.
-		if (corpo.Quadro.GetSize() == new Vector2(32, 40))
+		// (2026-12-21, o pedido 480) Janemba traz as pupilas em (16, 13) na folha de frente. A cauda desloca a caixa do corpo.
+		bool janemba = corpo.Quadro is AtlasTexture atlas && atlas.Atlas?.ResourcePath == Geracoes480.PngDoCorpo("A130");
+		if (janemba || corpo.Quadro.GetSize() == new Vector2(32, 40))
 		{
-			Vector2 ponto = corpo.Deslocamento + new Vector2(0, 2);
+			Vector2 ponto = corpo.Deslocamento + new Vector2(0, janemba ? -3 : 2);
 			_pilha.Scale = Vector2.One * (EscalaDeGente / corpo.Escala.Y);
 			_pilha.Position = new Vector2(Janela.X / 2, 60) - (corpo.Lugar + corpo.Escala * ponto) * _pilha.Scale;
 			return;
@@ -174,10 +176,9 @@ public partial class RostoNoPainel : Control
 		Vector2 canto = corpo.Deslocamento - corpo.Quadro.GetSize() / 2 + acesa.Position;
 		float topo = corpo.Lugar.Y + corpo.Escala.Y * canto.Y;
 		float meio = corpo.Lugar.X + corpo.Escala.X * (canto.X + acesa.Size.X / 2f);
-		float altura = corpo.Escala.Y * acesa.Size.Y;
-
 		// ESCALA INTEIRA: a de gente ate o corpo que cabe nela, e dai pra cima a que mostra o mesmo tanto de corpo (o macaco: 2x).
-		float escala = Math.Clamp(MathF.Round(AlturaVezesEscala / Math.Max(altura, 1f)), 1f, EscalaDeGente);
+		// (2026-12-23, o pedido 482) ...depois de tirar a do boneco, que no corpo pequeno e no grande nao e inteira
+		float escala = Math.Clamp(MathF.Round(AlturaVezesEscala / Math.Max(acesa.Size.Y, 1f)), 1f, EscalaDeGente) / corpo.Escala.Y;
 		_pilha.Scale = new Vector2(escala, escala);
 		_pilha.Position = new Vector2(Janela.X / 2 - meio * escala, (FolgaDoCabelo - topo) * escala);
 	}

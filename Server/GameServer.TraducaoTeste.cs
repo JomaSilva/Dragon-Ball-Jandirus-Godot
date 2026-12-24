@@ -226,7 +226,7 @@ public sealed partial class GameServer
 				 $"server cap reached ({ms.Groups[1].Value} ownerless bodies; {ms.Groups[2].Value} counted)");
 
 		TrIngles(t, "T25. **O ESPIRITO QUE SE ERGUE TEM INGLES**", "o aviso de quem esta perto quando a prova comeca",
-				 TrTem(Prova, "O ESPÍRITO DE {r.Nome.ToUpperInvariant()} se materializa diante de {pl.Name}! ", "Prove que merece o manto."),
+				 TrTem(Prova, "O ESPÍRITO DE {r.Nome.ToUpperInvariant()} se materializa diante de {pl.NomeVisto}! ", "Prove que merece o manto."),
 				 $"O ESPÍRITO DE {nome.ToUpperInvariant()} se materializa diante de Goku! \"Prove que merece o manto.\"",
 				 $"THE SPIRIT OF {t.Traduzir(nome.ToUpperInvariant())} materializes before Goku! \"Prove you deserve the mantle.\"");
 		TrIngles(t, "T26. **O ESPIRITO QUE CAI TEM INGLES**", "a vitoria de quem derruba o espirito",
@@ -487,7 +487,7 @@ public sealed partial class GameServer
 		AfirmarTr("T101. **O NOME COM ACENTO PASSA CRU PELA LINHA DO WHO**: `LinhaDoQuem(João, Namekuseijin, Earth)`",
 				  joao == "  João (Namekuseijin) está em Earth" && joaoEn == "  João (Namekian) -- Earth", $"'{joao}' -> '{joaoEn}'");
 		TrChamada("T65. **O WHO PASSA PELA LINHA NOVA**", "o verb Who usa `LinhaDoQuem`", Arquivo,
-				  "Avisar(pl, LinhaDoQuem(o.Name, Jandirus.Core.Races.NomeDaRaca.Bonito(o.Race), o.Zone.Name));");
+				  "Avisar(pl, LinhaDoQuem(admin ? o.Name : o.NomeVisto, raca, o.Zone.Name));");
 	}
 
 	private void TrDonoEScanner(Tradutor t)

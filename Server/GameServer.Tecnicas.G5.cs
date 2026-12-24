@@ -580,8 +580,8 @@ public sealed partial class GameServer
 
 		Falar(pl, Protocol.Fala.Diz, converge ? "Hellzone Grenade!" : "Ki Minefield!");
 		Avisar(alvo, converge
-			? $"{quantas} esferas de {pl.Name} se acendem em volta de voce."
-			: $"{quantas} esferas de {pl.Name} ficam paradas no ar em volta de voce.");
+			? $"{quantas} esferas de {pl.NomeVisto} se acendem em volta de voce."
+			: $"{quantas} esferas de {pl.NomeVisto} ficam paradas no ar em volta de voce.");
 	}
 
 	/// <summary>

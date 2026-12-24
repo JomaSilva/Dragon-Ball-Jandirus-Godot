@@ -530,7 +530,7 @@ public partial class TelaDeInventario : CanvasLayer
 			IconAlignment = HorizontalAlignment.Center,
 		};
 		if (doCorpo) botao.AddThemeStyleboxOverride("normal", Tema.Caixa(Tema.PainelClaro, Tema.Destaque, 4));
-		PorIcone(botao, def, RoupaGuardada.Ler(peca)?.Cor);
+		PorIcone(botao, def, RoupaGuardada.Ler(peca));
 		// O ROTULO VAI EM METADADO: e por ele que a bancada acha o slot ("Tirar do corpo: X", "Pegar X").
 		botao.SetMeta("saque", doCorpo ? $"Tirar do corpo: {nome}" : $"Pegar {nome}");
 		botao.Pressed += () => GameClient.Instance?.SendVerbo(Saque.Verbo, linha.Id);
@@ -563,7 +563,7 @@ public partial class TelaDeInventario : CanvasLayer
 		};
 
 		// (2026-10-19) A ESFERA DO DRAGAO VAI AMPLIADA (ver `PorAEsferaAmpliada`); todo o resto, pelo `Icon` de sempre.
-		if (EsferaPequenaNoSlotDeTeste || !PorAEsferaAmpliada(botao, def)) PorIcone(botao, def, RoupaGuardada.Ler(pilha.Id)?.Cor);
+		if (EsferaPequenaNoSlotDeTeste || !PorAEsferaAmpliada(botao, def)) PorIcone(botao, def, RoupaGuardada.Ler(pilha.Id));
 
 		botao.SetMeta("item", pilha.Id);   // o id do slot, pra bancada achar o icone (`IconeDoSlotDeTeste`)
 		botao.Pressed += () => AbrirAcoes(pilha, botao);
@@ -607,15 +607,15 @@ public partial class TelaDeInventario : CanvasLayer
 	/// <summary>
 	/// POE O DESENHO DO ITEM NO BOTAO DO SLOT -- e, se ele for uma peca de roupa TINGIDA, na cor dela.
 	///
-	/// A peca com cor nao pode usar o `Icon` do botao: o material que a tinge (`CharacterVisual.MaterialDeRoupa`,
+	/// A peca com cor nao pode usar o `Icon` do botao: o material que a tinge (`CharacterVisual.MaterialDaPeca470`,
 	/// o mesmo shader do boneco) pintaria o botao INTEIRO, fundo e borda juntos. Ela vai num retangulo proprio
 	/// por cima, que so desenha a folha. Sem desenho nenhum, sobram as quatro primeiras letras do nome.
 	/// </summary>
-	private static void PorIcone(Button botao, ItemDef? def, Jandirus.Core.Appearance.Rgb? corDaPeca)
+	private static void PorIcone(Button botao, ItemDef? def, RoupaGuardada? roupa)
 	{
 		Texture2D? icone = def == null ? null : Miniatura(def);
 		if (icone == null) { botao.Text = def?.Nome[..Math.Min(4, def.Nome.Length)] ?? "?"; return; }
-		if (CharacterVisual.MaterialDeRoupa(corDaPeca) is not { } tinta) { botao.Icon = icone; return; }
+		if (CharacterVisual.MaterialDaPeca470(roupa?.Peca(CatalogoDeItens.Visual), icone) is not { } tinta) { botao.Icon = icone; return; }
 
 		botao.AddChild(new TextureRect
 		{
@@ -634,17 +634,15 @@ public partial class TelaDeInventario : CanvasLayer
 	/// (2026-10-19) A ESFERA DO DRAGAO AMPLIADA NO SLOT -- dono: *"Pode ampliar o ícone da esfera no slot da mochila, com o mesmo sprite
 	/// (pedra ou laranja), só maior."*
 	///
-	/// O QUADRO DELA E QUASE TODO VAZIO: uma bola de 9x9 (a da Terra) ou 16x16 (a de Namek) no meio de 32x32, e o `Icon` do botao amplia o
-	/// quadro inteiro -- a da Terra saia com 12 px num slot de 64. Aqui vai SO a bola (<see cref="Miniaturas.Recortada"/>: os mesmos pixels
-	/// do quadro do chao, pedra ou acesa), na maior escala INTEIRA que cabe em <see cref="LadoDaEsfera"/>: cada pixel do sprite vira um
-	/// quadrado do mesmo tamanho, sem borrao -- 4x a da Terra (36 px) e 2x a de Namek (32 px). Falso pra quem nao e esfera.
+	/// (2026-12-21, o pedido 479) Os recortes tem 28 px uteis. Com a escala do chao da Terra, a mochila
+	/// conserva o tamanho ampliado de tres diametros, usando todo o lado reservado de 42 px.
 	/// </summary>
 	private static bool PorAEsferaAmpliada(Button botao, ItemDef? def)
 	{
 		if (def == null || Jandirus.Core.Magic.EsferaNaMochila.Ler(def.Id) == null) return false;
 		if (Miniaturas.Recortada(def.Arte, def.Estado) is not { } bola) return false;
 		Vector2 lado = bola.GetSize();
-		float vezes = Math.Max(1, LadoDaEsfera / (int)Math.Max(lado.X, lado.Y));   // divisao de INTEIROS: a escala nao quebra o pixel
+		float vezes = LadoDaEsfera / Math.Max(lado.X, lado.Y);
 		Vector2 tam = lado * vezes, meio = (tam / 2).Floor();
 		botao.AddChild(new TextureRect
 		{
@@ -696,7 +694,7 @@ public partial class TelaDeInventario : CanvasLayer
 			IconAlignment = HorizontalAlignment.Center,
 		};
 		botao.AddThemeStyleboxOverride("normal", Tema.Caixa(Tema.PainelClaro, Tema.Destaque, 4));
-		PorIcone(botao, def, roupa.Cor);
+		PorIcone(botao, def, roupa);
 		// A IDENTIDADE VAI EM METADADO (o id da peca), como nas linhas da aba Equip: e por ele que a bancada
 		// acha a vaga e confere o que a tela diz que o corpo veste.
 		botao.SetMeta("vestida", roupa.Id);

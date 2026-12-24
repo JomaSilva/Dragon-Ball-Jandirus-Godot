@@ -8,17 +8,9 @@ using LiteNetLib.Utils;
 namespace Jandirus.Server;
 
 /// <summary>
-/// OS SENTIDOS -- a aba SENSE (a leitura de Ki) e a aba SCAN (o scouter) do menu P. Sao o `ui_tab_sense`
-/// (`HtmlUI.dm:360-398`) e o `ui_tab_scan` (`HtmlUI.dm:400-419`) do original, calculados AQUI e mandados
-/// prontos pro cliente desenhar.
-///
-/// ============================ POR QUE O SERVIDOR CALCULA E O CLIENTE SO DESENHA ============================
-/// O que estas abas mostram e informacao de OUTRAS pessoas: onde estao, quao fortes sao, quanto de vida
-/// tem. Nada disso viaja no snapshot, de proposito (ver `Protocol.SheetState`: "BP alheio se descobre com
-/// scouter ou sentido de ki, nunca de graca") -- entao o cliente nao tem de onde tirar a lista, e nao pode
-/// ter: se tivesse, um cliente modificado leria todo mundo sem skill nenhuma. A lista nasce aqui, passa
-/// pelo SIGILO (`GameServer.Sigilo`) e vai pronta, do mesmo jeito que o `ui_tab_*` do DM montava o HTML
-/// no servidor e mandava a pagina.
+/// (2026-12-20, o pedido 476) A aba Sense pertence a skill, com ou sem scouter. Equipar o aparelho permite
+/// ligar o visor com G. As duas leituras sao pessoais e independentes, inclusive no fio. O snapshot da
+/// zona, compartilhado ate com quem nao tem nenhuma das duas, continua sem BP.
 ///
 /// ============================ (2026-10-18) OS CINCO NIVEIS DO SENSE -- e o que veio do DM, logo abaixo ============================
 /// *"adicione niveis na skill de sense, assim aumentando a area de efeito, começando no campo de visao, dps regiao, dps planeta, dps
@@ -58,47 +50,10 @@ namespace Jandirus.Server;
 /// entao a peneira e <see cref="Gente.EhNpcDoMundo"/>: cidadao, Rei e chefe de saga ficam de fora desses
 /// dois alcances; PERTO (que no DM e `current_area.contents`, todo mob) ve tambem os NPCs.
 ///
-/// ============================ O SCAN (o scouter ligado, `HtmlUI.dm:400-419`) ============================
-/// Substitui o Sense (e a mesma aba com outro nome, `:402-404`): a zona inteira, com o BP EXATO,
-/// distancia, rumo e coordenadas. NPC comum nao aparece -- so chefe (`isBoss`, `:410`) e o corpo em
-/// transe (`mind_dummy`, que aqui e o boneco largado, sem papel). O scouter e aparelho: nao exige a
-/// skill nem o contador, e vence quando os dois existem.
-///
-/// ============================ OS NPCs TEM NOME, E O SCOUTER OS LE (dono, 2026-10-13) ============================
-/// *"scouter deveria mostrar o bp dos npcs tb, e o sense (e o scouter) deveria mostrar o nome dos npcs q vc ta
-/// analisando"*. DUAS DIVERGENCIAS DECLARADAS das linhas de cima:
-///   * o NPC COMUM entra no scan (o DM so listava chefe, `HtmlUI.dm:410`) -- ate <see cref="TilesDoScanDeNpc"/>
-///     tiles: uma cidade tem cento e cinquenta habitantes, e a lista da zona inteira seria um pacote de seis
-///     kilobytes por segundo pra cada scouter ligado. O chefe continua aparecendo de qualquer distancia;
-///   * o NPC vai com o NOME dele no Sense (`IdentidadePara`): ele nao tem assinatura nem identidade pra
-///     esconder, e o "???" que saia nao dizia se aquilo era um guarda ou o Rei. Jogador desconhecido continua
-///     indo sem nome, com a assinatura.
-/// ==========================================================================================================
-///
-/// ============================ O TETO DO SCOUTER E O KI DIVINO (dono, 2026-10-18) ============================
-/// *"coloque um bp maximo no scouter de 100m de bp, acima disso o scouter marca com ???, e pessoas q estao em formas com godki, ou estao em
-/// constante uso de ki divino (...) n podem ter o poder lido com scouter ou ter o ki sentido. somente pessoas q tb tem ki divino podem dar
-/// sense em outras pessoas com ki divino"*. DUAS DIVERGENCIAS DECLARADAS das linhas de cima:
-///   * no SCAN, o BP acima de 100 milhoes vai NaN (a aba escreve "???"), e quem esta com o ki divino em uso NAO entra na lista -- o aparelho
-///     nao o detecta, seja quem for o dono dele (`KiDivinoEscondido`, `Core/Stats/Scouter.cs`);
-///   * no SENSE, nos tres alcances, o ki divino em uso so e sentido por quem tambem tem ki divino (`AchoAEnergia`, `SenteKiDivino`) -- e,
-///     desde 2026-10-23, tambem o de quem so o DESPERTOU, mesmo na forma base (`KiDivinoForaDoSense`; o scan nao mudou).
-/// ===========================================================================================================
-///
-/// ============================ O ANDROIDE NAO TEM KI (dono, 2026-10-19) ============================
-/// *"androides nem deveriam aparecer no sense ou scouter por serem androides (faça isso pra player androide tb, ambos os tipos de
-/// androide)"*. O jogador androide dos dois tipos (absorcao e energia infinita) e os androides NPC da saga do Cell (`AndroideSemKi`):
-///   * no SCAN ninguem deles entra -- DIVERGENCIA DECLARADA do `ui_tab_scan`, que nao testava raca (`HtmlUI.dm:407-414`);
-///   * no SENSE (e na telepatia e no Observe) o jogador androide ja ficava de fora pela raca, literal do DM (`HtmlUI.dm:369`); o NPC, que
-///     nasce "Human" pelo molde, era sentido -- e chefe, entao do planeta ao universo. Agora nao (`AchoAEnergiaG4`).
-/// ===================================================================================================
-///
-/// ============================ O SIGILO ============================
-/// No modo Sense o BP absoluto NUNCA vai no pacote: o campo sai como <see cref="SemLeitura"/> (NaN) e so
-/// a RAZAO viaja (`round((D.expressedBP/max(expressedBP,1))*100, 1)`, `HtmlUI.dm:374`) -- que e
-/// exatamente a licenca da regra 1 do `GameServer.Sigilo` ("multiplicador e razao podem; numero nao"). No
-/// modo Scan o numero vai, porque o scouter E a porta de leitura (<see cref="TemScouter"/>). A bancada
-/// `--sentidosteste` abre o pacote com o leitor do cliente e afirma os dois.
+/// (2026-12-20, o pedido 476) O visor le o mapa atual inteiro, inclusive os NPCs comuns que antes ficavam
+/// fora do Scan alem de 40 tiles. A fauna viva inclui bichos com menos de seis de BP por natureza. Continua
+/// valendo o sigilo de quem esconde a energia, dos androides, do ki divino e dos valores acima do teto.
+/// O Sense segue os cinco alcances de sempre, com nomes de NPC e razao de poder, nunca BP em numero.
 ///
 /// ============================ A SALA DO TEMPO E OUTRA DIMENSAO (dono, 2026-10-31, o pedido 199) ============================
 /// *"n permita sentir o ki de pessoas dentro da sala do tempo usando sense mesmo ele em nivel 5, nem de dentro e nem pra fora da sala do
@@ -116,9 +71,7 @@ namespace Jandirus.Server;
 /// `Interior` (a Capital Ship, a mente, o selo) nao e absorcao e nao muda.
 ///
 /// ============================ QUANDO SAI ============================
-/// A 1 Hz (o laco de um segundo do `Tick`), so pra quem tem `Poder.Sense` ou scouter, e so quando a LISTA
-/// MUDA -- a mesma disciplina de assinatura do `MandarAtributos`/`MandarCorpo`. Um mundo parado e zero
-/// trafego; alguem andando um tile e um pacote por segundo pra quem o sente.
+/// A aba Sense sai a 1 Hz, o visor ativo a 3 Hz. Os dois so reenviam quando muda o que o cliente recebe.
 /// ==================================================================================================
 /// </summary>
 public partial class GameServer
@@ -149,12 +102,9 @@ public partial class GameServer
 	/// <summary>DEFEITO INJETADO (`--sentidosteste`, `--diagsentidos`): o Sense de outra zona atravessa o corpo do Majin -- o jogo de antes do pedido 224. Lido pelo `SentidosDe`. Falso em jogo, sempre.</summary>
 	internal static bool SenseCruzaOInteriorDeTeste;
 
-	/// <summary>Ate quantos tiles o scouter le um NPC comum (o chefe, de qualquer distancia). Ver o cabecalho.</summary>
-	public const int TilesDoScanDeNpc = 40;
-
 	/// <summary>
 	/// DEFEITO INJETADO (bancada `--v021teste`): o NPC comum volta a ficar fora do scan e a ir sem nome no Sense --
-	/// a v0.2.0. Lido pelas duas linhas da regra (`SentidosDe`, `IdentidadePara`). Falso em jogo, sempre.
+	/// a v0.2.0. Usado pelo visor e pela identidade do Sense. Falso em jogo, sempre.
 	/// </summary>
 	internal static bool NpcSemNomeNemLeituraDeTeste;
 
@@ -191,35 +141,34 @@ public partial class GameServer
 			// CORPO SEM TELA NAO LE ABA NENHUMA -- e montar a lista custa uma varredura da zona. A escuta
 			// da bancada e a unica excecao, porque corpo forjado nunca tem `Peer`.
 			if (pl.Peer == null && EscutaDeSentidos == null) continue;
-			bool scan = TemScouter(pl);
-			if (!scan && !TemSense(pl)) { _sigSentidos.Remove(pl.Id); continue; }
-			MandarSentidos(pl, scan);
+			if (!TemSense(pl)) { _sigSentidos.Remove(pl.Id); continue; }
+			MandarSentidos(pl);
 		}
 	}
 
 	/// <summary>Monta, assina, e so manda se a assinatura mudou -- o idioma do `MandarAtributos`.</summary>
-	private void MandarSentidos(ServerPlayer pl, bool scan)
+	private void MandarSentidos(ServerPlayer pl)
 	{
-		(_, List<Protocol.PresencaState> lista) = SentidosDe(pl);
-		byte nivel = scan ? (byte)0 : (byte)NivelDoSense(pl);
+		List<Protocol.PresencaState> lista = SentidosDe(pl);
+		byte nivel = (byte)NivelDoSense(pl);
 		byte nivelIt = NivelItNoFio(pl);
 		// (2026-10-23) A MAESTRIA DO IT viaja no pacote do nivel, e a assinatura a inclui: subir a maestria remanda o cartao.
 		TransmissaoState it = EstadoDaTransmissao(pl, nivelIt);
-		string sig = AssinaturaDosSentidos(scan, nivel, nivelIt, lista) + AssinaturaDaTransmissao(it);
+		string sig = AssinaturaDosSentidos(nivel, nivelIt, lista) + AssinaturaDaTransmissao(it);
 		if (_sigSentidos.TryGetValue(pl.Id, out string? antiga) && antiga == sig) return;
 		_sigSentidos[pl.Id] = sig;
 
-		NetDataWriter w = PacoteDeSentidos(scan, nivel, lista);
+		NetDataWriter w = PacoteDeSentidos(nivel, lista);
 		EscutaDeSentidos?.Add((pl.Id, w));
 		pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 		EnviarNivelDaTransmissao(pl, it);
 	}
 
-	/// <summary>O pacote, pronto pro fio: `S2C.Sentidos` + `bool scan` + o nivel do Sense + a lista. Separado pra bancada abrir com o leitor do cliente.</summary>
-	private static NetDataWriter PacoteDeSentidos(bool scan, byte nivel, List<Protocol.PresencaState> lista)
+	/// <summary>O nivel da skill e as presencas relativas do Sense. A bancada abre com o leitor do cliente.</summary>
+	private static NetDataWriter PacoteDeSentidos(byte nivel, List<Protocol.PresencaState> lista)
 	{
 		NetDataWriter w = Protocol.Begin(Protocol.S2C.Sentidos);
-		w.PutSentidos(scan, nivel, lista);
+		w.PutSentidos(nivel, lista);
 		return w;
 	}
 
@@ -235,14 +184,12 @@ public partial class GameServer
 	}
 
 	/// <summary>
-	/// O RESUMO DA LISTA. Os numeros ja saem inteiros do <see cref="SentidosDe"/> (a razao e o BP sao
-	/// arredondados como o DM arredonda), entao assinar o valor e assinar o que a tela vai escrever --
-	/// nem mais fino (remandaria por ruido), nem mais grosso (seguraria uma mudanca visivel).
+	/// A razao de poder ja sai arredondada. Uma variacao que nao muda o numero na tela nao provoca reenvio.
 	/// </summary>
-	private static string AssinaturaDosSentidos(bool scan, byte nivel, byte nivelIt, List<Protocol.PresencaState> lista)
+	private static string AssinaturaDosSentidos(byte nivel, byte nivelIt, List<Protocol.PresencaState> lista)
 	{
 		var sb = new System.Text.StringBuilder();
-		sb.Append(scan ? 'S' : 'K').Append(nivel).Append('T').Append(nivelIt);
+		sb.Append(nivel).Append('T').Append(nivelIt);
 		foreach (Protocol.PresencaState p in lista)
 			sb.Append('|').Append(p.Nome).Append('/').Append(p.Assinatura).Append('/').Append(p.Alcance)
 			  .Append('/').Append(p.PoderRelativo).Append('/').Append(p.Bp)
@@ -297,57 +244,80 @@ public partial class GameServer
 	/// <summary>(2026-10-18) DE LONGE SO SE SENTE JOGADOR E CHEFE -- o NPC comum, so no campo de visao e na regiao.</summary>
 	private static bool GenteOuChefe(ServerPlayer o) => !Gente.EhNpcDoMundo(o.Peer != null, o.Papel) || o.Papel?.EhChefe == true;
 
-	/// <summary>
-	/// A LISTA DE QUEM `eu` SENTE (ou le), e em que modo. E o corpo do `ui_tab_sense`/`ui_tab_scan`, e a
-	/// unica funcao que decide o que entra -- a bancada a chama direto, e o tique a chama por
-	/// <see cref="MandarSentidos"/>.
-	///
-	/// A ORDEM E DETERMINISTICA (alcance, distancia, nome, id): a assinatura compara conteudo, e uma
-	/// lista que mudasse de ordem sem mudar de conteudo remandaria o pacote a toa.
-	/// </summary>
-	internal (bool Scan, List<Protocol.PresencaState> Lista) SentidosDe(ServerPlayer eu)
+	// (2026-12-20, o pedido 476) G solicita uma leitura continua. O pedido nao faz varredura nem produz
+	// resposta imediata. Mesmo muitos apertos no mesmo intervalo custam no maximo uma leitura no tique.
+	private static void ReceberVisorScouter(ServerPlayer pl, NetDataReader r)
 	{
-		var achados = new List<(Protocol.PresencaState P, int Id)>();
-		bool scan = TemScouter(eu);
-		if (!scan && !TemSense(eu)) return (false, []);
+		if (r.AvailableBytes != 5) return;
+		bool ligado = r.GetBool();
+		uint geracao = r.GetUInt();
+		if (!ligado || !TemScouter(pl)) { FecharVisorScouter(pl); return; }
+		if (pl.GeracaoVisorScouter == geracao) return;
+		pl.GeracaoVisorScouter = geracao;
+		pl.UltimaLeituraScouter = null;
+	}
 
+	private static void FecharVisorScouter(ServerPlayer pl)
+	{
+		pl.GeracaoVisorScouter = null;
+		pl.UltimaLeituraScouter = null;
+	}
+
+	private void TickDoVisorScouter()
+	{
+		foreach (ServerPlayer pl in _byPeer.Values)
+			if (PacoteDoVisorScouter(pl) is { } w)
+				pl.Peer?.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+	}
+
+	// As duas listas trocam de lugar so quando a leitura muda. Sem ordenar, montar assinatura em texto
+	// nem criar pacotes para repetir o que ja foi confirmado pelo canal confiavel.
+	private List<Protocol.LeituraScouter> _varreduraScouter = [];
+
+	private NetDataWriter? PacoteDoVisorScouter(ServerPlayer pl)
+	{
+		if (pl.GeracaoVisorScouter is not { } geracao) return null;
+		if (!TemScouter(pl)) { FecharVisorScouter(pl); return null; }
+
+		ulong zona = pl.Zone.Hash;
+		LerNoScouter(pl, _varreduraScouter);
+		var anterior = pl.UltimaLeituraScouter;
+		if (anterior != null && pl.ZonaVisorScouter == zona && anterior.SequenceEqual(_varreduraScouter)) return null;
+
+		NetDataWriter w = Protocol.Begin(Protocol.S2C.VisorScouter);
+		w.PutVisorScouter(geracao, zona, _varreduraScouter);
+		pl.ZonaVisorScouter = zona;
+		pl.UltimaLeituraScouter = _varreduraScouter;
+		_varreduraScouter = anterior ?? [];
+		return w;
+	}
+
+	// A zona inteira, inclusive fora da camera e no espaco. O piso e medido sem a barra para que se
+	// segurar nao esconda o corpo. Galinha, sapo, tartaruga e vaca tem de 1 a 5 de BP mesmo sem se esconder.
+	private void LerNoScouter(ServerPlayer eu, List<Protocol.LeituraScouter> lista)
+	{
+		lista.Clear();
+		if (!TemScouter(eu) || !_zones.TryGetValue(eu.Zone.Hash, out List<ServerPlayer>? zona)) return;
+		foreach (ServerPlayer o in zona)
+		{
+			if (o == eu || o.ECadaver || EhCadaver(o) || HospedeEscondido(o) || EstaOculto(o.Id)) continue;
+			if (EhAnimal(o) && Jandirus.Core.Stats.PoderEmUso.Escondido(o.Ficha)) continue;
+			if (!EhAnimal(o) && !TemEnergiaQueSeSente(o)) continue;
+			if (KiDivinoEscondido(o) || AndroideSemKi(o)) continue;
+			if (NpcSemNomeNemLeituraDeTeste && !GenteOuChefe(o)) continue;
+
+			double bp = Math.Round(o.Ficha.expressedBP, MidpointRounding.AwayFromZero);
+			lista.Add(new(o.Id, o.Pos, Jandirus.Core.Stats.Scouter.Le(bp) ? bp : SemLeitura));
+		}
+	}
+
+	/// <summary>Apenas a skill Sense. Ordem deterministica por alcance, distancia, nome e id para comparar o conteudo antes de enviar.</summary>
+	private List<Protocol.PresencaState> SentidosDe(ServerPlayer eu)
+	{
+		if (!TemSense(eu)) return [];
+		var achados = new List<(Protocol.PresencaState P, int Id)>();
 		(int mx, int my) = TileDe(eu.Pos);
 		List<ServerPlayer> zona = _zones.TryGetValue(eu.Zone.Hash, out List<ServerPlayer>? z) ? z : [];
-
-		if (scan)
-		{
-			// `for(var/mob/E in current_area.contents)` (HtmlUI.dm:407-414): a area inteira, sem os 15
-			// tiles; NPC so se for chefe; o piso dos 5 de BP; e o BP exato, `FullNum(round(expressedBP,1))`.
-			foreach (ServerPlayer o in zona)
-			{
-				// (2026-10-18) nem o corpo escondido de quem o Neo Tuffle possui -- `GameServer.NeoTuffle.cs`
-				if (o == eu || o.ECadaver || HospedeEscondido(o)) continue;
-				// (2026-10-13) O NPC COMUM TAMBEM, ate `TilesDoScanDeNpc`; o chefe, de qualquer distancia.
-				bool npc = Gente.EhNpcDoMundo(o.Peer != null, o.Papel);
-				if (npc && o.Papel?.EhChefe != true
-					&& (NpcSemNomeNemLeituraDeTeste || DistanciaEmTiles(eu, o) > TilesDoScanDeNpc)) continue;
-				if (!TemEnergiaQueSeSente(o)) continue;   // o piso dos 5, SEM a barra: quem se segura fica; quem relaxa sai
-				if (KiDivinoEscondido(o)) continue;   // (2026-10-18) o scouter nunca detecta o ki divino -- ver o cabecalho
-				if (AndroideSemKi(o)) continue;   // (2026-10-19) nem o androide: nao ha ki nele pro vidro detectar -- ver o cabecalho
-				double lido = Math.Round(o.Ficha.expressedBP, MidpointRounding.AwayFromZero);
-				(int ox, int oy) = TileDe(o.Pos);
-				achados.Add((new Protocol.PresencaState
-				{
-					Nome = o.Name, Assinatura = "",
-					Alcance = AlcancePlaneta,   // (o scouter le a zona inteira)
-					PoderRelativo = float.NaN,
-					// (2026-10-18) ACIMA DO TETO O VIDRO MARCA "???": no modo Scan, NaN e o numero que o scouter nao alcanca.
-					Bp = Jandirus.Core.Stats.Scouter.Le(lido) ? lido : SemLeitura,
-					Distancia = DistanciaEmTiles(eu, o),
-					Rumo = RumoDoDm(ox - mx, oy - my),
-					X = (short)Math.Clamp(ox, -1, short.MaxValue), Y = (short)Math.Clamp(oy, -1, short.MaxValue),
-					Zona = "",
-					Chefe = o.Papel?.EhChefe == true,
-					Corpo = IdNoCartaoDoSense(o),
-				}, o.Id));
-			}
-			return (true, Ordenada(achados));
-		}
 
 		// (2026-10-18) OS CINCO NIVEIS -- ver o cabecalho e `SenseEmNiveis`.
 		int nivel = NivelDoSense(eu);
@@ -397,7 +367,7 @@ public partial class GameServer
 				}, o.Id));
 			}
 
-		return (false, Ordenada(achados));
+		return Ordenada(achados);
 	}
 
 	/// <summary>Uma presenca da MESMA zona (os tres primeiros alcances, e o espaco): razao de poder, nunca numero.</summary>

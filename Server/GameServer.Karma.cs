@@ -98,8 +98,8 @@ public partial class GameServer
 		int delta = Karma.PorMorteDeJogador(vitima.Karma, EhVilao(vitima));
 
 		SomarKarma(algoz, delta, delta > 0
-			? $"você abateu uma alma perversa ({vitima.Name})."
-			: $"você tirou uma vida inocente ({vitima.Name}).");
+			? $"você abateu uma alma perversa ({NomeVisivel(vitima)})."
+			: $"você tirou uma vida inocente ({NomeVisivel(vitima)}).");
 	}
 
 	/// <summary>

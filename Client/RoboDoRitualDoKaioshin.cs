@@ -240,7 +240,7 @@ public partial class RoboDoRitualDoKaioshin : Node
 	{
 		if (!menu.Visible) menu.Abrir();
 		await Quadros(3);
-		Button? b = Todos(menu).OfType<Button>().FirstOrDefault(x => x.IsVisibleInTree() && string.Equals(x.Text, aba, StringComparison.OrdinalIgnoreCase));
+		Button? b = menu.DestinoDeTeste453(aba);
 		b?.EmitSignal(BaseButton.SignalName.Pressed);
 		await Quadros(6);
 		await Segundos(0.9);   // a primeira visita de uma aba pode pedir listas ao servidor e remontar

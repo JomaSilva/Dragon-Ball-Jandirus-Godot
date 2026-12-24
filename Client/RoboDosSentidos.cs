@@ -14,9 +14,9 @@ namespace Jandirus.Client;
 ///     sistema, e dps o universo"*.
 ///
 /// Com janela e com `--host`, nascendo Humano no campo aberto da Terra, com os corpos do palco em volta (`PalcoSN_Montar`):
-///   S1. o SCAN (scouter ligado): o Abaixo (60 milhoes) em numero, o Acima (160 milhoes) em "???", e nem o Dourado (Golden Apple) nem o
-///       Supremo Kaioh na lista -- foto `sentidos-1-scan`; CONTRA-EXEMPLO (`GameServer.KiDivinoAparecerDeTeste`): os dois divinos aparecem
-///       -- foto `sentidos-1b-defeito-divino`;
+///   S1. (2026-12-20, o pedido 476) G liga o visor. Abaixo tem numero, Acima tem ??? e a borda aponta para leste.
+///       O Sense continua ativo. Fotos diagsentidos-476-visor e diagsentidos-476-sense. O defeito de ki divino
+///       faz o Dourado e o Supremo Kaioh aparecerem no visor (sentidos-1b-defeito-divino).
 ///   S2. a aba STATS com o proprio poder acima de 100 milhoes: "???" -- foto `sentidos-2-stats-acima`; CONTRA-EXEMPLO
 ///       (`Scouter.SemTetoDeTeste`): o numero;
 ///   S3. o SENSE (sem scouter) nos cinco niveis: a faixa diz o nivel e o alcance, e a cada nivel entra o corpo do alcance novo -- fotos
@@ -71,7 +71,7 @@ public partial class RoboDosSentidos : Node
 		Conferir(srv.PalcoSN_Montar(eu), "(palco) os corpos em volta: Abaixo, Acima, Dourado, Kaioh, Vizinho, NaRegiao, NoPlaneta, NoEspaco e EmNamek");
 		try
 		{
-			await OScan(cli, srv, menu, eu);
+			await OVisor(cli, srv, menu, eu);
 			await AFichaAcimaDoTeto(cli, srv, menu, eu);
 			await OsNiveisDoSense(cli, srv, menu, eu);
 			await ODespertoNaBase(cli, srv, menu, eu);
@@ -89,8 +89,6 @@ public partial class RoboDosSentidos : Node
 		}
 	}
 
-	private static Protocol.PresencaState? Achar(GameClient cli, string nome) => cli.Sentidos.FirstOrDefault(p => p.Nome == nome) is { Nome.Length: > 0 } p ? p : null;
-
 	private static bool Tem(GameClient cli, string nome) => cli.Sentidos.Any(p => p.Nome == nome);
 
 	private static string Lista(GameClient cli) =>
@@ -101,42 +99,143 @@ public partial class RoboDosSentidos : Node
 	{
 		if (!menu.Visible) menu.Abrir();
 		await Quadros(3);
-		Button? b = Todos(menu).OfType<Button>().FirstOrDefault(x => x.IsVisibleInTree() && string.Equals(x.Text, aba, StringComparison.OrdinalIgnoreCase));
+		Button? b = menu.DestinoDeTeste453(aba);
 		b?.EmitSignal(BaseButton.SignalName.Pressed);
 		await Quadros(6);
 	}
 
 	// =====================================================================
-	// S1) O SCAN
+	// S1) O VISOR E O SENSE (2026-12-20, o pedido 476)
 	// =====================================================================
-	private async Tarefa OScan(GameClient cli, Jandirus.Server.GameServer srv, MenuJogo menu, int eu)
+	private void ApertarG()
 	{
+		// O evento passa pelo foco e pelos atalhos de producao. O eco da tecla segurada nao pode alternar de novo.
+		GetViewport().PushInput(new InputEventKey { Keycode = Key.G, PhysicalKeycode = Key.G, Pressed = true });
+		GetViewport().PushInput(new InputEventKey { Keycode = Key.G, PhysicalKeycode = Key.G, Pressed = true, Echo = true });
+		GetViewport().PushInput(new InputEventKey { Keycode = Key.G, PhysicalKeycode = Key.G, Pressed = false });
+	}
+
+	private static bool Apagado(GameClient cli) =>
+		!cli.VisorScouter && cli.LeiturasScouter.Count == 0 && Hud.Visor476 is { Visible: false, Etiquetas.Count: 0 };
+
+	// Os dois alvos de perto estao em pe. A caixa inteira fica acima da cabeca e alinhada com o corpo desenhado.
+	private static bool SobreACabeca(int id, string texto)
+	{
+		if (Hud.Visor476 is not { } v || World.Instancia?.VisualDe(id) is not { } corpo || !corpo.IsVisibleInTree()) return false;
+		Vector2 topo = corpo.GetViewport().GetCanvasTransform() * (corpo.GlobalPosition + Vector2.Up * 16);
+		return v.Etiquetas.Any(e => e.Corpo == id && !e.Borda && e.Texto == texto && e.Caixa.End.Y < topo.Y
+									&& Math.Abs(e.Caixa.GetCenter().X - topo.X) < 2 && new Rect2(Vector2.Zero, v.Size).Encloses(e.Caixa));
+	}
+
+	private async Tarefa OVisor(GameClient cli, Jandirus.Server.GameServer srv, MenuJogo menu, int eu)
+	{
+		// Os nomes sao unicos no palco. O pacote e o desenho se encontram pelo id, inclusive para quem o Sense nao ve.
+		Protocol.LeituraScouter Ler(string nome) => cli.LeiturasScouter.FirstOrDefault(p => srv.PalcoAl_Nome(p.Corpo) == nome);
+		bool NaTela(string nome) => Hud.Visor476 is { } v && v.IsVisibleInTree() && v.Etiquetas.Any(e => srv.PalcoAl_Nome(e.Corpo) == nome);
+		bool Ausente(string nome) => Ler(nome).Corpo == 0 && !NaTela(nome);
+		string Vidro() => Hud.Visor476 is { } v
+			? string.Join(", ", v.Etiquetas.Select(e =>
+			e.Borda ? $"#{e.Grupo} {e.Texto} x{e.Quantidade}" : $"{srv.PalcoAl_Nome(e.Corpo)} {e.Texto}").Distinct())
+			: "sem visor";
+
+		if (menu.Visible) menu.Fechar();
+		srv.PalcoSN_Sense(eu, 1);
 		srv.PalcoSN_Scouter(eu, true);
-		bool leu = await Ate(() => cli.SentidosSaoDoScouter && Tem(cli, "Abaixo") && Tem(cli, "Acima"), 8);
-		await Aba(menu, "Scan");
+		bool equipou = await Ate(() => cli.Atributos.Tem(Protocol.Poder.Scouter) && cli.NivelDoSense == 1 && Tem(cli, "Vizinho"), 8);
+		Conferir(equipou && Apagado(cli), "S1a. Equipar deixa o visor apagado ate G, com o Sense ja ativo.");
+		void Tecla(Key k, bool apertada) => Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = apertada });
+		Tecla(Key.G, true);
+		await Quadros(4);
+		bool g = cli.VisorScouter && !Teclas.Descer476(true) && Teclas.Descer476(false);
+		Tecla(Key.G, false);
+		Tecla(Key.Pagedown, true);
+		await Quadros(4);
+		bool pg = Teclas.Descer476(true) && Teclas.Descer476(false);
+		Tecla(Key.Pagedown, false);
+		await Quadros(4);
+		Conferir(g && pg && !Teclas.Descer476(true), $"S1k. G desce so sem scouter. Page Down desce nos dois casos [G {g}, PgDown {pg}]");
+		bool leu = await Ate(() => cli.VisorScouter && NaTela("Abaixo") && NaTela("Acima") && NaTela("NaRegiao"), 8);
 		await Segundos(0.5);
-		Protocol.PresencaState? abaixo = Achar(cli, "Abaixo"), acima = Achar(cli, "Acima");
-		bool interrogacao = menu.PaginaDeTeste("Scan") is { } pg && Todos(pg).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text == "???");
-		Conferir(leu && abaixo is { } a && !double.IsNaN(a.Bp) && a.Bp <= Jandirus.Core.Stats.Scouter.TetoDeLeitura
-				 && acima is { } b && double.IsNaN(b.Bp) && interrogacao,
-				 "S1. **O SCOUTER TEM TETO** (*\"acima disso o scouter marca com ???\"*): na aba Scan o Abaixo vem em numero e o Acima (160 milhoes) "
-				 + $"em ???, escrito na tela [{Lista(cli)}; ??? desenhado {interrogacao}]");
-		Conferir(!Tem(cli, "Dourado") && !Tem(cli, "Kaioh"),
-				 "S1b. **E NAO DETECTA KI DIVINO** (*\"scouter NUNCA consegue detectar ou sentir ki divino\"*): nem o Dourado (Golden Apple) nem o "
-				 + $"Supremo Kaioh aparecem, com os dois a poucos tiles [{Lista(cli)}]");
-		Fotografar("user://sentidos-1-scan.png");
+		var abaixo = Ler("Abaixo");
+		var acima = Ler("Acima");
+		double expresso = srv.PalcoDoPoder_Verdade(abaixo.Corpo)?.Expresso ?? double.NaN;
+		double esperado = Math.Round(expresso, MidpointRounding.AwayFromZero);
+		bool numero = SobreACabeca(abaixo.Corpo, $"{esperado:N0}");
+		bool interrogacao = SobreACabeca(acima.Corpo, "???");
+		Conferir(leu && !menu.Visible && abaixo.Corpo != 0 && abaixo.Bp == esperado && esperado <= Jandirus.Core.Stats.Scouter.TetoDeLeitura
+				 && numero && acima.Corpo != 0 && double.IsNaN(acima.Bp) && interrogacao,
+				 $"S1. O SCOUTER TEM TETO. G mostra o BP efetivo de Abaixo ({esperado:N0}) e ??? em Acima, sobre os corpos [{Vidro()}]");
+		Conferir(leu && Ausente("Dourado") && Ausente("Kaioh"),
+				 $"S1b. O SCOUTER NAO DETECTA KI DIVINO. Dourado e Kaioh ficam fora do pacote e das etiquetas [{Vidro()}]");
+		var longe = Ler("NaRegiao");
+		var planeta = Ler("NoPlaneta");
+		// (2026-12-20, o pedido 476) Dois corpos no mesmo rumo compartilham a seta. Nenhum BP fica em duas somas.
+		VisorScouter.Etiqueta Etiqueta(int id) => Hud.Visor476?.Etiquetas.FirstOrDefault(e => e.Corpo == id) ?? default;
+		var leste = Etiqueta(longe.Corpo);
+		Conferir(longe.Corpo != 0 && planeta.Corpo != 0 && Hud.Visor476 is { } borda && leste.Borda && leste.Quantidade >= 2
+			&& leste.Caixa.GetCenter().X > borda.Size.X * 0.75f && leste.Rumo.Dot(Vector2.Right) > 0.96f
+			&& Etiqueta(planeta.Corpo).Caixa == leste.Caixa && borda.Etiquetas.All(e => e.Grupo == leste.Grupo || !e.Caixa.Intersects(leste.Caixa)),
+			$"S1c. NaRegiao e NoPlaneta na mesma seta para leste, sem sobrepor outro grupo [{Vidro()}]");
+		bool Totais()
+		{
+			if (Hud.Visor476 is not { } visor || visor.Etiquetas.Count != cli.LeiturasScouter.Count) return false;
+			var bps = cli.LeiturasScouter.ToDictionary(l => l.Corpo, l => l.Bp);
+			foreach (var grupo in visor.Etiquetas.Where(e => e.Borda).GroupBy(e => e.Grupo))
+			{
+				double soma = grupo.Sum(e => bps.GetValueOrDefault(e.Corpo, double.NaN));
+				string valor = double.IsNaN(soma) ? "???" : $"{soma:N0}";
+				if (!grupo.All(e => e.Quantidade == grupo.Count() && e.Texto == valor && e.Caixa == grupo.First().Caixa)) return false;
+			}
+			return visor.Etiquetas.All(e => bps.Remove(e.Corpo)) && bps.Count == 0;
+		}
+		Conferir(Totais() && leste.Texto != "???", $"S1l. Soma e quantidade de cada grupo na borda. Leste {leste.Texto} em {leste.Quantidade} corpos.");
+		Fotografar("user://diagsentidos-476-visor.png");
+		Conferir(Hud.Visor476 is { } bichos && bichos.Etiquetas.Any(e => e.Texto == "1" && !e.Borda),
+				 $"S1h. A galinha de 1 BP aparece na lente sem precisar de Sense [{Vidro()}]");
+		srv.PalcoSN_Aproximar476(eu, longe.Corpo, true);
+		bool chegou = await Ate(() =>
+		{
+			var visita = Ler("NaRegiao");
+			return visita.Corpo != 0 && visita.Bp != longe.Bp && SobreACabeca(visita.Corpo, $"{visita.Bp:N0}");
+		}, 6);
+		await Segundos(0.4);
+		Conferir(chegou && Hud.Visor476 is { } perto && perto.Etiquetas.Count(e => e.Corpo == longe.Corpo) == 1,
+				 $"S1i. O mesmo corpo entrou na camera, o BP mudou e a seta saiu da borda [{Vidro()}]");
+		Fotografar("user://diagsentidos-476-perto.png");
+		Conferir(!Etiqueta(longe.Corpo).Borda && Etiqueta(planeta.Corpo).Borda && Totais(),
+			"S1m. Quem entra na tela sai da contagem e do total dos grupos.");
+		srv.PalcoSN_Aproximar476(eu, longe.Corpo, false, acima: true);
+		bool semNumero = await Ate(() => double.IsNaN(Ler("NaRegiao").Bp) && Etiqueta(planeta.Corpo) is { Borda: true, Texto: "???", Quantidade: >= 2 }, 6);
+		Conferir(semNumero, "S1n. Uma leitura acima do teto conserva a contagem e oculta a soma do grupo.");
+		srv.PalcoSN_Aproximar476(eu, longe.Corpo, false);
+		bool voltou = await Ate(() => Hud.Visor476 is { } v && v.Etiquetas.Any(e => e.Borda && e.Corpo == longe.Corpo)
+									 && Ler("NaRegiao").Bp == longe.Bp && !Tem(cli, "NaRegiao"), 6);
+		Conferir(voltou, $"S1j. Quando sai da camera de novo so fica a direcao e o BP atualizado [{Vidro()}]");
+
+		await Aba(menu, "Sense");
+		await Segundos(0.5);
+		Conferir(cli.VisorScouter && Ler("Abaixo").Corpo != 0 && menu.AbasDeTeste.Contains("Sense") && !menu.AbasDeTeste.Contains("Scan")
+				 && menu.ValorDesenhado("Sense", "Presenças") is { Length: > 0 } && Tem(cli, "Vizinho") && !Tem(cli, "NaRegiao")
+				 && cli.Sentidos.All(p => double.IsNaN(p.Bp)),
+				 $"S1d. Com o visor ligado, o menu P conserva o Sense de nivel 1 sem BP absoluto [{Lista(cli)}]");
+		Fotografar("user://diagsentidos-476-sense.png");
+		menu.Fechar();
 
 		Jandirus.Server.GameServer.KiDivinoAparecerDeTeste = true;
 		bool apareceram;
 		try
 		{
-			apareceram = await Ate(() => Tem(cli, "Dourado") && Tem(cli, "Kaioh"), 5);
+			apareceram = await Ate(() => Ler("Dourado").Corpo != 0 && Ler("Kaioh").Corpo != 0 && NaTela("Dourado") && NaTela("Kaioh"), 5);
 			await Quadros(8);
 			Fotografar("user://sentidos-1b-defeito-divino.png");
 		}
 		finally { Jandirus.Server.GameServer.KiDivinoAparecerDeTeste = false; }
-		Conferir(apareceram, $"CONTRA-EXEMPLO (defeito injetado: o ki divino visivel, o de antes): os dois divinos aparecem no Scan -- a regua de S1b reprovaria [{Lista(cli)}]");
-		await Ate(() => !Tem(cli, "Dourado"), 5);
+		Conferir(apareceram, $"CONTRA-EXEMPLO de S1b. Com o defeito de ki divino o visor mostra os dois [{Vidro()}]");
+		Conferir(await Ate(() => Ausente("Dourado") && Ausente("Kaioh") && NaTela("Abaixo"), 5), "S1e. Tirar o defeito apaga apenas os divinos.");
+		ApertarG();
+		Conferir(await Ate(() => Apagado(cli), 3) && Tem(cli, "Vizinho"), "S1f. Outro G fecha o visor, limpa os BPs e preserva o Sense.");
+		ApertarG();
+		Conferir(await Ate(() => cli.VisorScouter && NaTela("Abaixo"), 5), "S1g. G reabre e recebe de novo mesmo sem mover o alvo.");
 	}
 
 	// =====================================================================
@@ -166,7 +265,12 @@ public partial class RoboDosSentidos : Node
 		Conferir(faixaDeAntes.Length > 0 && char.IsDigit(faixaDeAntes[0]),
 				 $"CONTRA-EXEMPLO (defeito injetado: o scouter sem teto, o de antes): a faixa traz o numero -- a regua de S2 reprovaria [\"{faixaDeAntes}\"]");
 		srv.PalcoSN_MeuPoder(eu, -1);
+		menu.Fechar();
 		srv.PalcoSN_Scouter(eu, false);
+		bool saiu = await Ate(() => !cli.Atributos.Tem(Protocol.Poder.Scouter) && Apagado(cli), 5);
+		ApertarG();
+		await Quadros(5);
+		Conferir(saiu && Apagado(cli), "S2b. Tirar o scouter desliga o visor. G sem equipamento nao reabre.");
 	}
 
 	// =====================================================================
@@ -178,7 +282,7 @@ public partial class RoboDosSentidos : Node
 		foreach ((int nivel, string entra) in degraus)
 		{
 			srv.PalcoSN_Sense(eu, nivel);
-			bool chegou = await Ate(() => !cli.SentidosSaoDoScouter && cli.NivelDoSense == nivel && Tem(cli, entra), 8);
+			bool chegou = await Ate(() => !cli.VisorScouter && cli.NivelDoSense == nivel && Tem(cli, entra), 8);
 			await Aba(menu, "Sense");
 			await Segundos(0.6);
 			string faixa = menu.ValorDesenhado("Sense", "Presenças") ?? "";
@@ -207,7 +311,7 @@ public partial class RoboDosSentidos : Node
 		// O NIVEL DESCE DE 5 PRA 1 DEPOIS de o Desperto nascer: a lista muda (os de longe saem) e o pacote que chega ja foi feito com ele no
 		// mundo -- "nao apareceu" so vale pra uma lista que podia te-lo.
 		srv.PalcoSN_Sense(eu, 1);
-		bool chegou = await Ate(() => !cli.SentidosSaoDoScouter && cli.NivelDoSense == 1 && Tem(cli, "Vizinho") && !Tem(cli, "NaRegiao"), 8);
+		bool chegou = await Ate(() => !cli.VisorScouter && cli.NivelDoSense == 1 && Tem(cli, "Vizinho") && !Tem(cli, "NaRegiao"), 8);
 		await Aba(menu, "Sense");
 		await Segundos(1.5);   // mais um tique de 1 Hz: o Desperto teria entrado nele
 		Conferir(montou && chegou && !Tem(cli, "Desperto"),
@@ -248,7 +352,7 @@ public partial class RoboDosSentidos : Node
 	{
 		bool montou = srv.PalcoSN_Salas(eu);
 		srv.PalcoSN_Sense(eu, 5);
-		bool chegou = await Ate(() => !cli.SentidosSaoDoScouter && cli.NivelDoSense == 5 && Tem(cli, "EmNamek"), 8);
+		bool chegou = await Ate(() => !cli.VisorScouter && cli.NivelDoSense == 5 && Tem(cli, "EmNamek"), 8);
 		await Aba(menu, "Sense");
 		await Segundos(1.5);   // mais um tique de 1 Hz: os das salas teriam entrado nele
 		Conferir(montou && chegou && !Tem(cli, "NaSala") && !Tem(cli, "NaSalaDePlaneta"),
@@ -297,7 +401,7 @@ public partial class RoboDosSentidos : Node
 	{
 		bool montou = srv.PalcoSN_Absorvidos(eu);
 		srv.PalcoSN_Sense(eu, 5);
-		bool chegou = await Ate(() => !cli.SentidosSaoDoScouter && cli.NivelDoSense == 5 && Tem(cli, "EmNamek") && Tem(cli, "Majin"), 8);
+		bool chegou = await Ate(() => !cli.VisorScouter && cli.NivelDoSense == 5 && Tem(cli, "EmNamek") && Tem(cli, "Majin"), 8);
 		await Aba(menu, "Sense");
 		await Segundos(1.5);   // mais um tique de 1 Hz: os absorvidos teriam entrado nele
 		Conferir(montou && chegou && !Tem(cli, "Absorvido") && !Tem(cli, "OutroAbsorvido"),
@@ -338,15 +442,6 @@ public partial class RoboDosSentidos : Node
 	// =====================================================================
 	// AS MAOS
 	// =====================================================================
-	private static IEnumerable<Node> Todos(Node raiz)
-	{
-		foreach (Node f in raiz.GetChildren())
-		{
-			yield return f;
-			foreach (Node n in Todos(f)) yield return n;
-		}
-	}
-
 	private void Fotografar(string destino)
 	{
 		Image? img = GetViewport()?.GetTexture()?.GetImage();

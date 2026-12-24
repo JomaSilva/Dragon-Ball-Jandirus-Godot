@@ -127,7 +127,7 @@ public partial class NebulosaDaForma : Node2D
 	/// retorno) porque ela e lida a cada quadro pra saber se a pose mudou, e alocar seis tuplas por
 	/// quadro por corpo pra quase sempre concluir "nao mudou" seria lixo puro.
 	/// </summary>
-	private readonly List<(Texture2D Quadro, Vector2 Centro)> _camadas = [];
+	private readonly List<(Texture2D Quadro, Vector2 Centro, bool Espelho, float Escala)> _camadas = [];
 
 	/// <summary>A chave da pose que o <see cref="_campo"/> desenha. Ver <see cref="ChaveDaPose"/>.</summary>
 	private long _pose = -1;
@@ -828,9 +828,9 @@ public partial class NebulosaDaForma : Node2D
 		float x0 = -QuadroSemMedida * 0.5f, y0 = x0, x1 = -x0, y1 = -x0;
 		bool achou = false;
 
-		foreach ((Texture2D quadro, Vector2 centro) in _camadas)
+		foreach ((Texture2D quadro, Vector2 centro, _, float escala) in _camadas)
 		{
-			Vector2 meia = quadro.GetSize() * 0.5f;
+			Vector2 meia = quadro.GetSize() * escala * 0.5f;
 			if (!achou)
 			{
 				(x0, y0, x1, y1) =
@@ -880,11 +880,13 @@ public partial class NebulosaDaForma : Node2D
 		Comer(_lado);
 		Comer(_canto.X);
 		Comer(_canto.Y);
-		foreach ((Texture2D quadro, Vector2 centro) in _camadas)
+		foreach ((Texture2D quadro, Vector2 centro, bool espelho, float escala) in _camadas)
 		{
 			Comer((long)quadro.GetInstanceId());
+			Comer(Mathf.RoundToInt(escala * 32));
 			Comer(Mathf.RoundToInt(centro.X));
 			Comer(Mathf.RoundToInt(centro.Y));
+			Comer(espelho ? 1 : 0);
 		}
 		return (long)h;
 	}
@@ -974,23 +976,29 @@ public partial class NebulosaDaForma : Node2D
 		var dentro = new bool[n * n];
 		bool algum = false;
 
-		foreach ((Texture2D quadro, Vector2 centro) in _camadas)
+		foreach ((Texture2D quadro, Vector2 centro, bool espelho, float escala) in _camadas)
 		{
 			(Image? img, Rect2I regiao) = Recortar(quadro);
 			if (img == null) continue;
 
-			int ox = Mathf.RoundToInt(centro.X - regiao.Size.X * 0.5f) - _canto.X;
-			int oy = Mathf.RoundToInt(centro.Y - regiao.Size.Y * 0.5f) - _canto.Y;
+			// (2026-12-23, o pedido 482) o quadro no tamanho em que ele sai na tela, e o ponto da folha que cai em cada um
+			int largura = Mathf.RoundToInt(regiao.Size.X * escala), altura = Mathf.RoundToInt(regiao.Size.Y * escala);
+			int ox = Mathf.RoundToInt(centro.X - largura * 0.5f) - _canto.X;
+			int oy = Mathf.RoundToInt(centro.Y - altura * 0.5f) - _canto.Y;
 
-			for (int y = 0; y < regiao.Size.Y; y++)
+			for (int y = 0; y < altura; y++)
 			{
 				int gy = oy + y;
 				if (gy < 0 || gy >= n) continue;
-				for (int x = 0; x < regiao.Size.X; x++)
+				int linha = Mathf.Min((int)((y + 0.5f) / escala), regiao.Size.Y - 1);
+				for (int x = 0; x < largura; x++)
 				{
 					int gx = ox + x;
 					if (gx < 0 || gx >= n) continue;
-					if (img.GetPixel(regiao.Position.X + x, regiao.Position.Y + y).A < CorteDoAlfa) continue;
+					int coluna = Mathf.Min((int)((x + 0.5f) / escala), regiao.Size.X - 1);
+					// (2026-12-23, o pedido 481) a camada ESPELHADA (o rabo dos quadros do oeste) le a coluna da outra ponta
+					int naFolha = espelho ? regiao.Size.X - 1 - coluna : coluna;
+					if (img.GetPixel(regiao.Position.X + naFolha, regiao.Position.Y + linha).A < CorteDoAlfa) continue;
 					dentro[gy * n + gx] = true;
 					algum = true;
 				}

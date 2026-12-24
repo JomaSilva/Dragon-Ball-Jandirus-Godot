@@ -329,7 +329,7 @@ public partial class GameServer
 					return false;
 				}
 				nova.AlvoConta = presa.Conta;
-				nova.AlvoNome = presa.Name;
+				nova.AlvoNome = presa.NomeVisto;
 				break;
 		}
 
@@ -354,7 +354,7 @@ public partial class GameServer
 	private ServerPlayer? SortearAlvoDeCaca(RankDef r, ServerPlayer portador)
 	{
 		var alvos = _players.Values.Where(p =>
-			EhPessoa(p) && !p.Ficha.dead
+			EhPessoa(p) && !p.Ficha.dead && p.NomeDaCarona.Length == 0   // (2026-12-24, o pedido 484) nem quem vai de carona numa fusao: ela tem o nome
 			&& !string.Equals(p.Conta, portador.Conta, StringComparison.OrdinalIgnoreCase)
 			&& MissoesDeCargo.ServeDeAlvo(r.Maligno, EhVilao(p), p.Karma)).ToList();
 
@@ -466,6 +466,7 @@ public partial class GameServer
 					Avisar(portador, MissoesDeCargo.AvisoDeAlvoQueSaiu(r.Nome));
 					return false;
 				}
+
 				return alvo.Ficha.dead;
 
 			case TipoDeTarefa.Planeta:

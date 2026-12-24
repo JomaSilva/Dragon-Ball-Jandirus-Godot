@@ -93,9 +93,10 @@ public partial class RoboDaSagaDoBuu : Node
 			// O dono viu o Super Boo soltar o Kamehameha pra esquerda virado pra camera, com o vapor saindo da cabeca: *"ele soltando
 			// kamehameha ta na animação errada"*. O `blast` da folha da forma 3 e de UMA direcao (o vapor do `Enrage`); a pose de tiro agora
 			// e o soco com lado (`CharacterVisual.Escolher`). Um boneco do Super Boo nas quatro direcoes, e a foto dele virado pro oeste.
+			// (2026-12-23, o pedido 481) A folha nova tem o tiro desenhado nos quatro lados, entao a pose agora e a dela (`blast_<rumo>`).
 			(bool deLado, string poses) = await TiroDoSuperDeLado();
-			Conferir(deLado, $"R2b. O RAIO DO SUPER BOO SAI DE LADO: atirando, o corpo da forma 3 veste o soco virado pro rumo (`attack_*`), e nao "
-							 + $"o vapor da cabeca (`blast`) [{poses}]");
+			Conferir(deLado, $"R2b. O RAIO DO SUPER BOO SAI DE LADO: atirando, o corpo da forma 3 veste o tiro virado pro rumo (`blast_<rumo>`), com um "
+							 + $"desenho pra cada lado, e nao o vapor da cabeca [{poses}]");
 
 			// ---------------------------------------------------------------- R3: absorvido
 			srv.PalcoBoo_Derrubar(eu);
@@ -191,7 +192,7 @@ public partial class RoboDaSagaDoBuu : Node
 		World.Instancia is { } w ? Achar<SupernovaDesenhada>(w, s => s.Ataque == AtaqueDoUltimato.EsferaRosa) : null;
 
 	/// <summary>
-	/// (r3) O BONECO DO SUPER BOO ATIRANDO nas quatro direcoes: a animacao do corpo tem de ser o `attack_<rumo>`. Ele fica numa camada de
+	/// (r3) O BONECO DO SUPER BOO ATIRANDO nas quatro direcoes: a animacao do corpo tem de ser o `blast_<rumo>`. Ele fica numa camada de
 	/// tela, tres tiles a direita do meio (onde a camera poe o jogador), no tamanho do mundo -- pra foto `buu-3b-super-atira`, virado pro
 	/// oeste -- e sai no fim.
 	/// </summary>
@@ -209,6 +210,7 @@ public partial class RoboDaSagaDoBuu : Node
 			v.Scale = Vector2.One * zoom;
 			v.Position = GetViewport().GetVisibleRect().Size / 2 + new Vector2(3 * ZoneCollision.TileSize * zoom, 0);
 			var poses = new List<string>();
+			var desenhos = new HashSet<Rect2>();
 			bool todas = true;
 			foreach (Facing rumo in new[] { Facing.South, Facing.North, Facing.East, Facing.West })
 			{
@@ -216,12 +218,15 @@ public partial class RoboDaSagaDoBuu : Node
 				v.SetPoseDeTeste(Protocol.Pose.Canalizando, canalAtirando: true);
 				await Quadros(3);
 				string anim = v.AnimacaoDeTeste;
-				poses.Add($"{rumo} `{anim}`");
-				todas &= anim == "attack_" + MoveRules.FacingSuffix(rumo);
+				AnimatedSprite2D corpo = v.CamadasDeTeste().First(c => c.Nome == "corpo").Sprite;
+				Rect2 desenho = (corpo.SpriteFrames.GetFrameTexture(corpo.Animation, corpo.Frame) as AtlasTexture)?.Region ?? default;
+				if (desenho.Size.X > 0) desenhos.Add(desenho);
+				poses.Add($"{rumo} `{anim}` em {desenho.Position}");
+				todas &= anim == "blast_" + MoveRules.FacingSuffix(rumo);
 			}
 			await Segundos(0.3);
 			Fotografar("buu-3b-super-atira");
-			return (todas, string.Join(", ", poses));
+			return (todas && desenhos.Count == 4, string.Join(", ", poses));
 		}
 		finally
 		{

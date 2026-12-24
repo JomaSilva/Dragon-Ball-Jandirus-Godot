@@ -214,7 +214,9 @@ public partial class RemotePlayer : Node2D
 		_ocupacao = ocupacao;
 		_visual.MostrarRabo(rabo);
 		// (2026-10-16) O BIT DE VOO, e nao a pose: socando no ar a pose e `Atacando` e o voo viaja separado. Ver `CharacterVisual.EmVoo`.
-		_visual.EmVoo = voando;
+		// (2026-12-23, o pedido 481) E quem NADA de guarda erguida: a pose que chega e a da guarda, e a folha antiga, que nao tem esse quadro, punha o
+		// corpo de pe em cima do lago. Quem esta na agua sem voar esta nadando.
+		_visual.EmVoo = voando || pose == Protocol.Pose.Bloqueando && !GuardaNoLagoDeTeste && World.Instancia?.NaAgua481(pos) == true;
 		OuvirODecolar(voando);
 		var alvo = new Vector2(pos.X, pos.Y);
 		Vector2 ultima = _linha.Count > 0 ? _linha[^1].Pos : alvo;
@@ -303,7 +305,37 @@ public partial class RemotePlayer : Node2D
 		// reiniciar a pose a cada snapshot travaria o desenho no primeiro quadro por segundos a fio.
 		// Por isso ele cai no `SetPose`, que so trabalha quando o nome do estado muda.
 		// ====================================================================================================
-		if (pose == Protocol.Pose.Atacando && _pose != pose)
+		// (2026-12-22, o pedido 481) DEITADO E VOANDO e o corpo que um golpe ou um raio esta levando -- ver `ServerPlayer.LevadoPeloGolpe`.
+		bool arremessado = deitado && pose == Protocol.Pose.Voando;
+		// (2026-12-23, o pedido 481) O POUSO ESPERA O DESENHO CHEGAR. A pose vale na hora e a posicao anda ~100 ms atras dela, entao quem pousava
+		// desmaiado vestia o nocaute com o fim do caminho por andar -- e o dono: *"KO e so quando ele nao esta no knock back"*. Quem pousa e ja
+		// golpeia mostra o golpe na hora.
+		if (!arremessado && pose != Protocol.Pose.Atacando && !PousoNaHoraDeTeste && (_noArremesso ? t : _pouso?.Quando) is { } chegada
+			&& TempoDeDesenho() < chegada)
+		{
+			_pouso = (chegada, facing, deitado, pose, canalAtirando);
+			_noArremesso = false;
+			return;
+		}
+		_pouso = null;
+		_noArremesso = arremessado;
+		VestirAPose(facing, deitado, pose, canalAtirando);
+	}
+
+	private bool _noArremesso;
+	private (double Quando, Facing Rumo, bool Deitado, Protocol.Pose Pose, bool Atirando)? _pouso;
+
+	/// <summary>DEFEITO INJETADO (`--telas481`): a pose do pouso entra na chegada do pacote, com o corpo ainda deslizando.</summary>
+	public static bool PousoNaHoraDeTeste;
+
+	/// <summary>DEFEITO INJETADO (`--telas481`): quem nada de guarda erguida aparece de pe na agua. Falso em jogo, sempre.</summary>
+	internal static bool GuardaNoLagoDeTeste;
+
+	private void VestirAPose(Facing facing, bool deitado, Protocol.Pose pose, bool canalAtirando)
+	{
+		bool arremessado = deitado && pose == Protocol.Pose.Voando;
+		if (arremessado) _visual.Arremessar(facing);
+		else if (pose == Protocol.Pose.Atacando && _pose != pose)
 			_visual.RestartState("attack", Protocol.AttackPoseMs / 1000.0);
 		else _visual.SetPose(pose, canalAtirando);
 
@@ -316,8 +348,7 @@ public partial class RemotePlayer : Node2D
 		{
 			// A POSE separa os dois: nocauteado usa o desenho deitado, voando usa o acordado -- e
 			// cada um tem a sua tabela de rotacao (ver `CharacterVisual.VoarPara`).
-			if (pose == Protocol.Pose.Nocauteado) _visual.DeitarPor(facing);
-			else _visual.VoarPara(facing);
+			if (!arremessado) _visual.DeitarPor(facing);
 		}
 		else _visual.GirarPara(default);
 
@@ -562,6 +593,11 @@ public partial class RemotePlayer : Node2D
 	public override void _Process(double delta)
 	{
 		AjustarAtraso(delta * 1000.0);
+		if (_pouso is { } p && TempoDeDesenho() >= p.Quando)
+		{
+			_pouso = null;
+			VestirAPose(p.Rumo, p.Deitado, p.Pose, p.Atirando);
+		}
 		if (_linha.Count == 0) return;
 
 		double quando = TempoDeDesenho();

@@ -169,7 +169,7 @@ public sealed partial class GameServer
 	{
 		if (!Publica412(p.Zone) || BatismosSoNaMemoriaDeTeste) return;
 		n.DescobertoEm = NowMs();
-		Noticiar(TipoDeNoticia.Geral, $"{p.Name} fez o primeiro pouso em {n.Original}.", "pouso-" + n.Chave);
+		Noticiar(TipoDeNoticia.Geral, $"{p.NomeVisto} fez o primeiro pouso em {n.Original}.", "pouso-" + n.Chave);
 	}
 
 	private static bool PodeComprarCarta412(string comprador, string dono, Viajante412 v, OfertaDeCarta412 oferta, long agora) =>
@@ -216,7 +216,7 @@ public sealed partial class GameServer
 			if (acao != comprar || !Cobrar(p, o.Valor, Moeda.Zeni))
 			{
 				if (acao == comprar) t.FaltaZeni426(o.Valor, p.Ficha.Zeni);
-				t.Cobrar426(comprar, $"Comprar rota de {NomeDoMundo(z)} de {vendedor.Name} por {o.Valor} Zeni", o.Valor);
+				t.Cobrar426(comprar, $"Comprar rota de {NomeDoMundo(z)} de {vendedor.NomeVisto} por {o.Valor} Zeni", o.Valor);
 				continue;
 			}
 			v.Cartas.Add(o.Chave);
@@ -225,7 +225,7 @@ public sealed partial class GameServer
 			SalvarMundo412();
 			Persistir(p);
 			Persistir(vendedor);
-			Avisar(vendedor, $"{p.Name} pagou {o.Valor} Zeni pelas coordenadas de {NomeDoMundo(z)}.");
+			Avisar(vendedor, $"{p.NomeVisto} pagou {o.Valor} Zeni pelas coordenadas de {NomeDoMundo(z)}.");
 		}
 		t.Linha("Suas cartas de navegação");
 		foreach (string chave in v.Cartas.Reverse())

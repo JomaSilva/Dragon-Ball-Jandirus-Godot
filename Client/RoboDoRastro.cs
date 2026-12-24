@@ -144,22 +144,22 @@ public partial class RoboDoRastro : Node
 	// =====================================================================
 	private async Tarefa ABuscaGlobal(MenuJogo menu)
 	{
-		await Digitar(menu, "procurar acao...", "Treinar");
+		await Digitar(menu, "Buscar em todo o menu", "Treinar");
 		// O CABECALHO DOS ACHADOS SAI EM CAIXA ALTA (`Secao` -> `Tema.Rotulo`): "BUSCA: \"TREINAR\"". A r1 procurava "Busca:" e
 		// reprovou a regua -- e o contra-exemplo passava pelo motivo errado (o rotulo nunca casava).
 		bool achados = TemRotuloQueComeca(menu, "BUSCA: \"TREINAR");
-		await Digitar(menu, "procurar acao...", "");
-		Conferir(achados, "R2. **A BUSCA GLOBAL NA ABA SENSE**: digitar \"Treinar\" no \"procurar acao...\" troca a pagina pelos achados na hora");
+		await Digitar(menu, "Buscar em todo o menu", "");
+		Conferir(achados, "R2. **A BUSCA GLOBAL NA ABA SENSE**: digitar \"Treinar\" no \"Buscar em todo o menu\" troca a pagina pelos achados na hora");
 
 		MenuJogo.BuscaGlobalForaDaAssinaturaDeTeste = true;
 		bool reprova;
 		try
 		{
-			await Digitar(menu, "procurar acao...", "Treinar");
+			await Digitar(menu, "Buscar em todo o menu", "Treinar");
 			reprova = !TemRotuloQueComeca(menu, "BUSCA: \"TREINAR");
 		}
 		finally { MenuJogo.BuscaGlobalForaDaAssinaturaDeTeste = false; }
-		await Digitar(menu, "procurar acao...", "");
+		await Digitar(menu, "Buscar em todo o menu", "");
 		menu.ForcarRedesenho();
 		await Quadros(4);
 		Conferir(reprova, "CONTRA-EXEMPLO (defeito injetado: a busca global fora da assinatura da aba, o de antes): a pagina continua a do Sense -- "
@@ -336,9 +336,10 @@ public partial class RoboDoRastro : Node
 	private static bool TemRotuloQueComeca(MenuJogo menu, string comeco) =>
 		Pagina(menu) is { } pg && Todos(pg).OfType<Label>().Any(l => !l.IsQueuedForDeletion() && l.Text.StartsWith(comeco, StringComparison.Ordinal));
 
-	/// <summary>O campo de texto do menu com esta dica (a da aba ou o "procurar acao..." do topo).</summary>
+	/// <summary>O campo de texto do menu com esta dica (a da aba ou o "Buscar em todo o menu" do topo).</summary>
 	private static LineEdit? Campo(MenuJogo menu, string dica) =>
-		Todos(menu).OfType<LineEdit>().FirstOrDefault(l => !l.IsQueuedForDeletion() && l.PlaceholderText == dica);
+		Todos(menu).OfType<LineEdit>().FirstOrDefault(l => !l.IsQueuedForDeletion() &&
+			(l.PlaceholderText == dica || (dica == "Buscar em todo o menu" && l == menu.BuscaDeTeste && l.PlaceholderText == "Buscar no menu")));
 
 	/// <summary>Escreve no campo como o teclado escreveria: o texto, e o `TextChanged` que a tela escuta.</summary>
 	private async Tarefa Digitar(MenuJogo menu, string dica, string texto)
@@ -365,7 +366,7 @@ public partial class RoboDoRastro : Node
 	{
 		if (!menu.Visible) menu.Abrir();
 		await Quadros(3);
-		Button? b = Todos(menu).OfType<Button>().FirstOrDefault(x => x.IsVisibleInTree() && string.Equals(x.Text, aba, StringComparison.OrdinalIgnoreCase));
+		Button? b = menu.DestinoDeTeste453(aba);
 		b?.EmitSignal(BaseButton.SignalName.Pressed);
 		await Quadros(6);
 	}

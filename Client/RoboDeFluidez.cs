@@ -437,6 +437,81 @@ public partial class RoboDeFluidez : Node
 		return r;
 	}
 
+	// (2026-12-19, o pedido 451) O leitor recebe o pacote do servidor e o corpo de producao refaz so os passos posteriores.
+	private void ConferirPassos451()
+	{
+		var cli = GameClient.Instance!;
+		var corpo = new LocalPlayer { Name = "LocalDoLaboratorio" };
+		corpo.AddChild(new CharacterVisual { Name = "Visual" });
+		AddChild(corpo);
+		corpo.SetProcess(false);
+		var passos = corpo.Passos451;
+		const ModoDeTravessia pe = ModoDeTravessia.APe;
+		void Passo(float x, float y) => passos.Andar(new Vec2(x, y), null, pe, false);
+		void Corrigir(uint seq, Vec2 onde, bool marcada)
+		{
+			var pacote = Protocol.Begin(Protocol.S2C.Correction);
+			pacote.Put(seq);
+			pacote.PutVec(onde);
+			if (marcada) pacote.Put((byte)1);
+			cli.EntregarDeTeste(pacote);
+		}
+		void Conferir(string nome, Vec2 esperado) =>
+			Checa(nome, corpo.PosicaoExataDeTeste.Equals(esperado), $"esperado {esperado}, obtido {corpo.PosicaoExataDeTeste}");
+		Passo(9, 0);
+		passos.Enviar(10);
+		Passo(6, 0);
+		passos.Enviar(11);
+		Passo(0, 4);
+		Corrigir(10, new Vec2(100, 100), true);
+		Conferir("C451.REPETIR. passo enviado e quadro ainda nao enviado", new Vec2(106, 104));
+		Corrigir(11, new Vec2(105, 100), true);
+		Conferir("C451.DUPLA. nova correcao refaz somente o trecho ainda pendente", new Vec2(105, 104));
+		Corrigir(11, Vec2.Zero, true);
+		Corrigir(10, Vec2.Zero, true);
+		Conferir("C451.ANTIGA. repetida ou atrasada nao altera o corpo", new Vec2(105, 104));
+		passos.Enviar(12);
+		Passo(7, 0);
+		Corrigir(12, new Vec2(50, 60), false);
+		Conferir("C451.FORCADA. ordem sem marca vai para o destino exato", new Vec2(50, 60));
+		passos.Enviar(13);
+		Passo(3, 7);
+		corpo.Teleportar(new Vec2(300, 80));
+		Corrigir(13, new Vec2(300, 80), true);
+		Conferir("C451.SALTO. troca de posicao descarta passos antigos", new Vec2(300, 80));
+		corpo.QueueFree();
+
+		var h = new PassosPendentes451();
+		var bits = new byte[8];
+		bits[3] = 1 << 4;
+		var mapa = ZoneCollision.Montar(8, 8, bits);
+		var origem = new Vec2(112, 104);
+		h.Andar(Vec2.Zero, mapa, pe, false);
+		h.Enviar(1);
+		h.Andar(new Vec2(64, 0), mapa, pe, false);
+		Vec2 fim = h.Corrigir(1, origem, mapa, pe, false);
+		Checa("C451.MURO. um passo longo nao atravessa um muro ate a ponta livre", fim.Equals(origem), $"origem {origem}, fim {fim}");
+		h.Andar(Vec2.Zero, mapa, pe, true);
+		h.Enviar(2);
+		h.Andar(new Vec2(8, 0), mapa, pe, true);
+		fim = h.Corrigir(2, new Vec2(252, 40), mapa, pe, true);
+		Checa("C451.BORDA. refaz somente oito pixels ao cruzar o planeta", fim.Equals(new Vec2(4, 40)), $"fim {fim}");
+		h.Enviar(3);
+		h.Andar(new Vec2(1, 0), mapa, pe, true);
+		fim = h.Corrigir(3, origem, mapa, ModoDeTravessia.Voando, true);
+		Checa("C451.MODO. nao leva o passo de chao para o voo", fim.Equals(origem), $"fim {fim}");
+		// (2026-12-19, o pedido 451) Fixar mapa e modo ANTES do envio, para testar so o limite da fila circular.
+		h.Andar(Vec2.Zero, null, pe, false);
+		h.Enviar(4);
+		for (int i = 0; i < 255; i++) h.Andar(new Vec2(1, 0), null, pe, false);
+		fim = h.Corrigir(4, origem, null, pe, false);
+		Checa("C451.CHEIA. o marcador ainda existe com 255 deslocamentos", fim.Equals(origem + new Vec2(255, 0)), $"fim {fim}");
+		h.Enviar(4);
+		for (int i = 0; i < 256; i++) h.Andar(new Vec2(1, 0), null, pe, false);
+		fim = h.Corrigir(4, origem, null, pe, false);
+		Checa("C451.LIMITE. historico esgotado usa a posicao recebida", fim.Equals(origem), $"fim {fim}");
+	}
+
 	private void Laboratorio_()
 	{
 		RelogioDoServidor.RelogioDeTeste = () => _relogioLocalDeTeste;
@@ -555,6 +630,7 @@ public partial class RoboDeFluidez : Node
 
 		RelogioDoServidor.RelogioDeTeste = null;
 		RemotePlayer.Relogio.Zerar();
+		ConferirPassos451();
 		Fechar();
 	}
 

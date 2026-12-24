@@ -37,8 +37,7 @@ namespace Jandirus.Client;
 /// Nenhum numero de poder, de ninguem (dono: *"o mestre nao pode ver o bp dos alunos ... oq vc sabe e se alguem e
 /// mais forte ou mais fraco q vc em porcentagem"*). O que o cartao do aluno e o do mestre mostram e a MESMA linha
 /// "poder relativo" da aba Sense (<see cref="LinhaDoPoderRelativo"/>), lida da mesma lista (`GameClient.Sentidos`)
-/// e so quando a aba Sense a mostraria: quem tem a skill, sem scouter, com a pessoa ao alcance do sentido. Fora
-/// disso: o motivo que e do JOGADOR (falta a skill, ou o scouter esta ligado) vai escrito UMA vez, no alto da
+/// e so quando a aba Sense a mostraria, com ou sem o scouter. A falta da skill vai escrita UMA vez, no alto da
 /// pagina; o que e da PESSOA (ela esta no mundo e o sentido nao a le) vai no cartao dela; e quem nao esta no mundo
 /// ja tem a pilula OFFLINE dizendo. Cartao de colega nao tem linha de forca nenhuma.
 ///
@@ -178,9 +177,9 @@ public partial class MenuJogo
 
 		// A FORCA, quando o motivo de nao haver leitura e do JOGADOR (e por isso vale pra pagina inteira): escrito UMA
 		// vez, aqui -- repetido em cada cartao ele viraria o assunto de uma tela que e sobre o que foi ensinado.
-		bool sense = _atributos.Tem(Protocol.Poder.Sense), scouter = _atributos.Tem(Protocol.Poder.Scouter) || cli.SentidosSaoDoScouter;
-		if (FraseDaForcaNaPagina(sense, scouter) is { Length: > 0 } daPagina)
-			Nota(daPagina, _conteudo).SetMeta("forca_da_pagina", CasoSemLeitura(true, sense, scouter));
+		bool sense = _atributos.Tem(Protocol.Poder.Sense);
+		if (FraseDaForcaNaPagina(sense) is { Length: > 0 } daPagina)
+			Nota(daPagina, _conteudo).SetMeta("forca_da_pagina", CasoSemLeitura(true, sense));
 
 		if (guio)
 		{
@@ -627,8 +626,7 @@ public partial class MenuJogo
 			return;
 		}
 
-		string caso = CasoSemLeitura(q.Online, _atributos.Tem(Protocol.Poder.Sense),
-									 _atributos.Tem(Protocol.Poder.Scouter) || cli.SentidosSaoDoScouter);
+		string caso = CasoSemLeitura(q.Online, _atributos.Tem(Protocol.Poder.Sense));
 		// O MOTIVO QUE E DO JOGADOR ja esta escrito uma vez no alto da pagina, e quem nao esta no mundo tem a pilula
 		// OFFLINE: nenhum dos dois se repete aqui. So o que e DESTA pessoa (ela esta ai, e o sentido nao a le) vira frase.
 		if (caso == CasoNaoSentida) Nota(FraseDeNaoSentida, pai).SetMeta("forca", caso);
@@ -652,20 +650,13 @@ public partial class MenuJogo
 	internal const string FraseDeNaoSentida = "força: o seu sentido de Ki não está lendo essa pessoa agora (é a mesma leitura da aba Sense).";
 
 	/// <summary>
-	/// POR QUE NAO HA LEITURA DE FORCA pra uma pessoa -- o caso (o metadado `forca` do cartao dela): "offline" (ela nao
-	/// esta no mundo: nao ha como senti-la), "scouter" e "sem-sense" (os dois motivos que sao do JOGADOR), ou
-	/// <see cref="CasoNaoSentida"/>.
+	/// (2026-12-20, o pedido 476) Equipar o scouter nao muda a leitura do Sense nos cartoes.
 	/// </summary>
-	internal static string CasoSemLeitura(bool online, bool temSense, bool scouterLigado) =>
-		!online ? "offline" : scouterLigado ? "scouter" : !temSense ? "sem-sense" : CasoNaoSentida;
+	internal static string CasoSemLeitura(bool online, bool temSense) =>
+		!online ? "offline" : !temSense ? "sem-sense" : CasoNaoSentida;
 
-	/// <summary>
-	/// O MOTIVO QUE E DO JOGADOR, escrito UMA vez no alto da pagina ("" = nao ha nenhum: ele sente Ki e esta sem
-	/// scouter). Nenhuma das duas frases tem numero.
-	/// </summary>
-	internal static string FraseDaForcaNaPagina(bool temSense, bool scouterLigado) =>
-		scouterLigado ? "Força: com o scouter ligado a leitura de poder é a da aba Scan — esta tela não mostra número de poder."
-		: !temSense ? "Força: você ainda não sabe sentir Ki (a skill Sense). Com ela, o cartão de quem estiver ao alcance mostra "
+	internal static string FraseDaForcaNaPagina(bool temSense) =>
+		!temSense ? "Força: você ainda não sabe sentir Ki (a skill Sense). Com ela, o cartão de quem estiver ao alcance mostra "
 					  + "o poder dele perto do seu, em porcentagem — a mesma leitura da aba Sense."
 		: "";
 
@@ -877,13 +868,13 @@ public partial class MenuJogo
 		if (c.MestreEAlunos is not { } p) return sb.Append("|buscando").ToString();
 
 		uint passou = SegundosDesdeQueOPainelChegou(c);
-		bool sense = _atributos.Tem(Protocol.Poder.Sense), scouter = _atributos.Tem(Protocol.Poder.Scouter) || c.SentidosSaoDoScouter;
-		sb.Append('|').Append(ProgressoDeAluno.Conteudo(p)).Append(sense ? "|S" : "|-").Append(scouter ? 'C' : '-');
+		bool sense = _atributos.Tem(Protocol.Poder.Sense);
+		sb.Append('|').Append(ProgressoDeAluno.Conteudo(p)).Append(sense ? "|S" : "|-");
 
 		void Pessoa(PessoaNoPainel q, string papel)
 		{
 			sb.Append('|').Append(QuemEDesdeQuando(q, passou, papel))
-			  .Append(',').Append(ForcaSentida(c, q) is { } r ? r.ToString("0") : CasoSemLeitura(q.Online, sense, scouter))
+			  .Append(',').Append(ForcaSentida(c, q) is { } r ? r.ToString("0") : CasoSemLeitura(q.Online, sense))
 			  .Append(VistosDeGente.De(q.Nome) != null ? ",f" : ",-");
 		}
 		void Quando(EnsinamentoNoPainel e) => sb.Append(e.HaSegundos > 0 ? HaQuantoTempo(e.HaSegundos + passou) : "-").Append(';');

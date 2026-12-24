@@ -671,25 +671,35 @@ public static class MoveRules
 	public static bool ValidateStep(Vec2 from, Vec2 claimed, float dtSeconds, float speedStat,
 		ZoneCollision? mapa, ref float orcamentoPx, out Vec2 corrected, bool correndo = false,
 		ModoDeTravessia modo = ModoDeTravessia.APe, bool planeta = false)
+		=> ValidateStep(from, claimed, dtSeconds, speedStat, mapa, ref orcamentoPx, out corrected, out _, correndo, modo, planeta);
+
+	// (2026-12-19, o pedido 451) Somente um passo limitado pela velocidade em campo livre admite reaplicar os passos seguintes.
+	public enum Recusa : byte { Nenhuma, Velocidade, Colisao, Preso, Limite }
+
+	public static bool ValidateStep(Vec2 from, Vec2 claimed, float dtSeconds, float speedStat, ZoneCollision? mapa,
+		ref float orcamentoPx, out Vec2 corrected, out Recusa recusa, bool correndo = false,
+		ModoDeTravessia modo = ModoDeTravessia.APe, bool planeta = false)
 	{
 		// (2026-12-18, o pedido 447) Aceitar uma unica volta no fio. Distancia, paredes e credito usam o mesmo trecho curto.
 		if (!planeta || mapa == null)
-			return Validar447(from, claimed, dtSeconds, speedStat, mapa, ref orcamentoPx, out corrected, correndo, modo, false);
+			return Validar447(from, claimed, dtSeconds, speedStat, mapa, ref orcamentoPx, out corrected, out recusa, correndo, modo, false);
 
 		if (!float.IsFinite(claimed.X) || !float.IsFinite(claimed.Y) || !NoPlaneta447(mapa, claimed).Equals(claimed))
 		{
+			recusa = Recusa.Limite;
 			corrected = from;
 			return false;
 		}
 		Vec2 perto = Perto447(mapa, from, claimed);
-		bool aceito = Validar447(from, perto, dtSeconds, speedStat, mapa, ref orcamentoPx, out Vec2 fim, correndo, modo, true);
+		bool aceito = Validar447(from, perto, dtSeconds, speedStat, mapa, ref orcamentoPx, out Vec2 fim, out recusa, correndo, modo, true);
 		corrected = aceito ? claimed : NoPlaneta447(mapa, fim);
 		return aceito;
 	}
 
 	private static bool Validar447(Vec2 from, Vec2 claimed, float dtSeconds, float speedStat,
-		ZoneCollision? mapa, ref float orcamentoPx, out Vec2 corrected, bool correndo, ModoDeTravessia modo, bool planeta)
+		ZoneCollision? mapa, ref float orcamentoPx, out Vec2 corrected, out Recusa recusa, bool correndo, ModoDeTravessia modo, bool planeta)
 	{
+		recusa = Recusa.Nenhuma;
 		if (!ValidateStep(from, claimed, dtSeconds, speedStat, ref orcamentoPx, out corrected, correndo))
 		{
 			// ============================ O PASSO PUXADO TAMBEM NAO ATRAVESSA PAREDE ============================
@@ -708,8 +718,16 @@ public static class MoveRules
 			// ESTA PRESO (o corpo dentro do muro, empurrado) fica de fora: o caminho dele pra fora tambem passa por
 			// parede, e prende-lo ali por um pacote rapido trocaria um defeito por outro -- ele segue o de sempre.
 			// =====================================================================================================
-			if (mapa != null && !PassoRapidoAtravessaParedeDeTeste && !Occupied(mapa, from, modo, planeta)
-				&& PathOccupied(mapa, from, corrected, modo, planeta)) corrected = from;
+			recusa = Recusa.Velocidade;
+			if (mapa != null && !PassoRapidoAtravessaParedeDeTeste)
+			{
+				if (Occupied(mapa, from, modo, planeta)) recusa = Recusa.Preso;
+				else if (PathOccupied(mapa, from, corrected, modo, planeta))
+				{
+					recusa = Recusa.Colisao;
+					corrected = from;
+				}
+			}
 			return false;
 		}
 		if (mapa == null) return true;
@@ -744,6 +762,7 @@ public static class MoveRules
 			if (esc == Escape.Dirigido)
 			{
 				if (parado || Aproxima(from, corrected, refugio, FolgaDoEscape)) return true;
+				recusa = Recusa.Preso;
 				corrected = from;
 				return false;
 			}
@@ -764,6 +783,7 @@ public static class MoveRules
 		// nadando" seria atravessar todo lago do mapa de graca.
 		if (PathOccupied(mapa, from, corrected, modo, planeta))
 		{
+			recusa = Recusa.Colisao;
 			corrected = from; // fica onde estava
 			return false;
 		}

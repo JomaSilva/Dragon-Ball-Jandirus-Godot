@@ -37,6 +37,9 @@ public sealed class DisfarceG12
 	/// com quem o usa). Zero no disfarce do Imitation e nas posses gravadas antes do pedido. Ver `GameServer.IdadeQueConta`.
 	/// </summary>
 	public int DiferencaDeIdade;
+
+	/// <summary>(2026-12-23, o pedido 482) O tamanho escolhido do IMITADO, so pro desenho. Na posse do Neo Tuffle quem o diz e a ficha do hospede.</summary>
+	public Jandirus.Core.Races.Tamanho Tamanho;
 }
 
 /// <summary>
@@ -1106,7 +1109,7 @@ public sealed partial class GameServer
 			if (o.Ficha.dead && Jandirus.Core.World.Alem.EhOAlem(o.Zone) && !GenkidamaConvidaOsMortosDeTeste) continue;
 			if (!GenkidamaConvidaOPlanetaDeTeste && AlcanceDoSense(pl, o) > nivel) continue;
 			_ofertasDeGenkidamaG12[o.Id] = pl.Id;
-			Avisar(o, $"{pl.Name} esta formando uma GENKIDAMA. Doar custa um decimo do seu Ki e soma o seu poder inteiro a ela -- "
+			Avisar(o, $"{pl.NomeVisto} esta formando uma GENKIDAMA. Doar custa um decimo do seu Ki e soma o seu poder inteiro a ela -- "
 					  + "responda na aba Other (Doar a Genkidama / Negar).");
 			convidados++;
 		}
@@ -1406,7 +1409,7 @@ public sealed partial class GameServer
 		if (!alvo.Ficha.HasSoul)
 		{
 			// "They also must have a soul. (This can only be done once.)" (`demon.dm:50`)
-			Avisar(pl, $"{alvo.Name} nao tem mais alma nenhuma pra tomar.");
+			Avisar(pl, $"{alvo.NomeVisto} nao tem mais alma nenhuma pra tomar.");
 			return;
 		}
 
@@ -1415,9 +1418,9 @@ public sealed partial class GameServer
 		Fighter f = pl.Ficha;
 		f.Ki = Math.Min(f.Ki + alvo.Ficha.Ki, Math.Max(f.MaxKi, f.Ki));   // `usr.Ki += M.Ki`, com o teto do port
 
-		Avisar(pl, $"voce sente a ressonancia da alma de {alvo.Name}, alcanca o espaco dela e a arranca pra dentro de si!");
-		Avisar(alvo, $"uma dor extrema: {pl.Name} arrancou a sua alma. Voce nao tem mais alma -- e isso muda algumas coisas.");
-		Falar(pl, Protocol.Fala.Emote, $"parece sugar a alma direto de dentro de {alvo.Name}!");
+		Avisar(pl, $"voce sente a ressonancia da alma de {alvo.NomeVisto}, alcanca o espaco dela e a arranca pra dentro de si!");
+		Avisar(alvo, $"uma dor extrema: {pl.NomeVisto} arrancou a sua alma. Voce nao tem mais alma -- e isso muda algumas coisas.");
+		Falar(pl, Protocol.Fala.Emote, $"parece sugar a alma direto de dentro de {alvo.NomeVisto}!");
 		Persistir(pl);
 		Persistir(alvo);
 		GD.Print($"[server] {pl.Name} absorveu a ALMA de {alvo.Name} (AbsorbBP {f.AbsorbBP:0})");
@@ -1463,7 +1466,7 @@ public sealed partial class GameServer
 		}
 		f.Statify();
 		RepercutirPoder(pl);
-		Avisar(alvo, $"voce esta sendo consumido por {pl.Name}...");
+		Avisar(alvo, $"voce esta sendo consumido por {pl.NomeVisto}...");
 	}
 
 	private void TickDasMortesPendentesG12()
@@ -1538,9 +1541,9 @@ public sealed partial class GameServer
 			// `:23-30`: o androide caido e absorvido INTEIRO.
 			AbsorverPoderG12(pl, alvo, upscaler: 2, downscaler: 6);
 			f.Ki = Math.Min(f.Ki + alvo.Ficha.Ki, f.MaxKi);   // `if(usr.Ki>usr.MaxKi) usr.Ki=usr.MaxKi` -- aqui o teto e do DM
-			Avisar(pl, $"voce absorve {alvo.Name}, e os materiais dele escorrem pra dentro de voce!");
+			Avisar(pl, $"voce absorve {alvo.NomeVisto}, e os materiais dele escorrem pra dentro de voce!");
 			Avisar(alvo, "FALHA DE INTEGRIDADE ESTRUTURAL");
-			Falar(pl, Protocol.Fala.Emote, $"absorve {alvo.Name}!");
+			Falar(pl, Protocol.Fala.Emote, $"absorve {alvo.NomeVisto}!");
 			Persistir(pl);
 			GD.Print($"[server] {pl.Name} absorveu o androide {alvo.Name}");
 			return;
@@ -1550,8 +1553,8 @@ public sealed partial class GameServer
 		_drenoG12[pl.Id] = new DrenoG12 { Alvo = alvo.Id, VidaAoComecar = f.HP, ProximoEm = _relogioG12 + 0.7 };
 		MandarEfeito(pl, "Absorb_Android", -1);   // o `AbsorbSparks.dmi` nos dois
 		MandarEfeito(alvo, "Absorb_Android", -1);
-		Avisar(pl, $"voce comeca a drenar a energia de {alvo.Name}. Aperte de novo pra parar.");
-		Falar(pl, Protocol.Fala.Emote, $"comeca a drenar {alvo.Name} da energia dele!");
+		Avisar(pl, $"voce comeca a drenar a energia de {alvo.NomeVisto}. Aperte de novo pra parar.");
+		Falar(pl, Protocol.Fala.Emote, $"comeca a drenar {alvo.NomeVisto} da energia dele!");
 	}
 
 	// (2026-12-16, o pedido 404) Interromper o dreno por protecao encerra os dois efeitos sem premiar Ki maximo.
@@ -1644,17 +1647,22 @@ public sealed partial class GameServer
 		ServerPlayer? alvo = AlvoDeTecnica(pl, RaioDaImitacaoG12, o => o.Disfarce == null && !EhCadaver(o));
 		if (alvo == null) { Avisar(pl, "nao ha ninguem a cinco tiles pra imitar (marque alguem com duplo clique)."); return; }
 
-		pl.Disfarce = new DisfarceG12
+		var disfarce = new DisfarceG12
 		{
 			Nome = NomeVisivel(alvo),
 			Raca = alvo.Race,
-			Genero = alvo.Genero,
+			Genero = GeneroDoCorpo(alvo),
 			Visual = VisualVisivel(alvo).Copiar(),
+			// (2026-12-22, o pedido 481) o corpo jovem. (2026-12-23, o pedido 482) A lembranca erguida na mente tem a idade no rosto
+			DiferencaDeIdade = (alvo.IdadeDoRosto ?? alvo.Idade + (DisfarceDe(alvo)?.DiferencaDeIdade ?? 0)) - pl.Idade,
+			Tamanho = TamanhoNaTela(alvo),
 		};
+		Falar(pl, Protocol.Fala.Emote, $"treme e toma a forma de {disfarce.Nome}!");   // (2026-12-24, o pedido 484) antes de vestir: a boca ainda e a dele
+		pl.Disfarce = disfarce;
 		_disfarcesVestidosG12++;
 		TrocarAparencias(pl);
 		Avisar(pl, $"voce assume o rosto, o corpo e o nome de {NomeVisivel(alvo)}. Aperte de novo pra voltar.");
-		Falar(pl, Protocol.Fala.Emote, $"treme e toma a forma de {NomeVisivel(alvo)}!");
+
 		GD.Print($"[server] {pl.Name} imita {alvo.Name}");
 	}
 
@@ -1760,16 +1768,18 @@ public sealed partial class GameServer
 		{
 			Id = _nextId++,
 			Peer = null,
-			Name = dono.Name + " Copy",
+			Name = dono.NomeVisto + " Copy",
+			Disfarce = DisfarceDaCopia(dono, dono.NomeVisto + " Copy"),
+			BebeRestanteS = dono.BebeRestanteS,   // (2026-12-23, o pedido 482) a copia do bebe e um bebe
 			Zone = dono.Zone,
 			Pos = dono.Pos + MeleeArea.Frente(dono.Facing) * ZoneCollision.TileSize,   // `step(nS, usr.dir)`
 			Facing = dono.Facing,
 			Race = dono.Race,
 			Class = dono.Class,
-			Genero = dono.Genero,
+			Genero = GeneroDoCorpo(dono),   // (2026-12-23, o pedido 482) as tres do corpo em uso, como no reflexo
 			Planeta = dono.Planeta,
-			Idade = dono.Idade,
-			Visual = dono.Visual.Copiar(),
+			Idade = IdadeDoCorpo(dono),
+			Visual = VisualDaCopia(dono),
 			LastInputMs = NowMs(),
 			// ============================ O CEREBRO DE FABRICA, E AQUI ELE E O LITERAL ============================
 			// A copia e um `/mob/npc/Splitform` (`Split Forms.dm:3-11`), e ele nao sobrescreve tempero
@@ -1807,6 +1817,7 @@ public sealed partial class GameServer
 		c.kioff = d.kioff; c.kidef = d.kidef; c.kiskill = d.kiskill; c.speed = d.speed; c.magiskill = d.magiskill;
 		c.physoffMod = d.physoffMod; c.physdefMod = d.physdefMod; c.techniqueMod = d.techniqueMod;
 		c.kioffMod = d.kioffMod; c.kidefMod = d.kidefMod; c.kiskillMod = d.kiskillMod; c.speedMod = d.speedMod; c.magiMod = d.magiMod;
+		c.NascerNoTamanho(d.tamanhoNosMods);   // (2026-12-23, o pedido 482)
 		c.HP = 100;   // `nS.HP = max(usr.HP, 100)`
 		c.KO = false; c.dead = false;
 		c.maxstamina = d.maxstamina; c.stamina = d.maxstamina;
@@ -1821,12 +1832,11 @@ public sealed partial class GameServer
 		// (`TrocarAparencias`, como o NPC). Aqui havia um laco sobre o `MandarLook`, o segundo escritor do
 		// `S2C.PeerLook`, que nao mandava o byte do tipo de fusao: o `CriarClone` (`GameServer.Clone.cs`)
 		// conta o defeito inteiro, e o que esta declarado la vale aqui -- a copia manda os campos DELA
-		// (ela nao tem fusao nem disfarce proprios) e tipo de fusao ZERO.
+		// e tipo de fusao ZERO.
 		//
-		// E A MESMA DIVERGENCIA DO DM, que este conserto tambem nao mexeu: a copia nasce da ficha de save
-		// do dono (`dono.Visual`, `dono.Name`), e la ela sai de `z.name="[name] Copy"`, `z.icon = icon` e
-		// `z.overlayList = overlayList.Copy()` (`CopyMaker.dm:37`, `:43`, `:75`) -- o visual do MOMENTO.
-		// Quem divide o corpo disfarcado pela Imitacao ganha aqui uma copia com o rosto de verdade.
+		// (2026-12-24, o pedido 484) E O VISUAL DO MOMENTO, como no DM: `z.name="[name] Copy"`, `z.icon = icon` e
+		// `z.overlayList = overlayList.Copy()` (`CopyMaker.dm:37`, `:43`, `:75`). Ela nascia da ficha de save do
+		// dono, e quem dividia o corpo fundido ou disfarcado ganhava uma copia com o nome e o rosto de verdade.
 		TrocarAparencias(copia);
 		_splitformsG12[copia.Id] = new SplitformG12
 		{
@@ -2120,9 +2130,9 @@ public sealed partial class GameServer
 		alvo.Combate.Corpo.Curar(100);   // `sensuuse(M)` -- em quem RECEBE (o DM escrevia `usr`: ver o cabecalho)
 		alvo.Combate.SincronizarVida();
 		_senzuNoCorpoG12[alvo.Id] = _senzuNoCorpoG12.GetValueOrDefault(alvo.Id) + 4;
-		Avisar(alvo, $"{pl.Name} poe uma Semente Senzu na sua boca: voce acorda e o corpo inteiro se refaz.");
-		Avisar(pl, $"voce da a semente a {alvo.Name} e o corpo dele se refaz inteiro.");
-		Falar(pl, Protocol.Fala.Emote, $"da uma Semente Senzu a {alvo.Name}.");
+		Avisar(alvo, $"{pl.NomeVisto} poe uma Semente Senzu na sua boca: voce acorda e o corpo inteiro se refaz.");
+		Avisar(pl, $"voce da a semente a {alvo.NomeVisto} e o corpo dele se refaz inteiro.");
+		Falar(pl, Protocol.Fala.Emote, $"da uma Semente Senzu a {alvo.NomeVisto}.");
 	}
 
 	// =====================================================================

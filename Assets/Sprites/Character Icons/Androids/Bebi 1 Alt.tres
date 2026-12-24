@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=135 format=3]
+[gd_resource type="SpriteFrames" load_steps=136 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Androids/Bebi 1 Alt.png" id="1_atlas"]
 
@@ -534,6 +534,10 @@ region = Rect2(352, 320, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(0, 352, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_133"]
+atlas = ExtResource("1_atlas")
+region = Rect2(32, 352, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -955,7 +959,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_103")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -1103,5 +1107,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"kb_mov",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_133")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

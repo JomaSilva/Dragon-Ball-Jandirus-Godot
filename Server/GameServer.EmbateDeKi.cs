@@ -57,6 +57,9 @@ public sealed partial class GameServer
 	{
 		public required ServerPlayer Quem;
 
+		/// <summary>(2026-12-24, o pedido 484) Com que nome ele entrou na disputa: ela acaba no tique seguinte ao da queda, e ai ele ja e outro.</summary>
+		public string Nome = "";
+
 		/// <summary>O feixe deste lado. NULO = ele esta segurando com as maos.</summary>
 		public Projetil? Feixe;
 
@@ -208,7 +211,7 @@ public sealed partial class GameServer
 		{
 			if (ReferenceEquals(r, p)) continue;
 			if (!PodeDisputar(r, out ServerPlayer? outro) || outro == null) continue;
-			if (outro.Id == dono.Id) continue;
+			if (outro.Id == dono.Id || ColegasDeRonda452(outro.Id, dono.Id)) continue;
 
 			// OS ANDARES (2026-09-23): o `Feixe.DeFrenteNoCaminho` so junta cabecas que PODEM SE TOCAR (a regra do
 			// voo nos dois sentidos) e mede no PLANO DESENHADO -- cada feixe e desenhado subido pela altura do
@@ -457,6 +460,7 @@ public sealed partial class GameServer
 			VantagemDita = a.Vantagem,   // o `Comeco` logo abaixo conta esta as duas telas
 		};
 
+		(a.Nome, b.Nome) = (a.Quem.NomeVisto, b.Quem.NomeVisto);
 		_disputas.Add(d);
 		_emEmbateDeKi[a.Quem.Id] = d;
 		_emEmbateDeKi[b.Quem.Id] = d;
@@ -480,12 +484,12 @@ public sealed partial class GameServer
 		NovaLetra(d, b);
 
 		string oque = tipo == Protocol.TipoDeEmbate.FeixeContraGuarda
-			? $"{b.Quem.Name} SEGUROU seu ataque com as maos!"
-			: $"os ataques de {a.Quem.Name} e {b.Quem.Name} colidem!";
+			? $"{b.Quem.NomeVisto} SEGUROU seu ataque com as maos!"
+			: $"os ataques de {a.Quem.Name} e {b.Quem.NomeVisto} colidem!";
 		Avisar(a.Quem, $"DISPUTA DE KI: {oque} Acerte as letras pra empurrar.");
 		Avisar(b.Quem, tipo == Protocol.TipoDeEmbate.FeixeContraGuarda
-			? $"voce agarra o ataque de {a.Quem.Name}! Acerte as letras pra devolve-lo -- ou ande de lado pelas setas pra sair da frente dele."
-			: $"DISPUTA DE KI contra {a.Quem.Name}! Acerte as letras pra empurrar.");
+			? $"voce agarra o ataque de {a.Quem.NomeVisto}! Acerte as letras pra devolve-lo -- ou ande de lado pelas setas pra sair da frente dele."
+			: $"DISPUTA DE KI contra {a.Quem.NomeVisto}! Acerte as letras pra empurrar.");
 
 		// O ESTOURO INICIAL, no mundo: o mesmo `createShockwavemisc(center, 3)` do `start()`.
 		Estourar(d, forte: true);
@@ -725,8 +729,8 @@ public sealed partial class GameServer
 			d.Corridos += dt;
 
 			// ---- OS DOIS LADOS AINDA VALEM? `side_ok` do DM ----
-			if (!LadoOk(d.A)) { Resolver(d, d.B, d.A, $"{d.A.Quem.Name} perde a firmeza"); continue; }
-			if (!LadoOk(d.B)) { Resolver(d, d.A, d.B, $"{d.B.Quem.Name} perde a firmeza"); continue; }
+			if (!LadoOk(d.A)) { Resolver(d, d.B, d.A, $"{d.A.Nome} perde a firmeza"); continue; }
+			if (!LadoOk(d.B)) { Resolver(d, d.A, d.B, $"{d.B.Nome} perde a firmeza"); continue; }
 
 			// ---- A LETRA VENCEU: outra, sem ponto. O relogio dela e o mesmo `dt` de todo o resto ----
 			d.A.Restante -= dt;
@@ -978,13 +982,13 @@ public sealed partial class GameServer
 		Avisar(perd.Quem, "seu ataque esta sendo EMPURRADO DE VOLTA!!");
 		foreach (ServerPlayer o in ZoneList(d.Zona))
 			if (o != venc.Quem && o != perd.Quem)
-				Avisar(o, $"{venc.Quem.Name} vence a disputa de ki contra {perd.Quem.Name}.");
+				Avisar(o, $"{venc.Nome} vence a disputa de ki contra {perd.Nome}.");
 
-		GD.Print($"[server] EMBATE DE KI acabou: {venc.Quem.Name} vence ({motivo}) "
+		GD.Print($"[server] EMBATE DE KI acabou: {venc.Quem.Name} vence {perd.Quem.Name} ({motivo}) "
 				 + $"| medidor {d.Medidor:0.#} | {d.Corridos:0.#}s");
 
 		// (2026-10-19) E SE QUEM PERDEU ERA O CELL COM O KAMEHAMEHA QUE IA EXPLODIR A TERRA, ele morre ali -- `GameServer.TorneioDoCell.cs`.
-		KamehamehaDoCellPerdeu(perd.Quem, venc.Quem);
+		KamehamehaDoCellPerdeu(perd.Quem, venc.Quem, venc.Nome);
 	}
 
 	/// <summary>
@@ -1378,8 +1382,8 @@ public sealed partial class GameServer
 		if (prazo > 0) raio.SoltarDeLado(pl.Id, prazo);
 
 		Anunciar(d, 0, pl.Id);   // sem vencedor, e quem saiu no lugar do perdedor. Ver `Protocol.ClashSub.Acabou`.
-		Avisar(pl, $"voce sai da frente do ataque de {atira.Quem.Name} sem baixar a guarda.");
-		Avisar(atira.Quem, $"{pl.Name} saiu da frente: seu ataque segue viagem.");
+		Avisar(pl, $"voce sai da frente do ataque de {atira.Quem.NomeVisto} sem baixar a guarda.");
+		Avisar(atira.Quem, $"{pl.NomeVisto} saiu da frente: seu ataque segue viagem.");
 
 		GD.Print($"[server] EMBATE DE KI: {pl.Name} SAIU DE LADO da disputa de guarda com {atira.Quem.Name} (sem vencedor) "
 				 + $"| medidor {d.Medidor:0.#} | {d.Corridos:0.#}s | fora da linha do raio por {prazo:0.##}s");
@@ -1396,7 +1400,7 @@ public sealed partial class GameServer
 
 		LadoDeKi quemSaiu = d.A.Quem.Id == id ? d.A : d.B;
 		LadoDeKi oOutro = quemSaiu == d.A ? d.B : d.A;
-		Resolver(d, oOutro, quemSaiu, $"{quemSaiu.Quem.Name} sai do encontro");
+		Resolver(d, oOutro, quemSaiu, $"{quemSaiu.Nome} sai do encontro");
 	}
 
 	// =====================================================================
@@ -1426,7 +1430,7 @@ public sealed partial class GameServer
 		foreach (Projetil k in daZona)
 		{
 			if (!k.Vivo || k.Tipo != TipoDeProjetil.Beam || k.EmEmbate || k.Dono == npc.Id) continue;
-			if (!_players.ContainsKey(k.Dono)) continue;
+			if (!_players.ContainsKey(k.Dono) || ColegasDeRonda452(npc.Id, k.Dono)) continue;
 
 			Vec2 ateMim = npc.Pos - k.Pos;
 			float dist = ateMim.Length;

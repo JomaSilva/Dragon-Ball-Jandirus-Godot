@@ -625,7 +625,7 @@ public sealed partial class GameServer
 			Arremessar(o, MeleeArea.Frente(pl.Facing), pl.Ficha.expressedBP,
 					   ForcaDoSoproG6(pl.Ficha, o.Ficha));
 			MarcarAgressao(o, pl);
-			Avisar(o, $"o sopro de {pl.Name} arranca voce do chao.");
+			Avisar(o, $"o sopro de {pl.NomeVisto} arranca voce do chao.");
 			pegos++;
 		}
 
@@ -699,7 +699,7 @@ public sealed partial class GameServer
 
 			Arremessar(o, rumo, pl.Ficha.expressedBP, ForcaDoSoproG6(pl.Ficha, o.Ficha));
 			MarcarAgressao(o, pl);
-			Avisar(o, $"a onda de choque de {pl.Name} joga voce longe.");
+			Avisar(o, $"a onda de choque de {pl.NomeVisto} joga voce longe.");
 			pegos++;
 		}
 
@@ -853,7 +853,7 @@ public sealed partial class GameServer
 			Vec2 rumo = fora.LengthSquared > 1e-4f ? fora.Normalized() : MeleeArea.Frente(pl.Facing);
 			Arremessar(o, rumo, pl.Ficha.expressedBP, ForcaDoSoproG6(pl.Ficha, o.Ficha) * Math.Max(util, 1));
 			MarcarAgressao(o, pl);
-			Avisar(o, $"o rugido de {pl.Name} arranca voce do chao.");
+			Avisar(o, $"o rugido de {pl.NomeVisto} arranca voce do chao.");
 			pegos++;
 		}
 
@@ -919,8 +919,8 @@ public sealed partial class GameServer
 		_prontoG3[pl.Id] = agora + BasicCdG3;
 
 		Avisar(pl, furacao
-			? $"voce encadeia quatro golpes em {alvo.Name}."
-			: $"voce crava tres socos secos em {alvo.Name}.");
+			? $"voce encadeia quatro golpes em {alvo.NomeVisto}."
+			: $"voce crava tres socos secos em {alvo.NomeVisto}.");
 		MandarEfeito(pl, "barragem", (furacao ? 4 : 3) * BarragemPassoMs);
 
 		// O PRIMEIRO GOLPE SAI AGORA. O `AddEffect(/effect/stun)` do Punho (`:180`) vira o mesmo
@@ -975,8 +975,8 @@ public sealed partial class GameServer
 		if (pl.Ficha.Ki < entrada) { Avisar(pl, $"isso pede pelo menos {entrada:0} de energia."); return; }
 
 		_curando[pl.Id] = alvo.Id;
-		Avisar(pl, $"voce comeca a curar {alvo.Name}.");
-		Avisar(alvo, $"{pl.Name} comeca a curar suas feridas.");
+		Avisar(pl, $"voce comeca a curar {alvo.NomeVisto}.");
+		Avisar(alvo, $"{pl.NomeVisto} comeca a curar suas feridas.");
 	}
 
 	/// <summary>
@@ -1018,7 +1018,7 @@ public sealed partial class GameServer
 
 		if (aw <= 50)
 		{
-			Avisar(pl, $"voce avalia o Ki de {alvo.Name}:");
+			Avisar(pl, $"voce avalia o Ki de {alvo.NomeVisto}:");
 			ComparaG6(pl, "percepcao", pl.Ficha.kiawarenessskill, alvo.Ficha.kiawarenessskill);
 			ComparaG6(pl, "efusao", pl.Ficha.kieffusionskill, alvo.Ficha.kieffusionskill);
 			ComparaG6(pl, "circulacao", pl.Ficha.kicirculationskill, alvo.Ficha.kicirculationskill);
@@ -1028,7 +1028,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		Avisar(pl, $"as pericias de Ki de {alvo.Name}:");
+		Avisar(pl, $"as pericias de Ki de {alvo.NomeVisto}:");
 		Avisar(pl, $"  percepcao {alvo.Ficha.kiawarenessskill:0.#} | efusao {alvo.Ficha.kieffusionskill:0.#} "
 				 + $"| circulacao {alvo.Ficha.kicirculationskill:0.#}");
 		Avisar(pl, $"  controle {alvo.Ficha.kicontrolskill:0.#} | eficiencia {alvo.Ficha.kiefficiencyskill:0.#} "

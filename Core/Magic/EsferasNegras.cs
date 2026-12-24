@@ -57,7 +57,7 @@ public static class EsferasNegras
 	public const string NomeDoDragao = "SHENLONG";
 	public const string Titulo = "O DRAGÃO DAS ESTRELAS NEGRAS";
 
-	/// <summary>A folha 3x3 ja importada: "1".."7" e "default" na 8a celula (a pedra). Nao ha "inactive".</summary>
+	/// <summary>(2026-12-21, o pedido 479) Recortes B1 a B7 e bStone da folha compartilhada. A pedra usa "default".</summary>
 	public const string ArteDaEsfera = "res://Assets/Sprites/DU/Items/dragonball.tres";
 
 	public const string EstadoDaPedra = "default";

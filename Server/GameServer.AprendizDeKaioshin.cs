@@ -146,8 +146,9 @@ public partial class GameServer
 			List<string> candidatos = [];
 			foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
 			{
-				if (o == pl || !EhJogador(o) || AlvoAoAlcance(pl, o.Id.ToString(), AprendizDeKaioshin.TilesParaNomear, out _) == null) continue;
-				if (PorQueNaoNomeiaEste(pl, o) == null) candidatos.Add($"{o.Id}|{o.Name}");
+				if (o == pl || !EhJogador(o) || HospedeEscondido(o)) continue;   // (2026-12-24, o pedido 484) o nome sairia duas vezes, e entregava a posse
+				if (AlvoAoAlcance(pl, o.Id.ToString(), AprendizDeKaioshin.TilesParaNomear, out _) == null) continue;
+				if (PorQueNaoNomeiaEste(pl, o) == null) candidatos.Add($"{o.Id}|{o.NomeVisto}");
 			}
 			MandarEscolhas(pl, AprendizDeKaioshin.VerboNomear, candidatos);
 			Avisar(pl, candidatos.Count == 0
@@ -162,10 +163,11 @@ public partial class GameServer
 		if (alvo == null) { Avisar(pl, "marque quem você quer tomar como aprendiz (duplo clique nele)."); return; }
 		if (PorQueNaoNomeiaEste(pl, alvo) is { } nao) { Avisar(pl, $"não dá: {nao}."); return; }
 
-		_ofertasDeAprendiz[alvo.Conta] = (pl.Conta, pl.Name, NowMs() + AprendizDeKaioshin.MsDaOferta);
+		_ofertasDeAprendiz[alvo.Conta] = (pl.Conta, pl.NomeVisto, NowMs() + AprendizDeKaioshin.MsDaOferta);
+		AnotarOsNomes(pl, alvo);
 		MandarEscolhas(pl, AprendizDeKaioshin.VerboNomear, []);
-		Avisar(pl, $"você se oferece para tomar {alvo.Name} como Aprendiz de Kaioshin.");
-		Avisar(alvo, $"{pl.Name}, o Kaioshin, se oferece para te tomar como APRENDIZ DE KAIOSHIN: você poderá aprender a Técnica de Cura e "
+		Avisar(pl, $"você se oferece para tomar {alvo.NomeVisto} como Aprendiz de Kaioshin.");
+		Avisar(alvo, $"{pl.NomeVisto}, o Kaioshin, se oferece para te tomar como APRENDIZ DE KAIOSHIN: você poderá aprender a Técnica de Cura e "
 				   + "outros segredos dos deuses -- mas o vínculo termina se o seu mestre deixar o trono. (aceite ou recuse no cartão)");
 	}
 
@@ -190,19 +192,19 @@ public partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "você recusa o aprendizado.");
-			if (mestre != null) Avisar(mestre, $"{pl.Name} recusou o aprendizado.");
+			if (mestre != null) Avisar(mestre, $"{NomeNoConvite(mestre, pl)} recusou o aprendizado.");   // (2026-12-24, o pedido 484) o nome da oferta
 			return;
 		}
 		if (mestre == null) { Avisar(pl, $"o aprendizado se fechou: {oferta.NomeDoMestre} não está mais no jogo."); return; }
 		if (PorQueNaoNomeiaEste(mestre, pl) is { } nao) { Avisar(pl, $"o aprendizado se fechou: {nao}."); return; }
 		if (AlvoAoAlcance(mestre, pl.Id.ToString(), AprendizDeKaioshin.TilesParaNomear, out _) == null)
 		{
-			Avisar(pl, $"o aprendizado se fechou: {mestre.Name} está longe demais.");
+			Avisar(pl, $"o aprendizado se fechou: {oferta.NomeDoMestre} está longe demais.");
 			return;
 		}
 
 		VincularAoKaioshin(pl, mestre);
-		AvisarPertoG3(mestre, RaioDaVista, $"{mestre.Name} toma {pl.Name} como Aprendiz de Kaioshin.");
+		AvisarPertoG3(mestre, RaioDaVista, $"{mestre.NomeVisto} toma {pl.NomeVisto} como Aprendiz de Kaioshin.");
 		Avisar(pl, "Você é agora um Aprendiz de Kaioshin. A árvore \"Aprendiz de Kaioshin\" se abriu na aba Learning -- gaste Marcos "
 				 + "nela para aprender o que seu mestre permite.");
 	}

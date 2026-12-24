@@ -41,7 +41,7 @@ public partial class GameServer
 	/// separados (`GodOfDestruction.dm:508` e `:104`), porque "derrotou o Deus em duelo" e "e o novo
 	/// Deus" sao dois fatos e o segundo sem o primeiro parece um presente.
 	/// </summary>
-	private void Entronizar(RankDef r, ServerPlayer pl, string via)
+	private void Entronizar(RankDef r, ServerPlayer pl, string via, string? nome = null)
 	{
 		if (via.Length > 0)
 			foreach (ServerPlayer o in _players.Values)
@@ -71,7 +71,7 @@ public partial class GameServer
 
 		ReconciliarDadiva(pl);
 		GD.Print($"[server] {pl.Name} ({pl.Conta}) assumiu '{r.Nome}' -- {(via.Length > 0 ? via : "porta especial")}");
-		AnunciarCargo(r, pl, largou);
+		AnunciarCargo(r, pl, largou, nome);
 		AparaOPovoDoCargo(r.Chave);
 	}
 
@@ -483,8 +483,9 @@ public partial class GameServer
 		if (nao != null) { Avisar(pl, $"nao da: {nao}."); return; }
 
 		_convitesDeAnciao[alvo.Conta] = (assento, pl.Conta);
-		Avisar(pl, $"voce oferece a {alvo.Name} o assento de {Cargos.Get(assento)?.Nome ?? assento}.");
-		Avisar(alvo, $"{pl.Name}, o Grande Anciao de Namek, te oferece o assento de "
+		AnotarOsNomes(pl, alvo);
+		Avisar(pl, $"voce oferece a {alvo.NomeVisto} o assento de {Cargos.Get(assento)?.Nome ?? assento}.");
+		Avisar(alvo, $"{pl.NomeVisto}, o Grande Anciao de Namek, te oferece o assento de "
 				   + $"{Cargos.Get(assento)?.Nome ?? assento}. (aceite ou recuse na aba Other)");
 	}
 
@@ -505,10 +506,12 @@ public partial class GameServer
 		}
 		_convitesDeAnciao.Remove(pl.Conta);
 
+		ServerPlayer? n = OnlinePorConta(c.Nomeador);
+		string dele = n != null ? NomeNoConvite(n, pl) : pl.NomeVisto;   // (2026-12-24, o pedido 484) o nome da oferta
 		if (!aceitou)
 		{
 			Avisar(pl, "voce recusa o assento.");
-			if (OnlinePorConta(c.Nomeador) is { } n) Avisar(n, $"{pl.Name} recusou o assento.");
+			if (n != null) Avisar(n, $"{dele} recusou o assento.");
 			return;
 		}
 
@@ -518,7 +521,7 @@ public partial class GameServer
 
 		RankDef? r = Cargos.Get(c.Assento);
 		if (r == null) return;
-		Entronizar(r, pl, $"O Grande Anciao de Namek nomeia {pl.Name} {r.Nome}.");
+		Entronizar(r, pl, $"O Grande Anciao de Namek nomeia {dele} {r.Nome}.", dele);
 	}
 
 	private static string AssentoPorApelido(string s) => s.ToLowerInvariant() switch
@@ -592,11 +595,11 @@ public partial class GameServer
 		{
 			if (_herdeirosDeVegeta.RemoveAll(c => string.Equals(c, alvo.Conta, StringComparison.OrdinalIgnoreCase)) == 0)
 			{
-				Avisar(pl, $"{alvo.Name} nao era da linha de sucessao.");
+				Avisar(pl, $"{alvo.NomeVisto} nao era da linha de sucessao.");
 				return;
 			}
 			SalvarHerdeiros();
-			Avisar(pl, $"{alvo.Name} sai da linha de sucessao de Vegeta.");
+			Avisar(pl, $"{alvo.NomeVisto} sai da linha de sucessao de Vegeta.");
 			Avisar(alvo, "o Rei te retirou da linha de sucessao.");
 			return;
 		}
@@ -610,14 +613,14 @@ public partial class GameServer
 		}
 		if (_herdeirosDeVegeta.Contains(alvo.Conta, StringComparer.OrdinalIgnoreCase))
 		{
-			Avisar(pl, $"{alvo.Name} ja e da linha de sucessao.");
+			Avisar(pl, $"{alvo.NomeVisto} ja e da linha de sucessao.");
 			return;
 		}
 
 		_herdeirosDeVegeta.Add(alvo.Conta);
 		SalvarHerdeiros();
-		Avisar(pl, $"{alvo.Name} entra na linha de sucessao do trono de Vegeta.");
-		Avisar(alvo, $"{pl.Name} te nomeia herdeiro do trono de Vegeta.");
+		Avisar(pl, $"{alvo.NomeVisto} entra na linha de sucessao do trono de Vegeta.");
+		Avisar(alvo, $"{pl.NomeVisto} te nomeia herdeiro do trono de Vegeta.");
 	}
 
 	/// <summary>
@@ -641,7 +644,7 @@ public partial class GameServer
 		// 1. O ALGOZ E DO SANGUE? Toma o trono na hora.
 		if (Sucessao.AlgozHerda(cargo, algoz.Race, algoz.Ficha.Genoma?.MajorityRace ?? algoz.Race, algoz.Class))
 		{
-			Entronizar(r, algoz, $"{algoz.Name} matou {vitima.Name} e tomou o trono de {r.Nome}.");
+			Entronizar(r, algoz, $"{algoz.NomeVisto} matou {vitima.NomeVisto} e tomou o trono de {r.Nome}.");
 			return;
 		}
 
@@ -652,12 +655,13 @@ public partial class GameServer
 				ServerPlayer? h = OnlinePorConta(conta);
 				if (h == null) continue;   // herdeiro offline nao assume: o DM tambem varre mobs no mundo
 				if (!Sucessao.HerdeiroServe(h.Race, h.Ficha.Genoma?.MajorityRace ?? h.Race, h.Ficha.dead)) continue;
-				Entronizar(r, h, $"{r.Nome} foi assassinado. {h.Name} herda o trono por direito de sangue.");
+				Entronizar(r, h, $"{r.Nome} foi assassinado. {h.NomeVisto} herda o trono por direito de sangue.");
 				return;
 			}
 
 		// 3. NINGUEM: o trono VAGA (`else King_of_Vegeta=null`).
-		Destronar(cargo, $"o portador foi morto por {algoz.Name} e nao havia herdeiro", vitima.Conta);
+		GD.Print($"[server] o portador de {cargo}, {vitima.Name}, foi morto por {algoz.Name} ({algoz.Conta}), sem herdeiro");
+		Destronar(cargo, $"o portador foi morto por {algoz.NomeVisto} e nao havia herdeiro", vitima.Conta);
 	}
 
 	// =====================================================================

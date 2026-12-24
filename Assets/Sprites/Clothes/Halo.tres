@@ -147,4 +147,12 @@ animations = [{
 "loop": true,
 "name": &"2",
 "speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_0")
+}],
+"loop": true,
+"name": &"enrage",
+"speed": 10.0
 }]

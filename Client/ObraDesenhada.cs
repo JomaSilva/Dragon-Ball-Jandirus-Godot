@@ -176,6 +176,8 @@ public partial class ObraDesenhada : Node2D
 				Centered = false,
 				// da ancora (a base da celula) pro canto superior esquerdo do desenho
 				Position = new Vector2(Pixel.X, -tam.Y - Pixel.Y),
+				// (2026-12-21, o pedido 480) O DMI do Enma tem duas colunas a mais a esquerda e cinco linhas a menos sob a mesa.
+				Offset = Tipo == Alem.TipoDoEnma ? new Vector2(-2, -5) : Vector2.Zero,
 			};
 			AddChild(sprite);
 			sprite.Play();

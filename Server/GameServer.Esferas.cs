@@ -1676,7 +1676,7 @@ public sealed partial class GameServer
 		// ================================================================================
 		RefazerAsEsferas(s);
 
-		AnunciarNoMundo($"{pl.Name} ergue uma Estátua do Dragão em {NomeDoPlaneta(corpo.Nome)}. "
+		AnunciarNoMundo($"{pl.NomeVisto} ergue uma Estátua do Dragão em {NomeDoPlaneta(corpo.Nome)}. "
 					  + "Sete esferas se espalham pelo mundo.");
 		// (2026-10-22) o que o menu da estatua escolheu, dito a quem ergueu
 		Avisar(pl, $"{s.NomeDoDragao}: {(s.Desejos == 1 ? "1 pedido" : $"{s.Desejos} pedidos")} por invocação, cada um com "
@@ -1841,8 +1841,9 @@ public sealed partial class GameServer
 		SalvarEsferas();
 		MandarEsferas(zona);
 
-		AnunciarNoMundo($"{pl.Name} destrói a Estátua do Dragão de {NomeDoPlaneta(s.ZonaNome)}. "
+		AnunciarNoMundo($"{pl.NomeVisto} destrói a Estátua do Dragão de {NomeDoPlaneta(s.ZonaNome)}. "
 					  + "As sete esferas viram pó.");
+		GD.Print($"[esferas] {pl.Name} ({pl.Conta}) destruiu a estatua de {s.ZonaNome}");
 	}
 
 	// =====================================================================

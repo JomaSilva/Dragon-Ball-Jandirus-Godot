@@ -31,7 +31,8 @@ uniform vec3 brilho = vec3(1.0);               // o modulate x self_modulate da 
 uniform vec4 kaioken : source_color = vec4(0.0);
 
 vec3 tingir(vec4 px, vec2 lugar) {
-	if (pele_seletiva) return pintar_pele(px.rgb, lugar, tinta);
+	if (pele_seletiva) return pintar_pele(px.rgb, lugar, tinta * step(0.004, px.a));
+	if (tinta_modo >= 2) return pintar_cauda(px, tinta, tinta_modo);
 	if (tinta_modo == 1) {
 		float luz = dot(px.rgb, vec3(0.299, 0.587, 0.114));
 		return clamp(tinta * (luz * 2.0), 0.0, 1.0);
@@ -57,7 +58,7 @@ void fragment() {
 	for (int i = -3; i <= 3; i++) {
 		float w = 1.0 - abs(float(i)) * 0.22;
 		vec2 uv = clamp(UV + passo * float(i), quadro_min, quadro_max);
-		vec4 px = texture(TEXTURE, uv);
+		vec4 px = ocultar_raiz(texture(TEXTURE, uv), uv, TEXTURE_PIXEL_SIZE);
 		px.rgb = avermelhar(tingir(px, uv)) * brilho;
 		soma += px * w;
 		peso += w;

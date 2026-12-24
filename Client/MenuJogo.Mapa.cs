@@ -12,7 +12,7 @@ namespace Jandirus.Client;
 /// nao pode remontar a aba.
 ///
 /// ELE NAO E UM MAPA DO TESOURO: so o chao e voce. Esferas, gente, NPC, obra e base dos outros nao
-/// aparecem (quem acha esfera e o Dragon Radar; quem acha gente e o Sense/Scan).
+/// aparecem (quem acha esfera e o Dragon Radar; quem acha gente e o Sense).
 /// </summary>
 public partial class MenuJogo
 {

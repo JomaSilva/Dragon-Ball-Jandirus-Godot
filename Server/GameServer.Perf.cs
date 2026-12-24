@@ -15,7 +15,7 @@ namespace Jandirus.Server;
 /// servidor de producao carrega sempre:
 ///   * O TIQUE, em treze blocos (<see cref="BlocoDoTique"/>): um tique que custa mais do que o tempo que ele cobre (33,3 ms) sai
 ///     numa linha `[perf HH:mm:ss] tique lento`, com os blocos do mais caro pro mais barato e o que o coletor de lixo fez dentro dele;
-///   * A LEITURA DA REDE (o `PollEvents`, onde rodam o login, a criacao de personagem, a saida de quem cai e todo comando): a
+///   * A LEITURA DA REDE (a fila de entregas, onde rodam o login, a criacao de personagem, a saida de quem cai e todo comando): a
 ///     leitura que passa de 33,3 ms sai em `rede lenta`, com o evento mais caro dela pelo nome;
 ///   * O QUADRO: o processo que fica 100 ms ou mais sem rodar o servidor, fora do tique e da rede (a maquina, o disco, o coletor),
 ///     sai em `parada de fora`;
@@ -124,6 +124,10 @@ public sealed partial class GameServer
 
 	/// <summary>A pior leitura da rede desde a ultima vez que a bancada zerou (ms), e o evento mais caro dela pelo nome.</summary>
 	internal (double Ms, string Evento) PerfPiorRedeDeTeste;
+
+	// (2026-12-19, o pedido 451) Contadores de movimento mesmo quando o aviso individual e suprimido.
+	private int _velocidade451, _mapa451, _atrasados451;
+	private long _piorEspera451;
 
 	private static string PerfHora() => DateTime.Now.ToString("HH:mm:ss");
 
@@ -253,6 +257,7 @@ public sealed partial class GameServer
 			for (int b = 0; b < BlocosDoTique; b++)
 				sb.Append($" {NomeDoBloco[b]} {_perfSoma[b] * MsPorPasso / _perfN:0.00}/{_perfPiorDoBloco[b] * MsPorPasso:0.0}{(b + 1 < BlocosDoTique ? "," : "")}");
 			sb.Append($" | rede: {_perfPacotes} pacote(s), pior leitura {_perfPiorRede:0.0} ms | rajada: ate {_perfPiorRajada} tique(s) num quadro");
+			sb.Append($" | movimento: fila ate {_piorEspera451} ms, {_velocidade451} por velocidade, {_mapa451} pelo mapa, {_atrasados451} obsoleto(s)");
 			sb.Append($" | coletor: gen0 +{g0 - _perfGen0DoMinuto}, gen1 +{g1 - _perfGen1DoMinuto}, gen2 +{g2 - _perfGen2DoMinuto}, parou {(pausa - _perfPausaDoMinuto).TotalMilliseconds:0.0} ms");
 			sb.Append($" | fio: {(enviados - _perfEnviados) / 1048576.0:0.00} MB enviados, {(recebidos - _perfRecebidos) / 1048576.0:0.00} recebidos");
 			PerfMinutosDeTeste++;
@@ -263,6 +268,8 @@ public sealed partial class GameServer
 		Array.Clear(_perfSoma);
 		Array.Clear(_perfPiorDoBloco);
 		_perfLentos = _perfLinhas = _perfCaladas = _perfPiorRajada = _perfPacotes = 0;
+		_velocidade451 = _mapa451 = _atrasados451 = 0;
+		_piorEspera451 = 0;
 		_perfPiorRede = 0;
 		(_perfGen0DoMinuto, _perfGen1DoMinuto, _perfGen2DoMinuto, _perfPausaDoMinuto) = (g0, g1, g2, pausa);
 		(_perfEnviados, _perfRecebidos) = (enviados, recebidos);
@@ -270,7 +277,7 @@ public sealed partial class GameServer
 
 	// ---------------------------------------------------------------------------------------------------------------- a rede
 	/// <summary>
-	/// LE A REDE: o `PollEvents` de producao, cronometrado. E a UNICA chamada dele no servidor -- as bancadas que bombeiam a rede a
+	/// LE A REDE: a fila de entregas de producao, cronometrado. E a UNICA chamada dele no servidor -- as bancadas que bombeiam a rede a
 	/// mao passam por aqui tambem, pra medirem (e andarem) o que o jogo anda.
 	/// </summary>
 	private void LerARede()
@@ -280,7 +287,7 @@ public sealed partial class GameServer
 		_perfPiorEvento = 0;
 		_perfTipoDoPiorEvento = 0;
 
-		_net.PollEvents();
+		LerEntregas();
 		ConcluirOsLoginsProntos();   // a conta da senha roda fora daqui: o login fecha quando ela fica pronta -- `GameServer.LoginForaDoTique.cs`
 
 		double ms = (Stopwatch.GetTimestamp() - _perfRedeComeco) * MsPorPasso;

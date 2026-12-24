@@ -15,7 +15,7 @@ public partial class GameServer
 	private static bool SoExcesso422(ServerPlayer p) => p.Papel?.Molde.Id == "yakon";
 	private static bool RecusaPlateia422(ServerPlayer p, Protocol.C2S comando) =>
 		Assiste422(p) && comando is not (Protocol.C2S.Verbo or Protocol.C2S.Chat or Protocol.C2S.Voz or Protocol.C2S.VozDeRadio
-			or Protocol.C2S.Ping or Protocol.C2S.InputState);
+			or Protocol.C2S.Ping or Protocol.C2S.InputState or Protocol.C2S.VisorScouter);
 
 	private bool DaVez422(ServerPlayer p) => _fila422.Count > 0 && _fila422[0] == p;
 	private Vec2 LugarDaLuta422(bool escura, int vez)

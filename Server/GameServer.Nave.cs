@@ -298,6 +298,8 @@ public partial class GameServer
 	/// <summary>Ele esta pilotando alguma coisa? E o bit que vai no snapshot.</summary>
 	public bool EstaPilotando(int id)
 	{
+		// (2026-12-19, o pedido 452) O piloto da ronda tem casco no espaco e no retrato da rede, sem nave para recolher ou salvar.
+		if (NaveDaRonda452(id)) return true;
 		if (PilotoPorFechoDeTeste) return PilotandoPorFecho(id);
 		foreach (Nave n in _naves)
 			if (n.PilotoId == id) return true;

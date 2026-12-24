@@ -77,7 +77,7 @@ public sealed partial class GameServer
 				MenuGrupo412(p, g, "", "", t);
 				return;
 			}
-			t.Botao(entrar, $"Entrar com {lider.Name} • {Atlas.Nome(g.Tema)} • {(g.Raid ? "Raid" : "Dungeon")}");
+			t.Botao(entrar, $"Entrar com {lider.NomeVisto} • {Atlas.Nome(g.Tema)} • {(g.Raid ? "Raid" : "Dungeon")}");
 		}
 
 		for (int i = 0; i < Atlas.Expedicoes; i++)
@@ -134,7 +134,7 @@ public sealed partial class GameServer
 			else
 			{
 				t.Linha(g.Raid ? "Raid difícil • 2 a 6 pessoas • 10 minutos" : "Dungeon • 1 a 3 pessoas • 15 minutos");
-				foreach (var x in pessoas) t.Linha($"Integrante • {x.Name}");
+				foreach (var x in pessoas) t.Linha($"Integrante • {x.NomeVisto}");
 				if (pronto && sig == g.Lider) t.Botao("partir", "Levar o grupo à entrada");
 				else t.Linha("Aguardando o líder e os integrantes perto do ponto de reunião.");
 				t.Marca(g.Reuniao, "Ponto de reunião");

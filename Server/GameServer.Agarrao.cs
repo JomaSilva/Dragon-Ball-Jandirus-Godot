@@ -236,8 +236,8 @@ public sealed partial class GameServer
 				{
 					pl.ModoDoAgarrao = ModoDeAgarrao.Carregando;
 					preso.ForcaDeQuemMeSegura *= Agarrao.ApertoDeQuemCarrega;
-					Avisar(pl, $"você levanta {preso.Name} do chão.");
-					AvisarSePessoa(preso, $"{pl.Name} levanta você do chão.");
+					Avisar(pl, $"você levanta {preso.NomeVisto} do chão.");
+					AvisarSePessoa(preso, $"{pl.NomeVisto} levanta você do chão.");
 					// A FICHA SAI AGORA: o corpo preso passa a ser desenhado no colo (a altura dele
 					// vira a de quem carrega no proximo tique) e o cliente dele precisa saber que
 					// nao esta mais dirigindo. Mesma razao do `MandarFicha` do arremesso.
@@ -270,7 +270,7 @@ public sealed partial class GameServer
 			_agarroesEsticadosG11.Add(pl.Id);
 			Prender(pl, longe);
 			longe.ForcaDeQuemMeSegura /= FatorDoBracoG11(pl);
-			Avisar(pl, $"seus bracos se esticam e agarram {longe.Name} a distancia!");
+			Avisar(pl, $"seus bracos se esticam e agarram {longe.NomeVisto} a distancia!");
 			return;
 		}
 		_agarroesEsticadosG11.Remove(pl.Id);
@@ -331,15 +331,15 @@ public sealed partial class GameServer
 
 		if (d.PresoPeloRabo)
 		{
-			Avisar(a, $"você agarra {d.Name} PELO RABO! A força dele some enquanto você segura. "
+			Avisar(a, $"você agarra {d.NomeVisto} PELO RABO! A força dele some enquanto você segura. "
 					  + "Ande pra arremessá-lo, aperte de novo pra carregá-lo, ou soque pra estrangular.");
-			AvisarSePessoa(d, $"{a.Name} agarra o seu RABO! A força some do seu corpo -- "
+			AvisarSePessoa(d, $"{a.NomeVisto} agarra o seu RABO! A força some do seu corpo -- "
 							  + "aperte as teclas de andar pra tentar se soltar.");
 		}
 		else
 		{
-			Avisar(a, $"você agarra {d.Name}! Ande pra arremessá-lo, aperte de novo pra carregá-lo, ou soque pra estrangular.");
-			AvisarSePessoa(d, $"{a.Name} agarra você! Aperte as teclas de andar pra tentar se soltar.");
+			Avisar(a, $"você agarra {d.NomeVisto}! Ande pra arremessá-lo, aperte de novo pra carregá-lo, ou soque pra estrangular.");
+			AvisarSePessoa(d, $"{a.NomeVisto} agarra você! Aperte as teclas de andar pra tentar se soltar.");
 		}
 		MandarFicha(d);
 	}
@@ -375,21 +375,21 @@ public sealed partial class GameServer
 		// mais custa e a do PRESO, porque ele e quem precisa entender por que ficou livre de repente.
 		(string paraQuemSegurava, string? paraQuemFoiSolto) = motivo switch
 		{
-			MotivoDaSoltura.Tecla => ($"você solta {d.Name}.", $"{a.Name} solta você."),
-			MotivoDaSoltura.Desfaleceu => ($"você desfalece e solta {d.Name}.",
-										   $"{a.Name} desfalece e solta você."),
+			MotivoDaSoltura.Tecla => ($"você solta {d.NomeVisto}.", $"{a.NomeVisto} solta você."),
+			MotivoDaSoltura.Desfaleceu => ($"você desfalece e solta {d.NomeVisto}.",
+										   $"{a.NomeVisto} desfalece e solta você."),
 			// Viagem voluntaria nao chega aqui: ela leva junto, ou solta com ProEspaco / FicouPreso.
 			// Este ramo so o tique ve, e hoje ele e inalcancavel (QuemEuSeguro exige a mesma zona e
 			// limpa calado antes). A frase nao diz mais que toda porta perde a pessoa.
-			MotivoDaSoltura.OutraZona => ($"você perde {d.Name}: vocês não estão mais no mesmo lugar.", null),
-			MotivoDaSoltura.ProEspaco => ($"você solta {d.Name}: {FraseDeNaoLevarAoEspaco}.",
-										  $"{a.Name} solta você: {FraseDeNaoLevarAoEspaco}."),
-			MotivoDaSoltura.FicouPreso => ($"você segue, mas {d.Name} fica: {FraseDeQuemFicaPreso}.",
-										   $"{a.Name} segue sem você."),
-			MotivoDaSoltura.Distancia => ($"{d.Name} escapa do seu alcance.",
-										  $"você escapa do alcance de {a.Name}."),
-			MotivoDaSoltura.Absorvido => ($"{d.Name} some das suas mãos, engolido.", null),
-			_ => ($"{d.Name} se solta do seu aperto!", $"você se solta de {a.Name}!"),
+			MotivoDaSoltura.OutraZona => ($"você perde {d.NomeVisto}: vocês não estão mais no mesmo lugar.", null),
+			MotivoDaSoltura.ProEspaco => ($"você solta {d.NomeVisto}: {FraseDeNaoLevarAoEspaco}.",
+										  $"{a.NomeVisto} solta você: {FraseDeNaoLevarAoEspaco}."),
+			MotivoDaSoltura.FicouPreso => ($"você segue, mas {d.NomeVisto} fica: {FraseDeQuemFicaPreso}.",
+										   $"{a.NomeVisto} segue sem você."),
+			MotivoDaSoltura.Distancia => ($"{d.NomeVisto} escapa do seu alcance.",
+										  $"você escapa do alcance de {a.NomeVisto}."),
+			MotivoDaSoltura.Absorvido => ($"{d.NomeVisto} some das suas mãos, engolido.", null),
+			_ => ($"{d.NomeVisto} se solta do seu aperto!", $"você se solta de {a.NomeVisto}!"),
 		};
 
 		Avisar(a, paraQuemSegurava);
@@ -692,8 +692,8 @@ public sealed partial class GameServer
 
 		Arremessar(d, MeleeArea.Frente(a.Facing), forca, tiques);
 
-		Avisar(a, $"você arremessa {d.Name}!");
-		AvisarSePessoa(d, $"{a.Name} arremessa você!");
+		Avisar(a, $"você arremessa {d.NomeVisto}!");
+		AvisarSePessoa(d, $"{a.NomeVisto} arremessa você!");
 		GD.Print($"[server] {a.Name} ARREMESSOU {d.Name} ({tiques} tiques, forca {forca:0})");
 	}
 
@@ -756,7 +756,7 @@ public sealed partial class GameServer
 		byte antes = d.EscapeNaFicha;
 		d.EscapeNaFicha = Agarrao.ProgressoDaLuta(d.ContadorDaLuta, escape);
 		if (antes == 0 || d.EscapeNaFicha / 25 != antes / 25)
-			AvisarSePessoa(d, $"você se debate contra {a.Name}! ({d.EscapeNaFicha}% do caminho)");
+			AvisarSePessoa(d, $"você se debate contra {a.NomeVisto}! ({d.EscapeNaFicha}% do caminho)");
 	}
 
 	/// <summary>
@@ -812,7 +812,7 @@ public sealed partial class GameServer
 			if (imune)
 			{
 				AvisarSePessoa(d, "o seu corpo aprendeu: o rabo preso não tira mais a sua força.");
-				Avisar(a, $"{d.Name} não fraqueja mais com o rabo preso!");
+				Avisar(a, $"{d.NomeVisto} não fraqueja mais com o rabo preso!");
 			}
 			MandarFicha(d);
 			return;
@@ -855,9 +855,9 @@ public sealed partial class GameServer
 			d.PescocoApertado = a.Estrangulando;
 			MandarFicha(d);
 			Avisar(a, a.Estrangulando
-				? $"você aperta o pescoço de {d.Name}."
-				: $"você afrouxa o aperto em {d.Name}.");
-			if (a.Estrangulando) AvisarSePessoa(d, $"{a.Name} aperta o seu pescoço!");
+				? $"você aperta o pescoço de {d.NomeVisto}."
+				: $"você afrouxa o aperto em {d.NomeVisto}.");
+			if (a.Estrangulando) AvisarSePessoa(d, $"{a.NomeVisto} aperta o seu pescoço!");
 		}
 		return true;
 	}

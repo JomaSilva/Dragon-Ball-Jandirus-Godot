@@ -297,7 +297,7 @@ public static class MeleeResolver
 		// PELA PORTA UNICA DO `LopLimb` (`CombatState.Arrancar`): e ela que desconta o Ki e avisa quem
 		// poe a peca no chao. Este e o unico arranque do jogo que nao passa pelo dano -- o rabo sai
 		// sem ter zerado --, e por isso ele chama a porta em vez de o `Ferir` chama-la por ele.
-		d.Arrancar(rabo);
+		if (d.Arrancar(rabo).Count == 0) return;
 		d.SincronizarVida();
 		r.RaboArrancado = true;
 	}

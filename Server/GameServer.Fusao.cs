@@ -39,8 +39,9 @@ public sealed partial class GameServer
 	///
 	/// (2026-10-23) <paramref name="PelosBrincos"/>: o convite saiu dos brincos da mochila (`OferecerOsBrincos`), e por isso so fecha com os
 	/// brincos ainda na mao de quem convidou -- ver `ConviteDosBrincosSemOsBrincos`.
+	/// (2026-12-24, o pedido 484) <paramref name="Visto"/> e o nome que o convidado le; o <paramref name="Nome"/>, o de verdade, so confere o id.
 	/// </summary>
-	private sealed record PedidoDeFusao(int DeQuem, string Nome, TipoDeFusao Tipo, long Ate, bool PelosBrincos = false);
+	private sealed record PedidoDeFusao(int DeQuem, string Nome, string Visto, TipoDeFusao Tipo, long Ate, bool PelosBrincos = false);
 
 	private readonly Dictionary<int, PedidoDeFusao> _pedidosDeFusao = [];
 
@@ -403,6 +404,7 @@ public sealed partial class GameServer
 
 		ServerPlayer? outro = AlvoNaFrente(pl);
 		if (outro == null) { Avisar(pl, "nao ha ninguem na sua frente."); return; }
+		if (PorQueOCorpoEmprestadoNaoFunde(pl, outro) is { Length: > 0 } emprestado) { Avisar(pl, emprestado); return; }
 
 		// ============================ NPC NAO E CONVIDADO: NPC E ABSORVIDO (regra N4) ============================
 		// *"fundir com npc namek ganha BEM menos bp e outros bonus"*. Um NPC nao tem a quem perguntar --
@@ -458,7 +460,8 @@ public sealed partial class GameServer
 		// `PorQueOPresoNaoFunde`.
 		if (tipo != TipoDeFusao.Namek && PorQueOPresoNaoFunde(pl, outro) is { Length: > 0 } prisao) { Avisar(pl, prisao); return; }
 
-		_pedidosDeFusao[outro.Id] = new PedidoDeFusao(pl.Id, pl.Name, tipo,
+		AnotarOsNomes(pl, outro);
+		_pedidosDeFusao[outro.Id] = new PedidoDeFusao(pl.Id, pl.Name, pl.NomeVisto, tipo,
 			agora + (long)(Fusao.PrazoDoConviteSegundos * 1000));
 
 		string oque = tipo switch
@@ -530,9 +533,9 @@ public sealed partial class GameServer
 			_ => "e a fusao acontece na hora. ",
 		};
 
-		Avisar(pl, $"voce oferece {oque} a {outro.Name}. Ele tem "
+		Avisar(pl, $"voce oferece {oque} a {outro.NomeVisto}. Ele tem "
 				 + $"{Fusao.PrazoDoConviteSegundos:0} s pra responder.");
-		Avisar(outro, $"{pl.Name} quer fundir com voce ({oque}). {pl.Name} vai CONTROLAR o corpo "
+		Avisar(outro, $"{pl.NomeVisto} quer fundir com voce ({oque}). {pl.NomeVisto} vai CONTROLAR o corpo "
 					+ comoAcaba
 					+ $"Aceite ou recuse na aba Learning ({Fusao.PrazoDoConviteSegundos:0} s).");
 	}
@@ -568,6 +571,8 @@ public sealed partial class GameServer
 	{
 		if (_paradaEmCurso) return;   // quando e a PARADA do servidor que desfaz a fusao, ninguem paga a hora (dono, 2026-10-11) -- ver GameServer.Parada.cs
 		p.Ficha.fusion_cooldown_until = agora + (long)(segundos * 1000);
+		// (2026-12-23, o pedido 482) dentro de outro corpo, a ficha que a levou fica pra tras na saida: a do Neo Tuffle a leva tambem
+		if (PosseDoTuffleDe(p.Id) is { } posse && posse.Tuffle == p) posse.FichaDoTuffle.fusion_cooldown_until = p.Ficha.fusion_cooldown_until;
 	}
 
 	/// <summary>
@@ -581,36 +586,36 @@ public sealed partial class GameServer
 	/// metade dos jogadores procurar a distancia errada.
 	/// </param>
 	private string PorQueNaoFunde(RecusaDeFusao r, TipoDeFusao tipo,
-								  ServerPlayer eu, ServerPlayer outro, long agora) => r switch
+								  ServerPlayer eu, ServerPlayer outro, long agora, string? nome = null) => r switch
 	{
 		// A FRASE DIZ O TIPO, e nao um "nao da" mudo: desde que a Namekuseijin passou a aceitar NPC do
 		// mundo como ALVO (regra N4), "corpo sem dono" deixou de ser sempre a recusa certa -- ela agora
 		// so vale pro corpo sem dono que **nao** e NPC do mundo (o clone da mente, o boneco do corpo
 		// largado) ou pro NPC que nao e Namekuseijin. Quem esbarrar nisto precisa saber qual das duas.
 		RecusaDeFusao.SemAssinatura => tipo == TipoDeFusao.Namek
-			? $"nao da pra absorver {outro.Name}: so gente de verdade, ou um Namekuseijin do MUNDO -- "
+			? $"nao da pra absorver {nome ?? outro.NomeVisto}: so gente de verdade, ou um Namekuseijin do MUNDO -- "
 			  + "e um reflexo, um clone ou um corpo largado nao sao nem uma coisa nem outra."
 			: "essa criatura nao tem identidade propria.",
 		RecusaDeFusao.EleMesmo => "ninguem funde consigo mesmo.",
 		RecusaDeFusao.JaFundido => "um de voces ja esta fundido (ou no meio da danca).",
 		RecusaDeFusao.NaRecarga => EmQuantoTempo(eu, outro, agora),
 		RecusaDeFusao.Caido => "nao da, com alguem caido.",
-		RecusaDeFusao.OutraZona => $"{outro.Name} nem esta neste lugar.",
+		RecusaDeFusao.OutraZona => $"{nome ?? outro.NomeVisto} nem esta neste lugar.",
 		// A FRASE DIZ O NUMERO DO TIPO, e nao um teto unico: com a Danca cobrando o tile ao lado e a
 		// Potara enxergando vinte, uma frase so mandaria metade dos jogadores procurar a distancia
 		// errada. O tipo sai do pedido pendente (o convidado respondendo) ou do que esta sendo
 		// oferecido -- ver `PorQueNaoFunde`, que agora o recebe.
 		RecusaDeFusao.Longe => tipo == TipoDeFusao.Potara
-			? $"{outro.Name} esta longe demais -- os brincos alcancam {Fusao.TilesDaPotara} passos."
-			: $"{outro.Name} precisa estar NO TILE AO LADO (a {Fusao.TilesColados} passo). "
+			? $"{nome ?? outro.NomeVisto} esta longe demais -- os brincos alcancam {Fusao.TilesDaPotara} passos."
+			: $"{nome ?? outro.NomeVisto} precisa estar NO TILE AO LADO (a {Fusao.TilesColados} passo). "
 			  + "(Os brincos Potara alcancam de longe e puxam os dois.)",
-		RecusaDeFusao.JaTemPedido => $"{outro.Name} ja tem um convite na mesa -- espere ele responder.",
+		RecusaDeFusao.JaTemPedido => $"{nome ?? outro.NomeVisto} ja tem um convite na mesa -- espere ele responder.",
 		RecusaDeFusao.SemSkill => "voce nao sabe a Danca da Fusao.",
 		RecusaDeFusao.OutroSemSkill =>
-			$"{outro.Name} nao sabe a Danca da Fusao -- a coreografia e A DOIS, e os dois precisam conhece-la.",
+			$"{nome ?? outro.NomeVisto} nao sabe a Danca da Fusao -- a coreografia e A DOIS, e os dois precisam conhece-la.",
 		RecusaDeFusao.NaoEhNamekuseijin =>
 			"a fusao permanente e coisa de Namekuseijin, e os DOIS precisam ser: voce e "
-			+ $"{Jandirus.Core.Races.NomeDaRaca.Bonito(eu.Race)} e {outro.Name} e "
+			+ $"{Jandirus.Core.Races.NomeDaRaca.Bonito(eu.Race)} e {nome ?? outro.NomeVisto} e "
 			+ $"{Jandirus.Core.Races.NomeDaRaca.Bonito(outro.Race)}.",
 		RecusaDeFusao.PoderDesigual =>
 			"os poderes de voces dois estao longe demais um do outro: o mais fraco precisa expressar "
@@ -654,7 +659,7 @@ public sealed partial class GameServer
 		{
 			_pedidosDeFusao.Remove(pl.Id);
 			_confirmacoesDeAbsorcao.Remove(pl.Id);
-			Avisar(pl, $"o convite de {p.Nome} ja tinha passado.");
+			Avisar(pl, $"o convite de {p.Visto} ja tinha passado.");
 			return;
 		}
 
@@ -670,7 +675,7 @@ public sealed partial class GameServer
 		// ==============================================================================================
 		if (aceitou && p.Tipo == TipoDeFusao.Namek && !confirmouAAbsorcao)
 		{
-			Avisar(pl, $"{p.Nome} nao esta te chamando pra uma fusao comum: se voce aceitar, o SEU "
+			Avisar(pl, $"{p.Visto} nao esta te chamando pra uma fusao comum: se voce aceitar, o SEU "
 					 + "personagem deixa de existir para sempre. O botao de aceitar fusao NAO serve "
 					 + "aqui -- use 'Aceitar a ABSORCAO (perco o personagem)' na aba Learning, e ele "
 					 + "vai pedir duas vezes.");
@@ -687,15 +692,15 @@ public sealed partial class GameServer
 		{
 			// O NOME CONFERE JUNTO COM O ID porque id de rede SE REUSA: quem saiu e devolveu o
 			// numero pro proximo a entrar nao pode ser fundido no lugar dele.
-			Avisar(pl, $"{p.Nome} nao esta mais por aqui.");
+			Avisar(pl, $"{p.Visto} nao esta mais por aqui.");
 			return;
 		}
 
 		if (!aceitou)
 		{
 			_confirmacoesDeAbsorcao.Remove(pl.Id);
-			Avisar(pl, $"voce recusa a fusao com {quem.Name}.");
-			Avisar(quem, $"{pl.Name} recusou a fusao.");
+			Avisar(pl, $"voce recusa a fusao com {p.Visto}.");   // (2026-12-24, o pedido 484) os nomes do convite, dos dois lados
+			Avisar(quem, $"{NomeNoConvite(quem, pl)} recusou a fusao.");
 			return;
 		}
 
@@ -720,9 +725,17 @@ public sealed partial class GameServer
 
 		if (r != RecusaDeFusao.Pode)
 		{
-			string porque = PorQueNaoFunde(r, p.Tipo, quem, pl, agora);
+			string dele = NomeNoConvite(quem, pl), porque = PorQueNaoFunde(r, p.Tipo, quem, pl, agora, dele);   // (2026-12-24, o pedido 484)
 			Avisar(pl, porque);
-			Avisar(quem, $"a fusao com {pl.Name} nao fechou: {porque}");
+			Avisar(quem, $"a fusao com {dele} nao fechou: {porque}");
+			return;
+		}
+
+		// (2026-12-24, o pedido 483) e o Neo Tuffle que entrou num corpo entre o convite e o "sim"
+		if (p.Tipo == TipoDeFusao.Namek && PorQueOCorpoEmprestadoNaoFunde(pl, quem) is { Length: > 0 } emprestado)
+		{
+			Avisar(pl, emprestado);
+			Avisar(quem, PorQueOCorpoEmprestadoNaoFunde(quem, pl));
 			return;
 		}
 
@@ -731,7 +744,7 @@ public sealed partial class GameServer
 		if (p.Tipo != TipoDeFusao.Namek && PorQueOPresoNaoFunde(pl, quem) is { Length: > 0 } prisao)
 		{
 			Avisar(pl, prisao);
-			Avisar(quem, $"a fusao com {pl.Name} nao fechou: {PorQueOPresoNaoFunde(quem, pl)}");
+			Avisar(quem, $"a fusao com {pl.NomeVisto} nao fechou: {PorQueOPresoNaoFunde(quem, pl)}");
 			return;
 		}
 
@@ -739,8 +752,8 @@ public sealed partial class GameServer
 		// senao um par valeria duas fusoes. Ver `ConviteDosBrincosSemOsBrincos`.
 		if (ConviteDosBrincosSemOsBrincos(p, quem))
 		{
-			Avisar(pl, $"{quem.Name} não está mais com os brincos Potara: a fusão não fecha.");
-			Avisar(quem, $"a fusão com {pl.Name} não fechou: os brincos Potara não estão mais com você.");
+			Avisar(pl, $"{quem.NomeVisto} não está mais com os brincos Potara: a fusão não fecha.");
+			Avisar(quem, $"a fusão com {pl.NomeVisto} não fechou: os brincos Potara não estão mais com você.");
 			return;
 		}
 
@@ -810,7 +823,7 @@ public sealed partial class GameServer
 		{
 			_pedidosDeFusao.Remove(pl.Id);
 			_confirmacoesDeAbsorcao.Remove(pl.Id);
-			Avisar(pl, $"o convite de {p.Nome} ja tinha passado.");
+			Avisar(pl, $"o convite de {p.Visto} ja tinha passado.");
 			return;
 		}
 
@@ -827,9 +840,9 @@ public sealed partial class GameServer
 			// a linha sai sem ele: aqui nao ha crescimento nem limiar pra dizer em porcentagem -- e nome, raca e
 			// idade ja dizem QUEM esta sendo apagado, que e o que este aviso existe pra dizer.
 			string poderDele = Jandirus.Core.Stats.PoderNaFrase.EmNumero(ScouterMostra(pl, pl, pl.Ficha.BP)) ? $", poder {pl.Ficha.BP:N0}" : "";
-			Avisar(pl, $"PARE E LEIA. Aceitar isto APAGA {pl.Name} -- {Jandirus.Core.Races.NomeDaRaca.Bonito(pl.Race)}, {pl.Idade} anos"
-					 + $"{poderDele} -- para sempre. Ele nao vira passageiro, nao volta "
-					 + $"depois e nao pode ser revivido: ele deixa de existir, e {p.Nome} fica com o "
+			Avisar(pl, $"PARE E LEIA. Aceitar isto APAGA {pl.Name} -- {Jandirus.Core.Races.NomeDaRaca.Bonito(pl.Race)}, "
+					 + $"{Jandirus.Core.Races.Envelhecimento.Anos(pl.Idade)}{poderDele} -- para sempre. Ele nao vira passageiro, nao volta "
+					 + $"depois e nao pode ser revivido: ele deixa de existir, e {p.Visto} fica com o "
 					 + "poder dele. A sua CONTA continua sua, e voce podera criar outro personagem no "
 					 + $"lugar. Se e isso mesmo que voce quer, confirme DE NOVO em "
 					 + $"{AbsorcaoNamekuseijin.SegundosEntreAsConfirmacoes:0} segundos.");
@@ -880,9 +893,9 @@ public sealed partial class GameServer
 		NovaLetraDaDanca(d, a);
 		NovaLetraDaDanca(d, b);
 
-		Avisar(a, $"DANCA DA FUSAO com {b.Name}! Acerte as {Fusao.LetrasDaDanca} letras -- "
+		Avisar(a, $"DANCA DA FUSAO com {b.NomeVisto}! Acerte as {Fusao.LetrasDaDanca} letras -- "
 				+ "se qualquer um dos dois errar, a fusao sai estragada.");
-		Avisar(b, $"DANCA DA FUSAO com {a.Name}! Acerte as {Fusao.LetrasDaDanca} letras -- "
+		Avisar(b, $"DANCA DA FUSAO com {a.NomeVisto}! Acerte as {Fusao.LetrasDaDanca} letras -- "
 				+ "se qualquer um dos dois errar, a fusao sai estragada.");
 		GD.Print($"[server] DANCA DA FUSAO: {a.Name} x {b.Name}");
 	}
@@ -1585,6 +1598,13 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>
+	/// (2026-12-24, o pedido 483) Os que faltam no corpo DE VERDADE: quem funde dentro da mente luta num corpo que nao vale nada la fora, e o braco
+	/// perdido no sonho era arrancado de verdade quando a fusao acabava.
+	/// </summary>
+	private static List<string> MembrosQueFaltamDeVerdade(ServerPlayer p) =>
+		MembrosQueFaltamEm(p.BonecoLargado is { } b && TemCorpoProprio(b, p) ? b : p);
+
+	/// <summary>
 	/// `fusion_fresh_body()` (`Fusion.dm:36-39`): **a fusao e uma pessoa nova** -- todo membro volta e
 	/// a vida vai ao maximo.
 	///
@@ -1723,17 +1743,18 @@ public sealed partial class GameServer
 	private Jandirus.Core.Appearance.Appearance AparenciaDaFusao(
 		ServerPlayer dono, ServerPlayer passageiro, TipoDeFusao tipo)
 	{
-		Jandirus.Core.Appearance.Appearance ap = dono.Visual.Copiar();
+		// (2026-12-23, o pedido 482) a cara do CORPO de cada um: o Neo Tuffle dentro de outro funde com a do hospede, que e a da raca desenhada
+		Jandirus.Core.Appearance.Appearance doDono = VisualDoCorpo(dono), ap = doDono.Copiar();
 
-		ap.Cabelo = Fusao.CabeloDaFusao(dono.Visual.Cabelo, passageiro.Visual.Cabelo);
+		ap.Cabelo = Fusao.CabeloDaFusao(doDono.Cabelo, VisualDoCorpo(passageiro).Cabelo);
 
 		// A COR DO CABELO SAI JUNTO COM O PENTEADO, e so quando ele muda. O Vegito e um cabelo de
 		// Saiyajin -- preto, com os realces desenhados --, e a tinta que estava armada pro penteado
 		// anterior (o loiro de um Humano, por exemplo) cairia SOMADA em cima dele. Quando o penteado
 		// continua sendo o de quem convidou, a cor dele continua tambem: e o mesmo cabelo.
-		if (!string.Equals(ap.Cabelo, dono.Visual.Cabelo, StringComparison.Ordinal)) ap.CorCabelo = null;
+		if (!string.Equals(ap.Cabelo, doDono.Cabelo, StringComparison.Ordinal)) ap.CorCabelo = null;
 
-		ap.Roupa = Fusao.RoupaDaFusao(tipo, dono.Visual.Roupa, CaminhoDaPecaDeFusao(_visual, Fusao.PecaDe(tipo)));
+		ap.Roupa = Fusao.RoupaDaFusao(tipo, doDono.Roupa, CaminhoDaPecaDeFusao(_visual, Fusao.PecaDe(tipo)));
 		return ap;
 	}
 
@@ -1748,6 +1769,8 @@ public sealed partial class GameServer
 	{
 		f.Dono.LookDeFusao = AparenciaDaFusao(f.Dono, f.Passageiro, f.Tipo);
 		f.Dono.NomeDeFusao = f.NomeDaFusao;
+		(f.Dono.NomeDaCarona, f.Passageiro.NomeDaCarona) = ("", f.NomeDaFusao);   // (2026-12-24, o pedido 484) e a cada troca de volante
+		f.Dono.CaiuFundido = default;   // ...e a graca de quem caiu fundido neste tique era da outra fusao
 		TrocarAparencias(f.Dono);   // o nome, a roupa, o cabelo e o bit da fusao viajam no `PeerLook`
 	}
 
@@ -1763,6 +1786,8 @@ public sealed partial class GameServer
 	{
 		p.LookDeFusao = null;
 		p.NomeDeFusao = "";
+		// (2026-12-23, o pedido 482) e o corpo que ele deixou no chao, quando a fusao acaba com ele fora
+		if (p.BonecoLargado is { LookDeFusao: not null } fora) { DespirADeFusao(fora); ReapresentarAparencia(fora); }
 	}
 
 	/// <summary>
@@ -1787,6 +1812,8 @@ public sealed partial class GameServer
 		// que morrem no caminho nao custam o par). Ver `GastarOsBrincosNaFusao`.
 		if (tipo == TipoDeFusao.Potara) GastarOsBrincosNaFusao(dono);
 
+		// (2026-12-24, o pedido 483) o plano B da volta e o lugar do CORPO dele: dois em transe tambem se fundem, e a mente nao e lugar de voltar
+		(ZoneKey Zona, Vec2 Pos) corpoDoPassageiro = OndeEstaOCorpo(passageiro) ?? (SpawnZone, SpawnPos);
 		var f = new FusaoAtiva
 		{
 			Dono = dono,
@@ -1794,8 +1821,8 @@ public sealed partial class GameServer
 			Tipo = tipo,
 			Estragada = estragada,
 			EnergiaMax = Fusao.EnergiaMaxima(tipo),
-			ZonaDoPassageiro = passageiro.Zone,
-			PosDoPassageiro = passageiro.Pos,
+			ZonaDoPassageiro = corpoDoPassageiro.Zona,
+			PosDoPassageiro = corpoDoPassageiro.Pos,
 			UltimoDreno = NowMs(),
 			StatsDoDono = StatsDe(dono.Ficha),
 		};
@@ -1861,7 +1888,7 @@ public sealed partial class GameServer
 		// -- e nao encostava em membro nenhum. Quem fundisse sem um braco via a fusao nascer sem o
 		// braco, num sistema que ja desenha membro arrancado no sprite.
 		// =========================================================================================================
-		f.MembrosQueFaltavam = MembrosQueFaltamEm(dono);
+		f.MembrosQueFaltavam = MembrosQueFaltamDeVerdade(dono);
 		CorpoNovoDaFusao(dono);
 
 		// ============================ E O QUE **NAO** ATRAVESSA JUNTO: a Respiracao no Vacuo ============================
@@ -1880,7 +1907,10 @@ public sealed partial class GameServer
 		// ==========================================================================================================
 
 		// ---- 4. O NOME ----
-		f.NomeDaFusao = Fusao.NomeDaFusao(tipo, dono.Name, passageiro.Name);
+		// (2026-12-24, o pedido 484) dos nomes que o mundo VIA: quem se funde num corpo tomado, ou disfarcado, punha metade do nome de verdade no
+		// da fusao. E guardados aqui, porque depois do `VestirAFusao` os dois ja se chamam como ela.
+		(string nomeDoDono, string nomeDoOutro) = (dono.NomeVisto, passageiro.NomeVisto);
+		f.NomeDaFusao = Fusao.NomeDaFusao(tipo, nomeDoDono, nomeDoOutro);
 
 		_fusoes.Add(f);
 		_fundidos[dono.Id] = f;
@@ -1908,11 +1938,11 @@ public sealed partial class GameServer
 
 		string comoFoi = estragada ? " -- e o resultado e uma piada de mau gosto" : "";
 		foreach (ServerPlayer o in ZoneList(dono.Zone.Hash))
-			Avisar(o, $"{dono.Name} e {passageiro.Name} se fundem em {f.NomeDaFusao}{comoFoi}!");
+			Avisar(o, $"{nomeDoDono} e {nomeDoOutro} se fundem em {f.NomeDaFusao}{comoFoi}!");
 		// (2026-11-01, o pedido 211) ...e o planeta fica sabendo por que esta fusao bate mais forte.
 		if (rivais)
 			foreach (ServerPlayer o in ZoneList(dono.Zone.Hash))
-				Avisar(o, $"a rivalidade entre {dono.Name} e {passageiro.Name} deixa {f.NomeDaFusao} {(Fusao.BonusDosRivais - 1) * 100:0}% mais forte!");
+				Avisar(o, $"a rivalidade entre {nomeDoDono} e {nomeDoOutro} deixa {f.NomeDaFusao} {(Fusao.BonusDosRivais - 1) * 100:0}% mais forte!");
 
 		Avisar(dono, estragada
 			? $"voce e {f.NomeDaFusao}. A fusao saiu errada: voce esta mais fraco que qualquer um dos "
@@ -1927,7 +1957,7 @@ public sealed partial class GameServer
 		// personagem acabou. Ramo morto se deleta.
 		//
 		// O que sobra e verdade pros dois tipos que passam por aqui: a Danca e a Potara acabam.
-		Avisar(passageiro, $"voce se dissolve em {f.NomeDaFusao}. Quem dirige e {dono.Name}; "
+		Avisar(passageiro, $"voce se dissolve em {f.NomeDaFusao}. Quem dirige e {nomeDoDono}; "
 						 + "voce volta quando a fusao acabar.");
 
 		GD.Print($"[server] FUSAO {tipo}{(estragada ? " ESTRAGADA" : "")}: {dono.Name} + {passageiro.Name} "
@@ -2027,6 +2057,7 @@ public sealed partial class GameServer
 		long agora = NowMs();
 
 		ServerPlayer dono = f.Dono, passageiro = f.Passageiro;
+		dono.NomeDaCarona = passageiro.NomeDaCarona = "";
 		bool donoNoMundo = _players.ContainsKey(dono.Id);
 		bool passageiroNoMundo = _players.ContainsKey(passageiro.Id);
 
@@ -2045,6 +2076,7 @@ public sealed partial class GameServer
 			// `fresh_body` poe `health = maxhealth` e nada a devolve), e isso e coerente -- o que a
 			// fusao empresta e o corpo novo, e o que ela cobra de volta e a amputacao.
 			RedeceparOsMembrosQueFaltavam(dono, f.MembrosQueFaltavam);
+			TirarAFusaoDoCorpoLargado(dono, f);
 
 			CobrarARecargaDeFusao(dono, agora);
 
@@ -2071,15 +2103,87 @@ public sealed partial class GameServer
 			//
 			// A `ZonaDoPassageiro` continua guardada porque ela e o PLANO B: com o dono fora do mundo
 			// (ele deslogou, ele morreu e sumiu), o passageiro nao tem ao lado de quem nascer.
+			//
+			// (2026-12-24, o pedido 483) AO LADO DO CORPO dele, e nao de onde a atencao dele esta: com quem controlava em transe ou no leme,
+			// o passageiro nascia dentro da mente do outro, ou no espaco, do lado de fora da nave.
 			// ==================================================================================================
-			ZoneKey volta = donoNoMundo ? dono.Zone : f.ZonaDoPassageiro;
-			Vec2 pos = donoNoMundo ? dono.Pos : f.PosDoPassageiro;
-			MoveToZone(passageiro.Id, volta, pos);
+			// E so sai do bolso quem ainda esta nele: o que a chave do torneio, uma pena ou a morte ja levou fica onde esta (ver o `TickDaFusao`).
+			if (NoBolsoDaFusao(passageiro))
+			{
+				if (OndeOPassageiroReaparece(f, donoNoMundo) is { } volta) MoveToZone(passageiro.Id, volta.Zona, volta.Pos);
+				else MandarProBerco(passageiro);
+			}
 			MandarFicha(passageiro);
 			Avisar(passageiro, $"voce volta a ter corpo proprio ({motivo}).");
 		}
 
 		GD.Print($"[server] FUSAO desfeita ({f.NomeDaFusao}): {motivo}");
+	}
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) A FUSAO ACABA NO CORPO QUE FICOU LA FORA TAMBEM: o de quem controla em transe tem ficha e membros proprios,
+	/// copiados com ela de pe, e e dele que a volta da mente copia os membros (`RestaurarDaMente`) -- o que faltava antes de fundir voltava de
+	/// graca, e o corpo parado seguia com o poder da fusao. A foto e a reserva de quando ele some. O do leme divide o do dono: nada a fazer.
+	/// </summary>
+	private static void TirarAFusaoDoCorpoLargado(ServerPlayer dono, FusaoAtiva f)
+	{
+		if (dono.FotoDaMente is { } foto)
+			foreach (string nome in f.MembrosQueFaltavam) foto.Membros[nome] = (0, true);
+		if (dono.BonecoLargado is not { } b || !TemCorpoProprio(b, dono)) return;
+		b.Ficha.FuseBuff = dono.Ficha.FuseBuff;
+		PorStats(b.Ficha, StatsDe(dono.Ficha));
+		RedeceparOsMembrosQueFaltavam(b, f.MembrosQueFaltavam);
+		b.Ficha.Statify();
+		b.Ficha.PowerLevel();
+	}
+
+	/// <summary>(2026-12-24, o pedido 483) O passageiro ainda esta guardado -- no bolso, ou na mente em que mergulhou de la?</summary>
+	private static bool NoBolsoDaFusao(ServerPlayer passageiro) => EhOSelo(passageiro.Zone) || NaMente(passageiro);
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) UM LUGAR QUE PRENDE UMA PESSOA SO: o selo, o interior de um Majin e a arena do Babidi. A volta de la esta marcada em
+	/// quem foi preso, e nao no lugar -- quem aparecesse la no lugar dele nunca mais sairia.
+	/// </summary>
+	private static bool PrisaoDeUmSo(ZoneKey z) => EhOSelo(z) || InteriorDoMajin.EhOInterior(z) || Jandirus.Core.World.Arenas422.Eh(z);
+
+	/// <summary>(2026-12-24, o pedido 483) Este corpo e prisioneiro desta prisao? Quem e fica nela; quem so foi levado junto sai.</summary>
+	private bool PresoNela(ServerPlayer ele, ZoneKey prisao) =>
+		EhOSelo(prisao) ? ele.Selo.Preso
+		: InteriorDoMajin.EhOInterior(prisao) ? AbsorvidosPor(InteriorDoMajin.Anfitriao(prisao)).Any(r => r.Quem == ele.Id)
+		: ele.VoltaDaNave422 != null;
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) DA PRA ELE FICAR ALI? O planeta (o da caverna e o do Lookout tambem) e a nave do interior ainda existem, ele respira se
+	/// for o vacuo e, numa prisao de um so, e prisioneiro dela. A pergunta e de quem volta a ter corpo sem escolher o lugar: o passageiro da fusao e o
+	/// hospede do Neo Tuffle.
+	/// </summary>
+	private bool DaPraFicar(ServerPlayer ele, ZoneKey z, Vec2 pos) =>
+		!ZonaMorta(z) && (SubZonas.PlanetaMae(z, pos) is not { } mae || !ZonaMorta(mae)) && (!Espaco.EhEspaco(z) || RespiraNoVacuo(ele))
+		&& (!PrisaoDeUmSo(z) || PresoNela(ele, z)) && (!Jandirus.Core.Tech.NaveGrande.EhInterior(z, out int nave) || _naves.Any(n => n.Id == nave));
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) ONDE O PASSAGEIRO REAPARECE: ao lado do CORPO de quem controlava (<see cref="OndeEstaOCorpo"/>) ou, com ele preso, por
+	/// onde ele sairia (<see cref="ForaDaPrisao"/>). Sem ele no mundo, ou se ali nao da pra ficar, de onde o passageiro saiu ao fundir. Nulo = o berco.
+	/// </summary>
+	private (ZoneKey Zona, Vec2 Pos)? OndeOPassageiroReaparece(FusaoAtiva f, bool donoNoMundo)
+	{
+		(ServerPlayer dono, ServerPlayer ele) = (f.Dono, f.Passageiro);
+		if (donoNoMundo && OndeEstaOCorpo(dono) is { } ali && ForaDaPrisao(dono, ele, ali) is { } la && DaPraFicar(ele, la.Zona, la.Pos)) return la;
+		return DaPraFicar(ele, f.ZonaDoPassageiro, f.PosDoPassageiro) ? (f.ZonaDoPassageiro, f.PosDoPassageiro) : null;
+	}
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) POR ONDE SAI DE UMA PRISAO DE UM SO quem estava DENTRO de quem foi preso (o passageiro da fusao, o hospede do Neo
+	/// Tuffle): pela volta marcada no preso, ou fica, se tambem for prisioneiro (<see cref="PresoNela"/>). Num Majin o passageiro da fusao nunca e: o
+	/// registro dele acaba quando ele vai pro bolso. Fora de prisao, o proprio lugar. Nulo = o preso nao tem volta marcada.
+	/// </summary>
+	private (ZoneKey Zona, Vec2 Pos)? ForaDaPrisao(ServerPlayer preso, ServerPlayer ele, (ZoneKey Zona, Vec2 Pos) ali)
+	{
+		if (!PrisaoDeUmSo(ali.Zona) || PresoNela(ele, ali.Zona)) return ali;
+		if (EhOSelo(ali.Zona))
+			return preso.Selo.ZonaDeVolta is { Name.Length: > 0 } volta ? (volta, new Vec2(preso.Selo.VoltaX, preso.Selo.VoltaY)) : null;
+		if (InteriorDoMajin.EhOInterior(ali.Zona)) return OndeOMajinCospe(_players.GetValueOrDefault(InteriorDoMajin.Anfitriao(ali.Zona)));
+		return (SpawnZone, preso.VoltaDaNave422 ?? SpawnPos);
 	}
 
 	/// <summary>A fusao deste corpo, se houver. Serve pro nocaute, pra morte e pro logout.</summary>
@@ -2118,7 +2222,11 @@ public sealed partial class GameServer
 		// **A regra do DM continua valendo, e mais forte**: o nocaute nao desfaz a Namekuseijin porque
 		// nao ha o que desfazer. O poder ja e do personagem.
 		// ==============================================================================================================
-		if (FusaoDe(pl.Id) is not { } f) return;
+		// (2026-12-24, o pedido 483) O corpo que cai pode ser o que ele LARGOU (em transe, no leme), e a fusao esta no id de quem o largou: sem isto
+		// quem controlava caia la fora e acordava no chao ainda fundido.
+		if (FusaoDe(pl.DonoDoCorpoLargado != 0 ? pl.DonoDoCorpoLargado : pl.Id) is not { } f) return;
+		// (2026-12-24, o pedido 484) a frase do golpe sai DEPOIS desta queda, e ela derrubou a fusao -- ver `ServerPlayer.NomeVisto`
+		pl.CaiuFundido = f.Dono.CaiuFundido = (f.Dono.NomeNaTela, TiqueDeAgora);
 		Separar(f, motivo);
 	}
 
@@ -2152,6 +2260,22 @@ public sealed partial class GameServer
 			Avisar(pl, "seu outro lado nao esta disponivel pra assumir.");
 			return;
 		}
+
+		// (2026-12-24, o pedido 483) OS DOIS NO PROPRIO CORPO ANTES DA TROCA: quem entregava o volante em transe ou no leme punha o outro dentro
+		// da mente dele, ou no espaco, e recebia de volta o membro que faltava. No meio de uma luta na mente nao se acorda (o pedido 124c).
+		if (LutandoNaMente(pl)) { Avisar(pl, "a luta na mente so acaba quando um dos dois cai -- nao da pra acordar no meio dela."); return; }
+		if (LutandoNaMente(novo)) { Avisar(pl, "seu outro lado está lutando na mente dele: espere a luta acabar pra passar o controle."); return; }
+		// ...nem numa prisao de um so: quem assumisse la dentro nao teria a volta marcada. Nem no vacuo, com quem nao respira nele: assumir era sufocar.
+		ZoneKey aqui = OndeEstaOCorpo(pl)?.Zona ?? pl.Zone;
+		if (PrisaoDeUmSo(aqui)) { Avisar(pl, "aqui dentro o controle não troca de mãos."); return; }
+		if (Espaco.EhEspaco(aqui) && !RespiraNoVacuo(novo)) { Avisar(pl, "seu outro lado não respira no espaço: pouse antes de passar o controle."); return; }
+		// ...nem fora do alem pra um morto, que assumia deitado, e a fusao acabava no segundo seguinte com a espera cobrada dos dois.
+		if (novo.Ficha.dead && !novo.MortoDePe && !Jandirus.Core.World.Alem.EhOAlem(aqui))
+		{ Avisar(pl, "seu outro lado está morto: fora do Outro Mundo ele não assume o controle."); return; }
+		foreach (ServerPlayer p in new[] { pl, novo })
+			if (p.BonecoLargado != null) VoltarDeOndeEstiver(p, "voce volta pro proprio corpo.");
+		// o corpo dele tinha caido la fora: ja separou, ou ele nao entrega nada (o morto de pe do Outro Mundo entrega: so o cadaver conta como caido)
+		if (FusaoDe(pl.Id) != f || pl.Ficha.KO || CaidoPelaMorte(pl)) return;
 
 		// A BASE DA FUSAO, RECONSTITUIDA a partir do que foi aplicado -- e nao recalculada dos BPs de
 		// agora. Ver o cabecalho da `FusaoAtiva`.
@@ -2211,8 +2335,8 @@ public sealed partial class GameServer
 		CorpoNovoDaFusao(novo);
 
 		// ---- os corpos trocam de lugar: o novo dono sai do selo e o antigo entra ----
-		f.ZonaDoPassageiro = ondeEstavaOCorpo;
-		f.PosDoPassageiro = posDoCorpo;
+		// (2026-12-24, o pedido 483) quem larga o volante no vacuo sem respirar nele guarda a volta de antes: o plano B dele nao pode ser sufocar
+		if (DaPraFicar(antigo, ondeEstavaOCorpo, posDoCorpo)) (f.ZonaDoPassageiro, f.PosDoPassageiro) = (ondeEstavaOCorpo, posDoCorpo);
 		MoveToZone(novo.Id, ondeEstavaOCorpo, posDoCorpo);
 		MoveToZone(antigo.Id, ZonaDoSelo(novo.Id), PosDoSelo);
 
@@ -2356,7 +2480,7 @@ public sealed partial class GameServer
 				if (agora <= p.Ate && !morreu) continue;
 
 				_pedidosDeFusao.Remove(id);
-				if (quem != null && !morreu) Avisar(quem, $"o convite de fusao de {p.Nome} expirou.");
+				if (quem != null && !morreu) Avisar(quem, $"o convite de fusao de {p.Visto} expirou.");
 				if (_players.GetValueOrDefault(p.DeQuem) is { } convidou && convidou.Name == p.Nome)
 					Avisar(convidou, morreu
 						? "seu convite de fusao se perdeu."
@@ -2398,6 +2522,13 @@ public sealed partial class GameServer
 			{ Separar(f, "um dos dois deixou o mundo"); continue; }
 
 			if (CaidoPelaMorte(f.Dono)) { Separar(f, "o corpo fundido caiu de vez"); continue; }
+
+			// (2026-12-24, o pedido 483) CAIR SEPARA, seja qual for a queda: a gravidade, o sangue e o sol derrubam sem algoz, e nao passam pelo funil da
+			// derrota que chama o `FusaoAoCair`. Quem cai DENTRO da mente nao caiu.
+			if (f.Dono.Ficha.KO && !NaMente(f.Dono)) { Separar(f, "o corpo fundido caiu"); continue; }
+
+			// ...e o passageiro que algo de fora tirou do bolso (a chave do torneio, uma pena, a morte) ja anda no mundo com corpo proprio: acabou.
+			if (!NoBolsoDaFusao(f.Passageiro)) { Separar(f, "um dos dois foi levado"); continue; }
 
 			// ============================ E O PULO DA PERMANENTE TAMBEM SAIU ============================
 			// Havia um `if (f.EnergiaMax <= 0) { f.UltimoDreno = agora; continue; }` aqui, com o

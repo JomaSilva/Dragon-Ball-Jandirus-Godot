@@ -79,6 +79,16 @@ public partial class RoboDaRoupaDeitada : Node
 			Conferir(emPeInjetado.Count > 0 && emPeInjetado.Any(p => p.StartsWith("ClothesSaiyanSuit ", StringComparison.Ordinal)),
 					 "(defeito injetado) ...e o catalogo acha a armadura e as outras em pe. A prova 2 sabe reprovar",
 					 $"{emPeInjetado.Count} em pe: {string.Join(", ", emPeInjetado.Take(6))}");
+			CharacterVisual.RoupaEmPeNoChaoDeTeste = false;
+
+			_corpoNovo = true;
+			(semNoChao, comNoChao, _, _) = APecaDoPedido(cat);
+			Conferir(semNoChao is { Visivel: true, Deitada: true } && comNoChao is { Visivel: true, Deitada: true },
+					 "no corpo novo as duas Saiyan Suit deitam com ele", $"{semNoChao} / {comNoChao}");
+			(emPe, somem, deitadas, naoVestiu) = OCatalogo(cat);
+			Conferir(emPe.Count == 0 && naoVestiu == 0 && somem == 0 && deitadas == cat.Roupas.Count,
+					 $"no corpo novo as {cat.Roupas.Count} roupas do catalogo deitam, e nenhuma some",
+					 $"em pe: {string.Join(", ", emPe.Take(8))}; {deitadas} deitam, {somem} somem, {naoVestiu} nao vestiram");
 		}
 		catch (Exception e)
 		{
@@ -97,11 +107,21 @@ public partial class RoboDaRoupaDeitada : Node
 
 	private void Sair() => GetTree().Quit(_falhou == 0 ? 0 : 1);
 
-	/// <summary>Um corpo de verdade (Saiyajin, homem) vestido com estas pecas pelo `Vestir` de producao.</summary>
+	// (2026-12-23, o pedido 481) O corpo novo tem o desenho deitado de toda roupa. A regra de sumir continua viva nos corpos que o dono mandou
+	// manter, e e num deles (o Janemba gordo) que ela se mede.
+	private bool _corpoNovo;
+
+	/// <summary>Um corpo de verdade vestido com estas pecas pelo `Vestir` de producao: o Saiyajin da folha nova, ou o que conserva a arte antiga.</summary>
 	private CharacterVisual Vestido(VisualCatalog cat, params string[] pecas)
 	{
 		var corpo = new CharacterVisual { Name = "Vestido" };
 		AddChild(corpo);
+		if (!_corpoNovo)
+		{
+			int gordo = cat.CorposDe("Demon").Para("Male").FindIndex(s => s.EndsWith("DemonForm1.tres", StringComparison.Ordinal));
+			corpo.Vestir(cat, new Appearance { Cabelo = "Bald", Corpo = gordo, Roupa = [.. pecas.Select(p => new PecaDeRoupa(p))] }, "Demon", "Male");
+			return corpo;
+		}
 		corpo.Vestir(cat, new Appearance { Cabelo = "Goku", Roupa = [.. pecas.Select(p => new PecaDeRoupa(p))] }, "Saiyan", "Male");
 		return corpo;
 	}

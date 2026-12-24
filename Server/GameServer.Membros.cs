@@ -174,7 +174,7 @@ public sealed partial class GameServer
 
 		Avisar(d, DebuffsDeMembro.FraseDaPerda(raiz, DebuffsDeMembro.De(d.Combate.Corpo)));
 
-		string alheia = DebuffsDeMembro.FraseDaPerdaAlheia(d.Name, raiz);
+		string alheia = DebuffsDeMembro.FraseDaPerdaAlheia(NomeVisivel(d), raiz);
 		bool aTodos = EhJogador(d) || d.Papel is { EhChefe: true };
 		foreach (ServerPlayer o in ZoneList(d.Zone.Hash))
 			if (o != d && (aTodos || o.AlvoId == d.Id) && (o.Pos - d.Pos).LengthSquared <= RaioDaVista * RaioDaVista) Avisar(o, alheia);

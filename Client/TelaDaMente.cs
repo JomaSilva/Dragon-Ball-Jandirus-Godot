@@ -229,8 +229,7 @@ public partial class TelaDaMente : CanvasLayer
 				RelogioDoMundo = true,
 			};
 			moldura.AddChild(boneco);
-			boneco.Vestir(cat, ap, raca, genero);
-			boneco.SetMotion(Jandirus.Core.World.Facing.South, false);
+			boneco.VestirQuandoDer(cat, ap, raca, genero, () => boneco.SetMotion(Jandirus.Core.World.Facing.South, false));   // (2026-12-23, o pedido 481)
 		}
 		else
 		{

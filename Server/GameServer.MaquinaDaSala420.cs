@@ -72,7 +72,7 @@ public sealed partial class GameServer
 		g.DaSala420 = true;
 		g.Grav = 0;
 		g.Pedida = valor;
-		g.PedidaPor = p.Name;
+		g.PedidaPor = p.NomeVisto;
 		g.MudaEm = NowMs() + (long)(CampoDeGravidade.SegundosAteMudar * 1000);
 		_salasLigadas420[s] = (p, campo);
 		LerOsCampos();

@@ -519,7 +519,7 @@ public partial class GameServer
 			// (2026-10-18) e o Majin tem de ser inimigo aos olhos de quem assiste: o amigo que absorve outro amigo nao enfurece (`LutoNaVizinhanca`, (4))
 			if (!RaivaSoPelaVitimaDeTeste && !o.Social.AlgozEhInimigo(majin.Assinatura)) continue;
 
-			if (AmigoAbatido(o, vitima.Name, NivelDeRaiva.Extrema)) AnunciarRaiva(o, extrema: true);
+			if (AmigoAbatido(o, vitima.NomeVisto, NivelDeRaiva.Extrema)) AnunciarRaiva(o, extrema: true);
 		}
 	}
 
@@ -552,13 +552,13 @@ public partial class GameServer
 			// A RACA E O GENERO SAO DO DESENHO: o indice de corpo da aparencia e relativo a lista deles (e
 			// por isso valem os do disfarce, quando ha um). A regra de corpo -- a regeneracao -- e reescrita
 			// logo abaixo.
-			Race = majin.Disfarce?.Raca ?? majin.Race,
+			Race = DisfarceDe(majin)?.Raca ?? majin.Race,
 			Class = majin.Class,
 			// A CARA QUE O MUNDO VE, SEM A ROUPA -- `guard.icon = icon` (`:359`, o icone VIVO do Majin) mais
 			// o cabelo e os olhos (`:362-365`). As roupas la sao overlays a parte e NAO sao copiadas: a
 			// imagem nao veste nem a roupa dele, nem a da ultima refeicao. A lista e esvaziada logo abaixo.
 			Visual = VisualVisivel(majin).Copiar(),
-			Genero = majin.Disfarce?.Genero ?? majin.Genero,
+			Genero = DisfarceDe(majin)?.Genero ?? majin.Genero,   // (2026-12-23, o pedido 482) tambem na posse
 			Planeta = majin.Planeta,
 			Idade = majin.Idade,
 			LastInputMs = NowMs(),
@@ -577,6 +577,7 @@ public partial class GameServer
 		// ficha de raca vazia (auge 100 pela tabela) e, herdando o numero cru, ganharia cabelo branco e o peso do lifespan: no maximo o auge
 		f.Idade = Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(f.Race, dele.Idade);
 		g.Idade = (int)f.Idade;
+		f.tamanhoNosMods = TamanhoNaTela(majin);   // (2026-12-23, o pedido 482) so o desenho: os `*Mod` dela sao os de fabrica, sem ajuste
 		f.BP = AbsorcaoMajin.BpDoGuardiao(dele.expressedBP);
 		f.physoff = dele.physoff; f.physdef = dele.physdef; f.technique = dele.technique;
 		f.kioff = dele.kioff; f.kidef = dele.kidef; f.kiskill = dele.kiskill; f.speed = dele.speed;
@@ -799,7 +800,8 @@ public partial class GameServer
 	private (ZoneKey Zona, Vec2 Pos) OndeOMajinCospe(ServerPlayer? majin)
 	{
 		ServerPlayer? corpo = majin?.BonecoLargado ?? majin;
-		if (corpo != null && !DentroDeUmMajin(corpo) && !NaMente(corpo))
+		// (2026-12-24, o pedido 483) Nem no selo, no bolso de uma fusao ou na arena do Babidi: preso la e o Majin, e quem fosse cuspido ali nunca mais saia.
+		if (corpo != null && !PrisaoDeUmSo(corpo.Zone) && !NaMente(corpo))
 		{
 			Vec2 aFrente = corpo.Pos + MeleeArea.Frente(corpo.Facing) * ZoneCollision.TileSize;
 			return (corpo.Zone, MapaDaZonaOuCatalogo(corpo.Zone)?.PontoLivrePerto(aFrente) ?? aFrente);

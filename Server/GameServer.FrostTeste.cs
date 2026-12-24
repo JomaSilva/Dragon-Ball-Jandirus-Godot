@@ -2,6 +2,9 @@ using Godot;
 using Jandirus.Core.Forms;
 using Jandirus.Core.Races;
 using LiteNetLib.Utils;
+using Jandirus.Net;
+using Aparencia466 = Jandirus.Core.Appearance.Appearance;
+using Rgb466 = Jandirus.Core.Appearance.Rgb;
 
 namespace Jandirus.Server;
 
@@ -33,6 +36,170 @@ namespace Jandirus.Server;
 public partial class GameServer
 {
 	private bool _frostDeTeste;
+
+	// (2026-12-20, o pedido 466) Da criacao ao login, passando pela troca de corpos e pelo mesmo comando que a tela envia.
+	private void MedirPaletasDoFrost466(ServerPlayer pl, Action<string, bool, string> Checa)
+	{
+		var folhas = FormasDeFrost.Catalogo;
+		int maximo = folhas.Max(PaletaFrost466.Canais);
+		Checa("F466.1. as 54 folhas tem de um a oito canais", folhas.Length == 54
+			&& folhas.All(nome => PaletaFrost466.Canais(nome) is >= 1 and <= 8), $"maximo {maximo}");
+		string modelo = folhas.First(nome => PaletaFrost466.Canais(nome) == maximo);
+		static Rgb466 Tinta(int i, int j) => new((byte)(35 * i), (byte)(31 * j), (byte)(7 * i + j));
+		var paleta = new Aparencia466 { FormasDeFrost = [.. Enumerable.Repeat(modelo, 7)] };
+		for (int i = 0; i < 7; i++)
+			for (int j = 0; j < maximo; j++) paleta.PintarFrost466(i, j, Tinta(i, j));
+
+		bool Inteira(Aparencia466? ap)
+		{
+			if (ap == null || !ap.FormasDeFrost.SequenceEqual(paleta.FormasDeFrost)) return false;
+			for (int i = 0; i < 7; i++)
+				for (int j = 0; j < maximo; j++)
+					if (!Equals(ap.CorFrost466(i, j), Tinta(i, j))) return false;
+			return true;
+		}
+
+		string pedido = Protocol.PaletaFrost466(paleta);
+		var recebida = Protocol.LerPaletaFrost466(pedido, paleta);
+		Checa("F466.2. sete copias do mesmo modelo com paletas independentes cabem no verbo", Inteira(recebida)
+			&& pedido.Length <= Protocol.MaxArgDeVerbo && Convert.FromBase64String(pedido).Length == 16 + 21 * maximo, $"{pedido.Length} letras");
+
+		var parcial = paleta.Copiar();
+		parcial.LimparFrost466(1);
+		parcial.PintarFrost466(2, 0, null);
+		parcial.PintarFrost466(3, 0, Rgb466.Branco);
+		parcial.PintarFrost466(7, 0, Rgb466.Branco);
+		parcial.PintarFrost466(0, maximo, Rgb466.Branco);
+		Checa("F466.3. limpar a previa nao muda o original, ausente difere de preto e branco", Inteira(paleta)
+			&& Equals(parcial.CorFrost466(0, 0), Rgb466.Preto) && Equals(parcial.CorFrost466(3, 0), Rgb466.Branco)
+			&& parcial.CorFrost466(1, maximo - 1) == null && parcial.CorFrost466(2, 0) == null
+			&& parcial.CorFrost466(7, 0) == null && parcial.CorFrost466(0, maximo) == null, "");
+
+		var comum = paleta.Copiar();
+		comum.TrocarFormasFrost466(FormasDeFrost.Sanear(FormasDeFrost.ClasseNormal, comum.FormasDeFrost));
+		var filho = comum.Copiar();
+		filho.TrocarFormasFrost466(FormasDeFrost.Sanear(FormasDeFrost.ClasseMutante, filho.FormasDeFrost));
+		Checa("F466.4. as cores dos degraus 5 a 7 acompanham os corpos se o nascimento mudar a classe",
+			Enumerable.Range(0, 3).All(i => Equals(comum.CorFrost466(i, 0), Tinta(i + 4, 0)) && Equals(filho.CorFrost466(i + 4, 0), Tinta(i + 4, 0)))
+			&& Enumerable.Range(0, 4).All(i => filho.CorFrost466(i, 0) == null), "");
+
+		var bio = new Aparencia466();
+		bio.PintarBio448(5, 7, Rgb466.Preto);
+		var serie = new NetDataWriter();
+		serie.PutAppearance(new Aparencia466 { CorJanemba2 = Rgb466.Branco });
+		serie.PutAppearance(parcial);
+		serie.PutAppearance(bio);
+		serie.PutAppearance(new Aparencia466 { FormasDeFrost = [.. comum.FormasDeFrost] });
+		serie.Put(466);
+		var leitor = new NetDataReader(serie.CopyData());
+		var demonio = leitor.GetAppearance();
+		var lido = leitor.GetAppearance();
+		var celula = leitor.GetAppearance();
+		var natural = leitor.GetAppearance();
+		Checa("F466.5. Janemba, Frost, Bio e um Frost sem tinta em sequencia", Equals(demonio.CorJanemba2, Rgb466.Branco)
+			&& Protocol.PaletaFrost466(lido) == Protocol.PaletaFrost466(parcial) && Equals(celula.CorBio448(5, 7), Rgb466.Preto)
+			&& !natural.TemTintasFrost466() && natural.FormasDeFrost.Count == 3 && leitor.GetInt() == 466 && leitor.AvailableBytes == 0, "");
+
+		var catalogo = _visual ?? throw new InvalidOperationException("visual.json");
+		catalogo.Sanear(lido, "Icer", pl.Genero);
+		bool aceitou = Protocol.PaletaFrost466(lido) == Protocol.PaletaFrost466(parcial);
+		catalogo.Sanear(lido, "Human", pl.Genero);
+		Checa("F466.6. a raca legada conserva a cor, outra raca perde a paleta", aceitou && !lido.TemTintasFrost466(), "");
+
+		var original = pl.Visual;
+		string classeAntes = pl.Class;
+		try
+		{
+			pl.Visual = new Aparencia466();
+			VestirDeFrost(pl, FormasDeFrost.ClasseMutante);
+			pl.Class = pl.Ficha.Class;
+			pl.Visual.FormasDeFrost = [.. paleta.FormasDeFrost];
+			pl.Forma.Entrar("frost3");
+			AplicarForma(pl);
+			string ativa = pl.Forma.Atual;
+			pl.Race = "Human";
+			Verbo(pl, "frost_cores", pedido);
+			bool bloqueou = !pl.Visual.TemTintasFrost466();
+			pl.Race = FormasDeFrost.Raca;
+			pl.LookDeFusao = pl.Visual.Copiar();
+			Verbo(pl, "frost_cores", pedido);
+			bloqueou &= !pl.Visual.TemTintasFrost466() && !pl.LookDeFusao.TemTintasFrost466();
+			pl.LookDeFusao = null;
+			pl.PossuidoPor = 466;
+			Verbo(pl, "frost_cores", pedido);
+			bloqueou &= !pl.Visual.TemTintasFrost466();
+			pl.PossuidoPor = 0;
+			pl.CenaSegundos = 1;
+			Verbo(pl, "frost_cores", pedido);
+			SemCena(pl);
+			Checa("F466.7. o comando recusa outra raca, fusao, posse e cena", bloqueou && !pl.Visual.TemTintasFrost466(), "");
+
+			// (2026-12-20, o pedido 466) Um filho com sangue Majin pode vestir a roupa de outro sobre o corpo dele.
+			pl.LookDoMajin = pl.Visual.Copiar();
+			Verbo(pl, "frost_cores", pedido);
+			Checa("F466.8. salvar as tintas preserva a forma ativa e todas as escolhas",
+				ativa == "frost3" && pl.Forma.Atual == ativa && Inteira(pl.Visual) && Inteira(pl.LookDoMajin), pl.Forma.Atual);
+			var fio = new NetDataReader(PacoteDeAparencia(pl).CopyData());
+			fio.GetByte();
+			fio.GetInt(); fio.GetString(Protocol.MaxNomeNoFio); fio.GetString(24); fio.GetString(8);
+			var visto = fio.GetAppearance();
+			fio.GetByte(); fio.GetByte(); fio.GetString(120); fio.GetByte();
+			Checa("F466.9. PeerLook envia a paleta sem deslocar os dados seguintes", Inteira(visto) && fio.AvailableBytes == 0, "");
+
+			var salvo = pl.Slot < 0 ? null : _store?.Carregar(pl.Conta)?.Slots[pl.Slot];
+			var logado = new ServerPlayer();
+			if (salvo != null) AccountStore.ParaJogador(salvo, logado);
+			Checa("F466.10. o save real do comando sobrevive ao login", Inteira(logado.Visual), "");
+
+			string Alterado(int pos, byte valor)
+			{
+				var dados = Convert.FromBase64String(pedido);
+				dados[pos] = valor;
+				return Convert.ToBase64String(dados);
+			}
+			string[] ruins = ["", "!", " " + pedido, pedido[..^4], pedido + "AAAA", Alterado(0, 3), Alterado(1, 255),
+				Alterado(8, 128), Alterado(9, 0), Protocol.PaletaFrost466(comum)];
+			foreach (string ruim in ruins) Verbo(pl, "frost_cores", ruim);
+			Checa("F466.11. pacote truncado, extra, sem canais ou com posicao errada falha por inteiro",
+				Inteira(pl.Visual) && ruins.All(x => Protocol.LerPaletaFrost466(x, pl.Visual) == null), "");
+
+			var indices = paleta.FormasDeFrost.Select(nome => Array.IndexOf(folhas, nome)).ToArray();
+			indices[2] = (indices[2] + 1) % folhas.Length;
+			Verbo(pl, "formas_frost", string.Join("|", indices));
+			Verbo(pl, "frost_cores", pedido);
+			Checa("F466.12. a troca limpa so a folha alterada e uma previa antiga nao pode voltar a pinta-la",
+				pl.Visual.FormasDeFrost[2] == folhas[indices[2]] && pl.Visual.CorFrost466(2, 0) == null
+				&& Enumerable.Range(0, 7).Where(i => i != 2).All(i => Equals(pl.Visual.CorFrost466(i, 0), Tinta(i, 0)))
+				&& pl.LookDoMajin != null && Protocol.PaletaFrost466(pl.LookDoMajin) == Protocol.PaletaFrost466(pl.Visual)
+				&& Protocol.LerPaletaFrost466(pedido, pl.Visual) == null, "");
+
+			var limpa = pl.Visual.Copiar();
+			limpa.LimparFrost466();
+			Verbo(pl, "frost_cores", Protocol.PaletaFrost466(limpa));
+			var opcoes = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+			Checa("F466.13. restaurar remove o campo opcional do JSON",
+				!pl.Visual.TemTintasFrost466() && pl.LookDoMajin?.TemTintasFrost466() == false
+				&& !System.Text.Json.JsonSerializer.Serialize(pl.Visual, opcoes).Contains("TintasFrost466"), "");
+
+			pl.LookDoMajin = null;
+			VestirDeFrost(pl, FormasDeFrost.ClasseNormal);
+			pl.Class = pl.Ficha.Class;
+			pl.Visual.FormasDeFrost = [.. comum.FormasDeFrost];
+			Verbo(pl, "frost_cores", Protocol.PaletaFrost466(comum));
+			Checa("F466.14. a classe normal salva tres cores diferentes no mesmo desenho",
+				Enumerable.Range(0, 3).All(i => Equals(pl.Visual.CorFrost466(i, 0), Tinta(i + 4, 0))), "");
+		}
+		finally
+		{
+			pl.Visual = original;
+			pl.LookDeFusao = null;
+			pl.LookDoMajin = null;
+			pl.PossuidoPor = 0;
+			pl.Class = classeAntes;
+			pl.Race = pl.Ficha.Race = FormasDeFrost.Raca;
+			SemCena(pl);
+		}
+	}
 
 	/// <summary>
 	/// Um corpo de Frost Demon montado a mao pra bancada: raca, classe, lista de corpos saneada e a
@@ -87,7 +254,11 @@ public partial class GameServer
 
 		// GUARDA O QUE ERA, e devolve no fim: esta bancada TROCA A RACA de um personagem vivo.
 		string racaAntes = pl.Race, classeAntes = pl.Ficha.Class;
-		List<string> corposAntes = [.. pl.Visual.FormasDeFrost];
+		var visualAntes466 = pl.Visual;
+		var roupaAntes466 = pl.LookDoMajin;
+		pl.Visual = visualAntes466.Copiar();
+		pl.Visual.LimparFrost466();
+		pl.LookDoMajin = null;
 		EstadoDeForma formaAntes = pl.Forma;
 		double bpAntes = pl.Ficha.BP;
 
@@ -104,6 +275,7 @@ public partial class GameServer
 			ACenaDoDescontrole(pl, Checa);
 			ORelogioEATravaDoMutante(pl, Checa);
 			AMaestriaDoMutante(pl, Checa);
+			MedirPaletasDoFrost466(pl, Checa);
 			OVerboDasFormas(pl, Checa);
 			ONocauteDoFrost(pl, Checa);
 		}
@@ -115,7 +287,8 @@ public partial class GameServer
 			pl.Race = racaAntes;
 			pl.Ficha.Race = racaAntes;
 			pl.Ficha.Class = classeAntes;
-			pl.Visual.FormasDeFrost = corposAntes;
+			pl.Visual = visualAntes466;
+			pl.LookDoMajin = roupaAntes466;
 			pl.Forma = formaAntes;
 			pl.Ficha.BP = bpAntes;
 			pl.Ficha.fd_release = 1;

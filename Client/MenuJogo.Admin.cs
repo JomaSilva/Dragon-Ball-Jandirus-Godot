@@ -512,21 +512,39 @@ public partial class MenuJogo
 	///     nao ha o que marcar com duplo clique. Foi exatamente o pedido: "permita o adm dar
 	///     administrador a um dos perfis criados no server".
 	///
-	/// Por isso os paineis: um cartao de aviso, o clima e as formas (o kit de olhar o jogo), as
-	/// contas do servidor com o que cada uma e, o alvo marcado, so entao os verbs -- e a zona de
-	/// perigo POR ULTIMO.
+	/// (2026-12-19, o pedido 453) A barra aponta para as seis areas. Os comandos seguem nos mesmos
+	/// paineis e os pedidos que esperam alvo continuam acima de tudo.
 	/// ==============================================================================================
 	/// </summary>
 	private void AbaAdmin()
 	{
 		if (GameClient.Instance is not { } cli) { ListaDeVerbos(Verbos.Admin); return; }
+		AtualizarSecaoAdmin453();
+		var grupos = GruposDeVerbos(Verbos.Da(Verbos.Admin).ToList(), Verbos.Admin).ToArray();
+		AreaDoAdmin453(0, grupos, () =>
+		{
+			if (_alvoPedido is { } pedido) PainelDeEscolhaDeAlvo(cli, pedido);
+			JogadoresAdmin453(cli);
+			PainelDoAlvo(cli);
+			PainelDeFormas(cli);
+		});
+		AreaDoAdmin453(1, grupos, () => PainelDeContas(cli));
+		AreaDoAdmin453(2, grupos, () => { PainelDoClima(cli); PainelDosPlanetasDestruidos(cli); });
+		AreaDoAdmin453(3, grupos, () => PainelDasSagas(cli));
+		AreaDoAdmin453(4, grupos, () =>
+		{
+			PainelDoAviso453(cli);
+			PainelDoModoDeRacas(cli);
+			PainelDasEsferasPorJogador(cli);
+			PainelDosCustosDoAlem(cli);
+			PainelDoGanhoDaSaga(cli);
+			PainelDoBpInicial(cli);
+		});
+		AreaDoAdmin453(5, grupos, () => PainelDePerigo(cli));
+	}
 
-		// ------------------------------------------------- quem leva o verb? (so enquanto um verb espera alvo)
-		// NO TOPO, porque e a pergunta que o clique acabou de fazer: quem apertou "Kill Target" sem
-		// ninguem marcado esta olhando pra isto agora.
-		if (_alvoPedido is { } pedido) PainelDeEscolhaDeAlvo(cli, pedido);
-
-		// ------------------------------------------------- anunciar
+	private void PainelDoAviso453(GameClient cli)
+	{
 		VBoxContainer anunciar = Cartao("Aviso ao servidor");
 		var aviso = new LineEdit
 		{
@@ -557,50 +575,6 @@ public partial class MenuJogo
 		linhaAviso.AddChild(bAviso);
 		anunciar.AddChild(linhaAviso);
 
-		// ------------------------------------------------- clima
-		PainelDoClima(cli);
-
-		// ------------------------------------------------- formas e Ki
-		// LOGO DEPOIS DO CLIMA de proposito: as tres coisas respondem a mesma pergunta de testador
-		// ("por que nao consigo ver isto?"). Lua cheia e ceu limpo destravam o Oozaru; forcar forma
-		// destrava o resto; liberar Ki destrava a aura. Juntas, elas sao o kit de olhar o jogo.
-		PainelDeFormas(cli);
-
-		// ------------------------------------------------- contas
-		PainelDeContas(cli);
-
-		// ------------------------------------------------- (v0.3.0) as racas dos personagens novos
-		PainelDoModoDeRacas(cli);
-
-		// ------------------------------------------------- (2026-10-31, o pedido 195) as Esferas do Dragao por jogador
-		PainelDasEsferasPorJogador(cli);
-
-		// ------------------------------------------------- (2026-11-01, o pedido 213) os custos do Outro Mundo
-		PainelDosCustosDoAlem(cli);
-
-		// ------------------------------------------------- (2026-12-06, o pedido 300) os ganhos ate a derrota do Vegeta
-		PainelDoGanhoDaSaga(cli);
-
-		// ------------------------------------------------- (2026-12-08, o pedido 323) o BP inicial de raca e classe
-		PainelDoBpInicial(cli);
-
-		// ------------------------------------------------- os planetas destruidos
-		PainelDosPlanetasDestruidos(cli);
-
-		// ------------------------------------------------- (2026-10-18) as sagas: resetar uma
-		PainelDasSagas(cli);
-
-		// ------------------------------------------------- o que precisa de alvo E de texto
-		PainelDoAlvo(cli);
-
-		// ------------------------------------------------- os verbs, em cartoes por tema
-		ListaDeVerbos(Verbos.Admin);
-
-		// ------------------------------------------------- a zona de perigo
-		// POR ULTIMO, e isso e a unica coisa que a posicao dela pode fazer de util: e preciso
-		// ROLAR ATE O FIM da aba mais longa do jogo pra ver o botao que apaga o servidor. Nao e
-		// seguranca (a seguranca sao os dois passos e o codigo), e afastar a mao.
-		PainelDePerigo(cli);
 	}
 
 	/// <summary>
@@ -859,9 +833,13 @@ public partial class MenuJogo
 	public void PedirAlvoDeAdmin(string cmd, string rotulo)
 	{
 		_alvoPedido = (cmd, rotulo);
+		// (2026-12-19, o pedido 453) A busca nao pode esconder a pergunta pelo alvo.
+		_busca.Text = "";
+		_busca.ReleaseFocus();
 		GameClient.Instance?.SendVerbo("admin_online");
 		if (!Visible) Abrir();
 		if (_aba != Verbos.Admin) IrPara(Verbos.Admin); else Redesenhar();
+		SelecionarAdmin453(0);
 	}
 
 	/// <summary>
@@ -928,6 +906,10 @@ public partial class MenuJogo
 			nota.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
 			nota.AddThemeFontSizeOverride("font_size", 11);
 		}
+		// (2026-12-19, o pedido 453) O filtro cobre tambem os personagens de quem esta offline.
+		var filtro = _procurarConta453 = FiltroAdmin453("Filtrar por conta ou personagem", _filtroDeContas453);
+		corpo.AddChild(filtro);
+		var contas = new List<(string Chave, Control Linha, Label? Personagens)>();
 		if (cli.Contas.Count == 0 && cli.ContasIlegiveis.Count == 0)
 		{
 			Nota(_pediContas ? "sem contas pra mostrar." : "pedindo a lista ao servidor...", corpo);
@@ -953,7 +935,8 @@ public partial class MenuJogo
 						 + (a.ClasseRara ? Idioma.T("   [classe rara no próximo]") : ""),
 					SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
 					VerticalAlignment = VerticalAlignment.Center,
-					TooltipText = a.Personagens.Length > 0 ? a.Personagens : Idioma.T("sem personagens"),
+					TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+					TooltipText = a.Conta + " · " + (a.Personagens.Length > 0 ? a.Personagens : Idioma.T("sem personagens")),
 					AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled,
 				};
 				nome.AddThemeColorOverride("font_color",
@@ -980,6 +963,7 @@ public partial class MenuJogo
 					Disabled = eraAdmin,   // rebaixe antes: o servidor recusaria de qualquer jeito
 					TooltipText = eraAdmin ? "rebaixe antes de banir um administrador" : "o `Ban` do original",
 				};
+				if (!eraBanida) bBan.AddThemeColorOverride("font_color", Tema.Perigo);
 				bBan.Pressed += () => cli.SendVerbo(eraBanida ? "admin_perdoar" : "admin_banir", conta);
 				h.AddChild(bBan);
 
@@ -997,9 +981,28 @@ public partial class MenuJogo
 
 				corpo.AddChild(h);
 				// OS PERSONAGENS DA CONTA, recuados e menores: sao dado da lista, nao explicacao.
-				if (a.Personagens.Length > 0) Nota("      " + a.Personagens, corpo).AddThemeFontSizeOverride("font_size", 11);
+				Label? nomes = a.Personagens.Length > 0 ? Nota("      " + a.Personagens, corpo) : null;
+				nomes?.AddThemeFontSizeOverride("font_size", 11);
+				if (nomes != null) nomes.AutoTranslateMode = Node.AutoTranslateModeEnum.Disabled;
+				contas.Add((a.Conta + " " + a.Personagens, h, nomes));
 			}
 		}
+
+		var semConta = Nota("Nenhuma conta encontrada.", corpo);
+		void Filtrar(string texto)
+		{
+			_filtroDeContas453 = texto;
+			bool achou = false;
+			foreach (var (chave, linha, nomes) in contas)
+			{
+				linha.Visible = chave.Contains(texto.Trim(), StringComparison.OrdinalIgnoreCase);
+				if (nomes != null) nomes.Visible = linha.Visible;
+				achou |= linha.Visible;
+			}
+			semConta.Visible = !achou && texto.Trim().Length > 0;
+		}
+		filtro.TextChanged += Filtrar;
+		Filtrar(_filtroDeContas453);
 
 		// PELO NOME, pra quem nao esta na lista (conta recem-criada, ou o nome de um PERSONAGEM,
 		// que e o que o admin ve andando na tela e nem sempre e igual ao da conta).
@@ -1022,6 +1025,7 @@ public partial class MenuJogo
 		})
 		{
 			var b = new Button { Text = rotulo };
+			if (cmd == "admin_banir") b.AddThemeColorOverride("font_color", Tema.Perigo);
 			string comando = cmd;
 			b.Pressed += () =>
 			{
@@ -1428,9 +1432,12 @@ public partial class MenuJogo
 	// (v0.3.0) E O MODO DAS RACAS, pela mesma razao outra vez: o `S2C.ModoDeRacas` chega sem mexer em mais nada, e o cartao
 	// ficava em "perguntando ao servidor..." pra sempre -- a `--diagv030` (RA) pegou o cartao sem botao nenhum.
 	private string ExtraDaAssinaturaDeAdmin(SheetState f) =>
-		$"{_alvoPedido?.Cmd ?? ""}|{string.Join(",", (GameClient.Instance?.Online ?? []).Select(o => o.Id))}"
+		// (2026-12-19, o pedido 453) O contador e os nomes da lista sao compostos manualmente.
+		$"{Idioma.Atual}|{_alvoPedido?.Cmd ?? ""}|{string.Join(",", (GameClient.Instance?.Online ?? []).Select(o => $"{o.Id}:{o.Nome}:{o.Onde}"))}"
 		+ $"|{(GameClient.Instance is { } c ? string.Join(",", PlanetasDestruidos(c.Mortos).Select(e => e.Chave)) : "")}"
 		+ $"|{GameClient.Instance?.ModoDeRacas}"
+		// (2026-12-19, o pedido 453) O filtro de contas inclui os personagens e a etiqueta de classe rara.
+		+ $"|{string.Join(",", (GameClient.Instance?.Contas ?? []).Select(a => $"{a.Personagens}:{a.ClasseRara}"))}"
 		// (2026-11-01, o pedido 213) E OS CUSTOS DO OUTRO MUNDO, pela mesma razao: o `S2C.CustosDoAlem` chega sem mexer em mais nada.
 		+ $"|{Jandirus.Core.World.CustosDoAlem.Resumo()}"
 		// (2026-10-18) E A LISTA DAS SAGAS, pela mesma razao: ela chega pelas escolhas sem mexer em mais nada desta assinatura.

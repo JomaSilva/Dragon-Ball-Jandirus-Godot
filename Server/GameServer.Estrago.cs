@@ -187,7 +187,7 @@ public partial class GameServer
 			Atacante = a.Id,
 			Alvo = 0,
 			Desfecho = (byte)Desfecho.Acertou,
-			Nivel = (byte)Math.Clamp(nivel, 1, 3),
+			Nivel = (byte)Math.Clamp(nivel, 1, 3), Golpe = GolpeDesenhadoDe(a),
 			PosAtacante = a.Pos,
 			Membro = "",
 		};

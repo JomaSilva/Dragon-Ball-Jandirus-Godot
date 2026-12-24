@@ -3378,7 +3378,7 @@ public partial class RoboDeForma : Node
 		Conferir(com >= 15, $"boa parte dos penteados tem variante de SSJ ({com})");
 
 		// AS 36 ENTRADAS, UMA A UMA. As linhas acima escolhem doze formas a dedo; esta varre o
-		// catalogo inteiro em dois bonecos. Ela nao usa o corpo da bancada -- monta os proprios --,
+		// catalogo inteiro em quatro bonecos. Ela nao usa o corpo da bancada -- monta os proprios --,
 		// entao pode rodar aqui sem perturbar as medidas de cima.
 		OCabeloDeCadaFormaNoCatalogo();
 
@@ -3407,7 +3407,8 @@ public partial class RoboDeForma : Node
 		// (o catalogo certo, o pixel cinza; o quadro "certo", o ritmo do corpo). Boneco proprio, entao ela
 		// nao perturba o corpo vivo nem as medidas de pose de cima.
 		AColadaMedidaNaCamada();
-		OAzulDoBlueNoCabeloLoiro();
+		OAzulDoBlueNoCabeloLoiro(nova: true);    // (2026-12-23, o pedido 481) a folha que a cabeca nova veste
+		OAzulDoBlueNoCabeloLoiro(nova: false);   // ...e a de antes, que o corpo de arte antiga ainda veste
 		AAuraDoRose(aura.DesenhoDeTeste);
 		OOlhoDaLinhaLendaria();
 		ORaboMedidoNoDesenho();
@@ -6397,7 +6398,16 @@ public partial class RoboDeForma : Node
 			// A POSE. A mesma varredura do macaco, e pelo mesmo motivo: um `AnimatedSprite2D` novo
 			// nasce com `Animation = "default"`, que NAO existe nestas folhas -- ele ficaria visivel,
 			// com nome, desenhando nada.
-			var folha = ResourceLoader.Load<SpriteFrames>(CorposDeForma.MusculosoMoreno);
+			//
+			// (2026-12-23, o pedido 481) MEDIDO NO QUADRO QUE A CAMADA MOSTRA, e nao mais no nome da pose procurado na folha antiga. O musculoso
+			// de hoje e a folha nova `AMusculo43`, com as 114 animacoes do corpo; a `Tan Male Muscular 3` tem 24 e nenhuma parada, e por isso 48 das
+			// 72 poses saiam "apagadas" com o desenho na tela. Cobra a MESMA pose do corpo (fora dela o musculo anda sozinho) e desenho de
+			// verdade: o quadro mais vazio da folha nova tem 136 pontos.
+			AnimatedSprite2D? musculo = Camada(boneco, "corpodaforma");
+			Conferir(musculo?.SpriteFrames?.GetMeta("g480", "").AsString() == "AMusculo43",
+					 "e o desenho vestido e o musculoso novo da pele morena (`AMusculo43`)");
+			bool Desenha() => boneco.CorpoDaFormaVisivelDeTeste && boneco.PoseDoCorpoDaFormaDeTeste == boneco.PoseDeTeste
+							  && boneco.QuadroDoCorpoDaFormaDeTeste() is { } visto && ContarTons(visto).Pixels >= 100;
 			int apagados = 0; string pior = "";
 			foreach (Jandirus.Net.Protocol.Pose p in Enum.GetValues<Jandirus.Net.Protocol.Pose>())
 				foreach (Jandirus.Core.World.Facing f in Enum.GetValues<Jandirus.Core.World.Facing>())
@@ -6405,8 +6415,7 @@ public partial class RoboDeForma : Node
 					{
 						boneco.SetPose(p);
 						boneco.SetMotion(f, andando);
-						if (boneco.CorpoDaFormaVisivelDeTeste && folha != null
-							&& folha.HasAnimation(boneco.PoseDoCorpoDaFormaDeTeste)) continue;
+						if (Desenha()) continue;
 						apagados++;
 						if (pior.Length == 0)
 							pior = $"{p}/{f}{(andando ? " andando" : "")}: corpo em `{boneco.PoseDeTeste}`, "
@@ -6417,6 +6426,17 @@ public partial class RoboDeForma : Node
 
 			boneco.SetPose(Jandirus.Net.Protocol.Pose.Normal);
 			boneco.SetMotion(Jandirus.Core.World.Facing.South, moving: false);
+			// (2026-12-23, o pedido 481) A CONTRAPROVA: a camada escondida, e a camada em pose que nao e a do corpo, tem que reprovar.
+			if (musculo != null)
+			{
+				bool inteiro = Desenha();
+				musculo.Visible = false;
+				bool escondido = Desenha();
+				musculo.Visible = true;
+				musculo.Animation = "walk_south";
+				Conferir(inteiro && !escondido && !Desenha(),
+						 "CONTROLE: com o musculo escondido, ou noutra pose que nao a do corpo, a mesma medida reprova");
+			}
 			boneco.CorpoDaForma(CorpoDeForma.Nenhum);
 			Conferir(!boneco.CorpoDaFormaDeTeste, "reverter DESINCHA (senao o lutador fica inchado pra sempre)");
 			Conferir(boneco.RaboVisivelDeTeste, "e o rabo continua la depois de desinchar");
@@ -6549,6 +6569,41 @@ public partial class RoboDeForma : Node
 		Conferir(Jandirus.Core.Forms.Catalogo.CorDoOlho(
 					 Jandirus.Core.Forms.Catalogo.Def("primal_legendary"), semRedeas: false) != corDaEsclerotica,
 				 "-- e com as REDEAS NA MAO ele nao e branco nenhum (a pupila verde volta)");
+
+		// --- 4: (2026-12-23, o pedido 481) O MESMO NO ROSTO NOVO, que e o que o jogador ve hoje ---
+		// A camada continua a ser so a iris, preta (a cor soma exata), e a iris de fabrica continua na folha do corpo. Mudou a esclerotica: fffbf0,
+		// e nao mais o fcfdfd do catalogo. Aqui nao da pra cobrar o mesmo hexa, entao cobra-se o que se ve: o branco "sem iris", encostado nela,
+		// nao pode ler como iris. A maior distancia medida e 13 (no azul) e a folga vai a 16; o verde da escada, no mesmo lugar, passa longe.
+		Image? rosto = Geracoes480.Obter(corpoDeProva.GetBaseName() + ".tres", false)?.GetFrameTexture("default_south", 0)?.GetImage();
+		Image? irisNova = Geracoes480.Obter(folhaDoOlho.GetBaseName() + ".tres", false, iris: "A41")?.GetFrameTexture("default_south", 0)?.GetImage();
+		Conferir(rosto != null && irisNova != null, "o rosto novo e a camada de iris dele abrem (senao nada abaixo mede)");
+		if (rosto == null || irisNova == null) return;
+
+		static int Distancia(Color a, Color b) =>
+			Math.Max(Math.Abs(a.R8 - b.R8), Math.Max(Math.Abs(a.G8 - b.G8), Math.Abs(a.B8 - b.B8)));
+		int pontos = 0, sobreIris = 0, brancos = 0, longe = 0, verde = 255;
+		for (int y = 0; y < celula; y++)
+			for (int x = 1; x < celula - 1; x++)
+			{
+				Color c = irisNova.GetPixel(x, y);
+				if (c.A <= 0f) continue;
+				pontos++;
+				if (c.R8 + c.G8 + c.B8 == 0 && rosto.GetPixel(x, y) is { A: > 0f, R8: < 100 }) sobreIris++;
+				foreach (int viz in new[] { x - 1, x + 1 })
+				{
+					Color b = rosto.GetPixel(viz, y);
+					if (b.A <= 0f || b.R8 < 240 || b.G8 < 240 || b.B8 < 240) continue;
+					brancos++;
+					longe = Math.Max(longe, Distancia(b, new Color(EscleroticaDoCorpo)));
+					verde = Math.Min(verde, Distancia(b, new Color("40a060")));
+				}
+			}
+		Conferir(pontos is > 0 and <= 6 && sobreIris == pontos,
+				 $"ROSTO NOVO: a camada e so a iris ({pontos} pontos), preta, em cima da iris escura do corpo ({sobreIris})");
+		Conferir(brancos > 0 && longe <= 16,
+				 $"ROSTO NOVO: o branco 'sem iris' some na esclerotica dele (distancia {longe} em {brancos} vizinhos)");
+		Conferir(brancos > 0 && verde > 100,
+				 $"CONTROLE: e o verde da escada no mesmo lugar nao sumiria (distancia {verde})");
 	}
 
 	// =====================================================================
@@ -6592,8 +6647,26 @@ public partial class RoboDeForma : Node
 	private static (Color Cor, int Pixels)[] TonsOpacosDe(string png)
 	{
 		if (!ResourceLoader.Exists(png)) return [];
-		if (ResourceLoader.Load<Texture2D>(png)?.GetImage() is not { } img) return [];
+		return ResourceLoader.Load<Texture2D>(png)?.GetImage() is { } img ? TonsOpacosDa(img) : [];
+	}
 
+	/// <summary>
+	/// (2026-12-23, o pedido 481) OS TONS DE UMA FOLHA DA CABECA NOVA (o nome do PNG em `Generations/Cabelos/Adulto`), lidos no atlas montado, que e o
+	/// que o boneco veste: o PNG do disco e cinza e a cor so existe depois da montagem. Guardados: a folha tem 266 mil pontos.
+	/// </summary>
+	private static (Color Cor, int Pixels)[] TonsDaFolha481(string nome)
+	{
+		if (_tonsDaFolha481.TryGetValue(nome, out var prontos)) return prontos;
+		SpriteFrames? folha = Cabelos480.Folha(Jandirus.Core.Appearance.Cortes480.Pasta + "Adulto/" + nome);
+		Image? img = folha?.GetFrameTexture("default_south", 0) is AtlasTexture { Atlas: { } atlas } ? atlas.GetImage() : null;
+		return _tonsDaFolha481[nome] = img == null ? [] : TonsOpacosDa(img);
+	}
+
+	private static readonly Dictionary<string, (Color Cor, int Pixels)[]> _tonsDaFolha481 = [];
+
+	/// <summary>A conta das duas de cima, sobre a imagem ja aberta.</summary>
+	private static (Color Cor, int Pixels)[] TonsOpacosDa(Image img)
+	{
 		var conta = new Dictionary<int, int>();
 		for (int y = 0; y < img.GetHeight(); y++)
 			for (int x = 0; x < img.GetWidth(); x++)
@@ -7783,16 +7856,23 @@ public partial class RoboDeForma : Node
 	/// COMO REPROVA SE A REGRA SUMIR: troque o `matiz: trocou` do `VestirCabeloDaForma` por `matiz:
 	/// false` -- o boneco do `VarrerOCabeloNumBoneco` cai, e ESTE bloco explica o que o jogador veria.
 	/// Devolva o `AzulDoCabeloDivino` ao `0d49ee` do DM e caem as linhas do azul, uma por tom.
+	///
+	/// (2026-12-23, o pedido 481) A MESMA CONTA RODA NAS DUAS ARTES. Na folha nova os quatro tons sao mais quentes (ad5b29 ff9342 ffde24 ffef95), e
+	/// so dois limites mudam, medidos nela: o contorno e um laranja queimado (G 0,357 e B 0,161, contra 0,549 e 0,031 do 948c08), e por isso o
+	/// ciano mais escuro do Blue sai com G 0,493. O azul-marinho de que o dono reclamou daria 0,247 nesse mesmo tom.
 	/// </summary>
-	private void OAzulDoBlueNoCabeloLoiro()
+	private void OAzulDoBlueNoCabeloLoiro(bool nova)
 	{
+		float pisoDoVerde = nova ? 0.3f : 0.4f, folgaDoAzul = nova ? 0.15f : 0.2f, pisoDoCiano = nova ? 0.48f : 0.5f;
+
 		// A FOLHA SAI DO RESOLVEDOR e nao de um caminho escrito: e a MESMA arte que o jogo poe na
 		// cabeca do jogador (`CabelosDeForma.De`), e no dia em que a pasta mudar de nome a medida segue.
-		string? tres = CabelosDeForma.De("res://Assets/Sprites/Hair/Hair_Goku.tres", "SSj");
+		// (Na arte nova quem diz a folha e a tabela a mao, `FolhaDeCadaForma481`, cobrada no boneco.)
+		string? tres = nova ? FolhaAMao481("Goku", "blue") : CabelosDeForma.De("res://Assets/Sprites/Hair/Hair_Goku.tres", "SSj");
 		Conferir(tres != null, "o resolvedor acha o cabelo de Super Saiyajin pra a medicao");
 		if (tres == null) return;
 
-		(Color Cor, int Pixels)[] tons = TonsOpacosDe(PngDe(tres));
+		(Color Cor, int Pixels)[] tons = nova ? TonsDaFolha481(tres) : TonsOpacosDe(PngDe(tres));
 		Conferir(tons.Length > 0, $"a folha `{tres.GetFile()}` abre ({PngDe(tres).GetFile()})");
 		if (tons.Length == 0) return;
 
@@ -7802,7 +7882,7 @@ public partial class RoboDeForma : Node
 		// --- 1. A PREMISSA: a arte que a forma traz e DOURADA ---
 		// Sem esta linha o bloco inteiro nao prova nada: se a folha fosse preta (como o penteado base),
 		// a soma seria a operacao certa e o matiz e que estaria errado. E o dourado que muda a resposta.
-		int dourados = tons.Count(t => t.Cor.R > 0.5f && t.Cor.G > 0.4f && t.Cor.B < t.Cor.G - 0.2f);
+		int dourados = tons.Count(t => t.Cor.R > 0.5f && t.Cor.G > pisoDoVerde && t.Cor.B < t.Cor.G - folgaDoAzul);
 		Conferir(dourados == tons.Length,
 				 $"os {tons.Length} tons da arte de SSJ sao DOURADOS -- e e isso que quebra a soma ({dourados})");
 		Conferir(tons.Length >= 3,
@@ -7814,8 +7894,8 @@ public partial class RoboDeForma : Node
 		// a bancada CONFERE que a paleta e a mesma (o USSj tem os mesmos quatro dourados mais uma faixa
 		// verde de bandana). Se um dia a arte do USSj for repintada, esta linha cai antes das outras.
 		// ================================================================================================
-		string? doUssj = CabelosDeForma.De("res://Assets/Sprites/Hair/Hair_Goku.tres", "USSj");
-		(Color Cor, int Pixels)[] tonsUssj = doUssj != null ? TonsOpacosDe(PngDe(doUssj)) : [];
+		string? doUssj = nova ? FolhaAMao481("Goku", "blue_evolution") : CabelosDeForma.De("res://Assets/Sprites/Hair/Hair_Goku.tres", "USSj");
+		(Color Cor, int Pixels)[] tonsUssj = doUssj == null ? [] : nova ? TonsDaFolha481(doUssj) : TonsOpacosDe(PngDe(doUssj));
 		int comuns = tons.Count(t => tonsUssj.Any(u => u.Cor.ToHtml(false) == t.Cor.ToHtml(false)));
 		Conferir(doUssj != null && comuns == tons.Length,
 				 $"e a folha do degrau de cima (`{doUssj?.GetFile() ?? "nenhuma"}`) tem os MESMOS "
@@ -7871,7 +7951,7 @@ public partial class RoboDeForma : Node
 		//
 		// CIANO: azul e verde altos e JUNTOS, vermelho no chao. O `G > 0,5` e o que reprova a volta pro
 		// azul-marinho -- e exatamente o tom que o dono reclamou duas vezes.
-		MedirMatiz("blue", "CIANO", c => c.B >= c.G && c.G > c.R * 1.5f && c.G > 0.5f);
+		MedirMatiz("blue", "CIANO", c => c.B >= c.G && c.G > c.R * 1.5f && c.G > pisoDoCiano);
 		// AZUL FUNDO: o canal azul manda com folga sobre os outros dois.
 		MedirMatiz("blue_evolution", "AZUL", c => c.B > c.G * 1.5f && c.B > c.R * 2f && c.B > 0.15f);
 
@@ -7918,7 +7998,7 @@ public partial class RoboDeForma : Node
 			   + "-- e o defeito que o dono viu, medido");
 
 		// --- 5. E AGORA A REGRA, NO CATALOGO INTEIRO ---
-		OMatizNoCatalogoInteiro();
+		OMatizNoCatalogoInteiro(nova);
 	}
 
 	/// <summary>
@@ -7962,7 +8042,7 @@ public partial class RoboDeForma : Node
 	/// e quem acusa o achatamento, que e o defeito que nao tem cor.
 	/// ==============================================================================================
 	/// </summary>
-	private void OMatizNoCatalogoInteiro()
+	private void OMatizNoCatalogoInteiro(bool nova)
 	{
 		// A BASE E A DO JOGADOR PADRAO, e e a mesma que o bloco de cima mede: o que se afirma nao e "o
 		// Goku fica azul", e sim "a conta do matiz nao estoura nem achata" -- e ela nao muda com o
@@ -7985,7 +8065,8 @@ public partial class RoboDeForma : Node
 
 			// 2. A VARIANTE EXISTE? Este e o `trocou`, e ele E o argumento `matiz:`. Sem folha propria
 			// a tinta cai no penteado preto do jogador e a operacao passa a ser SOMA.
-			string? folha = CabelosDeForma.De(
+			// (2026-12-23, o pedido 481) Na arte nova, a folha que a tabela a mao da ao degrau (o Goku tem par em todos).
+			string? folha = nova ? FolhaAMao481("Goku", d.Id) : CabelosDeForma.De(
 				BaseDoCabelo, Jandirus.Core.Forms.Catalogo.SufixoDoCabeloDe(d, false));
 			if (folha == null) { semVariante++; continue; }
 
@@ -8001,7 +8082,7 @@ public partial class RoboDeForma : Node
 			if (!pinta || Jandirus.Core.Forms.Catalogo.CorDoCabelo(d) is not { } hexa)
 			{ semTinta++; continue; }
 
-			(Color Cor, int Pixels)[] tons = TonsOpacosDe(PngDe(folha));
+			(Color Cor, int Pixels)[] tons = nova ? TonsDaFolha481(folha) : TonsOpacosDe(PngDe(folha));
 			if (tons.Length == 0) { Conferir(false, $"`{d.Id}`: a folha `{folha.GetFile()}` abre"); continue; }
 
 			var tinta = new Color(hexa);
@@ -8334,21 +8415,8 @@ public partial class RoboDeForma : Node
 	// 3a-ter-F. O RABO MEDIDO NO DESENHO -- branco no Perfected, roxo no Ego
 	// =====================================================================
 	/// <summary>
-	/// *"rabo branco no Perfected UI e roxo no Ultra Ego"*.
-	///
-	/// ============================ "BRANCO" NAO E O HEXA ESCRITO, E O QUE SAI ============================
-	/// O catalogo devolve `b9becb` pro rabo do Perfected -- que lido sozinho e um CINZA. Ele vira branco
-	/// porque a tinta SOMA sobre um desenho escuro, e o desenho e que decide: o `Tail.png` tem dois tons
-	/// (`#313131` e `#4d4d4d`), e `0x4d + 0xb9` passa de 255 nos tres canais.
-	///
-	/// Ou seja, a mesma tinta num rabo mais claro daria outra coisa -- e e por isso que esta medida le o
-	/// PNG em vez de comparar strings. O dia em que alguem redesenhar a cauda mais clara, o "branco" do
-	/// dono deixa de ser branco e a bancada avisa.
-	/// ================================================================================================
-	///
-	/// COMO REPROVA SE A REGRA SUMIR: devolva `UltraInstinct`, `UltraEgo` ou `Mistico` a lista de
-	/// exclusao do `CorDoRabo` (as tres estiveram la, e no DM e onde elas ficam) -- caem as linhas de
-	/// resultado da que voltar.
+	/// (2026-12-20, o pedido 475) A folha neutra usa dois niveis. O branco do Instinto e da Fera
+	/// conserva os dois tons prateados. As outras formas usam a cor do catalogo com sombra de 16%.
 	/// </summary>
 	private void ORaboMedidoNoDesenho()
 	{
@@ -8359,13 +8427,17 @@ public partial class RoboDeForma : Node
 		_passos.Add($"  --     `Tail.png`: {tons.Sum(t => t.Pixels)} px opacos, tons "
 				  + string.Join(" ", tons.Select(t => "#" + t.Cor.ToHtml(false))));
 
-		// A PREMISSA: a cauda e ESCURA e NEUTRA. E o que autoriza a soma e o que faz um cinza claro
-		// virar branco -- num desenho ja claro, qualquer tinta somada daria branco e a medida nao
-		// separaria nada.
-		int escuros = tons.Count(t => t.Cor.R < 0.4f && t.Cor.G < 0.4f && t.Cor.B < 0.4f
-								   && Mathf.Abs(t.Cor.R - t.Cor.B) < 0.05f);
-		Conferir(escuros == tons.Length,
-				 $"os {tons.Length} tons da cauda sao escuros e neutros ({escuros}) -- e o que a soma pressupoe");
+		Conferir(tons.Length == 2 && tons.All(t => t.Cor.R8 == t.Cor.G8 && t.Cor.G8 == t.Cor.B8)
+			&& tons.Any(t => t.Cor.R8 == 122 && t.Pixels == 547) && tons.Any(t => t.Cor.R8 == 192 && t.Pixels == 205),
+			"RABO475. folha neutra com os 752 pixels do desenho nas duas intensidades");
+
+		static Color Amostra(Color cinza, Color tinta, bool prata)
+		{
+			bool sombra = cinza.R8 == 122;
+			if (prata) return EmSoma(new Color(sombra ? "313131" : "4d4d4d"), tinta);
+			float fator = sombra ? 0.84f : 1f;
+			return new Color(tinta.R * fator, tinta.G * fator, tinta.B * fator);
+		}
 
 		void MedirRabo(string id, string? hexaEsperado, string comoLe, Func<Color, bool>? leCerto)
 		{
@@ -8378,7 +8450,7 @@ public partial class RoboDeForma : Node
 			if (hexa == null || leCerto == null) return;
 
 			var tinta = new Color(hexa);
-			Color[] saiu = [.. tons.Select(t => EmSoma(t.Cor, tinta))];
+			Color[] saiu = [.. tons.Select(t => Amostra(t.Cor, tinta, id is "beast" or "ui_perfected"))];
 			_passos.Add($"  --     `{id}` #{hexa} sobre a cauda -> "
 					  + string.Join(" ", saiu.Select(c => "#" + c.ToHtml(false))));
 
@@ -8431,18 +8503,13 @@ public partial class RoboDeForma : Node
 
 		// O CONTROLE: o dourado da escada Saiyajin na MESMA cauda. Ele existe pra provar que a medicao
 		// distingue cor -- se a soma devolvesse sempre a mesma coisa, esta linha cairia.
+		//
+		// (2026-12-23, o pedido 481) O `dada26` e hoje a cauda do SSJ1 DOMINADO e a do corpo de arte antiga. No ouro quente a cauda usa os tons do
+		// cabelo, e quem cobra isso e o boneco (`VarrerOCabeloNumBoneco`) e a foto (`rabo.ssj1`).
 		MedirRabo("ssj1", "dada26", "DOURADO", c => c.R > 0.7f && c.G > 0.7f && c.B < c.G - 0.25f);
 
-		// ============================ E O CONTROLE DO CRITERIO DE BRANCO, QUE E OUTRA COISA ============================
-		// A linha de cima prova que o DOURADO sai dourado. Ela NAO prova nada sobre o criterio de
-		// "branco": um `EhBranco` frouxo (so `> 0.85` nos tres canais, sem a distancia entre eles)
-		// continuaria aprovando a Fera e o Perfected, e "branco" viraria "claro" sem uma linha vermelha.
-		//
-		// Entao o criterio da Fera e aplicado AO DOURADO de proposito, e cobra-se que ele REPROVE. O
-		// dourado somado nesta cauda da `#ffff57` e `#ffff73` -- claro nos tres canais e a 168 pontos de
-		// distancia entre o maior e o menor: e exatamente o creme que o comentario la de cima descreve.
-		// =============================================================================================
-		Color[] douradoNaCauda = [.. tons.Select(t => EmSoma(t.Cor, new Color("dada26")))];
+		// (2026-12-20, o pedido 475) O dourado, mesmo aceso, precisa ficar fora do criterio de branco.
+		Color[] douradoNaCauda = [.. tons.Select(t => Amostra(t.Cor, new Color("dada26"), false))];
 		Conferir(douradoNaCauda.Length > 0 && douradoNaCauda.All(c => !EhBranco(c)),
 				 "CONTROLE: o dourado do SSJ na MESMA cauda NAO passa pelo criterio de branco ("
 			   + string.Join(" ", douradoNaCauda.Select(c => "#" + c.ToHtml(false))) + ")");
@@ -8676,7 +8743,7 @@ public partial class RoboDeForma : Node
 			boneco.MostrarRabo(true);
 			boneco.VestirCabeloDaForma(null);
 			var metade = new Vector3(100 / 255f, 50 / 255f, 25 / 255f);
-			Conferir(ParDaCamada(Camada(boneco, "rabo")) is { Modo: 0 } p && p.Cor.IsEqualApprox(metade),
+			Conferir(ParDaCamada(Camada(boneco, "rabo")) is { Modo: 4 } p && p.Cor.IsEqualApprox(metade),
 					 "341d. (guarda) o MEIO-Saiyajin (`Halfbreed`) continua com o rabo na METADE da cor do cabelo, em soma -- o marrom e so "
 				   + $"do Saiyajin puro ({FmtPar(ParDaCamada(Camada(boneco, "rabo")))})");
 		}
@@ -8795,16 +8862,12 @@ public partial class RoboDeForma : Node
 		Conferir(vis.RaboVisivelDeTeste, "-- com o rabo de volta na tela");
 
 		// ============================ E O CASO QUE ESCONDE O RABO ============================
-		// O SSJ4 e o outro tipo de corpo proprio: a folha dele DESENHA o rabo, entao o `_rabo` base e
-		// escondido e o `PintarRabo` desiste. Se a volta esquecesse qualquer uma das duas coisas, o
-		// jogador voltaria ao normal sem cauda -- e sem cauda nao ha Oozaru, que e a porta do SSJ4.
-		// Esta e a metade que a ida e volta do Legendary NAO exercita (o musculoso mantem o rabo).
-		// ==================================================================================
+		// No novo molde a cauda vermelha acompanha a pelagem em uma camada independente.
 		Mudar(Base, "ssj4");
 		Conferir(vis.CorpoDaFormaDeTeste, "o SSJ4 poe a camada de corpo (a pelagem)");
-		Conferir(!vis.RaboVisivelDeTeste, "-- e esconde o rabo base (a folha dele ja o desenha)");
-		Conferir(vis.TintaDoRaboDeTeste!.Value.IsEqualApprox(raboBase),
-				 "-- sem deixar tinta ARMADA no rabo escondido (o tombo da ordem do `Vestir`)");
+		Conferir(vis.RaboVisivelDeTeste, "o SSJ4 exibe a cauda sobre o traje");
+		Conferir(vis.TintaDoRaboDeTeste!.Value.IsEqualApprox(new Vector3(0.6f, 0, 0)),
+				 "a cauda recebe o vermelho da pelagem");
 
 		Mudar("ssj4", Base);
 		Conferir(!vis.CorpoDaFormaDeTeste && vis.RaboVisivelDeTeste,
@@ -9409,6 +9472,29 @@ public partial class RoboDeForma : Node
 	private static AnimatedSprite2D? Camada(CharacterVisual v, string nome) =>
 		v.CamadasDeTeste().FirstOrDefault(c => c.Nome == nome).Sprite;
 
+	/// <summary>(2026-12-23, o pedido 481) O PNG do quadro que a camada mostra AGORA: a folha que esta na tela, e nao a que o boneco diz vestir. No cabelo
+	/// da cabeca nova o plano de cor vem junto (`Goku_SSj.png|Ouro`). Vazio = nao desenha.</summary>
+	private static string AtlasDaCamada(AnimatedSprite2D? s) =>
+		s?.SpriteFrames is { } f && f.HasAnimation(s.Animation) && f.GetFrameTexture(s.Animation, s.Frame) is AtlasTexture { Atlas: { } a }
+			? a.ResourcePath : "";
+
+	/// <summary>(2026-12-23, o pedido 481) Os tons do quadro que a camada mostra agora, na arte (antes da tinta).</summary>
+	private static string[] TonsDaCamada(AnimatedSprite2D? s) =>
+		s?.SpriteFrames is { } f && f.HasAnimation(s.Animation) && f.GetFrameTexture(s.Animation, s.Frame)?.GetImage() is { } img && !img.IsEmpty()
+			? ContarTons(img).Tons : [];
+
+	/// <summary>
+	/// (2026-12-23, o pedido 481) OS DOIS TONS QUE A CAUDA POE NA TELA, a sombra e a luz: a conta do `pintar_cauda` nos dois cinzas da folha (122 e 192).
+	/// Modo 3, a tinta com a sombra a 84%; modo 6, o ouro quente, com a sombra laranja escrita no shader. Os outros modos nao vestem ouro. Quem
+	/// confere esta conta com o shader e a foto `rabo.ssj1`.
+	/// </summary>
+	private static string[] TonsDaCauda((Vector3 Cor, int Modo)? par)
+	{
+		if (par is not { Modo: 3 or 6 } p) return [];
+		static string Hexa(Vector3 v) => new Color(v.X, v.Y, v.Z).ToHtml(false);
+		return [p.Modo == 6 ? "ff9342" : Hexa(p.Cor * 0.84f), Hexa(p.Cor)];
+	}
+
 	// ---------------------------------------------------------------------
 	// FAMILIA 1 -- O CABELO DO PERSONAGEM BASE MANTEM RELEVO
 	// ---------------------------------------------------------------------
@@ -9590,11 +9676,12 @@ public partial class RoboDeForma : Node
 		{
 			if (ParDaCamada(s) is not { } p) continue;
 			lidas++;
-			if (p.Modo == 1) matiz++;
+			// (2026-12-23, o pedido 481) O 5 (a cauda do SSJ4) e o 6 (a do ouro quente) tambem multiplicam: preto ali apaga o desenho igual.
+			if (p.Modo is 1 or 2 or 3 or 5 or 6) matiz++;
 			// O CORTE DE PRETO E GENEROSO de proposito: `0,02` de comprimento ja e mais escuro que
 			// qualquer tinta do catalogo. Cobrar igualdade exata a zero deixaria passar um
 			// `(0.004, 0, 0)`, que na tela e preto do mesmo jeito.
-			if (p.Modo != 1 || p.Cor.Length() >= 0.02f) continue;
+			if (p.Modo is not (1 or 2 or 3 or 5 or 6) || p.Cor.Length() >= 0.02f) continue;
 			if (OPretoFoiPedido(ficha, nome)) { pedidos++; continue; }
 			achados.Add(nome);
 		}
@@ -9734,8 +9821,8 @@ public partial class RoboDeForma : Node
 		// um so, pras duas pontas (a base e a volta), e as fotos leem o mesmo `_raboBaseMarrom`.
 		_raboBaseMarrom = raca == "Saiyan";
 		bool NaBase((Vector3 Cor, int Modo)? p) => _raboBaseMarrom
-			? p is { Modo: 1 } m && m.Cor.IsEqualApprox(MatizDoRaboDoSaiyajin)
-			: p is { Modo: 0 } c && c.Cor.Length() < 0.02f;
+			? p is { Modo: 2 } m && m.Cor.IsEqualApprox(MatizDoRaboDoSaiyajin)
+			: p is { Modo: 4 } c && c.Cor.Length() < 0.02f;
 
 		// --- 1. A BASE: cru (o Saiyajin: marrom) ---
 		mudar(Base, Base);
@@ -9748,17 +9835,22 @@ public partial class RoboDeForma : Node
 		AgendarFoto("rabo.base", Camada(vis, "rabo"));
 
 		// --- 2. A FORMA QUE PINTA ---
-		// O `ssj1` de proposito: e a forma cuja tinta de rabo (`dada26`) a bancada ja mede na conta
-		// (`ORaboMedidoNoDesenho`), entao o valor esperado aqui nao e um numero novo -- e o mesmo
-		// enunciado, agora conferido NA TELA.
+		// O `ssj1` de proposito: e o degrau em que o rabo do corpo alheio foi flagrado cinza.
+		//
+		// (2026-12-23, o pedido 481) A COR CERTA E A DO CABELO QUE ESTA NA CABECA, lida na folha dele, e nao mais o `dada26` do catalogo: o dono pediu o
+		// ouro quente nos cabelos de Super Saiyajin e o rabo atras dele. Neste corpo sao o ff9342 na sombra e o ffde24 na luz.
 		string? hexa = Jandirus.Core.Forms.Catalogo.CorDoRabo(Jandirus.Core.Forms.Catalogo.Def("ssj1"));
 		Conferir(hexa != null,
 				 $"o `ssj1` declara tinta de rabo pra esta familia medir (deu {hexa ?? "nenhuma"})");
 		mudar(Base, "ssj1");
-		Conferir(ParDaCamada(Camada(vis, "rabo")) is { Modo: 0 } pf && hexa != null
-				 && pf.Cor.IsEqualApprox(new Vector3(new Color(hexa).R, new Color(hexa).G, new Color(hexa).B)),
-				 $"em `ssj1` o rabo carrega a tinta da forma em SOMA ({FmtPar(ParDaCamada(Camada(vis, "rabo")))})");
+		(Vector3 Cor, int Modo)? tintaDoSsj1 = ParDaCamada(Camada(vis, "rabo"));
+		_caudaDoSsj1 = TonsDaCauda(tintaDoSsj1);
+		string[] doCabelo = TonsDaCamada(Camada(vis, "cabelo"));
+		Conferir(_caudaDoSsj1.Length == 2 && _caudaDoSsj1.All(t => doCabelo.Contains(t)),
+				 $"no SSJ1 o rabo carrega a tinta da forma com sombra, nos tons do cabelo vestido ([{string.Join(" ", _caudaDoSsj1)}] em "
+			   + $"[{string.Join(" ", doCabelo)}]; {FmtPar(tintaDoSsj1)})");
 		AgendarFoto("rabo.ssj1", Camada(vis, "rabo"));
+		AgendarFoto("cabelo.ssj1", Camada(vis, "cabelo"));
 
 		// --- 3. A VOLTA devolve o cru (o Saiyajin: o marrom) ---
 		mudar("ssj1", Base);
@@ -9898,6 +9990,10 @@ public partial class RoboDeForma : Node
 	/// lido pelas fotos dela (`AsAfirmacoesDoPixel`).</summary>
 	private bool _raboBaseMarrom;
 
+	/// <summary>(2026-12-23, o pedido 481) Os dois tons que a conta desta bancada (<see cref="TonsDaCauda"/>) da pra cauda do corpo local em `ssj1`. A foto
+	/// dela tem que sair nos mesmos: e o que prende a conta ao shader.</summary>
+	private string[] _caudaDoSsj1 = [];
+
 	/// <summary>(2026-12-09, o pedido 341) A matiz c36824 do rabo do Saiyajin, escrita aqui de novo (e nao lida do jogo): a regua cobra
 	/// o VALOR, e uma cor errada no jogo nao a arrasta junto.</summary>
 	private static readonly Vector3 MatizDoRaboDoSaiyajin = new(0xc3 / 255f, 0x68 / 255f, 0x24 / 255f);
@@ -9939,7 +10035,7 @@ public partial class RoboDeForma : Node
 
 		// --- FAMILIA 3: o rabo cru, o nao-cru, e a volta ---
 		// (2026-12-09, o pedido 341) ...e o rabo do Saiyajin, que na base sai MARROM: cada tom cinza da arte vira um tom do pelo do
-		// Oozaru (`oozaruhayate.png`) pela conta do shader -- o #313131 vira #4b280e e o #4d4d4d vira #763f16 --, sem perder o relevo
+		// Oozaru (`oozaruhayate.png`) pela conta do shader -- o #7a7a7a vira #4b280e e o #c0c0c0 vira #763f16 --, sem perder o relevo
 		// (tantos tons quantos a arte tem). A folga de 4/255 por canal e o arredondamento da GPU.
 		static bool NoPeloDoOozaru(string tom)
 		{
@@ -9955,8 +10051,8 @@ public partial class RoboDeForma : Node
 						 $"341b. **NA BASE O RABO DO SAIYAJIN SAI MARROM NO PIXEL**: os {arteRabo.Length} tom(ns) cinza da arte "
 					   + $"([{string.Join(" ", arteRabo)}]) saem nos do pelo do Oozaru, #4b280e e #763f16 ([{string.Join(" ", raboCru)}])");
 			else
-				Conferir(raboCru.SequenceEqual(arteRabo),
-						 "na BASE o rabo sai IDENTICO a arte no pixel (sem tinta, soma e identidade)");
+				Conferir(raboCru.SequenceEqual(arteRabo.Select(t => t == "7a7a7a" ? "313131" : "4d4d4d")),
+					 "na base sem tinta o rabo conserva os dois cinzas anteriores");
 		}
 
 		if (Tem("rabo.ssj1", out _, out string[] raboSsj))
@@ -9964,11 +10060,17 @@ public partial class RoboDeForma : Node
 			Conferir(raboCru.Length == 0 || !raboSsj.SequenceEqual(raboCru),
 					 $"em `ssj1` o rabo NAO sai na cor crua do sprite ([{string.Join(" ", raboSsj)}]) -- e o "
 				   + "estado em que o corpo ALHEIO o perdia, cinza num personagem dourado");
-			// DOURADO E NAO "diferente": "diferente" tambem seria verdade se ele saisse azul. A forma da
-			// cor e a mesma que o `ORaboMedidoNoDesenho` cobra na conta -- duas leituras do mesmo enunciado.
-			int dourados = raboSsj.Count(t => Dourado(new Color(t)));
-			Conferir(dourados == raboSsj.Length,
-					 $"-- e os {raboSsj.Length} tom(ns) dele saem DOURADOS na tela ({dourados})");
+			// DOURADO E NAO "diferente": "diferente" tambem seria verdade se ele saisse azul.
+			//
+			// (2026-12-23, o pedido 481) E O DOURADO DO CABELO, foto contra foto. O ouro quente tem a sombra laranja (ff9342), que nao e "dourada"
+			// sozinha: por isso os DOIS tons tem que estar no cabelo do mesmo corpo na mesma forma, e o claro continua cobrado como dourado.
+			bool temCabelo = Tem("cabelo.ssj1", out _, out string[] cabeloSsj);
+			Conferir(temCabelo && raboSsj.Length == 2 && raboSsj.All(t => cabeloSsj.Contains(t)) && Dourado(new Color(raboSsj[^1])),
+					 $"-- e os {raboSsj.Length} tom(ns) dele saem DOURADOS na tela, os mesmos do cabelo ([{string.Join(" ", cabeloSsj)}])");
+			Conferir(raboCru.Length > 0 && !raboCru.Any(t => cabeloSsj.Contains(t)),
+					 "CONTROLE: e a cauda da base nao passaria por essa regua");
+			Conferir(raboSsj.SequenceEqual(_caudaDoSsj1),
+					 $"e a conta da cauda desta bancada e a que o shader fez ([{string.Join(" ", _caudaDoSsj1)}])");
 		}
 
 		if (Tem("rabo.volta", out _, out string[] raboVolta) && raboCru.Length > 0)
@@ -10019,7 +10121,13 @@ public partial class RoboDeForma : Node
 
 	/// <summary>O par (cor + modo) escrito de um jeito que o log conta a historia: o MODO por extenso.</summary>
 	private static string FmtPar((Vector3 Cor, int Modo)? p) =>
-		p is { } x ? $"{x.Cor} / {(x.Modo == 1 ? "MATIZ" : "SOMA")}" : "sem material";
+		p is { } x ? $"{x.Cor} / {NomeDoModo(x.Modo)}" : "sem material";
+
+	private static string NomeDoModo(int modo) => modo switch
+	{
+		0 => "SOMA", 1 => "MATIZ", 2 => "CAUDA MARROM", 3 => "CAUDA DA FORMA", 4 => "CAUDA SOMA", 5 => "CAUDA DO SSJ4", 6 => "CAUDA NO OURO QUENTE",
+		_ => modo.ToString()
+	};
 
 	// =====================================================================
 	// 3a-ter-bis. O CABELO E O RABO DE **CADA** FORMA DO CATALOGO
@@ -10220,6 +10328,39 @@ public partial class RoboDeForma : Node
 	];
 
 	/// <summary>
+	/// (2026-12-23, o pedido 481) A FOLHA QUE CADA FORMA VESTE NA CABECA NOVA, corte por corte, escrita a mao pelo mesmo motivo da tabela de cima: tirar a
+	/// esperada do resolvedor do jogo seria conferi-lo com ele mesmo. O nome e o do PNG em `Generations/Cabelos/Adulto`, e o `|Ouro` diz que ela
+	/// sai no ouro quente. Forma fora daqui nao troca o penteado.
+	///
+	/// Goku e Vegeta tem par no `cabelos.json` (o SSJ3 do Vegeta e o do Goku). O ALUCARD E O CORTE SEM PAR: so tem folha propria no SSJ1 e no SSJ2, o
+	/// SSJ3 dele e o do Raditz, e no resto o penteado fica, pintado de dourado ou da cor da forma.
+	/// </summary>
+	private static readonly (string Formas, string Goku, string Vegeta, string Alucard)[] FolhaDeCadaForma481 =
+	[
+		("ssj1",          "Goku_SSj.png|Ouro",  "Vegeta_SSj.png|Ouro",  "Hair AlucardSSj.png|Ouro"),
+		("grade2 grade3", "Goku_SSj2.png|Ouro", "Vegeta_SSj2.png|Ouro", "Hair Alucard.png|Ouro"),
+		("ssj2",          "Goku_SSj2.png|Ouro", "Vegeta_SSj2.png|Ouro", "Hair AlucardSSj2.png|Ouro"),
+		("ssj3",          "Goku_SSj3.png|Ouro", "Goku_SSj3.png|Ouro",   "Raditz_SSj.png|Ouro"),
+		("future_ssj c_type primal_c_type",                         "Goku_SSj.png",  "Vegeta_SSj.png",  "Hair Alucard.png"),
+		("primal_legendary blue rose oozaru_dourado",               "Goku_SSj.png",  "Vegeta_SSj.png",  "Hair Alucard.png"),
+		("legendary primal_legendary2 blue_evolution rose2 beast",  "Goku_SSj2.png", "Vegeta_SSj2.png", "Hair Alucard.png"),
+		("primal_legendary3",                                       "Goku_SSj3.png", "Goku_SSj3.png",   "Raditz_SSj.png"),
+		("ssj4 ssj4_full_power ssj4_limit_breaker",                 "Ssj4.png",      "Ssj4Vegeta.png",  "Ssj4.png"),
+		("primal_legendary4 primal_legendary4_full_power",          "Ssj4.png",      "Ssj4Vegeta.png",  "Ssj4.png"),
+		("primal_legendary4_limit_breaker",                         "Ssj4.png",      "Ssj4Vegeta.png",  "Ssj4.png"),
+		("ui_sign",       "Hair_UltraInstinct.png",         "Vegeta.png", "Hair Alucard.png"),
+		("ui_perfected",  "Hair_MasteredUltraInstinct.png", "Vegeta.png", "Hair Alucard.png"),
+	];
+
+	/// <summary>A linha da tabela de cima pra este corte e esta forma, ou o penteado do jogador quando a forma nao esta nela.</summary>
+	private static string FolhaAMao481(string corte, string id)
+	{
+		foreach ((string formas, string goku, string vegeta, string alucard) in FolhaDeCadaForma481)
+			if (formas.Split(' ').Contains(id)) return corte switch { "Goku" => goku, "Vegeta" => vegeta, _ => alucard };
+		return corte == "Alucard" ? "Hair Alucard.png" : corte + ".png";
+	}
+
+	/// <summary>
 	/// A TABELA ACIMA COBRADA NO DADO **E** NO BONECO, no catalogo inteiro.
 	///
 	/// ============================ SAO DUAS PERGUNTAS DIFERENTES, E AS DUAS JA FALHARAM ============================
@@ -10236,6 +10377,9 @@ public partial class RoboDeForma : Node
 	/// existem em corpos diferentes: **com** cabelo de Goku ele ganha o sprite e NAO leva prata;
 	/// **com qualquer outro** ele fica com o penteado do jogador e leva a prata `b9becb`. Um boneco
 	/// so responde metade da pergunta, e a metade que faltasse seria a que ninguem olha.
+	///
+	/// (2026-12-23, o pedido 481) HOJE SAO QUATRO. O terceiro e o Alucard, o corte SEM par nas folhas novas; o quarto e um corpo que conserva a arte
+	/// antiga (o Demon de corpo 3), onde a conta de antes continua valendo com o cabelo de antes.
 	///
 	/// Os bonecos sao montados AQUI (`CharacterVisual.Vestir`, o mesmo metodo que o `S2C.PeerLook`
 	/// chama) em vez de a bancada trocar o penteado do corpo local: o corpo local e medido por outros
@@ -10350,7 +10494,7 @@ public partial class RoboDeForma : Node
 					 $"o branco 'sem iris' e o #{EscleroticaDoCorpo} MEDIDO na esclerotica do corpo "
 				   + $"(deu #{Jandirus.Core.Forms.Catalogo.CorDoOlho(dLenda, semRedeas: true) ?? "nada"})");
 
-		// --- 3. AO VIVO, em dois bonecos com penteados diferentes ---
+		// --- 3. AO VIVO, em bonecos com penteados diferentes ---
 		const string dados = "res://Assets/Data/visual.json";
 		if (!Godot.FileAccess.FileExists(dados))
 		{
@@ -10363,21 +10507,37 @@ public partial class RoboDeForma : Node
 		// O GOKU E O VEGETA NAO SAO ESCOLHA DE GOSTO: o primeiro e o unico penteado com arte de Ultra
 		// Instinct e o segundo e o unico com arte propria de SSJ4 -- as duas excecoes do resolvedor
 		// (ver `CabelosDeForma.Universal`) caem em bonecos diferentes de proposito.
+		//
+		// (2026-12-23, o pedido 481) A TABELA DAS FOLHAS NOVAS COBRE O CATALOGO nos dois sentidos, como a de cima: linha de forma que nao existe
+		// mais, e forma que pede folha de cabelo e ninguem olhou.
+		foreach ((string formas, _, _, _) in FolhaDeCadaForma481)
+			foreach (string id in formas.Split(' '))
+				Conferir(noCatalogo.Contains(id), $"a tabela das folhas novas fala de uma forma que existe (`{id}`)");
+		foreach (FormaDef d in Jandirus.Core.Forms.Catalogo.Todas)
+			if (d.SufixoDoCabelo.Length > 0)
+				Conferir(FolhaDeCadaForma481.Any(l => l.Formas.Split(' ').Contains(d.Id)),
+						 $"`{d.Id}` pede folha de cabelo e tem a da cabeca nova DECIDIDA na tabela");
+
 		VarrerOCabeloNumBoneco(cat, "Goku");
 		VarrerOCabeloNumBoneco(cat, "Vegeta");
+		VarrerOCabeloNumBoneco(cat, "Alucard");
+		VarrerOCabeloNumBoneco(cat, "Goku", corpoAntigo: true);
 	}
 
 	/// <summary>
 	/// UM BONECO, O CATALOGO INTEIRO, E AS QUATRO SAIDAS DO <see cref="CharacterVisual.VestirCabeloDaForma"/>.
 	///
-	/// A esperada do SPRITE sai do <see cref="CabelosDeForma"/> -- o mesmo resolvedor que o jogo usa --
-	/// e nao de uma lista de arquivos: a pergunta aqui nao e "qual arte existe" (essa e a do bloco do
-	/// SSJ4 la em cima, e ela e feita contra a PASTA), e sim **se o vestidor pergunta ao resolvedor,
-	/// e so quando o modo manda trocar**. As formas que NAO trocam sao medidas contra o penteado
-	/// natural, sem resolvedor nenhum no meio -- e sao elas as seis do Wrathful e as tres do SSG.
+	/// (2026-12-23, o pedido 481) A esperada do SPRITE sai da <see cref="FolhaDeCadaForma481"/>, escrita a mao corte por corte, e a lida sai do ATLAS do
+	/// quadro que a camada mostra: a folha que esta na tela, com o plano de cor dela. A de outro corte, a da base e a do ouro errado reprovam.
+	/// Com `corpoAntigo` a esperada continua a ser a do <see cref="CabelosDeForma"/>, o resolvedor das folhas de antes, e so quando o modo manda
+	/// trocar; as formas que NAO trocam (o Wrathful, o SSG) sao medidas contra o penteado natural, sem resolvedor nenhum no meio.
+	///
+	/// E A CAUDA CASA COM O CABELO: onde a forma veste um cabelo que ja vem dourado no desenho, sem tinta, os dois tons que a cauda poe na tela tem
+	/// que ser tons daquele cabelo. Nao ha hexa escrito aqui de proposito: o ouro dos cabelos mudou, e a cauda tem que ir atras dele.
 	/// </summary>
-	private void VarrerOCabeloNumBoneco(Jandirus.Core.Appearance.VisualCatalog cat, string penteado)
+	private void VarrerOCabeloNumBoneco(Jandirus.Core.Appearance.VisualCatalog cat, string penteado, bool corpoAntigo = false)
 	{
+		string quem = corpoAntigo ? $"{penteado}, corpo antigo" : penteado;
 		var boneco = new CharacterVisual { Name = $"BonecoDe{penteado}" };
 		AddChild(boneco);
 		try
@@ -10386,19 +10546,24 @@ public partial class RoboDeForma : Node
 			// `Hair_SSJ4Female`), e a esperada abaixo chama `CabelosDeForma.De(..., feminino: false)`.
 			// Vestir uma boneca aqui faria a esperada e o boneco discordarem por uma diferenca que
 			// nao e defeito -- e o ramo feminino ja e cobrado no bloco do SSJ4, pelo resolvedor.
-			boneco.Vestir(cat, new Jandirus.Core.Appearance.Appearance { Cabelo = penteado },
-						  "Saiyan", "Male");
+			//
+			// (2026-12-23, o pedido 481) O corpo 3 do Demon conserva a arte antiga e tem cabelo. A linha da arte vem antes de tudo: sem ela as
+			// duas varreduras podiam cair no mesmo desenho e ninguem saberia.
+			boneco.Vestir(cat, new Jandirus.Core.Appearance.Appearance { Cabelo = penteado, Corpo = corpoAntigo ? 3 : 0 },
+						  corpoAntigo ? "Demon" : "Saiyan", "Male");
 			boneco.MostrarRabo(true);
+			Conferir(Camada(boneco, "corpo")?.SpriteFrames?.HasMeta("g480") == !corpoAntigo,
+					 $"[{quem}] o boneco veste um corpo de arte {(corpoAntigo ? "antiga" : "nova")}");
 
 			string normal = boneco.CabeloDeTeste;
 			Conferir(boneco.TemCabeloDeTeste && normal.Length > 0,
-					 $"o boneco de `{penteado}` tem penteado ({normal.GetFile()})");
+					 $"o boneco de `{quem}` tem penteado ({normal.GetFile()})");
 			Conferir(boneco.TintaDoRaboDeTeste != null,
-					 $"o boneco de `{penteado}` tem RABO (senao as 15 linhas do rabo nao medem nada)");
+					 $"o boneco de `{quem}` tem RABO (senao as 15 linhas do rabo nao medem nada)");
 			// MESMA GUARDA PRO OLHO: sem camada de olhos a prata do Ultra Instinct seria conferida
 			// contra nada, e as duas linhas dela passariam verdes pra sempre.
 			Conferir(boneco.TintaDoOlhoDeTeste != null,
-					 $"o boneco de `{penteado}` tem OLHOS (senao a prata do Ultra Instinct nao mede nada)");
+					 $"o boneco de `{quem}` tem OLHOS (senao a prata do Ultra Instinct nao mede nada)");
 			if (!boneco.TemCabeloDeTeste || boneco.TintaDoRaboDeTeste == null
 				|| boneco.TintaDoOlhoDeTeste == null) return;
 
@@ -10410,14 +10575,16 @@ public partial class RoboDeForma : Node
 			Vector3 tintaNatural = boneco.TintaDoCabeloDeTeste!.Value.Tinta;
 			Vector3 raboNatural = boneco.TintaDoRaboDeTeste!.Value;
 			Vector3 olhoNatural = boneco.TintaDoOlhoDeTeste!.Value;
+			string atlasNatural = AtlasDaCamada(Camada(boneco, "cabelo"));
 
 			static bool Igual(Vector3 v, string hexa)
 			{
 				var c = new Color(hexa);
 				return v.IsEqualApprox(new Vector3(c.R, c.G, c.B));
 			}
+			static string SemPlano(string folha) => folha.Split('|')[0];   // `Goku_SSj.png|Ouro` -> `Goku_SSj.png`
 
-			int trocaram = 0, tingiram = 0, pintaramOlho = 0;
+			int trocaram = 0, tingiram = 0, pintaramOlho = 0, caudasDeOuro = 0;
 			foreach (FormaDef d in Jandirus.Core.Forms.Catalogo.Todas)
 			{
 				ModoCabelo modo = Jandirus.Core.Forms.Catalogo.ModoDoCabelo(d);
@@ -10427,16 +10594,24 @@ public partial class RoboDeForma : Node
 				// A ARTE QUE ESTE PENTEADO TEM PRA ESTA FORMA -- nula quando nao ha nenhuma, e ai o
 				// penteado normal FICA (`CabeloDaForma` nao mexe). E o que faz a prata do Ultra
 				// Instinct entrar em quem nao e Goku.
-				string? arte = troca ? CabelosDeForma.De(normal, d.SufixoDoCabelo) : null;
-				string spriteEsperado = arte ?? normal;
+				//
+				// (2026-12-23, o pedido 481) Na cabeca nova ela sai da tabela a mao; na antiga, do resolvedor das folhas de antes.
+				string? antiga = corpoAntigo && troca ? CabelosDeForma.De(normal, d.SufixoDoCabelo) : null;
+				string daTabela = FolhaAMao481(penteado, d.Id);
+				bool arte = corpoAntigo ? antiga != null : SemPlano(daTabela) != FolhaAMao481(penteado, "base");
+				string folhaEsperada = corpoAntigo ? PngDe(antiga ?? normal) : Jandirus.Core.Appearance.Cortes480.Pasta + "Adulto/" + daTabela;
 
 				// A TINTA: o `TrocarOuTingir` decide pelo RESULTADO (ganhou arte propria? entao nao
 				// leva tinta), e e a unica que olha o `arte` acima. As outras cinco olham so o modo.
+				//
+				// (2026-12-23, o pedido 481) O corte sem par entrou na varredura, e com ele o dourado de 2026-10-13: a forma dourada que nao acha
+				// folha soma o `dada26` no penteado do jogador. Os grades nao entram nisso: eles vestem o proprio penteado ja no ouro quente.
 				string? tintaEsperada = modo switch
 				{
 					ModoCabelo.Tingir or ModoCabelo.TrocarETingir
 						or ModoCabelo.TrocarERecolorir => d.Cabelo,
-					ModoCabelo.TrocarOuTingir => arte != null ? null : d.Cabelo,
+					ModoCabelo.TrocarOuTingir => arte ? null : d.Cabelo,
+					ModoCabelo.Trocar when !arte && d.Id is "future_ssj" or "c_type" or "primal_c_type" => "dada26",
 					_ => null,
 				};
 				// ============================ MATIZ QUANDO A ARTE VEIO DA FORMA ============================
@@ -10451,40 +10626,56 @@ public partial class RoboDeForma : Node
 				// penteado SEM variante de SSj, onde a tinta cai no molde preto e a soma volta a ser a
 				// operacao certa.
 				// ==========================================================================================
-				int modoDaTinta = arte != null ? 1 : 0;
+				int modoDaTinta = arte ? 1 : 0;
 				string? raboEsperado = Jandirus.Core.Forms.Catalogo.CorDoRabo(d);
 				// O OLHO: nove cores, e a esperada sai do MESMO derivador que o jogo usa -- nao de uma
 				// lista de ids escrita aqui. Quem confere o VALOR de cada uma e a tabela escrita a mao
 				// do `OQueCadaFormaFazNoCabelo`; o que se pergunta AQUI e outra coisa: se o valor que o
 				// catalogo diz chega ao MATERIAL do boneco. Foi exatamente essa distancia que deixou a
 				// tinta do cabelo meses sem existir com o catalogo certo.
+				//
+				// (2026-12-23, o pedido 481) MENOS O AMARELO DO SSJ4 NO ROSTO NOVO: la o e5ca82 quase se confunde com a pele clara, encostada na iris, e o
+				// jogo usa o dourado dc9a10 (`CharacterVisual.DouradoDoOlhoDoSsj4`, digitado de novo aqui). No corpo antigo segue o da tabela.
 				string? olhoEsperado = Jandirus.Core.Forms.Catalogo.CorDoOlho(d);
+				if (!corpoAntigo && olhoEsperado == "e5ca82") olhoEsperado = "dc9a10";
 
 				boneco.VestirCabeloDaForma(d);
 
-				Conferir(boneco.CabeloDeTeste == spriteEsperado,
-						 $"[{penteado}] `{d.Id}`: {(arte != null ? "arte propria" : "penteado do jogador")} "
-					   + $"({boneco.CabeloDeTeste.GetFile()})");
-				if (boneco.CabeloDeTeste != normal) trocaram++;
+				string folha = AtlasDaCamada(Camada(boneco, "cabelo"));
+				Conferir(folha == folhaEsperada,
+						 $"[{quem}] `{d.Id}`: {(arte ? "arte propria" : "penteado do jogador")} "
+					   + $"({folha.GetFile()}{(folha == folhaEsperada ? "" : $", e devia ser {folhaEsperada.GetFile()}")})");
+				if (SemPlano(folha) != atlasNatural) trocaram++;
 
 				(Vector3 tinta, int md) = boneco.TintaDoCabeloDeTeste!.Value;
 				bool tintaOk = tintaEsperada == null
 					? tinta.IsEqualApprox(tintaNatural)
 					: Igual(tinta, tintaEsperada) && md == modoDaTinta;
 				Conferir(tintaOk,
-						 $"[{penteado}] `{d.Id}`: cabelo "
+						 $"[{quem}] `{d.Id}`: cabelo "
 					   + (tintaEsperada == null ? "SEM tinta" : $"tingido de #{tintaEsperada} (modo {modoDaTinta})")
 					   + $" -- deu {tinta} modo {md}");
 				if (tintaEsperada != null) tingiram++;
 
-				Vector3 rabo = boneco.TintaDoRaboDeTeste!.Value;
-				Conferir(raboEsperado == null ? rabo.IsEqualApprox(raboNatural) : Igual(rabo, raboEsperado),
-						 $"[{penteado}] `{d.Id}`: rabo "
-					   + (raboEsperado == null ? "na cor da ficha" : $"#{raboEsperado}") + $" -- deu {rabo}");
+				(Vector3 Cor, int Modo) rabo = ParDaCamada(Camada(boneco, "rabo"))!.Value;
+				if (!corpoAntigo && raboEsperado == "dada26" && tintaEsperada == null)
+				{
+					// (2026-12-23, o pedido 481) O CABELO JA VEM DOURADO NO DESENHO: a cauda usa os tons dele, sejam quais forem.
+					string[] cauda = TonsDaCauda(rabo), cabelo = TonsDaCamada(Camada(boneco, "cabelo"));
+					caudasDeOuro++;
+					Conferir(cauda.Length == 2 && cauda.All(t => cabelo.Contains(t)),
+							 $"[{quem}] `{d.Id}`: os dois tons da cauda ([{string.Join(" ", cauda)}]) saem do cabelo vestido "
+						   + $"([{string.Join(" ", cabelo)}])");
+				}
+				else
+					Conferir(raboEsperado == null ? rabo.Cor.IsEqualApprox(raboNatural)
+							 : Igual(rabo.Cor, raboEsperado) && rabo.Modo == (d.Id is "beast" or "ui_perfected" ? 4 : 3),
+							 $"[{quem}] `{d.Id}`: rabo "
+						   + (raboEsperado == null ? "na cor da ficha" : $"#{raboEsperado}") + $" -- deu {FmtPar(rabo)}");
 
 				Vector3 olho = boneco.TintaDoOlhoDeTeste!.Value;
 				Conferir(olhoEsperado == null ? olho.IsEqualApprox(olhoNatural) : Igual(olho, olhoEsperado),
-						 $"[{penteado}] `{d.Id}`: olho "
+						 $"[{quem}] `{d.Id}`: olho "
 					   + (olhoEsperado == null ? "na cor da ficha" : $"#{olhoEsperado}") + $" -- deu {olho}");
 				if (olhoEsperado != null) pintaramOlho++;
 			}
@@ -10505,7 +10696,7 @@ public partial class RoboDeForma : Node
 			int olhosEsperados = Jandirus.Core.Forms.Catalogo.Todas.Count(
 				f => Jandirus.Core.Forms.Catalogo.CorDoOlho(f) != null);
 			Conferir(pintaramOlho == olhosEsperados && pintaramOlho >= 25,
-					 $"[{penteado}] e a cor de olho chega no material em {olhosEsperados} formas "
+					 $"[{quem}] e a cor de olho chega no material em {olhosEsperados} formas "
 				   + $"(chegou em {pintaramOlho})");
 
 			// ============================ O ZERO NAO PODE SER VAZIO ============================
@@ -10514,9 +10705,31 @@ public partial class RoboDeForma : Node
 			// que separa "a regra e obedecida" de "nao ha regra nenhuma sendo exercitada".
 			// ==============================================================================
 			Conferir(trocaram >= 10,
-					 $"[{penteado}] e a troca de penteado ACONTECE de verdade ({trocaram} formas trocam)");
+					 $"[{quem}] e a troca de penteado ACONTECE de verdade ({trocaram} formas trocam)");
 			Conferir(tingiram >= 8,
-					 $"[{penteado}] e a tinta ACONTECE de verdade ({tingiram} formas tingem)");
+					 $"[{quem}] e a tinta ACONTECE de verdade ({tingiram} formas tingem)");
+
+			// (2026-12-23, o pedido 481) AS DUAS PONTAS DO OURO DA CAUDA, so na cabeca nova.
+			if (!corpoAntigo && Jandirus.Core.Forms.Catalogo.Def("ssj1") is { } ssj1)
+			{
+				Conferir(caudasDeOuro >= 5,
+						 $"[{quem}] e a cauda foi comparada com um cabelo dourado de verdade ({caudasDeOuro} formas)");
+
+				// O CONTROLE: o dourado que a cauda tinha antes das folhas novas nao e tom nenhum deste cabelo.
+				boneco.VestirCabeloDaForma(ssj1);
+				string[] quente = TonsDaCamada(Camada(boneco, "cabelo"));
+				string[] deAntes = TonsDaCauda((new Vector3(0xda, 0xda, 0x26) / 255f, 3));
+				Conferir(deAntes.Length == 2 && quente.Length >= 3 && !deAntes.Any(t => quente.Contains(t)),
+						 $"[{quem}] CONTROLE: a cauda no dourado de antes ([{string.Join(" ", deAntes)}]) nao casa com ele "
+					   + $"([{string.Join(" ", quente)}])");
+
+				// E O SSJ1 DOMINADO VOLTA AO DOURADO DE ANTES, no cabelo e na cauda (o dono, no pedido 477).
+				boneco.VestirCabeloComDominio(ssj1, true);
+				string dominado = string.Join(" ", TonsDaCamada(Camada(boneco, "cabelo")));
+				(Vector3 Cor, int Modo) caudaDominada = ParDaCamada(Camada(boneco, "rabo"))!.Value;
+				Conferir(dominado == "948c08 c6b508 f7de29 f7ef94" && Igual(caudaDominada.Cor, "dada26") && caudaDominada.Modo == 3,
+						 $"[{quem}] o `ssj1` DOMINADO volta ao dourado de antes: cabelo [{dominado}], cauda {FmtPar(caudaDominada)}");
+			}
 
 			// ============================ O ULTRA INSTINCT, DITO COM TODAS AS LETRAS ============================
 			// As duas metades ja caem na varredura acima, cada uma no seu boneco -- mas elas caem como
@@ -10529,22 +10742,22 @@ public partial class RoboDeForma : Node
 				bool ehGoku = normal.Contains("Goku", StringComparison.OrdinalIgnoreCase);
 				bool ganhouArte = boneco.CabeloDeTeste.Contains("UltraInstinct");
 				Conferir(ganhouArte == ehGoku,
-						 $"[{penteado}] o Ultra Instinct {(ehGoku ? "GANHA" : "nao ganha")} a arte propria "
+						 $"[{quem}] o Ultra Instinct {(ehGoku ? "GANHA" : "nao ganha")} a arte propria "
 					   + $"({boneco.CabeloDeTeste.GetFile()})");
 				Vector3 t = boneco.TintaDoCabeloDeTeste!.Value.Tinta;
 				Conferir(ehGoku ? t.IsEqualApprox(tintaNatural) : Igual(t, uip.Cabelo),
-						 $"[{penteado}] ...e por isso {(ehGoku ? "NAO leva prata por cima" : $"leva a prata #{uip.Cabelo}")}"
+						 $"[{quem}] ...e por isso {(ehGoku ? "NAO leva prata por cima" : $"leva a prata #{uip.Cabelo}")}"
 					   + $" ({t})");
 			}
 
 			// E A VOLTA DESFAZ AS QUATRO, no boneco inteiro. (O olho entrou aqui junto com a prata: e
 			// exatamente o `ui_restore_eyes()` do DM, `UltraInstinct.dm:310-312`.)
 			boneco.VestirCabeloDaForma(null);
-			Conferir(boneco.CabeloDeTeste == normal
+			Conferir(boneco.CabeloDeTeste == normal && AtlasDaCamada(Camada(boneco, "cabelo")) == atlasNatural
 					 && boneco.TintaDoCabeloDeTeste!.Value.Tinta.IsEqualApprox(tintaNatural)
 					 && boneco.TintaDoRaboDeTeste!.Value.IsEqualApprox(raboNatural)
 					 && boneco.TintaDoOlhoDeTeste!.Value.IsEqualApprox(olhoNatural),
-					 $"[{penteado}] sair da forma devolve penteado, tinta, rabo e olho da ficha");
+					 $"[{quem}] sair da forma devolve penteado, tinta, rabo e olho da ficha");
 		}
 		finally
 		{

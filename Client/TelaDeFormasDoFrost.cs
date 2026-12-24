@@ -116,10 +116,10 @@ public partial class TelaDeFormasDoFrost : CanvasLayer
 	private void Previa()
 	{
 		if (_eu is not { } eu || VistosDeGente.Catalogo is not { } cat) return;
-		Jandirus.Core.Appearance.Appearance mostrar = eu.Ap.Copiar();
-		mostrar.FormasDeFrost = [.. _corpos];
-		int slot = _escolha.SlotAberto;
-		if (slot > 0 && slot < mostrar.FormasDeFrost.Count) mostrar.FormasDeFrost[0] = _corpos[slot];
+		// (2026-12-20, o pedido 466) Os corpos que vao mudar perdem as tintas na previa, os demais conservam as suas.
+		var proposta = eu.Ap.Copiar();
+		proposta.TrocarFormasFrost466([.. _corpos]);
+		var mostrar = TelaDeCoresFrost466.ParaPrevia(proposta, _escolha.SlotAberto);
 		_boneco.Vestir(cat, mostrar, eu.Raca, eu.Genero);
 		_boneco.SetMotion(Jandirus.Core.World.Facing.South, false);
 	}

@@ -54,8 +54,8 @@ public sealed partial class GameServer
 			&& Sucessao.AlgozHerda(trono.Chave, algoz.Race, algoz.Ficha.Genoma?.MajorityRace ?? algoz.Race, algoz.Class))
 		{
 			Avisar(algoz, "ao matar o Rei de Vegeta, você toma o trono! Você é o novo Rei de Vegeta!");
-			AvisarPertoG3(vitima, AlcanceDoAnuncioDoRei, $"{algoz.Name} matou o Rei de Vegeta e tomou o trono!", excetoCentro: true);
-			Entronizar(trono, algoz, $"{algoz.Name} matou o Rei Vegeta e tomou o trono de Vegeta.");
+			AvisarPertoG3(vitima, AlcanceDoAnuncioDoRei, $"{algoz.NomeVisto} matou o Rei de Vegeta e tomou o trono!", excetoCentro: true);
+			Entronizar(trono, algoz, $"{algoz.NomeVisto} matou o Rei Vegeta e tomou o trono de Vegeta.");
 			return;
 		}
 

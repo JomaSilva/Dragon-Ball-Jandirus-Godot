@@ -87,7 +87,7 @@ public sealed partial class GameServer
 			PorNoChao(pl.Zone, OndeCaiOQueSeLarga(pl), TipoDeLargado.Item, CatalogoDeItens.Scouter, 1);
 			Avisar(pl, "a Patrulha te entrega um SCOUTER -- mas a sua mochila está cheia, e ele caiu aos seus pés.");
 		}
-		AnunciarNoMundo($"{pl.Name} entrou para a Patrulha Galáctica.");
+		AnunciarNoMundo($"{pl.NomeVisto} entrou para a Patrulha Galáctica.");
 		AvisarAsAbasDaPatrulha();   // (2026-12-05, o pedido 290) o nome dele entra na lista de membros da aba Cargos aberta de todo mundo
 		GD.Print($"[patrulha] {pl.Name} entrou para a Patrulha");
 		DarMissao(pl, f);
@@ -125,7 +125,7 @@ public sealed partial class GameServer
 		GarantirOsSoltos();
 		ServerPlayer? procurado = _players.Values
 			.Where(o => o != pl && EhPessoa(o) && (o.Peer != null || PatrulhaVeCorpoSemTelaDeTeste) && !o.Ficha.dead && NivelDeProcurado(o) > 0 && !PresoNaPatrulha(o)
-						&& LocalizadoPelaPatrulha(o))
+						&& LocalizadoPelaPatrulha(o) && o.NomeDaCarona.Length == 0)   // (2026-12-24, o pedido 484) nem quem vai de carona numa fusao
 			.OrderByDescending(o => NivelDeProcurado(o)).FirstOrDefault();
 		// (2026-10-31, o pedido 200) O VILAO POS-SAGA vem primeiro: e a ameaca maior, e so a Patrulha sabe onde ele esta -- (o pedido 206)
 		// o que esta num planeta agora; o sumido nao tem onde ser cacado.
@@ -137,7 +137,7 @@ public sealed partial class GameServer
 		{
 			m.Tipo = MissaoProcurado;
 			m.Alvo = procurado.Assinatura;
-			m.NomeDoAlvo = procurado.Name;
+			m.NomeDoAlvo = procurado.NomeVisto;   // (2026-12-24, o pedido 484) ate o fim da missao: ao vivo, ele contava em que corpo o procurado entrou
 			m.PorZona(procurado.Zone);
 		}
 		else if (PlanetaDoForagido(pl.Zone) is { } z)
@@ -154,7 +154,7 @@ public sealed partial class GameServer
 		SalvarAPatrulha();
 		Avisar(pl, TextoDaMissao(m));
 		MandarAMissao(pl);
-		GD.Print($"[patrulha] missao pra {pl.Name}: tipo {m.Tipo} em {m.ZonaNome}{(m.Alvo.Length > 0 ? $" ({m.NomeDoAlvo})" : "")}");
+		GD.Print($"[patrulha] missao pra {pl.Name}: tipo {m.Tipo} em {m.ZonaNome}{(m.Alvo.Length > 0 ? $" ({m.NomeDoAlvo}){DeQuemFala(m.NomeDoAlvo)}" : "")}");
 	}
 
 	/// <summary>A Patrulha sabe onde este procurado esta agora? A cacada de agora, ou o planeta dele na memoria dela (avistado ou denunciado).</summary>
@@ -219,6 +219,7 @@ public sealed partial class GameServer
 	/// <summary>A frase da missao (o verbo, o aviso da missao nova e o botao do Nav dizem a mesma).</summary>
 	internal string TextoDaMissao(MissaoDaPatrulha m)
 	{
+
 		string onde = NomeDoPlaneta(m.ZonaNome);
 		long falta = Math.Max(0, m.Ate - NowMs());
 		string prazo = $"{falta / 60_000} min";
@@ -229,6 +230,8 @@ public sealed partial class GameServer
 			? $"MISSÃO DA PATRULHA: {m.NomeDoAlvo} é procurado e foi localizado em {onde}. Derrote-o e entregue-o à Patrulha (prazo: {prazo})."
 			: $"MISSÃO DA PATRULHA: um foragido procurado pela Patrulha se esconde em {onde}. Vá até lá e derrote-o (prazo: {prazo}).";
 	}
+
+
 
 	/// <summary>`patrulha_missao` -- a missao de agora (sem missao, pega uma).</summary>
 	private void VerAMissao(ServerPlayer pl)
@@ -317,15 +320,15 @@ public sealed partial class GameServer
 	}
 
 	/// <summary>O PROCURADO ENTREGUE PELO MEMBRO (de dentro do `Prender`): a missao dele cumprida, e a dos outros membros atras do mesmo, cancelada.</summary>
-	private void MissaoAoPrender(ServerPlayer preso, ServerPlayer? entregador)
+	private void MissaoAoPrender(ServerPlayer preso, ServerPlayer? entregador, string nome)
 	{
 		foreach (ServerPlayer o in _players.Values.ToList())
 		{
 			if (FichaOuNulo(o) is not { Membro: true, Missao: { Tipo: MissaoProcurado } m } f || m.Alvo != preso.Assinatura) continue;
-			if (o == entregador) CumprirAMissao(o, f, $"entregou {preso.Name} à Patrulha");
+			if (o == entregador) CumprirAMissao(o, f, $"entregou {nome} à Patrulha");
 			else
 			{
-				Avisar(o, $"PATRULHA GALÁCTICA: {preso.Name} foi preso -- a sua missão atrás dele acabou.");
+				Avisar(o, $"PATRULHA GALÁCTICA: {m.NomeDoAlvo} foi preso -- a sua missão atrás dele acabou.");
 				f.Missao = null;
 				DarMissao(o, f);
 			}
@@ -342,7 +345,7 @@ public sealed partial class GameServer
 		Persistir(pl);
 		SomarKarma(pl, PatrulhaGalactica.KarmaDaMissao, "você serviu à Patrulha Galáctica.");
 		Avisar(pl, $"PATRULHA GALÁCTICA: MISSÃO CUMPRIDA -- você {oQue}. A Patrulha te paga {zeni.ToString("N0", Pt)} zeni.");
-		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{pl.Name}, da Patrulha Galáctica, {oQue}.", chave);
+		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{pl.NomeVisto}, da Patrulha Galáctica, {oQue}.", chave);
 		GD.Print($"[patrulha] {pl.Name} cumpriu a missao: {oQue}");
 		DarMissao(pl, f);
 	}

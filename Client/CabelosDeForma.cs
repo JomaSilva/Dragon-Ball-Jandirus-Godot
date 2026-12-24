@@ -70,7 +70,12 @@ public static class CabelosDeForma
 		if (_cache.TryGetValue(chave, out string? achado)) return achado;
 
 		string nome = baseDoCabelo.GetFile().GetBaseName();   // "Hair_Goku"
-		achado = Universal(nome, sufixo, feminino, fusao) ?? Procurar(nome, sufixo) ?? Herdar(nome, sufixo);
+		// (2026-12-21, o pedido 480) Usar a variante da idade quando o corte a tiver.
+		// (2026-12-22, o pedido 481) O corte que so existe no Generations nao procura folha antiga pelo nome: o nome dele agora e o do personagem
+		// (Goten, Trunks), e a pasta tem folhas de Super Saiyajin de outro desenho com o mesmo nome. So o SSJ3, que e um so, vale pra ele.
+		achado = Universal(nome, sufixo, feminino, fusao)
+			?? (Cabelos480.Novo(baseDoCabelo) ? Cabelos480.DaForma(baseDoCabelo, sufixo) ?? (sufixo == "SSj3" ? Ssj3DoDm(nome) : null)
+				: Procurar(nome, sufixo) ?? Herdar(nome, sufixo));
 		_cache[chave] = achado;
 		return achado;
 	}

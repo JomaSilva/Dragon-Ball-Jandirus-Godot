@@ -81,8 +81,11 @@ public partial class GameServer
 	// =====================================================================
 	// ESTADO
 	// =====================================================================
-	/// <summary>Quem esta estudando quem: id do estudioso -> nome do alvo (o `studying` do DM e um bit).</summary>
-	private readonly Dictionary<int, string> _estudoG13 = [];
+	/// <summary>
+	/// Quem esta estudando quem: id do estudioso -> id do alvo (o `studying` do DM e um bit). (2026-12-24, o pedido 484) Era o nome, como la; so que o
+	/// nome que se ve muda no meio (a fusao que acaba, o disfarce) e dois corpos podem mostrar o mesmo.
+	/// </summary>
+	private readonly Dictionary<int, int> _estudoG13 = [];
 
 	/// <summary>
 	/// A skill EM FOCO de cada um -- o `mob/var/focusskill` (`:86`), que guarda o NOME e nao o
@@ -163,7 +166,7 @@ public partial class GameServer
 		// ==========================================================================================
 		if (arg.Length == 0 && Marcado(pl) is { } marcado && marcado != pl
 			&& Vec2.Distance(marcado.Pos, pl.Pos) <= AlcanceDaEscolhaG13)
-			arg = marcado.Name;
+			arg = "#" + marcado.Id;   // (2026-12-24, o pedido 484) ele, e nao o primeiro com o nome dele
 
 		if (arg.Length == 0)
 		{
@@ -172,16 +175,16 @@ public partial class GameServer
 			// (2026-12-07, o pedido 312) o corpo de palco da bancada conta como quem tem dono (`MentesDoPalcoDeTeste`, nula em jogo)
 			var achados = new List<ServerPlayer>();
 			foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-				if (o != pl && (o.Peer != null || MentesDoPalcoDeTeste?.Contains(o.Id) == true)
+				if (o != pl && !HospedeEscondido(o) && (o.Peer != null || MentesDoPalcoDeTeste?.Contains(o.Id) == true)
 					&& Vec2.Distance(o.Pos, pl.Pos) <= AlcanceDaEscolhaG13) achados.Add(o);
 			if (achados.Count == 0)
 			{
 				Avisar(pl, "nao ha ninguem por perto pra estudar (marque alguem com duplo clique).");
 				return;
 			}
-			Avisar(pl, $"da pra estudar: {string.Join(", ", achados.Select(o => o.Name))}.");
+			Avisar(pl, $"da pra estudar: {string.Join(", ", achados.Select(o => o.NomeVisto))}.");
 			var janela = new EscolhaDeTecnica("Study_Other", "Estudar Outro", "", false,
-				[.. achados.Select(o => OpcaoDeTecnica.Simples(o.Name, "", "Study_Other:#" + o.Id, rotuloCru: true))]);
+				[.. achados.Select(o => OpcaoDeTecnica.Simples(o.NomeVisto, "", "Study_Other:#" + o.Id, rotuloCru: true))]);
 			MandarEscolhaDeTecnica(pl, janela, "escolha na janela de Estudar Outro, ou marque alguem com duplo clique.");
 			return;
 		}
@@ -190,9 +193,9 @@ public partial class GameServer
 		if (alvo == null) { Avisar(pl, $"nao ha ninguem chamado '{arg}' por perto."); return; }
 		if (alvo == pl) { Avisar(pl, "estudar a si mesmo nao ensina nada novo."); return; }
 
-		_estudoG13[pl.Id] = alvo.Name;
+		_estudoG13[pl.Id] = alvo.Id;
 		pl.Ficha.studying = 1;
-		Avisar(pl, $"voce comeca a estudar {alvo.Name}.");
+		Avisar(pl, $"voce comeca a estudar {alvo.NomeVisto}.");
 		string foco = _focoG13.TryGetValue(pl.Id, out string? f) ? NomeDaSkillG13(f) : "";
 		Avisar(pl, foco.Length > 0
 			? $"seu foco esta em {foco} -- o estudo rende dez vezes mais nela."
@@ -223,7 +226,7 @@ public partial class GameServer
 				continue;
 			}
 
-			ServerPlayer? alvo = AchaPorPertoG13(pl, _estudoG13[id], AlcanceDoEstudoG13);
+			ServerPlayer? alvo = AchaPorPertoG13(pl, "#" + _estudoG13[id], AlcanceDoEstudoG13);
 			if (alvo == null || alvo.Livro == null)
 			{
 				PararDeEstudarG13(pl, "voce perde seu alvo de vista e para de estudar.");
@@ -269,7 +272,7 @@ public partial class GameServer
 		// (2026-12-07, o pedido 312) `#id` e o botao da janela do Study_Other, com os mesmos crivos (a zona e o alcance)
 		int? id = IdDoPedido(nome);
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if ((id is { } quem ? o.Id == quem : string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase))
+			if ((id is { } quem ? o.Id == quem : AtendePor(o, nome))
 				&& Vec2.Distance(o.Pos, pl.Pos) <= alcance) return o;
 		return null;
 	}
@@ -322,8 +325,9 @@ public partial class GameServer
 				// alguma coisa acontecer e nada aconteceu (2026-10-13: *"tem verb q diz q faz algo mas n faz nada, como
 				// focar em ki unlocked"*): o foco so muda o ESTUDO de outra pessoa. A frase agora diz isso, e diz
 				// se ele ja esta valendo.
-				Avisar(pl, _estudoG13.TryGetValue(pl.Id, out string? estudado)
-					? $"o foco do seu estudo agora e {NomeDaSkillG13(path)}: enquanto voce estuda {estudado}, so ela adianta -- dez vezes mais (e so se ele estiver na sua frente nela)."
+				Avisar(pl, _estudoG13.TryGetValue(pl.Id, out int quem) && _players.TryGetValue(quem, out ServerPlayer? estudado)
+					? $"o foco do seu estudo agora e {NomeDaSkillG13(path)}: enquanto voce estuda {estudado.NomeVisto}, so ela adianta -- "
+					  + "dez vezes mais (e so se ele estiver na sua frente nela)."
 					: $"o foco do seu estudo agora e {NomeDaSkillG13(path)}. Sozinho isto nao muda nada: ele so vale enquanto voce ESTUDA alguem mais adiantado que voce nela (marque a pessoa com duplo clique e use Estudar) -- ai ela adianta dez vezes mais, e as outras nada.");
 				return;
 			}

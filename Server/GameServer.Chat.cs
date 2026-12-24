@@ -112,7 +112,8 @@ public partial class GameServer
 			case Protocol.Fala.Ooc:
 				// o unico canal que atravessa planeta: e conversa de jogador, nao de personagem --
 				// por isso o `falante: null`, que e o que impede duas pessoas em galaxias
-				// diferentes de se conhecerem por escrito (ver `Ouviu`)
+				// diferentes de se conhecerem por escrito (ver `Ouviu`). (2026-12-24, o pedido 484) E por isso o nome do JOGADOR, e nao o do
+				// corpo em que ele esta: aqui nao ha boca pra ninguem ligar uma coisa a outra. Nos outros canais ha, e la vai o `NomeVisto`.
 				foreach (ServerPlayer o in _players.Values) Mandar(o, canal, a.Name, texto, falante: null, marca: marca);
 				break;
 
@@ -159,7 +160,7 @@ public partial class GameServer
 		{
 			if (o == excetoEste || EhOlhoDeFora(o)) continue;
 			Vec2 dd = o.Pos - boca.Pos;
-			if (dd.X * dd.X + dd.Y * dd.Y <= raio2) Mandar(o, canal, a.Name, texto, a, boca.Id, marca, lingua);
+			if (dd.X * dd.X + dd.Y * dd.Y <= raio2) Mandar(o, canal, a.NomeVisto, texto, a, boca.Id, marca, lingua);
 		}
 	}
 
@@ -174,10 +175,10 @@ public partial class GameServer
 		{
 			if (o == excetoEste || EhOlhoDeFora(o)) continue;
 			float d = (o.Pos - boca.Pos).Length;
-			if (d <= RaioDoSussurro) Mandar(o, Protocol.Fala.Sussurro, a.Name, texto, a, boca.Id, marca);
+			if (d <= RaioDoSussurro) Mandar(o, Protocol.Fala.Sussurro, a.NomeVisto, texto, a, boca.Id, marca);
 			// QUEM SO VIU QUE HOUVE UM SUSSURRO NAO CONVIVEU: nao chegou palavra nenhuma,
 			// entao o `falante` vai nulo e a familiaridade nao anda.
-			else if (d <= RaioDaVista) Mandar(o, Protocol.Fala.Sussurro, a.Name, "", falante: null, boca: boca.Id, marca);
+			else if (d <= RaioDaVista) Mandar(o, Protocol.Fala.Sussurro, a.NomeVisto, "", falante: null, boca: boca.Id, marca);
 		}
 	}
 

@@ -218,14 +218,15 @@ public partial class PlanetaProcedural : Planeta
 		Sombra = TerrenoPronto != null ? Terreno.QueEsconde.Instanciar() : Terreno.QueEsconde;
 
 		MontarCamadas(Terreno);
-		PintarACidade(Terreno);   // (2026-11-02, o pedido 227) as casas e as estradas do mundo com civilizacao
+
 
 		// O CHAO EM VOLTA DO POUSO, AGORA. O resto chega conforme a camera anda -- e o mesmo pintor
 		// dos mapas pre-feitos, pelo mesmo motivo: o custo de um tilemap e por celula MONTADA, e um
 		// mundo inteiro montado de uma vez engasga a entrada e nunca mais devolve a memoria.
 		var fonteDoTerreno = new FonteDoTerreno(Terreno, _chao, _cobertura);
+		var fonte = PrepararCidade459(Terreno, fonteDoTerreno);
 		// (2026-12-18, o pedido 447) Nave, mente e bolso usam planta injetada. A volta e so para os planetas da seed.
-		_pintor = new PintorDePedacos(this, fonteDoTerreno, TerrenoPronto == null ? new Vector2I(Largura, Altura) : default);
+		_pintor = new PintorDePedacos(this, fonte, TerrenoPronto == null ? new Vector2I(Largura, Altura) : default);
 		int lado = fonteDoTerreno.Lado;
 		_pintor.Pintou += p => AvisarPedaco(p, lado);
 		_pintor.Urgente(CentroInicial ?? PontoDeChegada);
@@ -381,25 +382,40 @@ public partial class PlanetaProcedural : Planeta
 		return camada;
 	}
 
-	/// <summary>
-	/// (2026-11-02, o pedido 227) A CIDADE DO MUNDO COM CIVILIZACAO (`TerrenoGerado.Cidade`): as casas e as estradas numa camada propria,
-	/// por cima do chao e por baixo dos corpos -- como o chao: ninguem fica em cima de uma casa (ela e parede), e a estrada e chao. Pintada
-	/// inteira de uma vez, fora do pintor de pedacos: sao umas poucas centenas de celulas.
-	/// </summary>
-	private void PintarACidade(TerrenoGerado t)
+	internal void CentrarParaTeste459(Vector2? centro) => _pintor?.Urgente(centro);
+
+	// (2026-12-20, o pedido 459) Uma camada estavel para o cenario. O pintor poe e tira so as celulas da vizinhanca.
+	private PintorDePedacos.IFonte PrepararCidade459(TerrenoGerado t, PintorDePedacos.IFonte terreno)
 	{
-		if (t.Cidade is not { } cidade) return;
-		if ((ResourceLoader.Exists(CaminhoDoTileSet) ? ResourceLoader.Load<TileSet>(CaminhoDoTileSet) : null) is not { } conjunto) return;
+		if (t.Cidade is not { } cidade) return terreno;
+		if ((ResourceLoader.Exists(CaminhoDoTileSet) ? ResourceLoader.Load<TileSet>(CaminhoDoTileSet) : null) is not { } conjunto) return terreno;
 		var camada = new TileMapLayer { Name = "Cidade", TileSet = conjunto, ZIndex = -1 };
-		int faltam = 0;
-		foreach ((int x, int y, TileVisual tile) in cidade.Celulas())
-		{
-			if (Resolver(tile, out int fonte, out Vector2I quadro)) camada.SetCell(new Vector2I(x, y), fonte, quadro);
-			else faltam++;
-		}
-		if (faltam > 0) GD.PushWarning($"[planeta] a cidade de {NomeDoPlaneta} tem {faltam} celula(s) sem tile no catalogo");
 		AddChild(camada);
-		GD.Print($"[planeta] {NomeDoPlaneta}: cidade {cidade.Desenho.Nome} de {cidade.Casas.Count} casa(s) e {cidade.Estradas.Count} celula(s) de estrada");
+		_camadas["Cidade"] = camada;
+		var faltam = new HashSet<TileVisual>();
+		void Pintar(Vector2I xy, TileVisual tile)
+		{
+			if (Resolver(tile, out int fonte, out Vector2I quadro)) camada.SetCell(xy, fonte, quadro);
+			else if (faltam.Add(tile)) GD.PushWarning($"[planeta] a cidade de {NomeDoPlaneta} tem tile ausente no catalogo {tile}");
+		}
+		void Rua(CidadeProcedural b, Vector2I xy, bool montar)
+		{
+			if (montar) Pintar(xy, b.Desenho.Estrada);
+			else camada.EraseCell(xy);
+		}
+		void Lote(CidadeProcedural b, CidadeProcedural.Casa c, Rect2I area, bool montar)
+		{
+			var parte = area.Intersection(new Rect2I(c.X, c.Y, c.Largura, c.Altura));
+			for (int y = parte.Position.Y; y < parte.End.Y; y++)
+				for (int x = parte.Position.X; x < parte.End.X; x++)
+				{
+					if (!c.Contem(x, y)) continue;
+					var xy = new Vector2I(x, y);
+					if (!montar) camada.EraseCell(xy);
+					else if (b.TileEm(x, y) is { } tile) Pintar(xy, tile);
+				}
+		}
+		return new CidadesPorPedaco(terreno, [cidade], Rua, Lote);
 	}
 
 	/// <summary>

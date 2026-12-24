@@ -158,22 +158,24 @@ public partial class RoboDaBarra : Node
 		("R12", "o QUADRO DE FRENTE: cada camada do rosto e o quadro de frente de maior duracao da folha dela no boneco, refeito pelo robo"),
 		("R13", "a TINTA chega ao rosto: no SSJ1 a iris do rosto e o verde de olho da forma (a arte do olho e preta), e no repouso nao e"),
 		("R14", "o MACACO: no Oozaru o rosto e so a folha do macaco, na escala da conta (abaixo de 4), com o topo no terco de cima; e volta"),
-		// (2026-12-14, o pedido 383) A prancha de 45 retratos, cada um com sua propria janela de 104 por 88.
+		// (2026-12-21, o pedido 480) A prancha de 46 retratos, cada um com sua propria janela de 104 por 88.
 		("R15", "as bases e formas da prancha usam as folhas pedidas e a foto foi gravada"),
-		("R16", "os seis corpos humanos conservam o mesmo recorte a 4x"),
+		("R16", "os seis corpos humanos ficam a 4x, com a testa e as pupilas no mesmo lugar"),
 		("R17", "as pupilas das outras bases ficam centradas em X = 52, mesmo com a cauda de lado"),
 		("R18", "as pupilas ficam em Y = 60 e a cabeca cabe acima do risco, inclusive com antenas e cristas"),
 		("R19", "as pontas dos chifres largos cabem na foto com os olhos no mesmo lugar"),
 		("R20", "a larva e os dois bebes cabem inteiros, centrados acima do risco"),
 		("R21", "o Namekuseijin gigante tem o mesmo busto do porte normal"),
 		("R22", "Saibaman e Neo Tuffle conservam o rosto da propria folha"),
-		("R23", "GoldIcer conserva o rosto mesmo sem a camada de olhos"),
-		("R24", "a base Frost de 40 px e a forma de 32 px alinham o corpo e a camada de olhos"),
+		// (2026-12-23, o pedido 481) O GoldIcer de 40 px virou o Frost dourado de 32, com os olhos vermelhos e a iris na propria folha.
+		("R23", "o Frost dourado por cima de outra forma, sem cor escolhida, mostra os dois olhos vermelhos da folha centrados no painel"),
+		("R24", "o Frost dourado de base tinge so a iris da folha, e a forma de arte antiga por cima dele alinha o corpo e a camada de olhos"),
 		("R25", "HUD442.1 o chapeu fica sobre o cabelo no retrato, sem apagar o penteado"),
 		("R26", "HUD442.2 o bone do Jotaro e o turbante continuam debaixo do cabelo"),
 		("R27", "HUD442.3 Naraku, capacete e Henshin escondem o cabelo no boneco e no retrato"),
 		("R28", "HUD442.4 sem o capacete voltam a assinatura, as folhas e os pixels do penteado inicial"),
 		("R29", "HUD442.5 as duas pranchas do painel e do personagem foram gravadas"),
+		("R30", "Janemba preserva as duas pupilas amarelas da folha centradas no painel, sem olhos sobrepostos"),
 	];
 
 	private int _ok, _falhou, _eu, _fichas;
@@ -237,19 +239,63 @@ public partial class RoboDaBarra : Node
 
 	// (2026-12-14, o pedido 383) Os numeros sao da arte de frente aberta, em pixels da janela a 100%.
 	// A folha de olhos tem duas colunas de 1 por 2. Na foto de gente a caixa delas vai de (44,56) ate (60,64).
-	private enum GrupoDeFoto { Humano, Comum, Largo, Miudo, Gigante, Proprio, Ouro, Alto }
+	private enum GrupoDeFoto { Humano, Comum, Largo, Miudo, Gigante, Proprio, Ouro, Alto, Janemba }
 
 	private sealed record Amostra(string Nome, GrupoDeFoto Grupo, RostoNoPainel Rosto, Rect2I Janela, string Folha, int Topo, int Largura)
 	{
 		public Rect2I Corpo, Olhos;
+		public bool DuasPupilas, CamadaDeOlhos;
+		public int Id480 => Novo480(Folha);
+		// (2026-12-23, o pedido 481) Quem tem a iris pintada pela cor da ficha. O Saibaman e o Janemba trazem os olhos prontos na folha, e o
+		// dourado por cima de outra forma fica sem cor escolhida, pra mostrar o vermelho dela.
+		public bool IrisTingida => Id480 is >= 0 and not (130 or 303) && Grupo != GrupoDeFoto.Ouro;
 	}
+
+	// (Ensaio 480) Apenas os humanoides substituidos usam a geometria nova. Os outros mantem as provas do jogo.
+	private static int Novo480(string folha) => folha switch
+	{
+		"Alien 10" => 0,
+		"Konatsu" => 5,
+		"Base_Skully" => 15,
+		"Demon - Form 1" => 16,
+		"Makyojin" => 31,
+		"Namek Young" => 37,
+		"NewBlackFemale" => 38,
+		"NewBlackMale" => 39,
+		"NewPaleFemale" => 40,
+		"NewPaleMale" => 41,
+		"NewTanFemale" => 42,
+		"NewTanMale" => 43,
+		"Spirit Doll" => 44,
+		"Kid Buu" => 51,
+		"Janemba" => 130,
+		"Majin" => 131,
+		"Majin1" => 132,
+		"Female Majin" => 133,
+		"female majin base (small)" => 134,
+		"Majin - Form 2" => 135,
+		"Majin - Form 3" => 136,
+		"Majin - Form 4" => 137,
+		"MajinForm5" => 138,
+		"Bio Android 1" => 139,
+		"Bio Android 2" => 140,
+		"Bio Android 3" => 141,
+		"Bio Android 6" => 142,
+		"Bio Android - Form 5" => 143,
+		// (2026-12-23, o pedido 481) O dourado do Frost.
+		"GoldIcer" => 144,
+		_ => -1,
+	};
 
 	// (2026-12-18, o pedido 442) Reutiliza o mesmo boneco e os mesmos espelhos do painel nas oito trocas.
 	// Os arquivos esperados independem da classificacao de roupas. A ficha do jogador continua intacta.
 	private async Tarefa AcessoriosNoRetrato442()
 	{
 		const string pasta = "res://Assets/Sprites/Clothes/";
-		const string cabelo = "res://Assets/Sprites/Hair/Hair_Spiked2right.png";
+		// (2026-12-21, o pedido 480) Spiked2 da ficha usa o Spikey do Generations no Saiyajin adulto.
+		// (2026-12-23, o pedido 481) A folha dele agora mora em Generations/Cabelos.
+		const string cabelo = "res://Assets/Sprites/Generations/Cabelos/Adulto/Spikey.png";
+		const string anterior = "res://Assets/Sprites/Hair/Hair_Spiked2right.png";
 		const int largura = 504, altura = 128;
 		var cat = VisualCatalog.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/visual.json"));
 		var tela = new SubViewport { Name = "Retratos442", World2D = new World2D() };
@@ -301,7 +347,13 @@ public partial class RoboDaBarra : Node
 				assinaturas[i] = modelo.AssinaturaDeFrente();
 				folhas[i] = rosto.FolhasDeTeste;
 				int penteado = folhas[i].IndexOf(cabelo);
-				int peca = folhas[i].IndexOf(pasta + arquivo + ".png");
+				// (Ensaio 480) As chaves da ficha continuam as mesmas. As texturas de frente sao as da copia.
+				string textura = arquivo switch
+				{
+					"ClothesPimpHat" or "Clothes_JotaroCap" or "Clothes_Turban" or "ClothesNaraku" or "Clothes Helmet" => arquivo,
+					_ => "",
+				};
+				int peca = folhas[i].IndexOf(Geracoes480.Pasta + "Roupas/Adulto/" + textura + ".png");
 				bool fechado = i is 4 or 5 or 6;
 				bool ordem = i switch
 				{
@@ -310,7 +362,9 @@ public partial class RoboDaBarra : Node
 					4 or 5 or 6 => peca >= 0,
 					_ => true
 				};
-				ordemCerta[i] = ordem && (penteado >= 0) == !fechado && modelo.TemCabeloVisivelDeTeste == !fechado;
+				ordemCerta[i] = ordem && (penteado >= 0) == !fechado && modelo.TemCabeloVisivelDeTeste == !fechado
+					&& !folhas[i].Contains(anterior) && folhas[i].Count(f => f == cabelo) == (fechado ? 0 : 1)
+					&& folhas[i].Contains(Geracoes480.Pasta + "Roupas/Adulto/Clothes_TankTopandPants.png");
 
 				using var foto = tela.GetTexture().GetImage();
 				foto.Convert(Image.Format.Rgba8);
@@ -377,6 +431,9 @@ public partial class RoboDaBarra : Node
 				var modelo = new CharacterVisual { Visible = false };
 				tela.AddChild(modelo);
 				modelo.SetProcess(false);
+				// Sem tinta a camada nova e transparente. Usar a cor da ficha nas bases elegiveis para medir a iris.
+				// (2026-12-23, o pedido 481) Menos no dourado por cima de outra forma, que mostra o vermelho da propria folha (a R23).
+				if (Novo480(folha) >= 0 && grupo != GrupoDeFoto.Ouro) ap.CorOlho = new Jandirus.Core.Appearance.Rgb(48, 124, 160);
 				modelo.Vestir(cat, ap, raca, genero);
 				if (ap.FormasDeFrost.Count == 3) modelo.CorpoDaForma(Jandirus.Core.Forms.Catalogo.Def("frost6"));
 				else if (forma != CorpoDeForma.Nenhum) modelo.CorpoDaForma(forma);
@@ -392,12 +449,12 @@ public partial class RoboDaBarra : Node
 				for (int i = 0; i < tons.Length; i++)
 					Posar($"Humano {genero[0]}{i + 1}", "Human", new() { Corpo = i }, $"New{tons[i]}{genero}", 28, GrupoDeFoto.Humano, genero: genero);
 
-			Posar("Majin M1", "Majin", new(), "Majin", 12);
-			Posar("Majin M2", "Majin", new() { Corpo = 1 }, "Majin1", 12);
-			Posar("Majin M3", "Majin", new() { Corpo = 2 }, "Kid Buu", 24);
-			Posar("Majin F1", "Majin", new(), "Female Majin", 12, genero: "Female");
-			Posar("Majin F2", "Majin", new() { Corpo = 1 }, "female majin base (small)", 28, genero: "Female");
-			Posar("Majin puro", "Majin", new() { Corpo = 104 }, "MajinForm5", 16, forma: CorpoDeForma.MajinPuro);
+			Posar("Majin M1", "Majin", new(), "Majin", 10);
+			Posar("Majin M2", "Majin", new() { Corpo = 1 }, "Majin1", 10);
+			Posar("Majin antigo", "Majin", new() { Corpo = 2 }, "Kid Buu", 10);
+			Posar("Majin F1", "Majin", new(), "Female Majin", 10, genero: "Female");
+			Posar("Majin F2", "Majin", new() { Corpo = 1 }, "female majin base (small)", 10, genero: "Female");
+			Posar("Majin puro", "Majin", new() { Corpo = 104 }, "MajinForm5", 12, forma: CorpoDeForma.MajinPuro);
 
 			for (int i = 1; i <= 3; i++)
 				Posar($"Bio {i}", "BioAndroid", new() { Corpo = i }, $"Bio Android {i}", i == 3 ? 4 : 8);
@@ -426,13 +483,14 @@ public partial class RoboDaBarra : Node
 			Posar("Kai M", "Kai", new(), "Konatsu", 28);
 			Posar("Kai F", "Kai", new(), "Alien 10", 28, genero: "Female");
 			for (int i = 1; i <= 4; i++)
-				Posar($"Majin saga {i}", "Majin", new() { Corpo = 100 + i }, $"Majin - Form {i}", i == 1 ? 16 : 12);
+				Posar($"Majin saga {i}", "Majin", new() { Corpo = 100 + i }, $"Majin - Form {i}", i == 1 ? 16 : 10);
 			Posar("Demon", "Demon", new(), "Base_Skully", 28);
 			Posar("Makyo", "Makyo", new(), "Makyojin", 28);
 			const string normal = "Frostdemon Form 4", ouro = "GoldIcer";
-			Posar("Frost 32 a 40", "Frost Demon", new() { FormasDeFrost = [normal, ouro, normal] }, ouro, 12, GrupoDeFoto.Ouro);
-			Posar("Frost 40", "Frost Demon", new() { FormasDeFrost = [ouro] }, ouro, 12, GrupoDeFoto.Alto);
-			Posar("Frost 40 a 32", "Frost Demon", new() { FormasDeFrost = [ouro, normal, ouro] }, normal, 28, GrupoDeFoto.Alto);
+			Posar("Frost a dourado", "Frost Demon", new() { FormasDeFrost = [normal, ouro, normal] }, ouro, 30, GrupoDeFoto.Ouro);
+			Posar("Frost dourado", "Frost Demon", new() { FormasDeFrost = [ouro] }, ouro, 30, GrupoDeFoto.Alto);
+			Posar("Dourado a Frost", "Frost Demon", new() { FormasDeFrost = [ouro, normal, ouro] }, normal, 28, GrupoDeFoto.Alto);
+			Posar("Janemba", "Demon", new() { Corpo = Jandirus.Core.Races.EvolucaoDemonio.PrimeiroCorpo }, "Janemba", 12, GrupoDeFoto.Janemba);
 
 			await Desenhados(3);
 			string caminho = ProjectSettings.GlobalizePath("user://dbarra-10-bases.png");
@@ -450,18 +508,67 @@ public partial class RoboDaBarra : Node
 			{
 				using var corpo = corpos.GetRegion(f.Janela);
 				f.Corpo = corpo.GetUsedRect();
-				if (!f.Corpo.HasArea() || !f.Rosto.FolhasDeTeste.Any(p => p.EndsWith("/" + f.Folha + ".png", StringComparison.Ordinal)))
-					faltam.Add(f.Nome);
-				foreach (var s in f.Rosto.GetNode<Node2D>("Pilha").GetChildren().OfType<Sprite2D>())
-					if (!FolhaDe(s.Texture).EndsWith("/Eyes_Black.png", StringComparison.Ordinal)) s.Visible = false;
+				string folha = Geracoes480.PngDoCorpo((f.Id480 > 200 ? "V" : "A") + f.Id480);
+				var quadros = f.Rosto.QuadrosDeTeste;
+				bool confere = f.Id480 == -1
+					? f.Rosto.FolhasDeTeste.Any(q => q.EndsWith("/" + f.Folha + ".png", StringComparison.Ordinal))
+					: quadros.OfType<AtlasTexture>().Any(q => FolhaDe(q) == folha && q.Region == new Rect2(0, 0, 32, 32));
+				if (f.Grupo == GrupoDeFoto.Humano)
+				{
+					string tom = f.Id480 switch
+					{
+						40 or 41 => "fbe4c4",
+						42 or 43 => "e4b991",
+						38 or 39 => "c3936f",
+						_ => throw new InvalidOperationException(f.Nome),
+					};
+					confere &= Distancia(corpo.GetPixel(52, 44), new Color(tom)) < .015f;
+				}
+				if (!f.Corpo.HasArea() || !confere) faltam.Add($"{f.Nome} pediu {f.Folha} ({f.Id480}), recebeu [{Nomes(f.Rosto.FolhasDeTeste)}]");
+				foreach (var espelho in f.Rosto.GetNode<Node2D>("Pilha").GetChildren().OfType<Sprite2D>())
+				{
+					if (FolhaDe(espelho.Texture).EndsWith("/Eyes_Black.png", StringComparison.Ordinal))
+						f.CamadaDeOlhos |= espelho.Visible;
+					else espelho.Visible = false;
+				}
 			}
-			Regua("R15", gravou && fotos.Count == 45 && faltam.Count == 0, $"foto {gravou}, {fotos.Count} amostras, faltam [{string.Join(", ", faltam)}]");
+			Regua("R15", gravou && fotos.Count == 46 && faltam.Count == 0, $"foto {gravou}, {fotos.Count} amostras, faltam [{string.Join(", ", faltam)}]");
 			await Desenhados(3);
 			using var olhos = tela.GetTexture().GetImage();
 			foreach (var f in fotos)
 			{
 				using var recorte = olhos.GetRegion(f.Janela);
 				f.Olhos = recorte.GetUsedRect();
+				if (!f.IrisTingida) continue;
+
+				// (2026-12-21, o pedido 480) Os Majins tem uma linha de iris. Na Forma Pura os centros ficam a dois pixels de distancia.
+				// (2026-12-23, o pedido 481) O Frost dourado tambem tem uma linha so.
+				const int k = 4;
+				int meia = f.Id480 switch { 141 or 142 or 143 => 3 * k, 31 or 44 or 138 => 3 * k / 2, _ => 2 * k };
+				int altura = f.Id480 is 51 or 144 or >= 131 and <= 138 ? k : 2 * k;
+				var esquerda = new Rect2I(52 - meia, 60 - altura / 2, k, altura);
+				var direita = new Rect2I(52 + meia - k, 60 - altura / 2, k, altura);
+				f.DuasPupilas = f.CamadaDeOlhos && f.Olhos == new Rect2I(52 - meia, 60 - altura / 2, 2 * meia, altura);
+				for (int y = esquerda.Position.Y; y < esquerda.End.Y && f.DuasPupilas; y++)
+					for (int x = 52 - meia; x < 52 + meia; x++)
+					{
+						var ponto = new Vector2I(x, y);
+						bool dentro = esquerda.HasPoint(ponto) || direita.HasPoint(ponto);
+						Color pixel = recorte.GetPixel(x, y);
+						f.DuasPupilas &= dentro ? pixel.A > .99f && Distancia(pixel, new Color("307ca0")) < .015f : pixel.A == 0;
+					}
+				foreach (var espelho in f.Rosto.GetNode<Node2D>("Pilha").GetChildren().OfType<Sprite2D>())
+					if (espelho.Visible && espelho.Material is ShaderMaterial m) m.SetShaderParameter("tinta", Vector3.Zero);
+			}
+
+			// Sem mudar a geometria nem esconder a iris, a tinta neutra devolve o desenho da base.
+			await Desenhados(3);
+			using var semTinta = tela.GetTexture().GetImage();
+			foreach (var f in fotos)
+			{
+				if (!f.IrisTingida) continue;
+				using var recorte = semTinta.GetRegion(f.Janela);
+				f.DuasPupilas &= !recorte.GetUsedRect().HasArea();
 			}
 
 			void Conferir(string id, GrupoDeFoto grupo, int esperadas, Func<Amostra, bool> certa)
@@ -471,18 +578,62 @@ public partial class RoboDaBarra : Node
 				Regua(id, lote.Length == esperadas && erros.Length == 0, $"{lote.Length}/{esperadas} amostras {string.Join(", ", erros)}");
 			}
 
+			// Medicoes independentes do alfa das folhas de frente, recortadas na janela do painel.
+			// A ponta da cauda nao serve para centralizar a cabeca. Os zooms antigos continuam nas reguas dos monstros.
+			static Rect2I Busto(int folha) => folha switch
+			{
+				0 or 5 or 39 or 41 or 43 => new(24, 32, 56, 56),
+				15 => new(16, 24, 72, 64),
+				16 or 37 => new(24, 28, 56, 60),
+				31 or 44 => new(22, 32, 60, 56), // Makyo e Spirit Doll. Pupilas nas colunas 14 e 16 da arte de frente.
+				38 or 40 or 42 => new(28, 32, 48, 56),
+				51 or >= 131 and <= 137 => new(24, 10, 56, 78),
+				130 => new(20, 12, 84, 76),
+				138 => new(22, 10, 60, 78),
+				139 => new(16, 8, 72, 80),
+				140 => new(24, 12, 56, 76),
+				141 or 142 or 143 => new(20, 8, 64, 80),
+				144 => new(24, 30, 56, 58),
+				_ => throw new InvalidOperationException($"Folha A{folha} sem medida"),
+			};
+			static bool Enquadrada(Amostra f) => f.Corpo == Busto(f.Id480)
+				&& f.Rosto.EscalaDeTeste == (f.Grupo == GrupoDeFoto.Gigante ? 2 : 4);
+			// (2026-12-23, o pedido 481) Os dois olhos da propria folha, na foto: a cor enche as duas caixas e nao acende em mais nenhum ponto da janela.
+			bool OlhosDaFolha(Amostra f, Color cor, Rect2I esquerdo, Rect2I direito)
+			{
+				using var recorte = corpos.GetRegion(f.Janela);
+				for (int y = 0; y < 88; y++)
+					for (int x = 0; x < 104; x++)
+					{
+						var ponto = new Vector2I(x, y);
+						Color pixel = recorte.GetPixel(x, y);
+						if ((esquerdo.HasPoint(ponto) || direito.HasPoint(ponto)) != (pixel.A > .99f && Distancia(pixel, cor) < .015f)) return false;
+					}
+				return true;
+			}
 			var pupilas = new Rect2I(44, 56, 16, 8);
-			Conferir("R16", GrupoDeFoto.Humano, 6, f => f.Olhos == pupilas && f.Corpo == new Rect2I(20, 28, 64, 60));
-			Conferir("R17", GrupoDeFoto.Comum, 27, f => f.Olhos.Position.X == 44 && f.Olhos.End.X == 60);
-			Conferir("R18", GrupoDeFoto.Comum, 27, f => f.Olhos.Position.Y == 56 && f.Olhos.End.Y == 64 && f.Corpo.Position.Y == f.Topo);
+			Conferir("R16", GrupoDeFoto.Humano, 6, f => f.DuasPupilas && Enquadrada(f));
+			Conferir("R17", GrupoDeFoto.Comum, 27, f => f.Id480 >= 0
+				? f.DuasPupilas && f.Olhos.Position.X + f.Olhos.End.X == 104
+				: f.Olhos.Position.X == 44 && f.Olhos.End.X == 60);
+			Conferir("R18", GrupoDeFoto.Comum, 27, f => f.Id480 >= 0
+				? f.DuasPupilas && f.Olhos.Position.Y + f.Olhos.End.Y == 120 && Enquadrada(f)
+				: f.Olhos.Position.Y == 56 && f.Olhos.End.Y == 64 && f.Corpo.Position.Y == f.Topo);
 			Conferir("R19", GrupoDeFoto.Largo, 3, f => f.Olhos == new Rect2I(46, 57, 12, 6) && f.Corpo.Position.Y == f.Topo
 				&& f.Corpo.Size.X == f.Largura && f.Corpo.Position.X > 0 && f.Corpo.End.X < 104);
 			Conferir("R20", GrupoDeFoto.Miudo, 3, f => !f.Olhos.HasArea() && f.Corpo == new Rect2I(52 - f.Largura / 2, f.Topo, f.Largura, 80 - 2 * f.Topo));
-			Conferir("R21", GrupoDeFoto.Gigante, 1, f => f.Olhos == pupilas && f.Corpo == new Rect2I(16, 28, 72, 60)
+			Conferir("R21", GrupoDeFoto.Gigante, 1, f => f.DuasPupilas && Enquadrada(f)
 				&& f.Corpo == fotos.Single(n => n.Nome == "Namek").Corpo && f.Rosto.EscalaDeTeste == 2);
-			Conferir("R22", GrupoDeFoto.Proprio, 2, f => !f.Olhos.HasArea() && f.Corpo == new Rect2I(52 - f.Largura / 2, 28, f.Largura, 60));
-			Conferir("R23", GrupoDeFoto.Ouro, 1, f => !f.Olhos.HasArea() && f.Corpo == new Rect2I(20, 12, 76, 76));
-			Conferir("R24", GrupoDeFoto.Alto, 2, f => f.Olhos == pupilas && f.Corpo.Position.Y == f.Topo);
+			// (2026-12-23, o pedido 481) A camada de olhos nao pode nem estar na pilha: numa folha nova sem iris ela nao acende ponto nenhum, e a
+			// foto sozinha nao a veria.
+			Conferir("R22", GrupoDeFoto.Proprio, 2, f => !f.CamadaDeOlhos && !f.Olhos.HasArea()
+				&& f.Corpo == new Rect2I(52 - f.Largura / 2, 28, f.Largura, 60));
+			Conferir("R23", GrupoDeFoto.Ouro, 1, f => Enquadrada(f) && !f.Olhos.HasArea()
+				&& OlhosDaFolha(f, Colors.Red, new Rect2I(44, 58, 4, 4), new Rect2I(56, 58, 4, 4)));
+			Conferir("R24", GrupoDeFoto.Alto, 2, f => f.Id480 >= 0 ? f.DuasPupilas && Enquadrada(f)
+				: f.Olhos == pupilas && f.Corpo.Position.Y == f.Topo);
+			Conferir("R30", GrupoDeFoto.Janemba, 1, f => Enquadrada(f) && !f.CamadaDeOlhos && !f.Olhos.HasArea()
+				&& OlhosDaFolha(f, Colors.Yellow, new Rect2I(40, 56, 4, 8), new Rect2I(60, 56, 4, 8)));
 		}
 		finally { tela.QueueFree(); }
 	}
@@ -547,6 +698,28 @@ public partial class RoboDaBarra : Node
 			Afirmar("HUD437.0 o par de paineis", false);
 			return;
 		}
+		// (2026-12-21, o pedido 480) A idade nao cria outra silhueta para um Majin ou para o Janemba.
+		// O corpo 51 dos saves e adulto e o 138 da Forma Pura usa a silhueta do Kid Buu.
+		bool MesmoCorpo480(int id, int indice)
+		{
+			foreach (string folha in PaletaCorpo481.Caminhos)
+			{
+				if (Geracoes480.Numero(folha) != id) continue;
+				if (PaletaCorpo481.TemJovem(folha)) return false;
+				foreach (bool jovem in new[] { false, true })
+				{
+					string caminho = Geracoes480.ParaPainel(folha, jovem);
+					if (caminho != folha || Silhueta.DaFolha(caminho, false).Numero != indice + 1) return false;
+				}
+				return true;
+			}
+			return false;
+		}
+		int[] indices480 = [120, 28, 29, 27, 30, 112, 113, 114, 115];
+		bool iguais480 = MesmoCorpo480(51, 51);
+		for (int k = 0; k < indices480.Length; k++) iguais480 &= MesmoCorpo480(130 + k, indices480[k]);
+		Afirmar("HUD480.1 Janemba e Majins mantem a silhueta da ficha em ambas as idades", iguais480);
+		Afirmar("HUD480.2 Estágios do Bio na mira e nos ferimentos", Enumerable.Range(0, 3).All(i => MesmoCorpo480(139 + i, 107 + i)));
 		bool CorEm(Image? img, Control painel, int x, int y, string hex)
 		{
 			if (img == null) return false;
@@ -554,6 +727,34 @@ public partial class RoboDaBarra : Node
 			if (!new Rect2I(Vector2I.Zero, img.GetSize()).HasPoint((Vector2I)ponto)) return false;
 			return Distancia(img.GetPixelv((Vector2I)ponto), new Color(hex)) < 0.035f;
 		}
+		// (2026-12-20, o pedido 468) Ler o resultado na tela, inclusive o boneco a 2x da aba Corpo.
+		bool Linha(Image? foto, Control painel, int x, int y)
+		{
+			if (foto == null || !painel.IsVisibleInTree()) return false;
+			Vector2 p = painel.GetGlobalTransformWithCanvas() * new Vector2(x + .5f, y + .5f) * Fator(foto);
+			if (!new Rect2I(Vector2I.Zero, foto.GetSize()).HasPoint((Vector2I)p)) return false;
+			var px = foto.GetPixelv((Vector2I)p);
+			return Math.Max(Math.Max(px.R, px.G), px.B) < .38f;
+		}
+		// (2026-12-20, o pedido 469) O centro da cabeca conserva so a cor do estado. As divisoes ficam entre os membros.
+		bool Lisa(Image? foto, Control painel, string tom, int inicio)
+		{
+			if (foto == null || !painel.IsVisibleInTree()) return false;
+			var origem = painel.GetGlobalTransformWithCanvas();
+			Vector2 escala = Fator(foto);
+			var tela = new Rect2I(Vector2I.Zero, foto.GetSize());
+			var esperado = new Color(tom);
+			for (int y = inicio; y < inicio + 13; y++)
+				for (int x = 38; x < 58; x++)
+				{
+					var pos = (Vector2I)(origem * new Vector2(x + .5f, y + .5f) * escala);
+					if (!tela.HasPoint(pos) || Distancia(foto.GetPixelv(pos), esperado) >= .035f) return false;
+				}
+			return true;
+		}
+		bool Contornos(Image? foto, Control painel) =>
+			Linha(foto, painel, 35, 50) && Linha(foto, painel, 60, 50) && Linha(foto, painel, 48, 53)
+			&& Linha(foto, painel, 48, 65) && Linha(foto, painel, 47, 72);
 		int meio = 0, majin = 0;
 		try
 		{
@@ -563,10 +764,20 @@ public partial class RoboDaBarra : Node
 			await Ate(() => CenaDaChegada.NaTelaDeTeste == null && corpo.CaudaNaTelaDeTeste && mira.PodeMirarRabo, 8);
 			await Segundos(.35);
 			using var livre = await Foto("437-1-livre");
+			Afirmar("HUD469.1 cabeca lisa nos dois paineis", Lisa(livre, mira, "8cd2eb", 22) && Lisa(livre, corpo, "22ee22", 22));
+			Afirmar("HUD468.2 ombros, tronco e pernas com a mesma cor continuam separados", Contornos(livre, mira) && Contornos(livre, corpo));
+			mira.ClicarDeTeste(15, 23);
+			bool cabeca = cli.ZonaMirada == 1;
+			mira.ClicarDeTeste(12, 16);
+			bool braco = cli.ZonaMirada == 4;
+			mira.ClicarDeTeste(13, 16);
+			Afirmar("HUD468.3 cabeca e os dois lados do contorno entre braco e torax", cabeca && braco && cli.ZonaMirada == 2);
+			cli.SendAim(0);
 			Afirmar("HUD437.1 o rabo solto e azul e sua vida e verde", CorEm(livre, mira, 27, 20, "8cd2eb") && CorEm(livre, corpo, 27, 20, "22ee22"));
 
 			meio = srv.PalcoV21_Figurante(_eu, "Halfbreed", "", 3);
-			majin = srv.PalcoV21_Figurante(_eu, "Majin", "", -3);
+			// (2026-12-21, o pedido 480) A segunda base tem a antena comprida que o clique de HUD437.5 deve atingir.
+			majin = srv.PalcoV21_Figurante(_eu, "Majin", "", -3, corpo: 1);
 			await Ate(() => World.Instancia?.VisualDe(meio) != null && World.Instancia?.VisualDe(majin) != null, 6);
 			cli.SendAlvo(meio);
 			await Ate(() => mira.PodeMirarRabo, 4);
@@ -584,12 +795,28 @@ public partial class RoboDaBarra : Node
 			Afirmar("HUD437.4 lados anatomicos e faixas independentes", CorEm(alvo, corpo, 9, 16, "ff8a00") && CorEm(alvo, corpo, 22, 16, "22ee22")
 				&& CorEm(alvo, corpo, 12, 25, "22ee22") && CorEm(alvo, corpo, 19, 25, "ffe400"));
 
+			var menu = MenuJogo.Instancia!;
+			menu.Abrir();
+			try
+			{
+				menu.IrPara("Body");
+				await Desenhados(12);
+				using var aba = await Foto("468-9-corpo");
+				var grande = menu.PaginaDeTeste("Body")?.FindChildren("*", "", true, false).OfType<BodyDoll>().FirstOrDefault(c => c.IsVisibleInTree());
+				Afirmar("HUD469.4 a aba Corpo tambem deixa a cabeca lisa", grande != null && Lisa(aba, grande, "22ee22", 22));
+				Afirmar("HUD468.4 a aba Corpo amplia as divisoes e a lesao", grande != null
+					&& Contornos(aba, grande) && CorEm(aba, grande, 9, 16, "ff8a00"));
+			}
+			finally { menu.Fechar(); }
+			await Desenhados(4);
 			cli.SendAlvo(majin);
 			await Ate(() => !mira.PodeMirarRabo && cli.ZonaMirada == 0, 2);
 			mira.ClicarDeTeste(28, 12);
 			bool semCauda = !mira.PodeMirarRabo && cli.ZonaMirada == 0;
 			mira.ClicarDeTeste(16, 30);
 			using var outro = await Foto("437-3-majin");
+			Afirmar("HUD469.5 mira vermelha lisa no Majin sem trocar o dono",
+				Lisa(outro, mira, "ff453d", 28) && Lisa(outro, corpo, "22ee22", 22));
 			Afirmar("HUD437.5 troca para o Majin limpa a cauda e permite mirar na antena sem mudar o dono", semCauda && cli.ZonaMirada == 1
 				&& CorEm(outro, mira, 15, 2, "ff453d") && CorEm(outro, mira, 15, 14, "ff453d") && corpo.CaudaNaTelaDeTeste);
 
@@ -1280,7 +1507,7 @@ public partial class RoboDaBarra : Node
 
 		MedirOQuadroDeFrente(rosto);
 
-		// O CONTROLE DA R13 (medida no SSJ1, na `AForma`): no repouso a iris do rosto e a arte crua, preta -- o verde do olho do Super
+		// O CONTROLE DA R13 (medida no SSJ1, na `AForma`): no repouso a iris do rosto e a da folha, quase preta -- o verde do olho do Super
 		// Saiyajin nao esta no rosto
 		_verdeBase = Contar(foto, _mascaraBase, OlhoDoSsj);
 
@@ -1339,6 +1566,8 @@ public partial class RoboDaBarra : Node
 	/// Cada camada do rosto (`QuadrosDeTeste`) tem de ser o quadro que o robo acha na folha da camada do boneco com o mesmo atlas.
 	/// O CABELO, O RABO E OS OLHOS NAO TEM `default_south` (so o corpo tem: medido nos `.tres`), e a producao cai no `walk_south`; o
 	/// robo desce a mesma escada (`DeFrente`), e e o corpo que separa a pose certa da errada.
+	/// (2026-12-23, o pedido 481) Nas folhas novas o corpo, o cabelo e os olhos tem o `default_south`, de UM quadro: a pose continua medida nelas, e
+	/// a escolha do quadro mais longo passou pra um corpo de arte antiga que ainda pisca (o Jiren, no fim).
 	/// </summary>
 	private void MedirOQuadroDeFrente(RostoNoPainel rosto)
 	{
@@ -1348,11 +1577,37 @@ public partial class RoboDaBarra : Node
 		foreach (Texture2D? q in quadros)
 		{
 			string folha = FolhaDe(q);
-			Texture2D? esperado = CamadaDoBoneco(folha)?.SpriteFrames is { } f ? DeFrente(f) : null;
+			var camada = CamadaDoBoneco(folha);
+			Texture2D? esperado = camada?.SpriteFrames is { } f ? DeFrente(f) : null;
+			// A frente de Generations usa a curva comprida de Tail.tres. (2026-12-23, o pedido 481) Desde a revisao 10 da cauda ela sai pela esquerda
+			// da tela, como na folha do Generations: uma camada so, com a raiz atras do corpo e sem espelho.
+			if (camada?.SpriteFrames?.ResourcePath == CharacterVisual.SpriteDoRabo &&
+				World.Instancia?.BonecoDoJogador is { } boneco &&
+				boneco.CamadasDeTeste().Any(c => c.Nome=="corpo" && c.Sprite.SpriteFrames.HasMeta("g480")))
+			{
+				esperado = camada.SpriteFrames.GetFrameTexture("walk_north",0);
+				var frente = new List<CharacterVisual.CamadaDeFrente>();
+				boneco.PilhaDeFrente(frente);
+				ok &= frente.Count(p => p.FrenteCauda != null) == 1 && !frente.Exists(p => p.EspelhoCauda);
+			}
 			bool igual = q != null && esperado != null && MesmoQuadro(q, esperado);
 			ok &= igual;
 			d.Add($"{System.IO.Path.GetFileName(folha)}: {Regiao(q)} (o de frente {Regiao(esperado)})");
 		}
+
+		// (2026-12-23, o pedido 481) A PISCADA FICOU NA ARTE ANTIGA, que ainda e corpo de Alien: no Jiren os tres primeiros quadros do `default_south`
+		// fecham os olhos (`1, 1, 1, 30`), e o de frente tem de ser o quarto.
+		var antigo = new CharacterVisual { Visible = false };
+		AddChild(antigo);
+		antigo.SetProcess(false);
+		var cat = VisualCatalog.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/visual.json"));
+		antigo.Vestir(cat, new Appearance { Corpo = 15 }, "Alien", "Male");
+		var pilha = new List<CharacterVisual.CamadaDeFrente>();
+		antigo.PilhaDeFrente(pilha);
+		antigo.QueueFree();
+		Texture2D? aberto = pilha.Find(p => p.Conduz).Quadro;
+		ok &= aberto is AtlasTexture jiren && jiren.Region == new Rect2(32, 96, 32, 32) && FolhaDe(jiren).EndsWith("/Jiren.png", StringComparison.Ordinal);
+		d.Add($"{System.IO.Path.GetFileName(FolhaDe(aberto))}: {Regiao(aberto)} (o de olhos abertos (32, 96), (32, 32))");
 		Regua("R12", ok, string.Join("; ", d));
 	}
 
@@ -1982,10 +2237,12 @@ public partial class RoboDaBarra : Node
 			// R13: A TINTA DA CAMADA CHEGA AO ESPELHO. Pega o `TingirEspelho` do `RostoNoPainel.Refazer`. No Saiyajin da bancada a tinta do
 			// corpo, do cabelo e do rabo e a NENHUMA (soma zero: a pele palida ja e a arte do `NewPaleMale`), entao no repouso o rosto sem a
 			// tinta sai igual -- a pele nao mede nada. A camada que a forma TINGE e o olho: a `Eyes_Black` e preta, e no SSJ1 o
-			// `TingirOlhos` soma o verde da escada no material. Sao 4 pixels de iris no quadro (14,13 / 17,13 / 14,14 / 17,14, os mesmos da
+			// `TingirOlhos` soma o verde da escada no material. Sao 4 pixels de iris no quadro (14,12 / 17,12 / 14,13 / 17,13, os mesmos da
 			// iris azul do corpo, e o olho desenha por cima do cabelo): 64 pixels de tela a 4x. Pede-se metade (em pixels da foto: o fator
 			// foto/tela ao quadrado), a mais que no repouso (o controle, iris preta). Sem a tinta o espelho do olho fica sem material e a iris
 			// sai preta: zero.
+			// (2026-12-23, o pedido 481) Na arte nova a camada de olhos e a iris da folha do corpo, montada em preto pelo `Geracoes480` com o caminho
+			// da `Eyes_Black`, nos mesmos 4 pixels. Sem a tinta ela fica transparente e aparece a iris escura da folha: zero tambem.
 			Vector2 k = Fator(foto);
 			int verde = Contar(foto, mascara, OlhoDoSsj);
 			double metade = 32 * k.X * k.Y;
@@ -2516,8 +2773,8 @@ public partial class RoboDaBarra : Node
 	private static bool Palha(Color c) => Distancia(c, PalhaEsperada) <= 0.1f;
 
 	/// <summary>
-	/// O VERDE DO OLHO DO SSJ1, a 0,08: o rosto nao tem outro verde (a pele 234,218,206 / 201,165,137, o cabelo dourado, o marrom do rabo,
-	/// a esclerotica 252,253,253 e a iris azul do corpo, que o olho cobre), e o pixel da arte ampliada pelo vizinho mais proximo e chapado.
+	/// O VERDE DO OLHO DO SSJ1, a 0,08: o rosto nao tem outro verde (a pele fbe4c4 / deb387, o cabelo dourado, o marrom do rabo, a
+	/// esclerotica fffbf0 / c0c0c0 e a iris 292929 da folha, que o olho cobre), e o pixel da arte ampliada pelo vizinho mais proximo e chapado.
 	/// </summary>
 	private static bool OlhoDoSsj(Color c) => Distancia(c, OlhoDoSsjEsperado) <= 0.08f;
 	private static bool Dourado(Color c) => c.H * 360 is >= 40 and <= 62 && c.S >= 0.45f && c.V >= 0.55f;

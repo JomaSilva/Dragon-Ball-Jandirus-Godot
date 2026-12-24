@@ -27,6 +27,7 @@ public partial class AmostraDeKi : Control
 {
 	public TipoDeProjetil Tipo;
 	public ArteDeKi Arte;
+	public bool DoLimite; // (2026-12-19, o pedido 453) A rampa fixa do Kamehameha x10.
 	public Color Cor = Aura.CorDoKiCru;
 
 	/// <summary>A folga entre o desenho e a borda do quadradinho, em px de tela.</summary>
@@ -62,7 +63,7 @@ public partial class AmostraDeKi : Control
 		{
 			_feixe = EstiloDoFeixe(Arte);
 			_medidas = PintorDeKi.Medir(Arte, 1f);
-			_mat = PintorDeKi.MaterialDeFeixe(Arte, 1f, Cor);
+			_mat = PintorDeKi.MaterialDeFeixe(Arte, 1f, Cor, DoLimite ? TonsDoLimite : null);
 		}
 		else
 		{
@@ -75,6 +76,7 @@ public partial class AmostraDeKi : Control
 	/// <summary>A cor do ki mudou no seletor: retinge sem refazer o material.</summary>
 	public void Tingir(Color cor)
 	{
+		if (DoLimite) return;
 		Cor = cor;
 		if (_mat == null) return;
 		if (Tipo == TipoDeProjetil.Beam) PintorDeKi.TingirFeixe(_mat, _feixe.Tons, cor);

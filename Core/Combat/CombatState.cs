@@ -590,6 +590,9 @@ public sealed class CombatState
 	/// </summary>
 	public bool MembrosFirmes;
 
+	/// <summary>A cauda do SSJ4 pode se ferir, mas continua presa enquanto a forma estiver ativa.</summary>
+	public Func<bool>? RaboProtegido;
+
 	/// <summary>
 	/// ============================ `LopLimb()` -- `mobparts_logic.dm:104-128` ============================
 	/// ARRANCA ESTE MEMBRO: a cascata do <see cref="Body.Decepar"/> (o `parentlimb` do original, que
@@ -607,6 +610,7 @@ public sealed class CombatState
 	/// </summary>
 	public List<BodyPart> Arrancar(BodyPart membro)
 	{
+		if (membro.Nome == Body.NomeDoRabo && RaboProtegido?.Invoke() == true) return [];
 		List<BodyPart> caiu = Corpo.Decepar(membro);
 		if (caiu.Count == 0) return caiu;
 

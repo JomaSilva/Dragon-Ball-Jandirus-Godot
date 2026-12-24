@@ -858,6 +858,9 @@ public partial class Aquecimento : Node
 	private static IEnumerable<string> FolhasDeBicho()
 	{
 		for (int i = 0; i < Jandirus.Core.Npc.Animais.Folhas.Length; i++) yield return Jandirus.Core.Npc.Animais.CaminhoDaFolha(i);
+		// (2026-12-23, o pedido 481) E a dos olhos antigos. O corpo novo traz os dele, entao quem a le primeiro passou a ser o primeiro bicho a
+		// aparecer, na hora: 3,4 ms parado.
+		yield return Geracoes480.FolhaDosOlhos;
 	}
 
 	/// <summary>
@@ -1267,10 +1270,14 @@ public partial class Aquecimento : Node
 		catch (Exception e) { _falharam.Add("visual.json (" + e.Message + ")"); return; }
 
 		var caminhos = new List<string>();
-		foreach ((string _, string? sprite) in cat.Cabelos) if (sprite is { Length: > 0 }) caminhos.Add(sprite);
+		// (2026-12-22, o pedido 481) O corte do Generations nao e folha pronta: quem o monta, noutra thread, e a `Cabelos480`.
+		foreach ((string _, string? sprite) in cat.Cabelos) if (sprite is { Length: > 0 } && !Cabelos480.Novo(sprite)) caminhos.Add(sprite);
 		caminhos.AddRange(cat.Roupas);
 		caminhos.AddRange(cat.Armaduras);
 		if (cat.Olhos is { Length: > 0 }) caminhos.Add(cat.Olhos);
+		// (2026-12-22, o pedido 481) e os icones deles na criacao e na mochila, que sao quadros soltos da arte nova
+		Geracoes480.AdiantarRetratos(cat.Cabelos.Select(c => c.Sprite ?? "").Where(c => c.Length > 0).Concat(cat.Roupas).Concat(cat.Armaduras));
+		caminhos.AddRange(Geracoes480.ArquivosDosMembros());   // (2026-12-23) e de que membro e cada ponto deles, que a primeira ferida le
 		// OS CORPOS, os dois generos. `Tons` fica de fora de proposito: aquilo sao nomes de cor, e
 		// nao caminhos de arquivo -- pedi-los ao `ResourceLoader` so encheria a lista de falhas.
 		foreach (Jandirus.Core.Appearance.BodyOptions b in cat.Corpos.Values)

@@ -280,9 +280,14 @@ public sealed partial class GameServer
 		// dano: o androide de laboratorio (`DNALabs.dm:185` -- a CONVERSAO em Android, Lab=1, que e
 		// outro sistema) e o `Rebreather_Module` de ciborgue (`Cyborgs.dm:751-770`).
 		// ===================================================================================================
-		return !s.Respira(pl.Ficha.Race, pl.Ficha.ParentRace,
-						  s.CargoRespira(CargoDe(pl.Conta)) || s.FolegoDoDna(pl.Ficha),
-						  s.TemTraje(pl));
+		return !RespiraNoVacuo(pl);
+	}
+
+	/// <summary>(2026-12-24, o pedido 483) A mesma pergunta sem o lugar, pra quem vai POR alguem no espaco: a raca, o cargo, o DNA do bio ou o traje.</summary>
+	private bool RespiraNoVacuo(ServerPlayer pl)
+	{
+		SondasDoVacuo s = Sondas;
+		return s.Respira(pl.Ficha.Race, pl.Ficha.ParentRace, s.CargoRespira(CargoDe(pl.Conta)) || s.FolegoDoDna(pl.Ficha), s.TemTraje(pl));
 	}
 
 	/// <summary>
@@ -416,7 +421,7 @@ public sealed partial class GameServer
 			&& _players.TryGetValue(pl.AgarradoPorId, out ServerPlayer? carregador)
 			&& carregador.AgarrandoId == pl.Id
 			&& carregador.ModoDoAgarrao == ModoDeAgarrao.Carregando)
-			Avisar(carregador, $"{pl.Name} está sufocando nos seus braços.");
+			Avisar(carregador, $"{pl.NomeVisto} está sufocando nos seus braços.");
 	}
 
 	/// <summary>O corpo foi embora: esquece o relogio do aviso dele. Ver `EsquecerEsmagamento`.</summary>

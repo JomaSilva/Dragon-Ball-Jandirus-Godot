@@ -332,7 +332,7 @@ public partial class GameServer
 			GolpeResultado r = GolpeG3(pl, o, addDano: 5, nivel: 2);
 			pegos++;
 			encostou |= r.Encostou;
-			Avisar(o, $"{pl.Name} {relato} você.");
+			Avisar(o, $"{pl.NomeVisto} {relato} você.");
 		}
 
 		// A COBRANCA UNICA (o conserto). Fora do laco e condicionada a ter encostado em alguem.
@@ -401,7 +401,7 @@ public partial class GameServer
 		pl.Ficha.Ki -= custo;                       // o conserto: cobra, e cobra uma vez so
 		_prontoG3[pl.Id] = agora + BasicCdG3;
 
-		Avisar(pl, $"você afunila {golpes} socos em {alvo.Name} (-{custo:0} de energia).");
+		Avisar(pl, $"você afunila {golpes} socos em {alvo.NomeVisto} (-{custo:0} de energia).");
 		MandarEfeito(pl, "barragem", golpes * BarragemPassoMs);
 
 		GolpeG3(pl, alvo, addDano: 2, nivel: 2);    // o primeiro sai agora
@@ -507,7 +507,7 @@ public partial class GameServer
 		double power = f.expressedBP * f.Ekioff * carga.Contador / 100.0;   // misc.dm:309
 
 		Falar(pl, Protocol.Fala.Diz, "AAAAAAH!!");
-		AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.Name} explode!");
+		AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.NomeVisto} explode!");
 
 		int pegos = 0;
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash).ToList())
@@ -521,7 +521,7 @@ public partial class GameServer
 			double dano = power / distTiles / baixo * 10;                        // misc.dm:311
 			EspalharDanoG3(o, pl, dano, letal: true, porKi: true);
 			MandarEfeito(o, "explosao_final", 600);
-			Avisar(o, $"a explosão de {pl.Name} passa por cima de você.");
+			Avisar(o, $"a explosão de {pl.NomeVisto} passa por cima de você.");
 			pegos++;
 		}
 
@@ -548,7 +548,7 @@ public partial class GameServer
 			&& !pl.Combate.Blindado
 			&& pl.Combate.Morrer())
 		{
-			AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.Name} morre na propria Final Explosion.");
+			AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.NomeVisto} morre na propria Final Explosion.");
 			GD.Print($"[server] {pl.Name} morreu na propria Final Explosion (carga {carga.Contador})");
 		}
 
@@ -679,8 +679,8 @@ public partial class GameServer
 		// ==============================================================================
 		pl.Niveis.Creditar("/datum/skill/yardrat/Light_Buster", 1);
 
-		Avisar(alvo, $"{pl.Name} some e reaparece em cima de você.");
-		Avisar(pl, $"você aparece nas costas de {alvo.Name} e emenda quatro golpes.");
+		Avisar(alvo, $"{pl.NomeVisto} some e reaparece em cima de você.");
+		Avisar(pl, $"você aparece nas costas de {alvo.NomeVisto} e emenda quatro golpes.");
 		MandarEfeito(alvo, "zanzoken", 300);
 	}
 
@@ -763,8 +763,8 @@ public partial class GameServer
 		}
 
 		Avisar(alvo, r.Encostou
-			? $"{pl.Name} crava os dentes em você."
-			: $"{pl.Name} tenta te morder e não alcanca.");
+			? $"{pl.NomeVisto} crava os dentes em você."
+			: $"{pl.NomeVisto} tenta te morder e não alcanca.");
 
 		// FICOU DE FORA: "transformar" a vitima (`turnChoice == "Yes"` + `prob(30)` ->
 		// `Vampirification`, Vampires.dm:32-34). O port nao tem vampirismo nem licantropia como
@@ -843,9 +843,9 @@ public partial class GameServer
 
 		string mao = guardada switch { 1 => "pedra", 2 => "papel", _ => "tesoura" };
 		Avisar(pl, acertou
-			? $"você leu {alvo.Name} certinho: {mao} pega em cheio."
+			? $"você leu {alvo.NomeVisto} certinho: {mao} pega em cheio."
 			: $"você mostra {mao} e não era a hora -- o golpe sai fraco.");
-		Avisar(alvo, $"{pl.Name} avanca e ataca com {mao}.");
+		Avisar(alvo, $"{pl.NomeVisto} avanca e ataca com {mao}.");
 	}
 
 	// =====================================================================
@@ -959,7 +959,7 @@ public partial class GameServer
 			if (alvo.Combate.Bloqueando)
 			{
 				_barragemG3.Remove(id);
-				Avisar(pl, $"{alvo.Name} fecha a guarda e a barragem para.");
+				Avisar(pl, $"{alvo.NomeVisto} fecha a guarda e a barragem para.");
 				continue;
 			}
 
@@ -1020,16 +1020,16 @@ public partial class GameServer
 			{
 				c.Narrou = 1;
 				AvisarPertoG3(pl, 20 * ZoneCollision.TileSize,
-					$"{pl.Name} comeca a juntar toda a energia em volta dentro do corpo!");
+					$"{pl.NomeVisto} comeca a juntar toda a energia em volta dentro do corpo!");
 			}
 			else if (c.Narrou < 2 && decorrido >= 6000)
 			{
 				c.Narrou = 2;
 				AvisarPertoG3(pl, 20 * ZoneCollision.TileSize,
-					$"o chao comeca a tremer com forca em volta de {pl.Name}!");
+					$"o chao comeca a tremer com forca em volta de {pl.NomeVisto}!");
 				if (c.Raio >= RaioMaximoG3 && pl.Ficha.expressedBP >= 10_000_000)
 					AvisarPertoG3(pl, 20 * ZoneCollision.TileSize,
-						$"a energia em volta de {pl.Name} poderia levar o planeta!!");
+						$"a energia em volta de {pl.NomeVisto} poderia levar o planeta!!");
 			}
 
 			// misc.dm:363-367 -- `spawn(25) chargecounter += 1` em laco (`+= 5` na autodestruicao, `:259`)
@@ -1136,7 +1136,8 @@ public partial class GameServer
 		{
 			Vec2 rumo = d.Pos - a.Pos;
 			if (rumo.LengthSquared > 1e-4f) a.Facing = MoveRules.FacingFrom(rumo, a.Facing);
-			a.AtaqueAte = Math.Max(a.AtaqueAte, NowMs() + Protocol.AttackPoseMs);
+			// (2026-12-23, o pedido 481) `GolpeAte`: com o fim do golpe que um arremesso cortou, a tecnica dada no pouso saia sem desenho.
+			a.AtaqueAte = Math.Max(TecnicaHerdaOCortadoDeTeste ? a.AtaqueAte : a.GolpeAte, NowMs() + Protocol.AttackPoseMs);
 		}
 		double angulo = MeleeArea.AnguloDeChegada(d.Pos, d.Facing, a.Pos);
 

@@ -254,6 +254,7 @@ public partial class MapaEstelar : Control
 		// `Stop` NAO segura a roda do mouse, e a correcao dela mora no `_GuiInput` -- ver o bloco
 		// comprido no braco `WheelUp`/`WheelDown`, que explica por que o freio da roda e outro.
 		MouseFilter = MouseFilterEnum.Stop;
+		ClipContents = true;
 		// ALTO O BASTANTE PRA SER CARTA, baixo o bastante pra o painel do destino caber embaixo
 		// sem rolagem. Medido na tela: com 380 o botao "Viajar" ficava fora da area visivel.
 		CustomMinimumSize = new Vector2(0, 330);
@@ -263,11 +264,44 @@ public partial class MapaEstelar : Control
 		// O ENQUADRAMENTO DEPENDE DO TAMANHO, e no `_Ready` o tamanho ainda e zero -- o container
 		// so o resolve no proximo quadro. Enquadrar agora usaria a medida de reserva e o mapa
 		// nasceria com o zoom errado; por isso a primeira vez acontece no `Resized`.
-		Resized += () => { if (!_enquadrou) { _enquadrou = true; VerTudo(); } };
-		VerTudo();
+		SelecaoMudou += () => _seguindo452 = null;
+		// (2026-12-19, o pedido 454) O primeiro aviso pode trazer so a altura minima, ainda sem largura.
+		Resized += () => { if (!_enquadrou && Size.X > 1 && Size.Y > 1) { _enquadrou = true; VistaInicial452(); } };
+		VistaInicial452();
 	}
 
 	private bool _enquadrou;
+
+	// (2026-12-19, o pedido 452) Acompanhar o foco enquanto o jogador estiver nessa vista.
+	// Mover a camera manualmente preserva a consulta, mesmo se a Patrulha mudar de lugar.
+	private (Vector2 Centro, float Escala)? _seguindo452;
+	internal int NivelDesenhado452 { get; private set; }
+	internal (bool Foco, bool Busca) RegiaoDesenhada452 { get; private set; }
+
+	private void VistaInicial452()
+	{
+		if (GameClient.Instance?.BuscaAtual != null) VerBusca452();
+		else VerTudo();
+	}
+
+	internal void VerBusca452()
+	{
+		if (GameClient.Instance?.BuscaAtual is not { } busca || busca.RaioDaBusca <= 0) return;
+		_centro = new Vector2(busca.Eixo.X, busca.Eixo.Y);
+		float menor = Size.X > 1 && Size.Y > 1 ? Mathf.Min(Size.X, Size.Y) : 330;
+		float alcance = (float)busca.RaioDaBusca;
+		if (busca.ContornoClaro is { } limite)
+			foreach (Vec2 ponto in limite) alcance = Mathf.Max(alcance, _centro.DistanceTo(new Vector2(ponto.X, ponto.Y)));
+		_escala = Mathf.Clamp(menor * .385f / alcance, EscalaMin, EscalaMax);
+		_seguindo452 = (_centro, _escala);
+		QueueRedraw();
+	}
+
+	private void BuscaMudou452()
+	{
+		if (_seguindo452 is { } quadro && quadro.Centro == _centro && quadro.Escala == _escala) VistaInicial452();
+		Sujar();
+	}
 
 	// =====================================================================
 	// QUANDO REDESENHAR -- so quando o que a carta desenha mudou
@@ -327,6 +361,7 @@ public partial class MapaEstelar : Control
 		{
 			cli.MortosMudaram += Sujar;
 			cli.NomesDosPlanetasMudaram += Sujar;
+			cli.BuscaMudou += BuscaMudou452;
 		}
 	}
 
@@ -336,6 +371,7 @@ public partial class MapaEstelar : Control
 		{
 			cli.MortosMudaram -= Sujar;
 			cli.NomesDosPlanetasMudaram -= Sujar;
+			cli.BuscaMudou -= BuscaMudou452;
 		}
 	}
 
@@ -549,6 +585,7 @@ public partial class MapaEstelar : Control
 	public void VerTudo()
 	{
 		Vector2 min = Vector2.Inf, max = -Vector2.Inf;
+		_seguindo452 = null;
 		foreach (PlanetaNoEspaco p in Espaco.PreFeitos())
 		{
 			var v = new Vector2(p.Pos.X, p.Pos.Y);
@@ -699,6 +736,8 @@ public partial class MapaEstelar : Control
 	/// <summary>A magnitude limite do ultimo enquadramento. E o que a nota de rodape conta.</summary>
 	private float _magnitude = 360f;
 	private Vector2 _enquadradoEm;
+	private Vector2 _tamanhoEnquadrado;
+	private ulong _universoEnquadrado;
 	private float _enquadradoNa;
 	private int _blocosQuandoEnquadrei = -1;
 
@@ -722,17 +761,23 @@ public partial class MapaEstelar : Control
 		// deixou pro "proximo quadro" ficavam pra sempre sem varrer (os mundos de metade da tela so apareciam arrastando).
 		// Com a carta desenhando so quando muda, e o `_varreduraPendente` que pede o proximo desenho, e e ele que tem de
 		// abrir esta porta, senao o desenho pedido nao anda nada.
+		// (2026-12-19, o pedido 454) Mesmo centro e zoom podem cobrir outras colunas depois que o menu
+		// distribui o espaco. O desenho e o clique precisam da mesma lista para a area final da carta.
+		ulong seed = GameClient.Instance?.SeedDoUniverso ?? 0;
 		if (!_varreduraPendente && _blocosQuandoEnquadrei == _cache.Count
+			&& _tamanhoEnquadrado == Size && _universoEnquadrado == seed
 			&& _enquadradoNa == _escala && _enquadradoEm == _centro) return;
 
-		Varrer();
+		Varrer(seed);
+		_tamanhoEnquadrado = Size;
+		_universoEnquadrado = seed;
 		_enquadradoEm = _centro;
 		if (Filtro417 is { } filtro) _naTela.RemoveAll(p => !filtro(p));
 		_enquadradoNa = _escala;
 		_blocosQuandoEnquadrei = _cache.Count;
 	}
 
-	private void Varrer()
+	private void Varrer(ulong seed)
 	{
 		// OS PRE-FEITOS SEMPRE. Eles sao sete e sao o esqueleto do mapa: sem eles, um zoom aberto
 		// mostraria um retangulo vazio e o jogador nao teria como se situar.
@@ -742,7 +787,6 @@ public partial class MapaEstelar : Control
 		_sistemasNaTela = sistemas;
 		_varreduraPendente = false;
 
-		ulong seed = GameClient.Instance?.SeedDoUniverso ?? 0;
 		if (seed == 0) return;
 
 		long quantas = BlocosVisiveis(out int bx0, out int by0, out int bx1, out int by1);
@@ -994,8 +1038,10 @@ public partial class MapaEstelar : Control
 		_sujo = false;
 		_mundosNoDesenho = _mundosComArte = 0;
 
-		DrawRect(new Rect2(Vector2.Zero, Size), new Color("070912"));
-		DesenharGrade();
+		Holograma452.Fundo(this, ParaTela(Vector2.Zero), _escala);
+		BuscaGalactica? busca = GameClient.Instance?.BuscaAtual;
+		NivelDesenhado452 = busca?.Nivel ?? 0;
+		RegiaoDesenhada452 = Holograma452.Regioes(this, busca, v => ParaTela(new Vector2(v.X, v.Y)), _escala);
 
 		Vector2? eu = MinhaPosicaoNaGalaxia();
 		// AS ESTRELAS PRIMEIRO, atras: um mundo desenhado atras do proprio sol seria invisivel
@@ -1008,7 +1054,7 @@ public partial class MapaEstelar : Control
 		DesenharRota(eu);
 		DesenharEu(eu);
 		DesenharNota();
-		DrawRect(new Rect2(Vector2.Zero, Size), Tema.Borda, false, 1);
+		Holograma452.Moldura(this);
 
 		// O SELO E TIRADO DEPOIS DA VARREDURA DESTE DESENHO: e com os blocos que ela trouxe que a carta ficou certa.
 		_seloDesenhado = Selo();
@@ -1049,38 +1095,20 @@ public partial class MapaEstelar : Control
 				? $"so estrelas a partir de {_magnitude:0} px de raio -- aproxime pra as menores aparecerem"
 				: VendoProcedurais ? "" : "todas as estrelas. Aproxime mais pra ver os mundos.";
 
-		if (nota.Length == 0) return;
-		// desenhado a mao nao passa pela traducao do Godot: a lingua da tela vem do `Idioma` (2026-10-22)
-		DrawString(ThemeDB.FallbackFont, new Vector2(8, Size.Y - 7), Idioma.Desenhar(nota),
-				   HorizontalAlignment.Left, Size.X - 16, 10, Tema.TextoFraco);
-	}
-
-	/// <summary>
-	/// A GRADE DE CHUNKS -- so quando cada uma cabe em pelo menos 24 px de tela.
-	///
-	/// Ela e a escala do mapa: sem nada de referencia, um espaco preto com pontos nao diz se dois
-	/// planetas estao a uma hora ou a uma semana um do outro.
-	/// </summary>
-	private void DesenharGrade()
-	{
-		float passo = Espaco.ChunkPx * _escala;
-		if (passo < 24f) return;
-
-		var cor = new Color(Tema.Borda, 0.25f);
-		Vector2 canto = ParaMundo(Vector2.Zero);
-		float x0 = Mathf.Floor(canto.X / Espaco.ChunkPx) * Espaco.ChunkPx;
-		float y0 = Mathf.Floor(canto.Y / Espaco.ChunkPx) * Espaco.ChunkPx;
-
-		for (float x = x0; ParaTela(new Vector2(x, 0)).X <= Size.X; x += Espaco.ChunkPx)
-		{
-			float sx = ParaTela(new Vector2(x, 0)).X;
-			DrawLine(new Vector2(sx, 0), new Vector2(sx, Size.Y), cor);
-		}
-		for (float y = y0; ParaTela(new Vector2(0, y)).Y <= Size.Y; y += Espaco.ChunkPx)
-		{
-			float sy = ParaTela(new Vector2(0, y)).Y;
-			DrawLine(new Vector2(0, sy), new Vector2(Size.X, sy), cor);
-		}
+		// (2026-12-19, o pedido 452) A regua mede distancia no espaco, sem depender da velocidade de voo.
+		float unidade = MathF.Pow(10, MathF.Floor(MathF.Log10(100f / _escala)));
+		float pixels = unidade * _escala;
+		if (pixels < 20) unidade *= 5;
+		else if (pixels < 50) unidade *= 2;
+		pixels = unidade * _escala;
+		float y = Size.Y - 13, x = Size.X - pixels - 15;
+		Color luz = Holograma452.Ciano;
+		DrawRect(new Rect2(4, Size.Y - 25, Size.X - 8, 21), new Color("051423eb"));
+		DrawPolyline([new Vector2(x, y - 3), new Vector2(x, y + 2), new Vector2(x + pixels, y + 2), new Vector2(x + pixels, y - 3)], luz, 1f);
+		DrawString(ThemeDB.FallbackFont, new Vector2(x - 90, y + 3), $"{unidade:N0} px", HorizontalAlignment.Right, 83, 11, luz);
+		if (nota.Length == 0 || x < 150) return;
+		DrawString(ThemeDB.FallbackFont, new Vector2(13, y + 3), Idioma.Desenhar(nota),
+				   HorizontalAlignment.Left, x - 112, 11, Holograma452.Azul);
 	}
 
 	/// <summary>
@@ -1114,10 +1142,12 @@ public partial class MapaEstelar : Control
 		// Um `DrawCircle` do Godot e um poligono de ~24 vertices; com milhares de estrelas na tela
 		// isso e milhao de vertice por quadro pra desenhar coisas de tres pixels, que na tela sao
 		// quadradas de qualquer jeito. Dois triangulos dao o mesmo pixel por 1/12 do custo.
-		if (r < 4f && !marcado)
+		if (r < 5f && !marcado)
 		{
-			DrawRect(new Rect2(c - new Vector2(r, r), r * 2, r * 2), cor);
-			if (!s.Ancorado) return;   // sem rotulo, sem coroa: nesta escala nao caberiam
+			// (2026-12-19, o pedido 452) Pontos discretos na visao distante deixam os dois vermelhos legiveis.
+			float lado = Mathf.Clamp(r * .65f, 1.25f, 3f);
+			DrawRect(new Rect2(c - Vector2.One * lado * .5f, lado, lado), new Color(cor, .8f));
+			if (!s.Ancorado || alcance < 24f) return;
 		}
 		else
 		{
@@ -1149,6 +1179,7 @@ public partial class MapaEstelar : Control
 		int tam = s.Ancorado ? 12 : 10;
 		string nome = Idioma.T(s.NomeDaEstrela);
 		Vector2 medida = f.GetStringSize(nome, HorizontalAlignment.Left, -1, tam);
+		DrawStringOutline(f, c + new Vector2(-medida.X / 2f, -r - 5), nome, HorizontalAlignment.Left, -1, tam, 3, new Color("031120"));
 		DrawString(f, c + new Vector2(-medida.X / 2f, -r - 5), nome,
 				   HorizontalAlignment.Left, -1, tam, s.Ancorado ? Tema.Texto : Tema.TextoFraco);
 	}
@@ -1233,9 +1264,10 @@ public partial class MapaEstelar : Control
 		string nomeVisto = GameClient.Instance?.NomeDoPlaneta(p) ?? p.Nome;
 		string rotulo = Idioma.T(morto ? $"{nomeVisto} (destruído)" : casaDeBills ? $"{nomeVisto} (casa de Bills)" : nomeVisto);
 		Vector2 medida = fonte.GetStringSize(rotulo, HorizontalAlignment.Left, -1, tam);
+		DrawStringOutline(fonte, c + new Vector2(-medida.X / 2f, r + tam + 2), rotulo, HorizontalAlignment.Left, -1, tam, 3, new Color("031120"));
 		DrawString(fonte, c + new Vector2(-medida.X / 2f, r + tam + 2), rotulo,
 				   HorizontalAlignment.Left, -1, tam,
-				   morto ? new Color("8a6a6a") : casaDeBills ? MenuJogo.RoxoDeBills : p.Premade ? Tema.Texto : Tema.TextoFraco);
+				   morto ? new Color("b5999a") : casaDeBills ? MenuJogo.RoxoDeBills : p.Premade ? new Color("dcfbff") : Holograma452.Azul);
 
 		// "VOCE ESTA AQUI": estou dentro da area de pouso deste planeta.
 		if (eu is { } meu && meu.DistanceTo(new Vector2(p.Pos.X, p.Pos.Y)) <= p.Raio)
@@ -1274,11 +1306,168 @@ public partial class MapaEstelar : Control
 	private void DesenharEu(Vector2? eu)
 	{
 		if (eu is not { } meu) return;
-		Vector2 c = ParaTela(meu);
-		DrawArc(c, 7, 0, Mathf.Tau, 20, Tema.Ki, 2f);
-		DrawLine(c + new Vector2(-11, 0), c + new Vector2(-4, 0), Tema.Ki, 1.5f);
-		DrawLine(c + new Vector2(4, 0), c + new Vector2(11, 0), Tema.Ki, 1.5f);
-		DrawLine(c + new Vector2(0, -11), c + new Vector2(0, -4), Tema.Ki, 1.5f);
-		DrawLine(c + new Vector2(0, 4), c + new Vector2(0, 11), Tema.Ki, 1.5f);
+		Holograma452.Posicao(this, ParaTela(meu));
+	}
+}
+
+// (2026-12-19, o pedido 452) A carta usa o ceu inteiro e a tela do sistema, a estrela como origem.
+// Os dois controles passam a mesma projecao que usam para planetas, mantendo a busca presa ao mapa.
+internal static class Holograma452
+{
+	internal static readonly Color Ciano = new("62f4ff");
+	internal static readonly Color Azul = new("96c8e2");
+	internal static readonly Color Foco = new("991132");
+	internal static readonly Color Busca = new("ff8c88");
+	private static readonly Color Marinho = new("061525");
+
+	internal static void Fundo(Control mapa, Vector2 zero, float escala)
+	{
+		Vector2 t = mapa.Size;
+		mapa.DrawRect(new Rect2(Vector2.Zero, t), Marinho);
+		if (t.X < 1 || t.Y < 1) return;
+		// (2026-12-19, o pedido 452) A grade acompanha o arrasto e dobra de passo nos afastamentos.
+		float passo = Espaco.ChunkPx * escala;
+		if (!float.IsFinite(passo) || passo <= 0) return;
+		while (passo < 46f) passo *= 2f;
+		while (passo >= 92f) passo *= .5f;
+		float x0 = Mathf.PosMod(zero.X, passo), y0 = Mathf.PosMod(zero.Y, passo);
+		Color linha = new(Ciano, .095f), traco = new(Ciano, .23f);
+		for (float y = y0; y < t.Y; y += passo)
+			mapa.DrawLine(new Vector2(0, y), new Vector2(t.X, y), linha);
+		for (float x = x0; x < t.X; x += passo)
+		{
+			mapa.DrawLine(new Vector2(x, 0), new Vector2(x, t.Y), linha);
+			for (float y = y0; y < t.Y; y += passo)
+				mapa.DrawRect(new Rect2(x - 1, y - 1, 2, 2), traco);
+		}
+	}
+
+	internal static void Moldura(Control mapa)
+	{
+		Vector2 t = mapa.Size;
+		mapa.DrawRect(new Rect2(Vector2.Zero, t).Grow(-1), new Color(Ciano, .45f), false, 1f);
+		for (int i = 0; i < 4; i++)
+		{
+			Vector2 p = new((i & 1) == 0 ? 2 : t.X - 2, (i & 2) == 0 ? 2 : t.Y - 2);
+			Vector2 x = new((i & 1) == 0 ? 1 : -1, 0), y = new(0, (i & 2) == 0 ? 1 : -1);
+			mapa.DrawPolyline([p + y * 16, p, p + x * 24], Ciano, 2);
+			for (int k = 0; k < 3; k++)
+			{
+				Vector2 a = p + x * (29 + k * 5);
+				mapa.DrawLine(a, a + x * 2 + y * 3, new Color(Ciano, .82f - .21f * k), 2f);
+			}
+		}
+	}
+
+	internal static (bool Foco, bool Busca) Regioes(Control mapa, BuscaGalactica? busca, Func<Vec2, Vector2> projetar, float escala)
+	{
+		if (busca == null) return default;
+		Vector2 eixo = projetar(busca.Eixo);
+		Vector2 foco = busca.FocoNoPlaneta ? projetar(busca.Centro) : eixo;
+		// (2026-12-19, o pedido 452) Quando o disco fica menor que o icone do planeta, o anel
+		// marca a posicao como os glifos da carta. Com zoom a borda segue o raio do servidor.
+		float raio = (float)busca.RaioDaBusca * escala;
+		float nucleo = (float)busca.RaioEscuro * escala;
+		bool clara = Area(mapa, busca.ContornoClaro, projetar, eixo, raio, 18f, new Color(Busca, .44f), new Color("ffaca1"));
+		float minimo = Mathf.Clamp(raio * .55f, 9f, 16f);
+		bool escura = Area(mapa, busca.ContornoEscuro, projetar, foco, nucleo, minimo, new Color(Foco, .94f), new Color("ff355a"));
+		return (escura, clara);
+	}
+
+	// (2026-12-19, o pedido 452) A fronteira contorna as orbitas dos sistemas na borda da busca.
+	// O mesmo contorno do servidor vale em ambas as telas. So o preenchimento sofre o recorte:
+	// fechar a linha de borda no retangulo criaria uma divisa falsa sobre a moldura.
+	private static bool Area(Control mapa, IReadOnlyList<Vec2>? limite, Func<Vec2, Vector2> projetar,
+							 Vector2 centro, float raio, float minimo, Color tinta, Color borda)
+	{
+		if (limite is not { Count: >= 3 } || raio < minimo)
+			return Disco(mapa, centro, Mathf.Max(raio, minimo), tinta, borda);
+
+		Vector2 t = mapa.Size;
+		var pontos = new Vector2[limite.Count];
+		bool cabe = true, cruza = false;
+		for (int i = 0; i < pontos.Length; i++)
+		{
+			Vector2 p = pontos[i] = projetar(limite[i]);
+			if (p.X < 0 || p.X > t.X || p.Y < 0 || p.Y > t.Y) cabe = false;
+		}
+		if (cabe) mapa.DrawColoredPolygon(pontos, tinta);
+		else
+		{
+			for (int i = 0; i < pontos.Length && !cruza; i++)
+				cruza = CortaTela(pontos[i], pontos[(i + 1) % pontos.Length], t);
+			if (!cruza)
+			{
+				if (!Geometry2D.IsPointInPolygon(t / 2f, pontos)) return false;
+				mapa.DrawRect(new Rect2(Vector2.Zero, t), tinta);
+				return true;
+			}
+			Vector2[] tela = [Vector2.Zero, new Vector2(t.X, 0), t, new Vector2(0, t.Y)];
+			foreach (Vector2[] parte in Geometry2D.IntersectPolygons(pontos, tela))
+				if (parte.Length >= 3) mapa.DrawColoredPolygon(parte, tinta);
+		}
+		Array.Resize(ref pontos, pontos.Length + 1);
+		pontos[^1] = pontos[0];
+		mapa.DrawPolyline(pontos, new Color(borda, .18f), 6f, true);
+		mapa.DrawPolyline(pontos, borda, 1.7f, true);
+		return true;
+	}
+
+	// (2026-12-19, o pedido 452) Um segmento e uma caixa so podem se separar num destes
+	// tres eixos: horizontal, vertical ou normal ao segmento.
+	private static bool CortaTela(Vector2 a, Vector2 b, Vector2 t)
+	{
+		if (Mathf.Max(a.X, b.X) < 0 || Mathf.Min(a.X, b.X) > t.X || Mathf.Max(a.Y, b.Y) < 0 || Mathf.Min(a.Y, b.Y) > t.Y) return false;
+		Vector2 normal = new(a.Y - b.Y, b.X - a.X);
+		return Mathf.Abs((t / 2f - a).Dot(normal)) <= (t / 2f).Dot(normal.Abs());
+	}
+
+	private static bool Disco(Control mapa, Vector2 c, float r, Color tinta, Color borda)
+	{
+		Vector2 t = mapa.Size;
+		if (c.DistanceSquaredTo(c.Clamp(Vector2.Zero, t)) > r * r) return false;
+		// (2026-12-19, o pedido 452) Na tela do sistema o disco pode ter centenas de milhares de
+		// pixels. Se cobre a janela inteira, basta o fundo, sem triangular um circulo distante.
+		if (((c - t / 2f).Abs() + t / 2f).LengthSquared() <= r * r)
+		{
+			mapa.DrawRect(new Rect2(Vector2.Zero, t), tinta);
+			return true;
+		}
+		mapa.DrawCircle(c, r, tinta);
+		int pontos = Mathf.Clamp((int)(Mathf.Sqrt(r) * 5), 36, 320);
+		mapa.DrawArc(c, r, 0, Mathf.Tau, pontos, new Color(borda, .18f), 6f, true);
+		mapa.DrawArc(c, r, 0, Mathf.Tau, pontos, borda, 1.7f, true);
+		return true;
+	}
+
+	internal static void Posicao(Control mapa, Vector2 c)
+	{
+		mapa.DrawArc(c, 9, 0, Mathf.Tau, 28, Marinho, 3.6f);
+		mapa.DrawArc(c, 9, 0, Mathf.Tau, 28, Ciano, 1.75f, true);
+		for (int i = 0; i < 4; i++)
+		{
+			Vector2 v = Vector2.Right.Rotated(Mathf.Pi / 2f * i);
+			mapa.DrawLine(c + v * 6, c + v * 13, Ciano, 2f);
+		}
+	}
+
+	internal static void Botao(Button botao, bool alerta = false)
+	{
+		StyleBoxFlat Caixa(Color fundo, Color borda)
+		{
+			var estilo = Tema.Caixa(fundo, borda, 8);
+			estilo.ContentMarginTop = estilo.ContentMarginBottom = 4;
+			estilo.SetCornerRadiusAll(3);
+			return estilo;
+		}
+		Color luz = alerta ? Busca : Ciano;
+		botao.AddThemeStyleboxOverride("normal", Caixa(alerta ? new Color("411729") : new Color("0b263b"), new Color(luz, .52f)));
+		botao.AddThemeStyleboxOverride("hover", Caixa(alerta ? Foco : new Color("15516a"), luz));
+		botao.AddThemeStyleboxOverride("pressed", Caixa(luz, luz));
+		botao.AddThemeColorOverride("font_color", alerta ? new Color("ffded8") : new Color("d0f6ff"));
+		botao.AddThemeColorOverride("font_hover_color", Colors.White);
+		botao.AddThemeColorOverride("font_pressed_color", Marinho);
+		botao.AddThemeConstantOverride("outline_size", 0);
+		botao.AddThemeFontSizeOverride("font_size", 13);
 	}
 }

@@ -728,7 +728,8 @@ public sealed class Inventario
 /// O NOME DO ARQUIVO, E NAO O CAMINHO: quem resolve o nome e o <see cref="Appearance.VisualCatalog.Peca"/> (a
 /// mesma porta da roupa de NPC), entao mover a pasta de arte nao estraga a mochila de ninguem -- e o id fica sem
 /// BARRA, que o canal de itens do servidor usa pra separar o argumento numerico (`GameServer.ComandoDeItem`). O
-/// nome mais comprido do catalogo tem 32 letras: o id inteiro cabe com folga nas 64 do pacote da mochila.
+/// nome de uma peca no catalogo determina o espaco reservado no pacote da mochila.
+/// (2026-12-20, o pedido 470) O id antigo e preservado. As familias usam um til seguido dos canais pintados.
 ///
 /// ============================ A ARMADURA E UMA PECA COM OUTRO PREFIXO (2026-10-12) ============================
 /// `Armadura|Armor 8|` e a mesma coisa -- uma folha e uma cor --, so que a folha e procurada na lista de ARMADURAS
@@ -738,7 +739,7 @@ public sealed class Inventario
 /// ==========================================================================================================
 /// </summary>
 /// <param name="Armadura">A folha e de armadura (a pasta `Clothes/Armor`): protege quem veste -- ver <see cref="ArmaduraDeTech"/>.</param>
-public sealed record RoupaGuardada(string Nome, Appearance.Rgb? Cor, bool Armadura = false)
+public sealed record RoupaGuardada(string Nome, Appearance.Rgb? Cor, bool Armadura = false, string Cores470 = "")
 {
 	/// <summary>O prefixo do id. Uma constante porque ela e um contrato entre o catalogo, o servidor e a tela.</summary>
 	public const string Prefixo = "Roupa|";
@@ -761,28 +762,33 @@ public sealed record RoupaGuardada(string Nome, Appearance.Rgb? Cor, bool Armadu
 	/// </summary>
 	public static bool TiradaSomeDeTeste;
 
-	public string Id => $"{(Armadura ? PrefixoDeArmadura : Prefixo)}{Nome}|{(Cor is { } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : "")}";
+	private string Tinta => Cor is { } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : string.IsNullOrEmpty(Cores470) ? "" : "~" + Cores470;
+	public string Id => $"{(Armadura ? PrefixoDeArmadura : Prefixo)}{Nome}|{Tinta}";
 
 	/// <summary>
 	/// A peca vestida, vista como item: o nome do arquivo dela, a cor, e se a folha e de armadura -- o que o
 	/// catalogo de aparencia responde pelo CAMINHO (<see cref="CatalogoDeItens.Visual"/>, o mesmo das duas pontas).
 	/// </summary>
 	public static RoupaGuardada De(Appearance.PecaDeRoupa peca) =>
-		new(NomeDoArquivo(peca.Caminho), peca.Cor, CatalogoDeItens.Visual?.EhArmadura(peca.Caminho) == true);
+		new(NomeDoArquivo(peca.Caminho), peca.Cor, CatalogoDeItens.Visual?.EhArmadura(peca.Caminho) == true, peca.Cores470);
 
 	/// <summary>Onde mora a folha desta peca, ou nulo quando ela nao existe mais no catalogo.</summary>
 	private string? Caminho(Appearance.VisualCatalog? cat) => Armadura ? cat?.PecaDeArmadura(Nome) : cat?.Peca(Nome);
 
 	/// <summary>A peca pronta pra vestir, ou nula quando a folha nao existe mais no catalogo.</summary>
-	public Appearance.PecaDeRoupa? Peca(Appearance.VisualCatalog? cat) =>
-		Caminho(cat) is { } caminho ? new Appearance.PecaDeRoupa(caminho, Cor) : null;
+	public Appearance.PecaDeRoupa? Peca(Appearance.VisualCatalog? cat)
+	{
+		if (Caminho(cat) is not { } caminho) return null;
+		var peca = new Appearance.PecaDeRoupa(caminho, Cor, Cores470);
+		return peca.Valida470() ? peca : null;
+	}
 
 	/// <summary>
 	/// A ficha que a mochila e a tela leem -- NULA sem catalogo ou com a folha fora dele. Nula de proposito: e o
 	/// que faz o `Inventario.Sanear` varrer uma peca cuja arte sumiu, em vez de deixar um slot que nao desenha.
 	/// </summary>
 	public ItemDef? Ficha(Appearance.VisualCatalog? cat) =>
-		Caminho(cat) is { } caminho
+		Peca(cat) is { Caminho: var caminho }
 			? new ItemDef(Id, Nome,
 						  Armadura
 							  ? ArmaduraDeTech.DescricaoDaPeca
@@ -803,6 +809,12 @@ public sealed record RoupaGuardada(string Nome, Appearance.Rgb? Cor, bool Armadu
 		string cor = id[(barra + 1)..];
 		if (nome.Length == 0) return null;
 		if (cor.Length == 0) return new RoupaGuardada(nome, null, armadura);
+		if (cor[0] == '~')
+		{
+			string familias = cor[1..];
+			return familias.Length != 0 && Appearance.PecaDeRoupa.Formato470(familias, 8)
+				? new RoupaGuardada(nome, null, armadura, familias) : null;
+		}
 		// A COR E SEIS DIGITOS HEXA OU NAO E COR: um id adulterado nao vira uma peca de cor inventada pela metade.
 		if (cor.Length != 6 || !int.TryParse(cor, System.Globalization.NumberStyles.HexNumber,
 											 System.Globalization.CultureInfo.InvariantCulture, out int rgb)) return null;

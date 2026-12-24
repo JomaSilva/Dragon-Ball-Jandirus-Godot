@@ -358,7 +358,7 @@ public partial class RoboDoPrimeiroEstouro
 	/// dos ids; -1 = sem boneco) e se o grupo chegou com a fila desligada.
 	/// </summary>
 	private readonly List<(ulong FimDaFilaAnterior, double PausaNaFilaAnterior, ulong TexturaMem, int Anotacoes, int Gravacoes, int Remotos,
-	                       int Linhas, int Retratos, int Nos, int Objetos, int Nascimentos, int NaFila)> _chegadaPorQuadro = new(16384);
+	                       int Linhas, int Retratos, int Nos, int Objetos, int Nascimentos, int NaFila, long FolhasKiB)> _chegadaPorQuadro = new(16384);
 	private readonly List<(int Posto, int Chegada, int Fecho, int Juntos, int TexturasDeLuz, int ComRaios, int ComNebulosa, int[] Ids, int[] Nos,
 	                       float[] Distancias, bool SemFila)> _chegadas = [];
 
@@ -711,6 +711,7 @@ public partial class RoboDoPrimeiroEstouro
 				_folhasDeBichoFrias = FolhasDeBicho().Count(c => !ResourceLoader.HasCached(c));
 				_remotosAntesDoGrupo = mundo.CorposRemotosDeTeste;
 				_esperaAntesDoZoo = FolhasPresas.EsperaDeTeste;
+				FolhasPresas.EsperasDeTeste?.Clear();
 				_zoo = srv.ZooDeTeste(cli.LocalId);
 				Marcar($"o ZOOLOGICO: o servidor poe {_zoo.Count} bicho(s), um de cada especie, em volta do corpo (`GameServer.ZooDeTeste`)");
 				break;
@@ -722,6 +723,7 @@ public partial class RoboDoPrimeiroEstouro
 				if (_t < 2.0 || (vestidos < _zoo.Count && _t < 3.5)) return;
 				_bichosVestidos = vestidos;
 				_esperaDoZoo = FolhasPresas.EsperaDeTeste - _esperaAntesDoZoo;
+				_esperasDoZoo = FolhasPresas.EsperasDeTeste?.ToArray() ?? [];
 				_alheiosNoPalco += AlheiosNoGrupo(mundo, _zoo.Count);
 				srv.LimparZooDeTeste(0);
 				Marcar("o zoologico SAI do mundo (`GameServer.LimparZooDeTeste`)");
@@ -1708,9 +1710,13 @@ public partial class RoboDoPrimeiroEstouro
 		}
 	}
 
+	/// <summary>(2026-12-23, o pedido 481) As folhas por que a thread principal esperou no gesto dos bichos, pra falha dizer quais foram.</summary>
+	private string NaHora481() => _esperasDoZoo.Length > 0 ? $"[esperou por {string.Join(", ", _esperasDoZoo)}] " : "";
+	private string[] _esperasDoZoo = [];
+
 	/// <summary>O que o `_chegadaPorQuadro` guardou no fim do script do quadro `quadro` (zeros fora da rodada).</summary>
 	private (ulong FimDaFilaAnterior, double PausaNaFilaAnterior, ulong TexturaMem, int Anotacoes, int Gravacoes, int Remotos,
-	         int Linhas, int Retratos, int Nos, int Objetos, int Nascimentos, int NaFila) ChegadaNo(int quadro)
+	         int Linhas, int Retratos, int Nos, int Objetos, int Nascimentos, int NaFila, long FolhasKiB) ChegadaNo(int quadro)
 	{
 		int k = quadro - _primeiroQuadroPartido;
 		return _primeiroQuadroPartido >= 0 && k >= 0 && k < _chegadaPorQuadro.Count ? _chegadaPorQuadro[k] : default;
@@ -2037,7 +2043,8 @@ public partial class RoboDoPrimeiroEstouro
 		                       VistosDeGente.AnotacoesDeTeste, VistosDeGente.GravacoesDeTeste, World.Instancia?.CorposRemotosDeTeste ?? 0,
 		                       _linhasDeChegada.Count, World.Instancia?.RetratosDeTeste ?? 0,
 		                       (int)Performance.GetMonitor(Performance.Monitor.ObjectNodeCount), (int)Performance.GetMonitor(Performance.Monitor.ObjectCount),
-		                       World.Instancia?.NascimentosDeTeste ?? 0, World.Instancia?.NaFilaDeNascimentoDeTeste ?? 0));
+		                       World.Instancia?.NascimentosDeTeste ?? 0, World.Instancia?.NaFilaDeNascimentoDeTeste ?? 0,
+		                       Geracoes480.KiBNaPlacaDeTeste));
 		(_carimboDaFila ??= Callable.From(CarimbarOFimDaFila)).CallDeferred();
 
 		if (World.Instancia is not { } mundo || C is not { } cli) return;
@@ -2307,7 +2314,18 @@ public partial class RoboDoPrimeiroEstouro
 			var distanciaDe = new Dictionary<int, float>();
 			for (int i = 0; i < ids.Length && i < distancias.Length; i++) distanciaDe[ids[i]] = distancias[i];
 			bool todosDitos = ordem.Length == n && ids.All(ordem.Contains) && distancias.Length == n && distancias.All(d => d >= 0f);
-			bool doMaisPerto = todosDitos && Enumerable.Range(1, ordem.Length - 1).All(i => distanciaDe[ordem[i]] >= distanciaDe[ordem[i - 1]] - FolgaDaOrdem);
+			// (2026-12-23, o pedido 481) POR QUADRO: os que nascem no mesmo quadro aparecem juntos, e a ordem entre eles nao chega a tela. A folha nova
+			// se monta noutra thread, e a vez do mais perto as vezes sai no mesmo quadro, depois da de quem ja estava com a roupa pronta. Com a fila
+			// desligada todos nascem num quadro so, e a mesma regua le a ordem deles de quatro em quatro.
+			float maisLongeAteAqui = -1f;
+			bool doMaisPerto = todosDitos;
+			foreach (int[] vez in semFila ? ordem.Chunk(PorQuadroNaFila) : quadros.Select(f => IdsDitosNo(f)))
+			{
+				var doQuadro = vez.Select(id => distanciaDe.GetValueOrDefault(id, -1f)).ToList();
+				if (doQuadro.Count == 0) continue;
+				doMaisPerto &= doQuadro.Min() >= maisLongeAteAqui - FolgaDaOrdem;
+				maisLongeAteAqui = Math.Max(maisLongeAteAqui, doQuadro.Max());
+			}
 			string comoNasceram = $"{levas}; com a fila sao {string.Join("+", comFila)}; a distancia de cada um ao corpo local, em px, na ordem em que nasceram: "
 			                    + string.Join(" ", ordem.Select(id => distanciaDe.TryGetValue(id, out float d) ? d.ToString("0") : "?"));
 			if (!semFila)
@@ -2359,8 +2377,12 @@ public partial class RoboDoPrimeiroEstouro
 					Conferir(quadroDoMeio <= TetoDoQuadroDaChegada,
 					         $"a CHEGADA, {nome}: o quadro inteiro do MEIO da chegada (a mediana dos {quadros.Length}) cabe no teto da chegada ({quadroDoMeio:0.0} ms contra {TetoDoQuadroDaChegada:0.0}; {numeros})");
 			}
-			Conferir(textura <= (long)TexturaPorCorpoNaChegada * n,
-			         $"a CHEGADA, {nome}: a memoria de textura do renderizador nao cresce mais que {TexturaPorCorpoNaChegada} KiB por corpo ({numeros})");
+			// (2026-12-23, o pedido 481) A folha nova e montada quando o primeiro corpo a veste, e fica na prateleira pra todos: ela conta uma vez por
+			// FOLHA, medida na criacao de cada textura. O que se cobra por corpo e o resto, com o mesmo teto de antes.
+			long folhas = ChegadaNo(ultimo + 1).FolhasKiB - ChegadaNo(q).FolhasKiB;
+			Conferir(textura - folhas <= (long)TexturaPorCorpoNaChegada * n,
+			         $"a CHEGADA, {nome}: a memoria de textura do renderizador nao cresce mais que {TexturaPorCorpoNaChegada} KiB por corpo"
+			       + $" (fora {folhas} KiB de folha nova; {numeros})");
 			Conferir(texturas == 1,
 			         $"a CHEGADA, {nome}: a luz da aura de todo figurante usa a MESMA textura do corpo local ({texturas} textura(s) distinta(s) nas {n + 1} auras)");
 			// (2026-11-22, o pedido 241) O QUE CADA CORPO MONTA AO NASCER: nem o recheio dos raios, nem o da nebulosa, e no maximo 16 nodes
@@ -2528,7 +2550,7 @@ public partial class RoboDoPrimeiroEstouro
 			// gesto, e a espera medida e so a das folhas que faltavam -- passaria com o defeito.
 			if (_semEnsaio != null) Nota($"o zoologico: a thread principal {medida} (nesta rodada o aquecimento nao e o do jogo)");
 			else if (!Tem("--semfauna")) Nota($"o zoologico: a thread principal {medida} (sem `--semfauna` na linha a fauna do planeta veste bicho antes do gesto: so numero)");
-			else Conferir(_esperaDoZoo <= EsperaPorFolhas,
+			else Conferir(_esperaDoZoo <= EsperaPorFolhas, NaHora481() +
 						  $"um bicho de cada especie aparece ao lado do corpo, e a thread principal NAO ESPERA pela folha de nenhum ({medida})");
 		}
 

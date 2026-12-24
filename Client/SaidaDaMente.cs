@@ -18,7 +18,8 @@ namespace Jandirus.Client;
 /// numa mente sem corpo pra voltar.
 ///
 /// O BOTAO E A TECLA MANDAM O MESMO VERBO (`mente_sair`), pelo canal de verbos: o servidor o atende sempre,
-/// inclusive com o corpo possuido ou preso na espera do torneio (`GameServer.SairDoTranse`).
+/// inclusive com o corpo possuido ou preso na espera do torneio (`GameServer.SairDoTranse`). (2026-12-24, o pedido 483) Menos ao hospede do
+/// Neo Tuffle, que so assiste: a mente e de quem o leva, e a tecla dele ouve por que nao.
 /// ====================================================================================
 /// </summary>
 public partial class SaidaDaMente : CanvasLayer

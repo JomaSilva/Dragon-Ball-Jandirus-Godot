@@ -537,4 +537,12 @@ animations = [{
 "loop": true,
 "name": &"train_west",
 "speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_16")
+}],
+"loop": true,
+"name": &"enrage",
+"speed": 10.0
 }]

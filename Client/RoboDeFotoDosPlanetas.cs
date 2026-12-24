@@ -62,6 +62,203 @@ public partial class RoboDeFotoDosPlanetas : Node
 		_espera = _roteiro.Current is double d ? d : 0;
 	}
 
+	// (2026-12-20, o pedido 459) Ir ate a porta, cruzar meio planeta e voltar. O mesmo lote deve sair e voltar com o chao.
+	private void ConferirIda459(string zona, CidadeProcedural bairro, PlanetaPreFeito planeta, TileMapLayer camada)
+	{
+		var mundo = World.Instancia!;
+		var casa = bairro.Casas[0];
+		var p = casa.Porta;
+		bool terra = zona == "Earth";
+		var rua = new Vector2I(p.X, p.Y + 1);
+		var teto = new Vector2I(p.X, p.Y - 1);
+		var perto = new Vector2(p.X + 0.5f, p.Y + 0.5f) * T;
+		int lado = bairro.Largura;
+		var longe = new Vector2((p.X + lado / 2) % lado + 0.5f, (p.Y + lado / 2) % lado + 0.5f) * T;
+
+		bool Presente() => mundo.PortaDoMapaDeTeste(p.X, p.Y) != null && camada.GetCellSourceId(rua) >= 0
+			&& (terra ? Fachada445(casa) && planeta.Perfis446.ContainsKey(p) : camada.GetCellSourceId(teto) >= 0);
+		planeta.CentrarParaTeste459(perto);
+		bool ida = Presente();
+		int vivas = planeta.PortasVivas459.Count;
+		int total = Bairros.De(zona).Sum(b => b.Casas.Count);
+		planeta.CentrarParaTeste459(longe);
+		bool saiu = mundo.PortaDoMapaDeTeste(p.X, p.Y) == null && camada.GetCellSourceId(rua) == -1 && camada.GetCellSourceId(teto) == -1
+			&& mundo.CupulaDeTeste445(casa) == null && !planeta.Perfis446.ContainsKey(p);
+		// (2026-12-20, o pedido 459) Uma abertura recebida enquanto o bairro esta longe vale na remontagem.
+		var abertas = GameClient.Instance!.PortasAbertasNoMapa;
+		bool acrescentei = abertas.Add(p);
+		bool voltou;
+		try
+		{
+			planeta.CentrarParaTeste459(perto);
+			voltou = Presente();
+			Afirmar($"CID459.3. {zona} remonta a porta ja aberta", mundo.PortaDoMapaDeTeste(p.X, p.Y)?.Animation.ToString() == "open");
+		}
+		finally
+		{
+			if (acrescentei)
+			{
+				abertas.Remove(p);
+				mundo.PortaDoMapaDeTeste(p.X, p.Y)?.Definir(false, false);
+			}
+		}
+		string teste = terra ? "CID459.1." : "CID459.2.";
+		Afirmar($"{teste} rua, porta e fachada acompanham os pedacos", ida && saiu && voltou,
+			$"{zona} {p}, ida {ida}, saiu {saiu}, voltou {voltou}, {vivas}/{total} portas montadas na ida");
+	}
+
+	// (2026-12-20, o pedido 459) A casa fica aberta enquanto so a parte da entrada esta montada.
+	// Ao trazer a camera de volta a sala deve recompor o piso, sem criar outra fachada ou deixar uma porta por cima.
+	private void ConferirDivisa459(CidadeProcedural.Casa[] casas, PlanetaPreFeito planeta, TileMapLayer camada, int lado)
+	{
+		var c = casas.FirstOrDefault(t => (t.Y + 1) / lado < t.Porta.Y / lado && t.Interior(t.PortaX, t.Y + 1));
+		if (c.Largura == 0) { Afirmar("CID459.5. casa cortada pela divisa", false); return; }
+		var olho = new Vector2I(c.PortaX, c.Y + 1);
+		var porta = new Vector2I(c.PortaX, c.Porta.Y);
+		var centro = camada.MapToLocal(olho);
+		float zoom = GetViewport().GetCamera2D()?.Zoom.Y ?? 1f;
+		float meiaTela = planeta.GetViewportRect().Size.Y / (2 * zoom);
+		float sul = (porta.Y / lado * lado + 66) * T + meiaTela;
+		planeta.CentrarParaTeste459(centro);
+		var unica = planeta.Cupula445(c);
+		bool aberta = planeta.VisitarCasa(olho) && planeta.EmCorte445(c) && camada.GetCellSourceId(olho) >= 0;
+		planeta.CentrarParaTeste459(new Vector2(centro.X, sul));
+		bool parcial = planeta.EmCorte445(c) && camada.GetCellSourceId(olho) < 0 && camada.GetCellSourceId(porta) >= 0;
+		planeta.CentrarParaTeste459(centro);
+		bool voltou = planeta.Cupula445(c) == unica && planeta.EmCorte445(c) && camada.GetCellSourceId(olho) >= 0;
+		planeta.VisitarCasa(null);
+		Afirmar("CID459.5. a mesma casa sobrevive a descarga parcial", aberta && parcial && voltou && Fachada445(c),
+			$"porta {porta}, abriu {aberta}, parcial {parcial}, voltou {voltou}");
+		Afirmar("CID459.6. sombra sem copia temporaria da folha em RAM", planeta.Perfis446.ContainsKey(c.Porta) && !planeta.TemCopiaDeTeste459);
+	}
+
+	// (2026-12-20, o pedido 459) Cada visita cobre os quatro pedacos da esquina. Ler o desenho real antes de sair.
+	private void ConferirBairros459(string zona, IReadOnlyList<CidadeProcedural> cidades, TileMapLayer? camada)
+	{
+		if (camada?.GetParent() is not PlanetaPreFeito planeta || planeta.Pedacos == null || cidades.Count == 0)
+		{
+			Afirmar("CID459.0. camada de bairros e pedacos do mapa", false, zona);
+			return;
+		}
+		int lado = planeta.Pedacos.Lado;
+		Vector2I Grupo(int x, int y) => new(x / (2 * lado), y / (2 * lado));
+		var visitas = new Dictionary<Vector2I, (int Fonte, Vector2I Quadro)>();
+		var pintadas = new HashSet<Vector2I>();
+		var casas = cidades.SelectMany(b => b.Casas).ToArray();
+		var celulas = cidades.SelectMany(b => b.Celulas()).ToArray();
+		bool atlas = true, cobertas = true;
+		int completas = 0, conferidas = 0;
+		try
+		{
+			ConferirIda459(zona, cidades[0], planeta, camada);
+			if (zona == "Earth") ConferirDivisa459(casas, planeta, camada, lado);
+			foreach (var g in celulas.Select(t => Grupo(t.X, t.Y)).Distinct())
+			{
+				planeta.CentrarParaTeste459(new Vector2(g.X * 2 + 1, g.Y * 2 + 1) * lado * T);
+				foreach (var xy in camada.GetUsedCells())
+				{
+					pintadas.Add(xy);
+					if (Grupo(xy.X, xy.Y) == g) visitas[xy] = (camada.GetCellSourceId(xy), camada.GetCellAtlasCoords(xy));
+				}
+				var lotes = casas.Where(c => Grupo(c.Porta.X, c.Porta.Y) == g).ToArray();
+				conferidas += lotes.Length;
+				foreach (var c in lotes) atlas &= World.Instancia!.PortaDoMapaDeTeste(c.Porta.X, c.Porta.Y) != null;
+				if (zona != "Earth" || lotes.Length == 0) continue;
+				completas += lotes.Count(Fachada445);
+				cobertas &= Cobertura445(lotes);
+			}
+		}
+		finally { planeta.CentrarParaTeste459(null); }
+		atlas &= conferidas == casas.Length;
+		ConferirVias455(zona, cidades, camada, visitas);
+		int desenhadas = celulas.Count(t => visitas.ContainsKey(new Vector2I(t.X, t.Y)));
+		int pedidas = celulas.Length;
+		// (2026-12-18, o pedido 445) Na Terra a camada guarda so ruas e cada casa tem seu proprio desenho.
+		if (zona == "Earth")
+		{
+			var ruas = cidades.SelectMany(b => b.Estradas.Select(i => new Vector2I(i % b.Largura, i / b.Largura))).ToHashSet();
+			Afirmar("CID445.10. todos os centros ocupados tem desenho na folha", casas.Length == 205 && cobertas, $"{casas.Length} casas");
+			pedidas = ruas.Count + casas.Length;
+			desenhadas = ruas.Count(visitas.ContainsKey) + completas;
+			Afirmar("CID445.4. quatro bairros com 205 cupulas e so as ruas na camada",
+				cidades.Count == 4 && completas == 205 && casas.Length == completas && ruas.SetEquals(pintadas),
+				$"{completas}/{casas.Length} cupulas, {pintadas.Count}/{ruas.Count} ruas");
+		}
+		Afirmar($"CID8. {zona} mostra todas as ruas e fachadas", pedidas > 0 && desenhadas == pedidas, $"{desenhadas}/{pedidas}");
+		// (2026-12-15, o pedido 393) Conferir os atlas de todas as casas, incluindo as que a camera nao visita.
+		foreach (var b in cidades)
+			foreach (var casa in b.Casas)
+			{
+				atlas &= PlanetaProcedural.Resolver(Bairros.Piso(casa), out _, out _);
+				for (int y = casa.Y; y < casa.Y + casa.Altura; y++)
+					for (int x = casa.X; x < casa.X + casa.Largura; x++)
+					{
+						if (Bairros.Movel(casa, x, y) is { } m) atlas &= PlanetaProcedural.Resolver(m, out _, out _);
+						if (!casa.Contem(x, y)) atlas &= !pintadas.Contains(new Vector2I(x, y));
+					}
+			}
+		Afirmar($"CID20. {zona} portas animadas, recuos livres e sprites existentes", atlas);
+	}
+
+	// (2026-12-19, o pedido 455) Conferir a camada carregada, inclusive nos bairros longe da camera.
+	private void ConferirVias455(string zona, IReadOnlyList<CidadeProcedural> cidades, TileMapLayer? camada,
+		Dictionary<Vector2I, (int Fonte, Vector2I Quadro)> visitas)
+	{
+		int FonteEm(Vector2I xy) => visitas.TryGetValue(xy, out var t) ? t.Fonte : -1;
+		Vector2I AtlasEm(Vector2I xy) => visitas.TryGetValue(xy, out var t) ? t.Quadro : new Vector2I(-1, -1);
+
+		var chao = World.Instancia!.CamadasDoCenarioDeTeste.FirstOrDefault(l => l.Name == "Chao")?.TileSet;
+		if (camada?.TileSet is not { } conjunto || chao == null) { Afirmar("CID455.0. camada de ruas", false, zona); return; }
+		if (zona != "Earth")
+		{
+			// (2026-12-19, o pedido 455) Em Vegeta duas ligacoes dividem um tile. Na ordem da planta,
+			// o bairro seguinte termina de pintar o encontro, como antes das ruas da Terra.
+			var esperadas = new Dictionary<Vector2I, TileVisual>();
+			foreach (var b in cidades)
+				foreach (int i in b.Estradas)
+					esperadas[new Vector2I(i % b.Largura, i / b.Largura)] = b.Desenho.Estrada;
+			int iguais = esperadas.Count(p => PlanetaProcedural.Resolver(p.Value, out int fonte, out var quadro)
+				&& FonteEm(p.Key) == fonte && AtlasEm(p.Key) == quadro);
+			Afirmar("CID455.4. fora da Terra o piso continua local", conjunto == chao && iguais == esperadas.Count && iguais > 0,
+				$"{zona}, {iguais}/{esperadas.Count} celulas");
+			return;
+		}
+		int id = FonteEm(new Vector2I(cidades[0].CentroX, cidades[0].CentroY));
+		bool local = id >= 0 && !chao.HasSource(id) && conjunto.GetSource(id) is TileSetAtlasSource { Texture: { } imagem }
+			&& imagem.ResourcePath == "res://Assets/Sprites/Turfs/CityTurfs.png" && imagem.GetSize() == new Vector2(192, 192);
+		int Quadro(int x, int y)
+		{
+			var xy = new Vector2I(x, y);
+			if (FonteEm(xy) != id) return -1;
+			var q = AtlasEm(xy);
+			return q.Y * 6 + q.X;
+		}
+		int portas = 0, faixas = 0, pistas = 0;
+		bool travessias = true;
+		foreach (var b in cidades)
+		{
+			foreach (var casa in b.Casas)
+			{
+				var (x, y) = casa.Soleira;
+				if (Quadro(x, y) == 3 && Quadro(x, y + 1) == 19) portas++;
+			}
+			foreach (int i in b.Estradas)
+			{
+				int x = i % b.Largura, y = i / b.Largura;
+				int q = Quadro(x, y);
+				local &= q is >= 0 and <= 8 or 13 or 16 or 17 or 19 or 21;
+				if (q == 19) pistas++;
+				if (q != 21) continue;
+				faixas++;
+				travessias &= Quadro(x, y - 1) is >= 0 and <= 8 && Quadro(x, y + 1) is >= 0 and <= 8;
+			}
+			travessias &= Quadro(b.CentroX, b.CentroY - 4) == 21 && Quadro(b.CentroX + 3, b.CentroY + 1) is >= 0 and <= 8;
+		}
+		Afirmar("CID455.1. atlas exclusivo cobre todas as vias", local && pistas > 0, $"{pistas} tracejados");
+		Afirmar("CID455.2. calcada entre a porta e a pista", portas == 205, $"{portas}/205");
+		Afirmar("CID455.3. travessias ligam caminhos e preservam as quatro pracas", travessias && faixas >= 4, $"{faixas} faixas");
+	}
+
 	private bool Fotografar(string nome)
 	{
 		Image? img = GetViewport()?.GetTexture()?.GetImage();
@@ -229,7 +426,8 @@ public partial class RoboDeFotoDosPlanetas : Node
 	{
 		var p = c.Porta;
 		// (2026-12-18, o pedido 445) Mesmo com a porta da vizinha aberta, so a casa do jogador se revela.
-		var vizinha = Bairros.De(zona)[0].Casas.First(t => t.Porta != p);
+		var vizinha = Bairros.De(zona)[0].Casas.Where(t => t.Porta != p)
+			.MinBy(t => Math.Abs(t.Porta.X - p.X) + Math.Abs(t.Porta.Y - p.Y));
 		var outra = vizinha.Porta;
 		bool terra = zona == "Earth";
 		srv.AbrirPortaDoBairroDeTeste(zona, outra);
@@ -418,37 +616,7 @@ public partial class RoboDeFotoDosPlanetas : Node
 			{
 				var cidades = Bairros.De(zona);
 				var camada = World.Instancia!.CamadasDoCenarioDeTeste.FirstOrDefault(l => l.Name == "Bairros");
-				int desenhadas = camada == null ? 0 : cidades.SelectMany(c => c.Celulas()).Count(t => camada.GetCellSourceId(new Vector2I(t.X, t.Y)) >= 0);
-				int pedidas = cidades.Sum(c => c.Celulas().Count());
-				// (2026-12-18, o pedido 445) Na Terra a camada guarda so ruas e cada casa tem seu proprio desenho.
-				if (zona == "Earth")
-				{
-					var ruas = cidades.SelectMany(b => b.Estradas.Select(i => new Vector2I(i % b.Largura, i / b.Largura))).ToHashSet();
-					var casas = cidades.SelectMany(b => b.Casas).ToArray();
-					int completas = casas.Count(Fachada445);
-					Afirmar("CID445.10. todos os centros ocupados tem desenho na folha", casas.Length == 205 && Cobertura445(casas), $"{casas.Length} casas");
-					pedidas = ruas.Count + casas.Length;
-					desenhadas = ruas.Count(xy => camada?.GetCellSourceId(xy) >= 0) + completas;
-					Afirmar("CID445.4. quatro bairros com 205 cupulas e so as ruas na camada",
-						cidades.Count == 4 && completas == 205 && casas.Length == completas && camada != null && ruas.SetEquals(camada.GetUsedCells()),
-						$"{completas}/{casas.Length} cupulas, {camada?.GetUsedCells().Count}/{ruas.Count} ruas");
-				}
-				Afirmar($"CID8. {zona} mostra todas as ruas e fachadas", pedidas > 0 && desenhadas == pedidas, $"{desenhadas}/{pedidas}");
-				// (2026-12-15, o pedido 393) Conferir os atlas de todas as casas, incluindo as que a camera nao visita.
-				bool atlas = true;
-				foreach (var b in cidades)
-					foreach (var casa in b.Casas)
-					{
-						atlas &= World.Instancia.PortaDoMapaDeTeste(casa.Porta.X, casa.Porta.Y) != null;
-						atlas &= PlanetaProcedural.Resolver(Bairros.Piso(casa), out _, out _);
-						for (int y = casa.Y; y < casa.Y + casa.Altura; y++)
-							for (int x = casa.X; x < casa.X + casa.Largura; x++)
-							{
-								if (Bairros.Movel(casa, x, y) is { } m) atlas &= PlanetaProcedural.Resolver(m, out _, out _);
-								if (!casa.Contem(x, y)) atlas &= camada?.GetCellSourceId(new Vector2I(x, y)) == -1;
-							}
-					}
-				Afirmar($"CID20. {zona} portas animadas, recuos livres e sprites existentes", atlas);
+				ConferirBairros459(zona, cidades, camada);
 			}
 			int chao = PintadasEmVolta("Chao", cx, cy, 6);
 			Afirmar($"{zona} ({cx},{cy}): o chao em volta esta PINTADO (169 celulas no quadrado de 13x13)",
@@ -472,6 +640,13 @@ public partial class RoboDeFotoDosPlanetas : Node
 				var cor = veu?.Modulate ?? Colors.White;
 				if (veu != null) veu.Modulate = Colors.Transparent;
 				// (2026-12-15, o pedido 393) Fachadas e materiais dos vizinhos, sem esconder as ruas sob a sombra.
+				// (2026-12-19, o pedido 455) O mesmo cruzamento em escala de rua, com o piso inteiro visivel.
+				if (zona == "Earth")
+				{
+					camera.Zoom = Vector2.One * 1.5f;
+					yield return 0.6;
+					if (Fotografar($"planeta-{n:00}-455-travessias")) yield return 0.3;
+				}
 				camera.Zoom = Vector2.One * 0.625f;
 				yield return 0.8;
 				if (Fotografar($"planeta-{n:00}-fachadas-{nome}")) yield return 0.3;
@@ -501,6 +676,18 @@ public partial class RoboDeFotoDosPlanetas : Node
 						parte && camada445?.GetCellSourceId(parede445) == -1 && mundo445.PortaDoMapaDeTeste(c.Porta.X, c.Porta.Y) == null
 						&& Fachada445(pequena), $"parede {parede445}, porta {c.Porta}, primeira queda {parte}");
 					// (2026-12-18, o pedido 446) A mesma casa de duas torres vista do passeio a oeste, com o personagem no mapa.
+					// (2026-12-20, o pedido 459) Repassar pela parede destruida depois de soltar o bairro todo.
+					if (camada445?.GetParent() is PlanetaPreFeito teste459)
+					{
+						var perto459 = camada445.MapToLocal(parede445);
+						teste459.CentrarParaTeste459(perto459 + new Vector2(250, 250) * T);
+						bool saiu459 = camada445.GetCellSourceId(parede445 + Vector2I.Down) < 0;
+						teste459.CentrarParaTeste459(perto459);
+						Afirmar("CID459.4. estrago permanece depois da recarga", saiu459 && mundo445.CupulaDeTeste445(c) == null
+							&& camada445.GetCellSourceId(parede445) < 0 && camada445.GetCellSourceId(parede445 + Vector2I.Down) >= 0
+							&& mundo445.PortaDoMapaDeTeste(c.Porta.X, c.Porta.Y) == null && Fachada445(pequena));
+						teste459.CentrarParaTeste459(null);
+					}
 					var lado = No(pequena.PortaX - 4, pequena.Porta.Y - 2);
 					srv.MoveToZone(cli.LocalId, ZoneKey.Premade(zona), lado);
 					yield return 1.0;

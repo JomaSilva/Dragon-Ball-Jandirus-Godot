@@ -60,6 +60,8 @@ public partial class GameServer
 		/// aqui que a `--comandosteste` ve QUEM recebeu o aviso de um comando de admin -- e quem nao recebeu.
 		/// </summary>
 		public List<(Protocol.Fala Canal, string Texto)> Falas { get; } = [];
+		/// <summary>(2026-12-23, o pedido 482) A ultima cara de cada corpo que chegou nesta conexao (`S2C.PeerLook`), por id, como veio no fio.</summary>
+		public Dictionary<int, byte[]> Caras { get; } = [];
 		public int PortaLocal => Rede.LocalPort;
 
 		/// <summary>
@@ -69,12 +71,15 @@ public partial class GameServer
 		/// </summary>
 		public Func<byte[]?>? ProvaAoDiscar;
 
+		/// <summary>(2026-12-24, o pedido 484) Quem quer ler cada pacote que chega, cru (dado, inicio, tamanho). Ver a bancada `--nomevistoteste`.</summary>
+		public Action<byte[], int, int>? Espia;
+
 		public ClienteCruDeTeste()
 		{
 			Rede = new NetManager(_ouvinte) { AutoRecycle = true, UpdateTime = 5, ChannelsCount = Protocol.TotalDeCanais };
 			_ouvinte.PeerConnectedEvent += _ => Conectado = true;
 			_ouvinte.PeerDisconnectedEvent += (_, info) => { Conectado = false; Caiu = info.Reason.ToString(); };
-			_ouvinte.NetworkReceiveEvent += (_, r, _, _) => AoReceber(r);
+			_ouvinte.NetworkReceiveEvent += (_, r, _, _) => { Espia?.Invoke(r.RawData, r.UserDataOffset, r.UserDataSize); AoReceber(r); };
 			Rede.Start();
 		}
 
@@ -86,6 +91,7 @@ public partial class GameServer
 				case Protocol.S2C.Versao: VersaoChegou = true; break;
 				case Protocol.S2C.JoinRejected: Recusa = r.GetString(120); break;
 				case Protocol.S2C.JoinAccepted: NoMundo = true; break;
+				case Protocol.S2C.PeerLook: Caras[r.GetInt()] = r.GetRemainingBytes(); break;
 				case Protocol.S2C.SlotList:
 				{
 					int n = r.GetByte();

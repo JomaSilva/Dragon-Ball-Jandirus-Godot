@@ -96,6 +96,8 @@ public static class Miniaturas
 	private static Texture2D? Carregar(string arte, string estado)
 	{
 		if (arte.Length == 0 || !ResourceLoader.Exists(arte)) return null;
+		// (2026-12-22, o pedido 481) A peca que tem o corte da base nova mostra a arte nova tambem na mochila, no chao e nas grades.
+		if (arte != EquipamentoNoCorpo.FolhaDoScouter && Geracoes480.TemPeca(arte) && Geracoes480.Retrato(arte) is { } novo) return novo;
 		if (FolhasPresas.Carregar(arte) is not { } f) return null;
 
 		// O NOME DO ESTADO PASSA PELO MESMO SANEAMENTO DO CONVERSOR -- "Radar" e "radar" sao a mesma

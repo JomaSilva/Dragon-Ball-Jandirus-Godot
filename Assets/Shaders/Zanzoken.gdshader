@@ -69,7 +69,7 @@ void fragment() {
 	uv.x += sin(p.y * 40.0 + TIME * 18.0) * (quadro_max.x - quadro_min.x) * 0.2 * desfeito;
 	uv = clamp(uv, quadro_min, quadro_max);
 
-	vec4 c = texture(TEXTURE, uv);
+	vec4 c = ocultar_raiz(texture(TEXTURE, uv), uv, TEXTURE_PIXEL_SIZE);
 
 	// A COR QUE O CORPO TEM AGORA -- as duas formulas de tinta do `Personagem.gdshader` e o modulate
 	// da camada, pelo mesmo motivo do `Borrao.gdshader` (ver la): este material ENTRA NO LUGAR do
@@ -77,6 +77,8 @@ void fragment() {
 	// God, de cabelo preto. De fabrica (tinta zero, soma, brilho um) nada muda.
 	if (pele_seletiva) {
 		c.rgb = pintar_pele(c.rgb, uv, tinta);
+	} else if (tinta_modo >= 2) {
+		c.rgb = pintar_cauda(c, tinta, tinta_modo);
 	} else if (tinta_modo == 1) {
 		float luz = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 		c.rgb = clamp(tinta * (luz * 2.0), 0.0, 1.0);

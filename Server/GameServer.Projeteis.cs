@@ -1562,7 +1562,7 @@ public sealed partial class GameServer
 		foreach (ServerPlayer o in corpos)
 		{
 			// O CADAVER TAMBEM LEVA O TIRO (dono, 2026-09-05: "corpos mortos ainda sao corpos de personagem").
-			if (o.Id == p.Dono || o.Combate == null || o.Combate.IntocavelPara(deQuem)) continue;
+			if (o.Id == p.Dono || o.Combate == null || o.Combate.IntocavelPara(deQuem) || ColegasDeRonda452(p.Dono, o.Id)) continue;
 
 			// QUEM DEFLETIU NAO E ALVO DO TIRO QUE ELE MESMO DEFLETIU -- ver `Projetil.Desviador`: o pedaco de raio
 			// que sai de lado nasce a um contato do corpo dele, e sem esta linha o deflect certo levava o proprio deflect.
@@ -1746,7 +1746,7 @@ public sealed partial class GameServer
 			return true;
 		}
 
-		if (PouparNoCerco(dono, alvo)) return false;   // (2026-12-15, o pedido 391) o espectador sai da linha do ki do vilao
+		if (ColegasDeRonda452(dono.Id, alvo.Id) || PouparNoCerco(dono, alvo)) return false;   // (2026-12-15, o pedido 391) o espectador sai da linha do ki do vilao
 		CombatState cd = alvo.Combate!;
 
 		// 1) CREDITO E TAG. `M.lastDamager = proprietor` + `refresh_combat_tag()` dos dois: sem isto
@@ -1798,7 +1798,7 @@ public sealed partial class GameServer
 		//     continua treinando o proprio ki. O que ele nao consegue e machucar.
 		if (EngoliuOAtaqueDeKi(alvo, p.Nome, p.Fisico))
 		{
-			Avisar(dono, $"{alvo.Name} ABSORVE seu ataque -- ele nem sente.");
+			Avisar(dono, $"{alvo.NomeVisto} ABSORVE seu ataque -- ele nem sente.");
 			Matar(p, FimDeProjetil.Defletido);
 			return true;
 		}
@@ -1854,7 +1854,7 @@ public sealed partial class GameServer
 			_paralisadoAte[alvo.Id] = NowMs() + (long)(seg * 1000);
 			MandarEfeito(alvo, "paralisia", (long)(seg * 1000));
 			Avisar(alvo, $"{p.Nome} tranca suas pernas: voce nao consegue andar ({seg:0.#}s).");
-			Avisar(dono, $"{alvo.Name} fica paralisado.");
+			Avisar(dono, $"{alvo.NomeVisto} fica paralisado.");
 		}
 
 		// 3a-ter) O ATORDOADOR (v0.2.1) -- `if(paralysis==2&&!M.KO&&!M.hasForcefield)` (`objects.dm:351-354`), dentro do
@@ -2220,7 +2220,7 @@ public sealed partial class GameServer
 	private void FerirComAExplosao(Projetil p, ServerPlayer dono, ServerPlayer alvo, double fracao)
 	{
 		if (alvo.Combate is not { } cd || cd.IntocavelPara(dono.Combate) || fracao <= 0 || p.DaZonaSegura) return;
-		if (PouparNoCerco(dono, alvo)) return;   // (2026-12-15, o pedido 391) o mesmo vale para o estouro
+		if (ColegasDeRonda452(dono.Id, alvo.Id) || PouparNoCerco(dono, alvo)) return;   // (2026-12-15, o pedido 391) o mesmo vale para o estouro
 
 		bool defendendo = cd.Bloqueando;
 		double batida = DanoDeKi.Final(p.ModsAgora(), p.BaseDano, p.MaxDano, p.Bp, cd, defendendo, p.Fisico);
@@ -2685,6 +2685,7 @@ public sealed partial class GameServer
 		// (2026-10-18) O MAJIN DESFEITO NAO VOA, pelo tiro tambem -- a razao inteira esta no `Arremessar` do `GameServer.Empurrao.cs`.
 		if (alvo.Combate is { Desfeito: true } && !DesfeitoVoaDeTeste) return;
 		int tiques = (int)Math.Clamp(Math.Round(forca), 1, Empurrao.TiquesMax);
+		alvo.GolpeCortado = alvo.AtaqueAte;   // (2026-12-23, o pedido 481) o golpe dele acaba aqui
 		alvo.ArrastoRestante = 0;   // arremesso ganha do arrasto -- a razao inteira esta no `Arremessar` do `GameServer.Empurrao.cs`
 		alvo.TiquesDeVoo = tiques;
 		alvo.TiquesIniciaisDoVoo = tiques;
@@ -2792,6 +2793,7 @@ public sealed partial class GameServer
 		// sido agarrados, e o bit `Empurrado` ia na ficha errada. Trinta e tres milissegundos de duas
 		// autoridades sobre o mesmo corpo e exatamente o intervalo em que o tremor mora.
 		alvo.ArrastoRestante = Empurrao.SegundosPorTique;
+		alvo.GolpeCortado = alvo.AtaqueAte;   // (2026-12-23, o pedido 481) o golpe dele acaba aqui
 
 		// A FICHA SAI AGORA, e nao no proximo `TickFichas` (5 Hz). E a MESMA licao que o `Arremessar`
 		// conta em detalhe: o bit `Empurrado` so viaja na ficha, e ate ela chegar o cliente continua

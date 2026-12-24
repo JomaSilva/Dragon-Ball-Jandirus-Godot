@@ -501,7 +501,7 @@ public sealed partial class GameServer
 			_palcoDosAndroides.Add(c.Id);
 			return c;
 		}
-		Corpo("Humano", 3);
+		TrocarAparencias(Corpo("Humano", 3));
 		ServerPlayer infinito = Corpo("Numero 18", 5);
 		infinito.Race = "Android";
 		infinito.Ficha.AndroideInfinito = true;

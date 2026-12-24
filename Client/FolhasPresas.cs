@@ -73,6 +73,16 @@ public static class FolhasPresas
 	/// </summary>
 	public static double EsperaDeTeste { get; private set; }
 
+	/// <summary>(2026-12-22, o pedido 481) A folha nova e montada no `Geracoes480`, e a espera por ela entra na mesma conta.</summary>
+	internal static void SomarEspera(double ms, string folha)
+	{
+		EsperaDeTeste += ms;
+		if (ms >= 0.2) EsperasDeTeste?.Add($"{folha} {ms:0.0} ms");
+	}
+
+	/// <summary>So pra bancada: o nome de cada folha que fez a thread principal esperar. Nulo em jogo.</summary>
+	internal static List<string>? EsperasDeTeste;
+
 	/// <summary>As folhas pedidas a thread de carga e ainda nao recolhidas. Ver <see cref="Adiantar"/>.</summary>
 	private static readonly HashSet<string> _noAr = new(StringComparer.Ordinal);
 
@@ -95,6 +105,8 @@ public static class FolhasPresas
 	/// </summary>
 	public static void Adiantar(string caminho)
 	{
+		// (2026-12-22, o pedido 481) O corpo e o cabelo novos sao montados noutra thread, e quem os veste os recolhe la.
+		if (Cabelos480.Adiantar(caminho) || (Jandirus.Core.Appearance.PaletaCorpo481.Da(caminho) != null && Geracoes480.Adiantar(caminho, false))) return;
 		caminho = Cabelos449.NomeDaFolha(caminho);
 		if (SemSegurarDeTeste || _presas.ContainsKey(caminho) || _noAr.Contains(caminho)) return;
 		// (2026-12-18, o pedido 450) A folha destes cabelos e montada no cliente a partir de um PNG.
@@ -131,6 +143,14 @@ public static class FolhasPresas
 	/// </returns>
 	public static SpriteFrames? Carregar(string caminho)
 	{
+		if (Cabelos480.Novo(caminho)) return Cabelos480.Folha(caminho);
+		if (Jandirus.Core.Appearance.PaletaCorpo481.Da(caminho) != null && Geracoes480.Obter(caminho, false) is { } nova) return nova;
+		return Original(caminho);
+	}
+
+	// (2026-12-21, o pedido 480) A passagem, a gosma e a regeneracao usam estados exclusivos do atlas original.
+	internal static SpriteFrames? Original(string caminho)
+	{
 		caminho = Cabelos449.NomeDaFolha(caminho);
 		// PEDIDA A THREAD DE CARGA E AINDA NAO RECOLHIDA? Entao quem entrega e o `LoadThreadedGet`: com a leitura ja
 		// acabada ele e uma entrega, e com ela em curso ele ESPERA por ela em vez de competir -- ver `Adiantar`.
@@ -141,11 +161,13 @@ public static class FolhasPresas
 			SpriteFrames? adiantada =
 				ResourceLoader.LoadThreadedGetStatus(caminho) == ResourceLoader.ThreadLoadStatus.InvalidResource
 					? null : ResourceLoader.LoadThreadedGet(caminho) as SpriteFrames;
-			EsperaDeTeste += (Time.GetTicksUsec() - pedida) / 1000.0;
+			SomarEspera((Time.GetTicksUsec() - pedida) / 1000.0, caminho);
 			if (adiantada != null)
 			{
 				// (2026-12-18, o pedido 449) A cena de transformacao pode adiantar esta folha pela thread de carga.
 				Cabelos449.Aplicar(caminho, adiantada);
+				Presets465.Aplicar(caminho, adiantada);
+				AtlasDeRoupa470.Aplicar(caminho, adiantada);
 				_presas[caminho] = adiantada;
 				return adiantada;
 			}
@@ -157,11 +179,13 @@ public static class FolhasPresas
 		ulong t0 = Time.GetTicksUsec();
 		bool dourada = Cabelos449.Dourada(caminho);
 		SpriteFrames? folha = dourada ? Cabelos449.MontarForma(caminho) : ResourceLoader.Load<SpriteFrames>(caminho);
-		EsperaDeTeste += (Time.GetTicksUsec() - t0) / 1000.0;
+		SomarEspera((Time.GetTicksUsec() - t0) / 1000.0, caminho);
 		if (folha != null)
 		{
 			// (2026-12-18, o pedido 449) O atlas pronto atende tambem o pente e a grade de criacao.
 			if (!dourada) Cabelos449.Aplicar(caminho, folha);
+			if (!dourada) Presets465.Aplicar(caminho, folha);
+			AtlasDeRoupa470.Aplicar(caminho, folha);
 			if (!SemSegurarDeTeste) _presas[caminho] = folha;
 		}
 		return folha;

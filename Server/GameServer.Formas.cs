@@ -1610,6 +1610,8 @@ public partial class GameServer
 		pl.Ficha.formaCadencia = m.Cadencia;
 		if (ModDeFormaVazaProPoderDeTeste) pl.Ficha.ssjBuff *= m.Physoff;   // (bancada) ver o campo
 
+		AfirmarOTamanho(pl);   // (2026-12-23, o pedido 482) a forma de corpo inchado deixa grande, e sair dela devolve o tamanho da criacao
+
 		pl.Ficha.Statify();   // `MaxKi` e derivado: sem isto o teto novo so valeria no proximo tique
 
 		// ============================ E A RAZAO VOLTA, CONTRA O TETO NOVO ============================
@@ -2399,15 +2401,25 @@ public partial class GameServer
 		// forma mais fraca que o corpo alcanca -- ou seja SEMPRE estavel (`fd_stable_gate` nunca fica
 		// abaixo da primeira supressao). O motor devolveria os dois campos em ~25 s de qualquer jeito;
 		// zerar aqui e so nao comecar a sessao mentindo. Ver `GameServer.Frost.cs`.
-		pl.Forma.Atual = Jandirus.Core.Forms.Catalogo.IdDoPiso(Perfil(pl));
-		pl.Ficha.fd_release = 1;
-		pl.Ficha.fd_ki_locked = false;
-
-		AplicarForma(pl);
+		PorNoPisoDaForma(pl);
 
 		// (2026-10-30, o pedido 184) OS MARCOS QUE O SAVE GUARDA COM O VALOR VELHO sobem aqui, uma vez por entrada -- ver `RevisarOsMarcosNoLogin`
 		RevisarOsMarcosNoLogin(pl);
 
 		return maestriasDescartadas;
+	}
+
+	/// <summary>
+	/// O CORPO NO PISO DA ESCADA DELE, com os numeros do piso -- ver o bloco do login, logo acima. (2026-12-24, o pedido 483) Tambem no corpo que o Neo
+	/// Tuffle veste: a ficha copiada traz os numeros da forma em que ele estava (o multiplicador, o teto de Ki, os stats) e a forma nao vem -- na base,
+	/// sem dreno e sem queda, com 10x a 72x do poder, e no hospedeiro permanente pra sempre.
+	/// </summary>
+	private void PorNoPisoDaForma(ServerPlayer pl)
+	{
+		pl.Forma.Atual = Jandirus.Core.Forms.Catalogo.IdDoPiso(Perfil(pl));
+		pl.Ficha.fd_release = 1;
+		pl.Ficha.fd_ki_locked = false;
+
+		AplicarForma(pl);
 	}
 }

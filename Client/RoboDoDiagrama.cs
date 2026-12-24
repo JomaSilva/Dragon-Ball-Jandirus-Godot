@@ -300,7 +300,7 @@ public partial class RoboDoDiagrama : Node
 		if (!Montagem("o menu P esta aberto, embutido e na tela", NoLugar(menu) && !menu.Destacado,
 					  $"aceso {menu.Visible}, deslocado {menu.Offset}, destacado {menu.Destacado}"))
 			return;
-		if (Botao(menu, "Stats") is { } aba) aba.EmitSignal(BaseButton.SignalName.Pressed);
+		if (menu.DestinoDeTeste453("Stats") is { } aba) aba.EmitSignal(BaseButton.SignalName.Pressed);
 		bool naStats = await Ate(() => menu.AbaDeTeste == "Stats" && menu.PaginaDeTeste("Stats") is { Visible: true }, 3);
 		if (!Montagem("o botao da aba Stats abriu a pagina dela", naStats, menu.AbaDeTeste)) return;
 

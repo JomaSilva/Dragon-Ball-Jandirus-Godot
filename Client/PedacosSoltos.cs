@@ -110,6 +110,95 @@ public static class PedacosSoltos
 		return solto == null ? null : ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.R8, solto));
 	}
 
+	// ============================ A BASE NOVA (2026-12-22, o pedido 481) ============================
+	// Nela o corte e o do mapa (`membros` no Personagem.gdshader), que ja separa o membro do resto. O que sobra solto sao migalhas: a ponta da
+	// alca, a mao de tras que so aparecia depois da perna do chute. Elas somem junto. Quem decide e o CORPO, e a mesma mascara vale pra roupa: por
+	// camada, a camisa e a calca da mesma peca viravam dois pedacos sem uma perna, e a camisa inteira sumia.
+	private const int Celula = 32, LarguraDaFolha = 512, Migalha = 6;
+	private static readonly ConditionalWeakTable<Texture2D, Dictionary<(ulong Corpo, byte[] Mapa, int Dele), ImageTexture?>> _novas = new();
+	private static readonly ConditionalWeakTable<Texture2D, byte[]> _opacos = new();
+
+	/// <summary>As migalhas do quadro <paramref name="quadro"/> de uma folha da base nova sem os membros <paramref name="dele"/>, ou nula.</summary>
+	/// <param name="corpo">As folhas do corpo que veste a camada; a roupa cai junto com a migalha dele.</param>
+	/// <param name="mapa">O `Geracoes480.Membros`: tres bytes por ponto, o membro vezes 40 e o desvio pro que esta atras.</param>
+	public static ImageTexture? DaBaseNova(Texture2D quadro, SpriteFrames? corpo, byte[] mapa, int dele)
+	{
+		dele &= 15;
+		if (dele == 0 || quadro is not AtlasTexture { Atlas: { } folha } at || at.Region.Size != new Vector2(Celula, Celula)) return null;
+		Texture2D dono = corpo != null && corpo.HasMeta("g480") && corpo.GetFrameTexture("default_south", 0) is AtlasTexture { Atlas: { } a } ? a : folha;
+		var prontas = _novas.GetOrCreateValue(quadro);
+		var chave = (dono.GetInstanceId(), mapa, dele);
+		if (prontas.TryGetValue(chave, out ImageTexture? pronta)) return pronta;
+
+		int x0 = (int)at.Region.Position.X, y0 = (int)at.Region.Position.Y;
+		bool[] cai = Migalhas(Opacos(dono), null, out bool[] corpoFica);
+		if (folha != dono)
+		{
+			bool[] pano = Migalhas(Opacos(folha), corpoFica, out _);
+			for (int i = 0; i < cai.Length; i++) cai[i] |= pano[i];
+		}
+		var solto = new byte[Celula * Celula];
+		bool tem = false;
+		for (int i = 0; i < solto.Length; i++) if (cai[i]) { solto[i] = 255; tem = true; }
+		return prontas[chave] = tem ? ImageTexture.CreateFromImage(Image.CreateFromData(Celula, Celula, false, Image.Format.R8, solto)) : null;
+
+		bool[] Migalhas(byte[] opacos, bool[]? apoio, out bool[] fica)
+		{
+			fica = new bool[Celula * Celula];
+			var sai = new bool[Celula * Celula];
+			var caem = new bool[Celula * Celula];
+			for (int y = 0; y < Celula; y++)
+				for (int x = 0; x < Celula; x++)
+				{
+					int i = y * Celula + x, k = (y0 + y) * LarguraDaFolha + x0 + x, parte = mapa[k * 3] / 40;
+					bool opaco = opacos[k] != 0;
+					if (parte < 3 || (dele & (1 << (parte - 3))) == 0) { fica[i] = opaco; continue; }
+					int dx = mapa[k * 3 + 1] - 128, dy = mapa[k * 3 + 2] - 128;
+					fica[i] = (dx != 0 || dy != 0) && opacos[k + dy * LarguraDaFolha + dx] != 0;
+					sai[i] = opaco && !fica[i];
+				}
+			int[] pedaco = Rotular(fica, Celula, Celula, out int n);
+			var tamanho = new int[n + 1];
+			var toca = new bool[n + 1];
+			var apoiado = new bool[n + 1];
+			for (int i = 0; i < pedaco.Length; i++)
+			{
+				int p = pedaco[i];
+				if (p == 0) continue;
+				tamanho[p]++;
+				if (apoio != null && apoio[i]) apoiado[p] = true;
+				for (int d = 0; d < 9 && !toca[p]; d++)
+				{
+					int vx = i % Celula + d % 3 - 1, vy = i / Celula + d / 3 - 1;
+					toca[p] = vx >= 0 && vy >= 0 && vx < Celula && vy < Celula && sai[vy * Celula + vx];
+				}
+			}
+			int maior = 0;
+			for (int p = 1; p <= n; p++) if (maior == 0 || tamanho[p] > tamanho[maior]) maior = p;
+			for (int i = 0; i < pedaco.Length; i++)
+			{
+				int p = pedaco[i];
+				if (p == 0 || (p == maior && apoio == null) || tamanho[p] > Migalha || !toca[p] || apoiado[p]) continue;
+				caem[i] = true;
+				fica[i] = false;
+			}
+			return caem;
+		}
+	}
+
+	// O alfa da folha inteira, lido uma vez por folha: o `GetImage` de uma textura montada na hora volta da placa de video.
+	private static byte[] Opacos(Texture2D folha)
+	{
+		if (_opacos.TryGetValue(folha, out byte[]? prontos)) return prontos;
+		Image img = folha.GetImage();
+		if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
+		byte[] cru = img.GetData();
+		var alfa = new byte[cru.Length / 4];
+		for (int i = 0; i < alfa.Length; i++) alfa[i] = cru[i * 4 + 3];
+		_opacos.Add(folha, alfa);
+		return alfa;
+	}
+
 	/// <summary>Os pedacos ligados (8-vizinhanca) de <paramref name="dentro"/>: 0 = fora, 1..<paramref name="n"/> = o pedaco.</summary>
 	private static int[] Rotular(bool[] dentro, int w, int h, out int n)
 	{

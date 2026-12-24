@@ -38,7 +38,8 @@ internal partial class TelaDeCoresBio448 : CanvasLayer
 	private readonly ColorPickerButton[] _cores = new ColorPickerButton[8];
 	private readonly Label[] _codigos = new Label[8], _rotulos = new Label[8];
 	private readonly Control[] _cartoes = new Control[8];
-	private int _forma, _id;
+	private int _forma, _id, _laboratorio467;
+	private Label _cabecalho467 = null!;
 	private bool _mudando, _andar;
 	private Button _passo = null!;
 	private Facing _rumo;
@@ -85,7 +86,7 @@ internal partial class TelaDeCoresBio448 : CanvasLayer
 		_painel.AddChild(pilha);
 		var titulo = new HBoxContainer();
 		pilha.AddChild(titulo);
-		var cab = Texto("Cores do Bio", 22, Tema.Destaque);
+		var cab = _cabecalho467 = Texto("Cores do Bio", 22, Tema.Destaque);
 		cab.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 		titulo.AddChild(cab);
 		titulo.AddChild(Texto("A prévia não desbloqueia formas.", 14, Tema.TextoFraco));
@@ -185,9 +186,26 @@ internal partial class TelaDeCoresBio448 : CanvasLayer
 
 	internal void Abrir()
 	{
-		if (World.Instancia?.MeuBio448() is not { } bio || GameClient.Instance is not { } cli) return;
+		if (World.Instancia?.MeuBio448() is { } bio) Mostrar467(bio, 0);
+	}
+
+	// (2026-12-20, o pedido 467) A previa fica numa ficha independente da pessoa que instalou o tanque.
+	internal void AbrirLaboratorio467(int id, Appearance cores) => Mostrar467((BioAndroids.Raca, "Male", cores), id);
+
+	internal void ConfirmarLaboratorio467(int id, string paleta)
+	{
+		if (!Aberta || _laboratorio467 != id) return;
+		string atual = _bio.Ap.TemTintasBio448() ? Jandirus.Net.Protocol.PaletaBio448(_bio.Ap) : "";
+		if (atual == paleta) Fechar();
+	}
+
+	private void Mostrar467((string Raca, string Genero, Appearance Ap) bio, int lab)
+	{
+		if (Aberta || GameClient.Instance is not { } cli) return;
 		if (_fundo == null) Montar();
 		SetProcessInput(true);
+		_laboratorio467 = lab;
+		_cabecalho467.Text = lab == 0 ? "Cores do Bio" : "Personalizar Bio-Androide";
 		_bio = bio;
 		_id = cli.LocalId;
 		_rumo = Facing.South;
@@ -262,8 +280,15 @@ internal partial class TelaDeCoresBio448 : CanvasLayer
 
 	private void Salvar()
 	{
-		if (GameClient.Instance is { } cli && cli.LocalId == _id && World.Instancia?.MeuBio448() != null)
-			cli.SendCoresBio448(_bio.Ap);
+		if (GameClient.Instance is { } cli && cli.LocalId == _id)
+		{
+			if (_laboratorio467 != 0)
+			{
+				cli.SendVerbo("lab_cores", $"{_laboratorio467}:{Jandirus.Net.Protocol.PaletaBio448(_bio.Ap)}");
+				return;
+			}
+			if (World.Instancia?.MeuBio448() != null) cli.SendCoresBio448(_bio.Ap);
+		}
 		Fechar();
 	}
 
@@ -273,12 +298,15 @@ internal partial class TelaDeCoresBio448 : CanvasLayer
 		SetProcess(false);
 		SetProcessInput(false);
 		_bio = default;
+		_laboratorio467 = 0;
 	}
 
 	public override void _Process(double delta)
 	{
 		if (!Aberta) return;
-		if (GameClient.Instance is not { Connected: true } cli || cli.LocalId != _id || !BioAndroids.EhBio(cli.Atributos.Raca)) Fechar();
+		if (GameClient.Instance is not { Connected: true } cli || cli.LocalId != _id) { Fechar(); return; }
+		if (_laboratorio467 == 0 ? !BioAndroids.EhBio(cli.Atributos.Raca)
+			: !cli.Obras.Any(o => o.Id == _laboratorio467 && o.Lab == 2 && o.Aparafusada)) Fechar();
 	}
 
 	public override void _Input(InputEvent evento)

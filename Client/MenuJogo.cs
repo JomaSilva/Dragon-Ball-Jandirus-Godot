@@ -16,14 +16,10 @@ namespace Jandirus.Client;
 /// mais tres que APARECEM E SOMEM conforme o personagem, e essa parte e a que importa:
 ///
 ///   * "Sense" so existe depois de aprender a skill (`register_html_tab("Sense")`);
-///   * com o SCOUTER ligado ela nao ganha uma aba nova -- ela VIRA "Scan", e o BP passa a ser
-///     lido em numero exato em vez de "???";
 ///   * "Nav" so existe com nav system a bordo;
 ///   * "Admin" so pra quem e.
 ///
-/// Quem decide isso e o SERVIDOR, no campo <see cref="Protocol.Poder"/> da ficha lenta. O
-/// cliente nunca decide sozinho que sabe uma habilidade -- fosse assim, bastaria mexer no
-/// cliente pra ganhar a aba de Scan e ler o BP alheio.
+/// Quem decide isso e o SERVIDOR, no campo <see cref="Protocol.Poder"/> da ficha lenta.
 ///
 /// A BUSCA vale pro jogo inteiro, nao pra aba: digitar filtra os verbs de TODAS as categorias.
 /// Ninguem lembra em que aba mora a tecnica que quer usar.
@@ -449,7 +445,7 @@ public partial class MenuJogo : CanvasLayer
 	private void Montar()
 	{
 		_raiz = new Control { AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore };
-		Tema.Aplicar(_raiz);
+		_raiz.Theme = Estilo453();   // (2026-12-19, o pedido 453) Tema local, sem alterar outras janelas.
 		AddChild(_raiz);
 
 		// SEMITRANSPARENTE como o chat: o dono pediu, e faz sentido -- da pra conferir a ficha
@@ -457,10 +453,10 @@ public partial class MenuJogo : CanvasLayer
 		_painel = new PanelContainer
 		{
 			AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 0.5f, AnchorBottom = 0.5f,
-			OffsetLeft = -380, OffsetRight = 380, OffsetTop = -290, OffsetBottom = 290,
+			OffsetLeft = -475, OffsetRight = 475, OffsetTop = -310, OffsetBottom = 310,
 			GrowHorizontal = Control.GrowDirection.Both, GrowVertical = Control.GrowDirection.Both,
 		};
-		var vidro = Tema.Caixa(new Color(0.06f, 0.07f, 0.10f, 0.88f), Tema.Borda, 12);
+		var vidro = Tema.Caixa(new Color("0c1625"), new Color("406481"), 12);
 		_painel.AddThemeStyleboxOverride("panel", vidro);
 		_raiz.AddChild(_painel);
 
@@ -473,37 +469,22 @@ public partial class MenuJogo : CanvasLayer
 		topo.AddThemeConstantOverride("separation", 10);
 		coluna.AddChild(topo);
 
-		_titulo = new Label { Text = "", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-		_titulo.AddThemeFontSizeOverride("font_size", 18);
-		_titulo.AddThemeColorOverride("font_color", Tema.Destaque);
-		topo.AddChild(_titulo);
-
+		Identidade453(topo);
 		_busca = new LineEdit
 		{
-			PlaceholderText = "procurar acao...",
+			PlaceholderText = "Buscar em todo o menu",
 			CustomMinimumSize = new Vector2(240, 0),
 			ClearButtonEnabled = true,
 		};
 		_busca.TextChanged += _ => Redesenhar();
 		topo.AddChild(_busca);
 
-		// --- barra de abas ---
-		var rolagemAbas = new ScrollContainer
-		{
-			CustomMinimumSize = new Vector2(0, 34),
-			VerticalScrollMode = ScrollContainer.ScrollMode.Disabled,
-		};
-		coluna.AddChild(rolagemAbas);
-		_barraAbas = new HBoxContainer();
-		_barraAbas.AddThemeConstantOverride("separation", 2);
-		rolagemAbas.AddChild(_barraAbas);
-
-		coluna.AddChild(new HSeparator());
+		var pagina = Dividir453(coluna);
 
 		// A FAIXA DE MARCOS: fixa, FORA da rolagem, e so na aba de aprendizado -- ver
 		// `MontarFaixaDeMarcos` no arquivo da aba.
-		MontarFaixaDeMarcos(coluna);
-		MontarOPoderEmUso(coluna);   // a faixa "Poder em uso" da aba Ki, fixa pelo mesmo motivo -- ver `MenuJogo.PoderEmUso.cs`
+		MontarFaixaDeMarcos(pagina);
+		MontarOPoderEmUso(pagina);   // a faixa "Poder em uso" da aba Ki, fixa pelo mesmo motivo -- ver `MenuJogo.PoderEmUso.cs`
 
 		// --- conteudo ---
 		var rolagem = new ScrollContainer
@@ -511,7 +492,7 @@ public partial class MenuJogo : CanvasLayer
 			SizeFlagsVertical = Control.SizeFlags.ExpandFill,
 			HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
 		};
-		coluna.AddChild(rolagem);
+		pagina.AddChild(rolagem);
 
 		// A PILHA DE PAGINAS. Uma VBox por aba, todas vivas na arvore e so UMA visivel -- ver
 		// `PaginaDe`. O `_conteudo` aponta pra pagina da vez, entao os construtores de aba
@@ -520,13 +501,18 @@ public partial class MenuJogo : CanvasLayer
 		rolagem.AddChild(_pilha);
 		_conteudo = PaginaDe("Stats");
 
-		var rodape = Tema.Rotulo("P fecha  ·  ESC fecha  ·  a busca vale pra todas as abas");
+		var rodape = Letra453("P fecha    ·    ESC volta    ·    F1 guia", 11, Texto453);
 		rodape.HorizontalAlignment = HorizontalAlignment.Center;
 		coluna.AddChild(rodape);
 
 		// O MENU COMO JANELA: a barra do titulo arrasta, as bordas redimensionam, o botao "Destacar" o leva pra
 		// uma janela do sistema. Por cima do que ja esta montado -- ver `MenuJogo.Janela.cs`.
 		MontarAJanela(topo);
+		var fechar = new Button { Text = "×", TooltipText = "Fechar menu", FocusMode = Control.FocusModeEnum.None };
+		fechar.CustomMinimumSize = new Vector2(32, 32);
+		fechar.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+		fechar.Pressed += Fechar;
+		topo.AddChild(fechar);
 	}
 
 	// =====================================================================
@@ -534,7 +520,7 @@ public partial class MenuJogo : CanvasLayer
 	// =====================================================================
 	/// <summary>
 	/// A lista viva de abas. Reproduz a logica do `BuildStatsHTML()`: fixas, mais as que o
-	/// personagem destravou, com o Sense virando Scan quando o scouter esta ligado.
+	/// personagem destravou.
 	/// </summary>
 	private List<string> Abas()
 	{
@@ -542,11 +528,8 @@ public partial class MenuJogo : CanvasLayer
 		PorAAbaDoDiscipulado(abas);   // "Alunos" / "Mestre", logo depois da People: so pra quem tem o vinculo (`MenuJogo.Alunos.cs`)
 		PorAAbaDosAliados(abas);   // (2026-10-21) "Allies", logo depois delas: so pra quem tem aliado ou amizade em andamento (`MenuJogo.Allies.cs`)
 
-		if (_atributos.Tem(Protocol.Poder.Sense))
-			abas.Add(_atributos.Tem(Protocol.Poder.Scouter) ? "Scan" : "Sense");
-		else if (_atributos.Tem(Protocol.Poder.Scouter))
-			abas.Add("Scan");   // scouter sem a skill le BP igual: e aparelho, nao dom
-
+		// (2026-12-20, o pedido 476) O visor fica no HUD. Equipar o scouter nao concede nem substitui o Sense.
+		if (_atributos.Tem(Protocol.Poder.Sense)) abas.Add("Sense");
 		if (_atributos.Tem(Protocol.Poder.Nav)) abas.Add("Nav");
 		if (_atributos.Tem(Protocol.Poder.Admin)) abas.Add(Verbos.Admin);
 		// (2026-12-14, o pedido 376) A aba e uma porta nova. No DM, o guia era um verb da Other.
@@ -608,7 +591,7 @@ public partial class MenuJogo : CanvasLayer
 	{
 		// A PARTE DE CADA ABA MORA NO ARQUIVO DELA (`ExtraDaAssinaturaDe...`): o que uma aba passa a
 		// desenhar entra na assinatura dela sem que este arquivo, que e de todas, precise mudar.
-		if (_aberto412 && aba == "World") return $"mundo412|{GameClient.Instance?.Ofertas412?.Nonce}|{GameClient.Instance?.Zone.Hash}";
+		if (_aberto412 && aba == "World" && _busca.Text.Trim().Length == 0) return $"mundo412|{GameClient.Instance?.Ofertas412?.Nonce}|{GameClient.Instance?.Zone.Hash}";
 		string basica = AssinaturaBasica(aba, f);
 		string extra = ExtraDaAssinatura(aba, f);
 		// VAZIA CONTINUA VAZIA ("sem cache, remonta sempre"): um extra vazio nao pode transformar uma
@@ -632,7 +615,7 @@ public partial class MenuJogo : CanvasLayer
 		"Cargos" => ExtraDaAssinaturaDeCargos(f),
 		"Nav" => ExtraDaAssinaturaDeNav(f),
 		"Tech" => ExtraDaAssinaturaDeTech(f),
-		"Sense" or "Scan" => ExtraDaAssinaturaDeSentidos(f),
+		"Sense" => ExtraDaAssinaturaDeSentidos(f),
 		Verbos.Outros => ExtraDaAssinaturaDeOutros(f),
 		Verbos.Admin => ExtraDaAssinaturaDeAdmin(f),
 		AbaDoGuia => ExtraDaAssinaturaDoGuia(),
@@ -918,8 +901,7 @@ public partial class MenuJogo : CanvasLayer
 	{
 		List<string> abas = Abas();
 
-		// a aba aberta pode ter DEIXADO de existir (tirou o scouter com o Scan aberto -- o
-		// original tratava exatamente este caso)
+		// A aba aberta pode ter sumido, por exemplo se o personagem perdeu o Sense.
 		if (!abas.Contains(_aba)) _aba = abas.Contains("Sense") ? "Sense" : "Stats";
 
 		// ============================ A BARRA DE ABAS NAO SE RECONSTROI ============================
@@ -931,44 +913,17 @@ public partial class MenuJogo : CanvasLayer
 		// ruim".
 		//
 		// O CONTEUDO continua sendo refeito (ele E o que muda). A barra so muda quando a LISTA de
-		// abas muda -- tirar o scouter tira a aba Scan --, e isso e raro e detectavel.
+		// abas muda, e isso e raro e detectavel.
 		// =========================================================================================
-		string assinatura = string.Join('', abas);
+		string assinatura = Idioma.Atual + "|" + string.Join('|', abas);
 		if (assinatura != _abasNaTela)
 		{
 			_abasNaTela = assinatura;
-			foreach (Node n in _barraAbas.GetChildren()) n.QueueFree();
-			_botoes.Clear();
-
-			foreach (string a in abas)
-			{
-				string qual = a;
-				var b = new Button
-				{
-					Text = a,
-					ToggleMode = true,
-					FocusMode = Control.FocusModeEnum.None,
-				};
-				b.AddThemeFontSizeOverride("font_size", 12);
-				// TROCAR DE ABA FECHA A ARVORE. O original tambem nao guardava a arvore aberta entre
-				// visitas: `TreeWindowClose()` zera o CurrentTree (SkillTreesWindow.dm:287). Voltar pra
-				// Learning e cair na lista de arvores, que e a casa da aba.
-				b.Pressed += () =>
-				{
-					// (2026-12-14, o pedido 376) A aba abre o livro como F1, mesmo se havia uma consulta em outra aba.
-					if (qual == AbaDoGuia) { AbrirNoGuia(); return; }
-					if (qual != _aba) FecharArvore();
-					_aba = qual;
-					Redesenhar();
-				};
-				_barraAbas.AddChild(b);
-				_botoes[qual] = b;
-			}
+			Opcoes453(abas);
 		}
-
-		// qual esta marcada e propriedade, nao node novo: da pra atualizar sem recriar nada
-		foreach ((string nome, Button botao) in _botoes) botao.ButtonPressed = nome == _aba;
-
+		Realcar453();
+		AtualizarSecaoAdmin453();
+		Cabecalho453();
 		SheetState f = GameClient.Instance?.Sheet ?? default;
 		_titulo.Text = GameClient.Instance?.LocalName ?? "";
 
@@ -987,6 +942,13 @@ public partial class MenuJogo : CanvasLayer
 		// NADA MUDOU? Entao a pagina que ja esta ai continua certa. E o que corta as cinco
 		// remontagens por segundo que o pacote de ficha provocava com o menu aberto.
 		string sig = Assinatura(_aba, f);
+		if (sig.Length > 0)
+		{
+			sig += "|" + Idioma.Atual;
+			if (_busca.Text.Trim().Length > 0 && !BuscaGlobalForaDaAssinaturaDeTeste)
+				// (2026-12-19, o pedido 453) A permissao altera os destinos ate na busca do Guia, que ja assina os seus resultados.
+				sig += "|" + _abasNaTela + (_aba == AbaDoGuia ? "" : BuscaNaAbaDoGuia());
+		}
 		if (sig.Length > 0 && _assinaturas.TryGetValue(_aba, out string? antiga)
 			&& antiga == sig && _conteudo.GetChildCount() > 0 && BuscaDoGuiaEmDia())
 		{
@@ -1009,6 +971,7 @@ public partial class MenuJogo : CanvasLayer
 		foreach (Node n in _conteudo.GetChildren()) { _conteudo.RemoveChild(n); n.QueueFree(); }
 		_buscasDoGuiaPorAba.Remove(_aba);   // (2026-12-14, o pedido 376) Apenas os achados novos voltam a marcar a aba.
 		Montar(f);
+		Realcar453();
 		escrevendo?.Devolver(_conteudo);
 		double ms = (Time.GetTicksUsec() - t0) / 1000.0;
 		_msRemontando += ms;
@@ -1091,7 +1054,7 @@ public partial class MenuJogo : CanvasLayer
 			case Verbos.Admin: AbaAdmin(); break;
 			case "Tech": AbaTech(); break;
 			case "Equip": AbaEquip(f); break;
-			case "Sense" or "Scan": AbaSentidos(f); break;
+			case "Sense": AbaSentidos(f); break;
 			case AbaDoGuia: AbaGuia(); break;
 			default: AindaNao(_aba); break;
 		}
@@ -1196,8 +1159,7 @@ public partial class MenuJogo : CanvasLayer
 	/// `PaginaDeTeste("Nav") is not { Visible: true }` diz que a pagina da Nav saiu da tela. Isso e meia
 	/// resposta: sair e nao ser substituida por NADA e uma tela morta -- o menu abre e nao ha nada
 	/// escrito nele. A outra metade e "e ficou o que no lugar?", e ela mora no `_aba` depois do desvio
-	/// do <see cref="Redesenhar"/> ("a aba aberta pode ter DEIXADO de existir"), que e o mesmo desvio
-	/// que o original faz ao tirar o scouter com a aba Scan aberta.
+	/// do <see cref="Redesenhar"/>.
 	///
 	/// PERGUNTAR A LISTA DE PAGINAS NAO SERVE: todas continuam vivas na arvore -- e o cache que existe
 	/// pra nao remontar --, e a que o jogador ve e uma so.
@@ -1244,12 +1206,23 @@ public partial class MenuJogo : CanvasLayer
 	{
 		var lista = Verbos.Buscar(termo).ToList();
 		Secao($"Busca: \"{termo}\"");
+		int destinos = BuscarDestino453(termo);
 		foreach (Verbo v in lista) Botao(v, mostrarCategoria: true);
+		string normal = RastroDoSense.Normalizar(termo);
+		foreach (var acao in Verbos.Da(Verbos.Outros))
+		{
+			string nome = Idioma.T(NomeAcao453(acao));
+			if (lista.Contains(acao) || normal.Length < 2 || !RastroDoSense.Normalizar(nome).Contains(normal)) continue;
+			var b = new Button { Text = nome + "   ›   " + Idioma.T("Ações"), Alignment = HorizontalAlignment.Left };
+			b.Pressed += () => AbrirAcao453(acao);
+			_conteudo.AddChild(b);
+			destinos++;
+		}
 		// AS SKILLS ENTRAM NA BUSCA. O comentario da classe prometia "a busca vale pro jogo inteiro"
 		// e ela so varria os verbs: quem digitava "Afterimage" achava nada. Ver `AchadosDeSkills`.
 		int skills = AchadosDeSkills(termo);
 		int guia = AchadosDoGuia(termo);
-		if (lista.Count == 0 && skills == 0 && guia == 0) Aviso("Nenhuma acao nem habilidade com esse nome.");
+		if (destinos == 0 && lista.Count == 0 && skills == 0 && guia == 0) Aviso("Nenhuma acao nem habilidade com esse nome.");
 	}
 
 	private void Botao(Verbo v, bool mostrarCategoria = false) => _conteudo.AddChild(BotaoDe(v, mostrarCategoria));
@@ -1268,7 +1241,15 @@ public partial class MenuJogo : CanvasLayer
 			// mais nada -- a mesma regra do verb indisponivel, na linha de cima.
 			Disabled = !v.PodeAgora || v.Acionar == null,
 		};
-		b.Pressed += () => { v.Acionar?.Invoke(); Redesenhar(); };
+		b.Pressed += () =>
+		{
+			if (Verbos.Visivel(v) && v.PodeAgora)
+			{
+				if (mostrarCategoria && v.Categoria == Verbos.Outros) { AbrirAcao453(v); return; }
+				v.Acionar?.Invoke();
+			}
+			Redesenhar();
+		};
 		return b;
 	}
 
@@ -1285,7 +1266,6 @@ public partial class MenuJogo : CanvasLayer
 			"Equip" => "O que esta vestido e equipado. Vem com o sistema de itens.",
 			"Tech" => "Nivel tecnologico, construcoes e androides. Vem com o sistema de tecnologia.",
 			"Sense" => "Leitura de Ki: quem esta por perto e quao forte. Vem com a skill de Sense.",
-			"Scan" => "Leitura EXATA de poder de luta pelo scouter. Vem com o scouter.",
 			"Nav" => "Mapa do espaco e viagem entre planetas. Vem com o nav system.",
 			_ => "Ainda nao implementado.",
 		});

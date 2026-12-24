@@ -14,7 +14,7 @@ internal static class Cabelos449
 
 	private readonly record struct Tom(byte R, byte G, byte B, bool Adorno);
 	private sealed record Receita(string Png, string Folha, Tom?[] Tons);
-	private sealed record Par(Texture2D Colorida, Texture2D Mascara);
+	private sealed record Par(Texture2D Colorida, Texture2D? Mascara);
 	private static readonly Dictionary<string, Par?> Cache = new(StringComparer.OrdinalIgnoreCase);
 	private static Dictionary<string, Receita>? _receitas;
 	private static Dictionary<string, Receita> Receitas => _receitas ??= Ler();
@@ -30,7 +30,7 @@ internal static class Cabelos449
 
 	internal static string? DaForma(string? cabelo, string sufixo, Jandirus.Core.Forms.FormaDef? forma)
 	{
-		if (string.IsNullOrEmpty(cabelo) || forma == null) return null;
+		if (string.IsNullOrEmpty(cabelo) || forma == null || Cabelos480.Novo(cabelo)) return null;
 		bool primeiro = forma.Id == "ssj1" && sufixo is "SSj" or Jandirus.Core.Forms.Catalogo.SufixoDoSuperSaiyajinPleno;
 		if (!primeiro && !(forma.Id == "ssj2" && sufixo == "SSj2")) return null;
 		string corte = cabelo.GetFile().GetBaseName();
@@ -61,6 +61,13 @@ internal static class Cabelos449
 		var fonte = FolhasPresas.Carregar(Pasta + modelo + ".tres");
 		if (fonte == null || DisplayServer.GetName() == "headless") return fonte;
 		if (De(caminho) is not { } par) return null;
+		return CopiarQuadros(fonte, par.Colorida, caminho);
+	}
+
+	// (2026-12-20, o pedido 477) A mesma folha pode servir ao SSJ comum, ao pleno e ao Blue ao mesmo tempo.
+	// Outra textura, recortes e tempos iguais. Nao substituir o atlas da cache das outras formas.
+	private static SpriteFrames CopiarQuadros(SpriteFrames fonte, Texture2D atlas, string caminho)
+	{
 		var folha = new SpriteFrames();
 		folha.RemoveAnimation("default");
 		foreach (string nome in fonte.GetAnimationNames())
@@ -72,7 +79,7 @@ internal static class Cabelos449
 			for (int i = 0; i < fonte.GetFrameCount(anim); i++)
 			{
 				var q = (AtlasTexture)fonte.GetFrameTexture(anim, i);
-				var quadro = new AtlasTexture { Atlas = par.Colorida, Region = q.Region, Margin = q.Margin, FilterClip = q.FilterClip };
+				var quadro = new AtlasTexture { Atlas = atlas, Region = q.Region, Margin = q.Margin, FilterClip = q.FilterClip };
 				folha.AddFrame(anim, quadro, fonte.GetFrameDuration(anim, i));
 			}
 		}
@@ -135,7 +142,45 @@ internal static class Cabelos449
 		return null;
 	}
 
-	private static Par? Montar(Receita receita)
+	// (2026-12-20, o pedido 477) Tons medidos na referencia do dono: contorno, sombra, ouro e brilho.
+	private static readonly Tom Contorno477 = new(173, 91, 41, false);
+	private static readonly Tom Sombra477 = new(255, 147, 66, false);
+	private static readonly Tom Ouro477 = new(255, 222, 36, false);
+	private static readonly Tom Luz477 = new(255, 239, 149, false);
+	internal static Vector3 OuroDaCauda480 => new Vector3(Ouro477.R, Ouro477.G, Ouro477.B) / 255f;
+	internal static Vector3 Sobrancelha477 => new Vector3(Contorno477.R, Contorno477.G, Contorno477.B) / 255f;
+	private static readonly Dictionary<string, SpriteFrames> Cortes477 = new(StringComparer.OrdinalIgnoreCase);
+
+	private static Tom Aquecer477(Tom tom, int nivel)
+	{
+		// Os pontos verdes e turquesa das folhas antigas nao sao mechas. Lacos e faixas tem marca propria.
+		if (tom.Adorno || tom.G > tom.R + 30) return tom;
+		// A mesma cor ocupa niveis diferentes na paleta de Caulifla, na de Goku e nas folhas do 450.
+		if (tom is { R: 148, G: 140, B: 8 }) return Contorno477;
+		if (tom is { R: 198, G: 181, B: 8 }) return Sombra477;
+		if (tom is { R: 247, G: 222, B: 41 }) return Ouro477;
+		if (tom is { R: 247, G: 239, B: 148 }) return Luz477;
+		return nivel switch
+		{
+			<= 110 => Contorno477,
+			< 174 => Sombra477,
+			< 227 => Ouro477,
+			_ => Luz477
+		};
+	}
+
+
+	internal static Vector3 SombraPlena480 => new Vector3(148, 140, 8) / 255f;
+
+	internal static SpriteFrames ComOuro477(string caminho, SpriteFrames fonte)
+	{
+		if (Cortes477.TryGetValue(caminho, out var pronta)) return pronta;
+		if (DisplayServer.GetName() == "headless") return fonte;
+		if (ReceitaDe(caminho) is not { } receita || Montar(receita, true) is not { } par) return fonte;
+		return Cortes477[caminho] = CopiarQuadros(fonte, par.Colorida, caminho);
+	}
+
+	private static Par? Montar(Receita receita, bool aquecer = false)
 	{
 		string caminho = Neutras + receita.Png;
 		using var img = LerImagem(caminho);
@@ -152,9 +197,11 @@ internal static class Cabelos449
 		{
 			if (dados[i + 3] == 0) continue;
 			byte nivel = dados[i];
-			if (nivel != dados[i + 1] || nivel != dados[i + 2] || receita.Tons[baseDourada ? NivelDourado(dados, i, w, super) : nivel] is not { } tom)
+			int luz = baseDourada ? NivelDourado(dados, i, w, super) : nivel;
+			if (nivel != dados[i + 1] || nivel != dados[i + 2] || receita.Tons[luz] is not { } tom)
 				return Falha(caminho, $"pixel sem receita em {i / 4 % w},{i / 4 / w}");
-			if (tom.Adorno)
+			if (aquecer) tom = Aquecer477(tom, luz);
+			else if (tom.Adorno)
 			{
 				mascara ??= img.GetData();
 				mascara[i + 3] = 0;
@@ -167,9 +214,10 @@ internal static class Cabelos449
 		using var colorida = Image.CreateFromData(w, h, false, Image.Format.Rgba8, dados);
 		if (mascara != null) img.SetData(w, h, false, Image.Format.Rgba8, mascara);
 		var arte = ImageTexture.CreateFromImage(colorida);
-		var cinza = ImageTexture.CreateFromImage(img);
 		// (2026-12-18, o pedido 449) O retrato reconhece a folha pelo caminho. Nao tomar o lugar da PNG original no ResourceLoader.
 		arte.SetPathCache(Dourada(receita.Folha) ? caminho : Pasta + receita.Png);
+		if (aquecer) return new Par(arte, null);
+		var cinza = ImageTexture.CreateFromImage(img);
 		cinza.SetPathCache(caminho);
 		return new Par(arte, cinza);
 	}
@@ -179,16 +227,22 @@ internal static class Cabelos449
 		if (string.IsNullOrEmpty(caminho) || !(caminho.StartsWith(Pasta, StringComparison.OrdinalIgnoreCase) || Dourada(caminho))) return null;
 		if (Cache.TryGetValue(caminho, out var par)) return par;
 		if (DisplayServer.GetName() == "headless") return null;
+		return Cache[caminho] = ReceitaDe(caminho) is { } receita ? Montar(receita) : Falha(caminho, "falta a paleta");
+	}
+
+	private static Receita? ReceitaDe(string caminho)
+	{
 		if (CorteBase(caminho))
 		{
 			string png = caminho.GetFile();
-			if (!Receitas.TryGetValue(Novas + png.GetBaseName() + "SSj2.png", out var paleta)) return Falha(caminho, "falta a paleta de SSJ2");
-			return Cache[caminho] = Montar(new Receita(png, caminho, paleta.Tons));
+			if (!Receitas.TryGetValue(Novas + png.GetBaseName() + "SSj2.png", out var paleta)) return null;
+			return new Receita(png, caminho, paleta.Tons);
 		}
-		return Cache[caminho] = Receitas.TryGetValue(caminho, out var receita) ? Montar(receita) : Falha(caminho, "falta a paleta");
+		return Receitas.GetValueOrDefault(caminho);
 	}
 
-	internal static Texture2D? Cinza(string caminhoTres) => De(caminhoTres)?.Mascara;
+	internal static Texture2D? Cinza(string caminhoTres) =>
+		Cabelos480.Novo(caminhoTres) ? Cabelos480.Mascara(caminhoTres) : De(caminhoTres)?.Mascara;
 
 	// (2026-12-18, o pedido 449) Conservar os AtlasTexture, suas regioes e todos os tempos. Trocar so a textura compartilhada.
 	internal static void Aplicar(string caminho, SpriteFrames folha)

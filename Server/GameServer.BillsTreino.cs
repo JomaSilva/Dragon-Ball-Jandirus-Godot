@@ -57,6 +57,7 @@ public partial class GameServer
 	private sealed class SessaoDivina
 	{
 		public required ServerPlayer Parceiro;
+		public string Nome = "";   // (2026-12-24, o pedido 484) com que nome ele desafiou: o mundo le o fim do duelo com o do comeco
 		public bool Desafio;
 
 		/// <summary>Falso so na contagem do desafio: ninguem bate em ninguem antes do "comecem".</summary>
@@ -592,6 +593,7 @@ public partial class GameServer
 		var s = new SessaoDivina
 		{
 			Parceiro = pl,
+			Nome = pl.NomeVisto,
 			Desafio = true,
 			Lutando = false,
 			LutaEm = _relogioDivino + Duelo.Contagem / 1000.0,
@@ -735,7 +737,7 @@ public partial class GameServer
 			GD.PushError($"[server] o Bills nao entrou na Fury na virada (forma de agora: '{npc.Forma.Atual}') -- o duelo segue sem ela");
 		CravarOPoder(npc, BillsEWhis.PoderNoDesafio(MultiplicadorDaForma(npc)));
 		npc.Ficha.PowerLevel();
-		AnunciarNoMundo(BillsEWhis.Preencher(BillsEWhis.AvisoDaVirada, nome: NomeVisivel(s.Parceiro)));
+		AnunciarNoMundo(BillsEWhis.Preencher(BillsEWhis.AvisoDaVirada, nome: s.Nome));
 		double em = 0;
 		foreach (Fala f in BillsEWhis.FalasDaVirada)
 		{
@@ -804,7 +806,7 @@ public partial class GameServer
 		if (noMundo && !p.Ficha.dead && !BillsEWhis.FimSemFolegoDeTeste)
 			p.Combate.Carencia = Math.Max(p.Combate.Carencia, BillsEWhis.SegundosDeFolegoAoFim);
 
-		string nome = noMundo ? NomeVisivel(p) : p.Name;
+
 		GD.Print($"[server] a luta de {p.Name} com {(c.Quem == QuemFala.Whis ? "Whis" : "Bills")} acabou: {fim}"
 			   + (s.Desafio ? " (DESAFIO)" : ""));
 
@@ -836,12 +838,12 @@ public partial class GameServer
 		switch (fim)
 		{
 			case FimDaSessao.MestreCaiu:
-				CoroarQuemVenceuOBills(p);
+				CoroarQuemVenceuOBills(p, s.Nome);
 				break;
 
 			case FimDaSessao.Intrometido:
 				DizerDivino(QuemFala.Bills, BillsEWhis.BillsDesafioAnulado);
-				AnunciarNoMundo(BillsEWhis.Preencher(BillsEWhis.AvisoDoDesafioAnulado, nome: nome));
+				AnunciarNoMundo(BillsEWhis.Preencher(BillsEWhis.AvisoDoDesafioAnulado, nome: s.Nome));
 				break;
 
 			case FimDaSessao.MestreSumiu:
@@ -859,7 +861,7 @@ public partial class GameServer
 					FimDaSessao.ParceiroMorreu => BillsEWhis.BillsApagouODesafiante,
 					_ => BillsEWhis.BillsDesafianteSumiu,
 				});
-				AnunciarNoMundo(BillsEWhis.Preencher(BillsEWhis.AvisoDoTituloDefendido, nome: nome));
+				AnunciarNoMundo(BillsEWhis.Preencher(BillsEWhis.AvisoDoTituloDefendido, nome: s.Nome));
 				break;
 		}
 	}
@@ -871,14 +873,14 @@ public partial class GameServer
 	/// some quando a ultima linha acabar. O relogio do titulo novo (carencia, tarefas) quem arma e o
 	/// `TickDoDuelo`, como arma pra todo titulo que chega por fora do duelo de jogadores.
 	/// </summary>
-	private void CoroarQuemVenceuOBills(ServerPlayer novoDeus)
+	private void CoroarQuemVenceuOBills(ServerPlayer novoDeus, string nome)
 	{
 		if (Cargos.Get(BillsEWhis.CargoDoBills) is not { } cargo) return;
 
 		_cenaDivina = true;
 		ParOuDespertar(_bills, ModoDivino.EmCena);
 
-		Entronizar(cargo, novoDeus, BillsEWhis.Preencher(BillsEWhis.ViaDoTitulo, nome: NomeVisivel(novoDeus)));
+		Entronizar(cargo, novoDeus, BillsEWhis.Preencher(BillsEWhis.ViaDoTitulo, nome: nome), nome);
 
 		double em = 1.5;
 		foreach (Fala f in BillsEWhis.FalasDaCoroacao)

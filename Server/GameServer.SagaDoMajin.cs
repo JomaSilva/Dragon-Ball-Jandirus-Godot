@@ -237,8 +237,8 @@ public partial class GameServer
 		// O CORPO DA SAGA -- `majin_apply_form_icon(newform)` (`:418`). Na ficha (e por ela no disco e na rede), e na roupa da ultima
 		// refeicao tambem: aquela e uma COPIA da aparencia (`VestirAUltimaRefeicao`), e sem esta linha o Majin vestido com a roupa
 		// de alguem continuaria no corpo velho ate a proxima absorcao.
-		pl.Visual.Corpo = SagaDoMajin.CorpoDaForma(novo);
-		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
+		VisualDoCorpo(pl).Corpo = SagaDoMajin.CorpoDaForma(novo);   // (2026-12-24, o pedido 483) o corpo em uso: na posse, o tomado
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = VisualDoCorpo(pl).Corpo;
 
 		f.Statify();
 		RepercutirPoder(pl);
@@ -377,6 +377,7 @@ public partial class GameServer
 		c.kioff = d.kioff; c.kidef = d.kidef; c.kiskill = d.kiskill; c.speed = d.speed; c.magiskill = d.magiskill;
 		c.physoffMod = d.physoffMod; c.physdefMod = d.physdefMod; c.techniqueMod = d.techniqueMod;
 		c.kioffMod = d.kioffMod; c.kidefMod = d.kidefMod; c.kiskillMod = d.kiskillMod; c.speedMod = d.speedMod; c.magiMod = d.magiMod;
+		c.NascerNoTamanho(d.tamanhoNosMods);   // (2026-12-23, o pedido 482)
 		c.HP = 100;
 		c.KO = false; c.dead = false;
 		c.maxstamina = d.maxstamina; c.stamina = d.maxstamina;
@@ -823,11 +824,33 @@ public partial class GameServer
 			pl.Ficha.majin_sanidade = SagaDoMajin.SanidadeCheia;
 			pl.Ficha.Ki = pl.Ficha.MaxKi * SagaDoMajin.KiAoAcordar;
 		}
-		if (OutraMetadeDe(pl.Id) is { } metade)
-		{
-			_outrasMetades.Remove(metade.Id);
-			RemoverNpc(metade);
-		}
+		TirarAOutraMetade(pl.Id);
+	}
+
+	private void TirarAOutraMetade(int mestre)
+	{
+		if (OutraMetadeDe(mestre) is not { } metade) return;
+		_outrasMetades.Remove(metade.Id);
+		RemoverNpc(metade);
+	}
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) O NEO TUFFLE LARGA UM CORPO DESTA SAGA. O que e daquele corpo esta escrito pelo id de quem o dirigia, e depois da
+	/// troca nenhum tique daqui o ve mais: o repouso na Forma Pura (o proximo corpo que ele tomasse, de qualquer raca, nascia nela) e a outra metade
+	/// (que o cacava no corpo proprio). Antes da troca; a tela e depois dela (<see cref="ApagarALoucura"/>).
+	/// </summary>
+	private void LargarOCorpoDaSaga(ServerPlayer a)
+	{
+		a.PisoDoMajin = "";
+		TirarAOutraMetade(a.Id);
+	}
+
+	/// <summary>(2026-12-24, o pedido 483) ...e a vinheta da loucura sai da tela dele: com a ficha que nao tem saga, o byte da sanidade e o "sem barra".</summary>
+	private void ApagarALoucura(ServerPlayer a)
+	{
+		if (!_majinsPuros.TryGetValue(a.Id, out MajinPuroVivo? v)) return;
+		MandarALoucura(a, v);
+		EsquecerOMajinPuro(a.Id);
 	}
 
 	// =====================================================================

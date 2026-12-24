@@ -28,6 +28,9 @@ public sealed class PosseDoTuffle
 	public Jandirus.Core.Skills.SkillBook LivroDoTuffle = null!;
 	public Jandirus.Core.Forms.EstadoDeForma FormaDoTuffle = null!;
 
+	/// <summary>(2026-12-24, o pedido 483) ...e os NIVEIS das tecnicas, que acompanham o livro: o do hospede apagava, no primeiro tique, os que ele nao tem.</summary>
+	public Jandirus.Core.Skills.NiveisDeSkill NiveisDoTuffle = null!;
+
 	/// <summary>
 	/// (2026-10-29, o pedido 159) O HOSPEDEIRO PERMANENTE: o hospede MORREU na entrada (e joga do Outro Mundo), e o Tuffle anda numa COPIA
 	/// do corpo dele. A posse mora so pelo id do Tuffle -- nao ha corpo de verdade pra esconder nem pra arrastar. Ver `HospedarDeVez`.
@@ -174,6 +177,69 @@ public sealed partial class GameServer
 		Expulsar(p, $"você sai do corpo de {p.Corpo.Nome}.");
 	}
 
+	/// <summary>
+	/// (2026-12-23, o pedido 482) ANTES DE A FICHA TROCAR DE MAOS, o que esta preso nela se desfaz NELA, na ordem do `Drop`: o transe (a volta da mente
+	/// devolve os membros, o Ki e o vigor ao corpo que saiu), a fusao (o `Separar` tira o `FuseBuff` e devolve os atributos e as tecnicas) e o que ele
+	/// acendeu la dentro (<see cref="ApagarOsBuffs"/>). Desfeitos depois da saida, caiam na ficha do proprio Tuffle, e iam pro disco.
+	/// </summary>
+	private void SoltarDoCorpoEmprestado(ServerPlayer a)
+	{
+		if (a.BonecoLargado != null) VoltarDeOndeEstiver(a, "");
+		if (FusaoDe(a.Id) is { } f) Separar(f, "o Neo Tuffle saiu do corpo");
+		ApagarOsBuffs(a);
+		// (2026-12-24, o pedido 483) ...e quem ele engoliu num corpo Majin sai do corpo agora: depois da troca ficavam presos dentro de quem nao e Majin.
+		CuspirTodosDoMajin(a.Id, "");
+		a.LookDoMajin = null;   // a roupa do ultimo engolido fica no Majin (`VestirAUltimaRefeicao`), e o corpo agora e outro
+		LargarOCorpoDaSaga(a);
+		DevolverAsRedeas(a);    // a IA da loucura dirigia aquele corpo: sem isto ela seguia no dele, e todo comando era recusado ate relogar
+	}
+
+	/// <summary>
+	/// (2026-10-30, o pedido 180) OS BUFFS ACESOS SAO DO CORPO QUE OS ACENDEU: apagam na ficha DELE, antes da troca, na entrada e na saida. A posse
+	/// permanente vai pro disco (`SaveDoHospedeiro`) e o registro dos buffs e por id: com um buff dele de pe, o save o tiraria da copia, que nunca o
+	/// teve, e o numero dele ficaria preso na ficha do Tuffle pra sempre (o Kaio-ken preso de 2026-10-16, ver `FichaSemOsBuffs`).
+	/// (2026-12-23, o pedido 482) Tambem na posse comum, e tambem o que tem registro so dele: o Kaio-ken (com o buff no chao e o multiplicador
+	/// guardado, o tique de 1 Hz o tomava por nocaute e estourava o corpo novo), o Ki Shield e a deflexao das miragens.
+	/// </summary>
+	private void ApagarOsBuffs(ServerPlayer a)
+	{
+		if (_kaiokenAmtG2.ContainsKey(a.Id)) ReverterKaiokenG2(a, porKO: false);
+		DerrubarBuffs(a);
+		if (_escudoAtivo.ContainsKey(a.Id)) KiShield(a);
+		if (_miragensG14.Remove(a.Id)) a.Combate.Deflexao -= DeflexaoDasMiragensG14;
+		if (_estudoG13.Remove(a.Id)) a.Ficha.studying = 0;   // (2026-12-24, o pedido 483) o laco do estudo desligaria a ficha errada
+		// (2026-12-24, o pedido 483) ...e a INVISIBILIDADE, da tecnica ou do Sneak: o registro e do id, e o sigilo mora na ficha. Sumindo num corpo
+		// e trocando de corpo, ele voltava invisivel, ou a vista de todos com o poder preso em 5. O Zanzo Clash esconde pelo mesmo registro: solta
+		// antes, sem vencedor, como em quem sai do jogo.
+		if (_emEmbate.TryGetValue(a.Id, out Embate? e)) { Terminar(e, semVencedor: true); _embates.Remove(e); }
+		_sneakAteG11.Remove(a.Id);
+		if (_invisiveis.Remove(a.Id)) MandarEfeito(a, "invisivel", 0);
+		a.Ficha.isconcealed = false;
+		// ...e o que esta na ficha mas quem devolve e OUTRO registro, por id: as copias do Split Form (cada uma corta o poder), a gosma do Majin no mapa e
+		// o aperto (o rabo preso). Desfeitos depois da troca, devolviam na ficha errada, e a certa ficava cortada.
+		foreach (int copia in _splitformsG12.Where(kv => kv.Value.Master == a.Id).Select(kv => kv.Key).ToArray()) DesfazerSplitformG12(copia);
+		DesfazerAsGosmasDe(a.Id, "");
+		if (a.AgarrandoId != 0) Soltar(a, MotivoDaSoltura.Tecla);
+		if (QuemMeSegura(a) is { } quem) Soltar(quem, MotivoDaSoltura.Tecla);
+	}
+
+	/// <summary>(2026-12-24, o pedido 483) Os niveis do hospede, copiados como o livro: o registro do que eles somaram casa com a ficha copiada.</summary>
+	private static Jandirus.Core.Skills.NiveisDeSkill CopiaDosNiveis(Jandirus.Core.Skills.NivelSave? o)
+	{
+		var n = new Jandirus.Core.Skills.NiveisDeSkill();
+		n.DoSave(o);
+		return n;
+	}
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) A FORMA DESENHADA TROCA COM O CORPO: a aparencia nova so fala da forma de quem esta fora da base, e sem isto a do corpo
+	/// que ficou pra tras continuava na tela dos outros.
+	/// </summary>
+	private void TrocarAFormaDesenhada(ServerPlayer a, string antes)
+	{
+		if (antes != a.Forma.Atual) AnunciarForma(a, antes, a.Forma.Atual, estreia: false, semCena: true);
+	}
+
 	/// <summary>A posse em que este corpo esta (como Tuffle ou como hospede), ou nula.</summary>
 	private PosseDoTuffle? PosseDoTuffleDe(int id) => _posses.TryGetValue(id, out PosseDoTuffle? p) ? p : null;
 
@@ -187,10 +253,48 @@ public sealed partial class GameServer
 	private static bool HospedeEscondido(ServerPlayer o) => o.PossuidoPor != 0 && !HospedeAVistaDeTeste;
 
 	/// <summary>
-	/// O QUE O MUNDO VE NO LUGAR DO CORPO DE QUEM JOGA: o corpo possuido (o Tuffle andando como o hospede) ou o disfarce da imitacao. Um funil
-	/// so pros dois -- o nome, a cara, a raca e o genero do `PacoteDeAparencia` perguntam aqui.
+	/// (2026-12-24, o pedido 484) QUEM DIGITA UM NOME DIGITA O QUE LE NA TELA. O de verdade de quem esta num corpo tomado, fundido ou disfarcado nao acha
+	/// ninguem: a resposta do verbo traria o nome visto, e juntava os dois. O hospede escondido e quem vai de carona numa fusao, que tem o mesmo nome do
+	/// corpo que se ve, nao contam.
 	/// </summary>
-	private static DisfarceG12? DisfarceDe(ServerPlayer p) => p.CorpoDaPosse ?? p.Disfarce;
+	private static bool AtendePor(ServerPlayer o, string nome) =>
+		!HospedeEscondido(o) && o.NomeDaCarona.Length == 0 && string.Equals(o.NomeVisto, nome, StringComparison.OrdinalIgnoreCase);
+
+	/// <summary>(2026-12-23, o pedido 482) A raca da PESSOA, pros registros com o nome dela: num corpo tomado, `Race` e a do corpo, e contava a posse.</summary>
+	private string RacaDaPessoa(ServerPlayer p) => PosseDoTuffleDe(p.Id) is { } posse && posse.Tuffle == p ? posse.RacaDoTuffle : p.Race;
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) O HOSPEDE ESCONDIDO SO ASSISTE NOS VERBOS TAMBEM. O pacote de corpo ja o recusava (`RecusaOComandoDeCorpo`), e este
+	/// canal passava inteiro: ele morria la dentro (e o Tuffle o puxava de volta do Enma a cada tique, sem fim), acordava da mente alheia, atirava,
+	/// se transformava, revistava os caidos e pegava as Esferas do chao. Passa o que so le (as telas pedem algumas sozinhas) e o que e de admin.
+	/// </summary>
+	private bool RecusarDeQuemSoAssiste(ServerPlayer pl, string cmd, string arg)
+	{
+		if (!HospedeEscondido(pl) || cmd.StartsWith("admin_", StringComparison.Ordinal)
+			|| (EhAdmin(pl) && Jandirus.Core.Verbos.ComandosDeAdmin.ForaDoFunil(cmd))
+			|| cmd == "cargo_falar"   // perder o corpo nao e perder a boca: o chat, o radio e a voz tambem passam
+			|| cmd is "quem" or "cargos" or "karma" or "skills_progresso" or "sessao_nova" or "sessao_ver" or "conhecidos" or "detalhes" or "alunos"
+				or Jandirus.Core.Tech.Drill.VerboVer or "ca_listar" or "cargo_deveres" or "sala_regras" or "db_menu" or "trn_status" or "trn_chave" or "trn_agenda"
+				or "trn_recusar" or VerboFicha or VerboJornal
+			|| (cmd == "mundo412" && !arg.Contains('|'))) return false;   // o painel do mundo: abrir uma aba so le, e o botao dela leva o '|'
+		return RecusarOHospede(pl);
+	}
+
+	/// <summary>(2026-12-24, o pedido 483) A recusa do hospede escondido, com o porque. A aba Tech, os blocos e a prova do cargo perguntam direto.</summary>
+	private bool RecusarOHospede(ServerPlayer pl)
+	{
+		if (!HospedeEscondido(pl)) return false;
+		Avisar(pl, "um Neo Tuffle está no seu corpo: você só assiste.");
+		return true;
+	}
+
+	/// <summary>
+	/// O QUE O MUNDO VE NO LUGAR DO CORPO DE QUEM JOGA: o corpo possuido (o Tuffle andando como o hospede) ou o disfarce da imitacao. Um funil
+	/// so pros dois -- o nome, a cara, a raca e o genero do `PacoteDeAparencia` perguntam aqui. (2026-12-23, o pedido 482) A fusao vence a imitacao
+	/// por inteiro: quem se fundia imitando uma crianca de outra raca punha o cabelo e a roupa da fusao no corpo dela.
+	/// </summary>
+	internal static DisfarceG12? DisfarceDe(ServerPlayer p) =>
+		p.CorpoDaPosse ?? (p.LookDeFusao == null && p.PossuidoPor == 0 ? p.Disfarce : null);   // (o pedido 484) o corpo possuido e o DELE, sem o disfarce
 
 	/// <summary>
 	/// POSSUIR: o Neo Tuffle, de pe no proprio corpo, entra no jogador nocauteado mais perto. Ver o cabecalho deste arquivo pro que muda.
@@ -204,6 +308,10 @@ public sealed partial class GameServer
 		{ Avisar(a, "agora não: você não está inteiro no próprio corpo."); return; }
 		if (HospedeAoAlcance(a) is not { } b) { Avisar(a, "não há nenhum jogador nocauteado ao seu alcance."); return; }
 
+		// (O emote sai com o nome DO TUFFLE, e e a unica pista de quem esta la dentro: quem estava perto viu. (2026-12-24, o pedido 484) Dito ANTES da
+		// troca: depois dela a boca ja e a do corpo, e saia "Goku entra no corpo de Goku".)
+		Falar(a, Protocol.Fala.Emote, $"entra no corpo de {b.NomeVisto}, que se levanta com o cabelo branco-acinzentado.");
+		ApagarOsBuffs(a);
 		(Fighter emprestada, CombatState corpo) = CorpoEmprestado(a, b);
 		var posse = new PosseDoTuffle
 		{
@@ -213,6 +321,7 @@ public sealed partial class GameServer
 		a.Ficha = emprestada;
 		a.Combate = corpo;
 		a.CorpoDaPosse = posse.Corpo;
+		a.CaiuFundido = default;   // (2026-12-24, o pedido 484) a graca de quem caiu fundido neste tique era do outro corpo
 		a.Facing = b.Facing;
 		CravarPosicao(a, b.Pos);
 		b.PossuidoPor = a.Id;
@@ -227,12 +336,16 @@ public sealed partial class GameServer
 		posse.ClasseDoTuffle = a.Class;
 		posse.LivroDoTuffle = a.Livro;
 		posse.FormaDoTuffle = a.Forma;
+		posse.NiveisDoTuffle = a.Niveis;
+		string desenhada = a.Forma.Atual;
 		if (!TuffleComAMenteDeTeste)
 		{
 			a.Race = b.Race;
 			a.Class = b.Class;
 			a.Livro = CopiaDoLivro(a, b);
 			a.Forma = CopiaDasFormas(b.Forma);
+			a.Niveis = CopiaDosNiveis(b.Niveis?.ParaSave());
+			PorNoPisoDaForma(a);
 		}
 
 		// (A ASCENSAO e a do corpo sem linha nenhuma aqui: a ficha copiada traz o bonus do hospede, e o tique que a reafirma -- `AfirmarAAscensao`
@@ -245,12 +358,11 @@ public sealed partial class GameServer
 		MandarFicha(a);
 		MandarAtributos(a);
 		TrocarAparencias(a);
+		TrocarAFormaDesenhada(a, desenhada);
 		MandarPossuido(b, a.Id);
 
 		Avisar(a, $"você entra no corpo de {posse.Corpo.Nome}! Ele é seu até cair.");
 		Avisar(b, "um Neo Tuffle entrou no seu corpo! Você só assiste -- ele sai quando o seu corpo cair.");
-		// (O emote sai com o nome DO TUFFLE -- o `Falar` escreve o de quem joga --, e e a unica pista de quem esta la dentro: quem estava perto viu.)
-		Falar(a, Protocol.Fala.Emote, $"entra no corpo de {posse.Corpo.Nome}, que se levanta com o cabelo branco-acinzentado.");
 		GD.Print($"[server] NEO TUFFLE: {a.Name} entrou no corpo de {b.Name}");
 	}
 
@@ -305,11 +417,9 @@ public sealed partial class GameServer
 		{ Avisar(a, "agora não: você não está inteiro no próprio corpo."); return; }
 		if ((alvoDoPalco ?? HospedeAoAlcance(a)) is not { } b) { Avisar(a, "não há nenhum jogador nocauteado ao seu alcance."); return; }
 
-		// (2026-10-30, o pedido 180) OS BUFFS ACESOS SAO DO CORPO QUE OS ACENDEU: apagam aqui, na ficha DELE, antes da troca. A posse vai pro
-		// disco (`SaveDoHospedeiro`) e o registro dos buffs e por id: com um buff dele de pe, o save o tiraria da copia, que nunca o teve, e o
-		// numero dele ficaria preso na ficha do Tuffle pra sempre (o Kaio-ken preso de 2026-10-16, ver `FichaSemOsBuffs`).
-		DerrubarBuffs(a);
+		Falar(a, Protocol.Fala.Emote, $"toma o corpo de {b.NomeVisto}, que se levanta com o cabelo branco-acinzentado.");   // antes da troca, como no `Possuir`
 
+		ApagarOsBuffs(a);
 		(Fighter copia, CombatState corpo) = CorpoEmprestado(a, b);
 		// (2026-10-31, o pedido 201) A COPIA GUARDA O BP DO ROUBO (o teto) e comeca com 10% dele: o dominio libera o resto.
 		copia.tuffle_bp_roubado = b.Ficha.BP;
@@ -319,18 +429,22 @@ public sealed partial class GameServer
 		{
 			Tuffle = a, Hospede = b, FichaDoTuffle = a.Ficha, CombateDoTuffle = a.Combate, Permanente = true,
 			Corpo = CorpoDoHospede(a, b),
-			RacaDoTuffle = a.Race, ClasseDoTuffle = a.Class, LivroDoTuffle = a.Livro, FormaDoTuffle = a.Forma,
+			RacaDoTuffle = a.Race, ClasseDoTuffle = a.Class, LivroDoTuffle = a.Livro, FormaDoTuffle = a.Forma, NiveisDoTuffle = a.Niveis,
 		};
+		string desenhada = a.Forma.Atual;
 		a.Ficha = copia;
 		a.Combate = corpo;
 		a.CorpoDaPosse = posse.Corpo;
+		a.CaiuFundido = default;   // (2026-12-24, o pedido 484) a graca de quem caiu fundido neste tique era do outro corpo
 		a.Facing = b.Facing;
 		a.Race = b.Race;
 		a.Class = b.Class;
 		a.Livro = CopiaDoLivro(a, b);
 		a.Forma = CopiaDasFormas(b.Forma);
+		a.Niveis = CopiaDosNiveis(b.Niveis?.ParaSave());
 		CravarPosicao(a, b.Pos);
 		_posses[a.Id] = posse;
+		PorNoPisoDaForma(a);
 
 		a.Ficha.Statify();
 		a.SigAtributos = "";
@@ -340,6 +454,7 @@ public sealed partial class GameServer
 		MandarFicha(a);
 		MandarAtributos(a);
 		TrocarAparencias(a);
+		TrocarAFormaDesenhada(a, desenhada);
 
 		// O HOSPEDE MORRE, e pela porta (o relogio da morte, a aureola, o cadaver e o funil de derrota) -- como o Revive que cobra a vida
 		Avisar(b, "um Neo Tuffle tomou o seu corpo de vez: você morre, e ele fica com uma cópia de você.");
@@ -348,7 +463,6 @@ public sealed partial class GameServer
 		Avisar(a, $"você toma o corpo de {posse.Corpo.Nome} de vez: ele morre, e você fica com uma cópia dele -- que começa com "
 				  + $"{FracaoInicialDoHospedeiro * 100:0}% do poder dele. Dominando o corpo, você libera o resto, e dominado por inteiro ele rende "
 				  + $"{FracaoNoDominioCompleto * 100:0}% (mais do que ele tinha) -- até morrer nela (e você morre junto) ou sair dela.");
-		Falar(a, Protocol.Fala.Emote, $"toma o corpo de {posse.Corpo.Nome}, que se levanta com o cabelo branco-acinzentado.");
 		GD.Print($"[server] NEO TUFFLE: {a.Name} tomou de vez o corpo de {b.Name} (hospedeiro permanente)");
 	}
 
@@ -362,10 +476,9 @@ public sealed partial class GameServer
 	private void DeixarOHospedeiro(PosseDoTuffle posse, string praOTuffle, bool morreJunto)
 	{
 		ServerPlayer a = posse.Tuffle;
+		SoltarDoCorpoEmprestado(a);
 		_posses.Remove(a.Id);
-		// (2026-10-30, o pedido 180) ...e os que ele acendeu na copia apagam NELA, antes da volta: desfeitos depois, cairiam na ficha dele
-		DerrubarBuffs(a);
-		// (2026-12-06, o pedido 301) ...e a FERA tambem: numa copia Saiyajin o Tuffle vira macaco gigante (o genoma e o rabo sao do corpo), e a
+		// (2026-12-06, o pedido 301) A FERA tambem: numa copia Saiyajin o Tuffle vira macaco gigante (o genoma e o rabo sao do corpo), e a
 		// fera de pe atravessava a volta -- a ficha dele sem os numeros dela e o `Oozaru` aceso, e quando a fera caisse o `DesfazerOozaru`
 		// tirava da ficha DELE o que nunca esteve nela (o resto ficava pra sempre). Desfeita aqui, na copia, com a classe da copia.
 		if (a.Oozaru != Jandirus.Core.Forms.FormaOozaru.Nao) DesfazerOozaru(a, $"a fera se desfaz quando você deixa a cópia de {posse.Corpo.Nome}.");
@@ -375,7 +488,7 @@ public sealed partial class GameServer
 		{
 			Id = -1, Peer = null, Name = posse.Corpo.Nome, Race = posse.Corpo.Raca, Genero = posse.Corpo.Genero,
 			Zone = a.Zone, Pos = a.Pos, Altitude = a.Altitude, Facing = a.Facing, Planeta = a.Planeta,
-			Visual = posse.Corpo.Visual.Copiar(), Ficha = a.Ficha, Combate = a.Combate,
+			Visual = posse.Corpo.Visual.Copiar(), Ficha = a.Ficha, Combate = a.Combate, Idade = a.Idade + posse.Corpo.DiferencaDeIdade,
 		});
 		Vec2 onde = a.Pos;
 		ZoneKey zona = a.Zone;
@@ -388,7 +501,11 @@ public sealed partial class GameServer
 		a.Race = posse.RacaDoTuffle;
 		a.Class = posse.ClasseDoTuffle;
 		a.Livro = posse.LivroDoTuffle;
+		string desenhada = a.Forma.Atual;
 		a.Forma = posse.FormaDoTuffle;
+		a.Niveis = posse.NiveisDoTuffle;
+		a.Ficha.Idade = a.Idade;   // (2026-12-23, o pedido 482) os anos que passaram, ou o desejo de juventude feito la dentro
+		ApagarALoucura(a);
 		a.Ficha.Statify();
 		a.SigAtributos = "";
 		if (!morreJunto)
@@ -397,12 +514,14 @@ public sealed partial class GameServer
 			CravarPosicao(a, MapaDaZonaOuCatalogo(zona)?.PontoLivrePerto(ao) ?? ao);
 		}
 
+		AplicarGravidade(a);   // (2026-12-24, o pedido 483) a ficha dele guardava a gravidade e o ritmo do lugar em que ele ENTROU no corpo
 		AplicarPoderes(a);
 		AplicarEfeitos(a);
 		MandarSkills(a, forcar: true);
 		MandarFicha(a);
 		MandarAtributos(a);
 		TrocarAparencias(a);
+		TrocarAFormaDesenhada(a, desenhada);
 		Avisar(a, praOTuffle);
 		if (morreJunto)
 		{
@@ -427,15 +546,16 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// O CORPO QUE O TUFFLE VESTE -- o nome, a raca, o genero e a cara do hospede, e (2026-12-09, o pedido 355) a DIFERENCA DE IDADE entre o
-	/// hospede e o Tuffle: o corpo de crianca nao tem filho (`IdadeQueConta`), e cresce junto com quem o usa.
+	/// hospede e o Tuffle: o corpo de crianca nao tem filho (`IdadeQueConta`), e cresce junto com quem o usa. (2026-12-23, o pedido 482) Quem cai
+	/// imitando outro e possuido como ELE: com o nome e a cara do imitado, o corpo tinha a cara de um e a raca, a idade e o tamanho do outro.
 	/// </summary>
 	private DisfarceG12 CorpoDoHospede(ServerPlayer a, ServerPlayer b) =>
-		new() { Nome = NomeVisivel(b), Raca = b.Race, Genero = b.Genero, Visual = VisualVisivel(b).Copiar(), DiferencaDeIdade = b.Idade - a.Idade };
+		new() { Nome = b.Name, Raca = b.Race, Genero = b.Genero, Visual = (b.LookDoMajin ?? b.Visual).Copiar(), DiferencaDeIdade = b.Idade - a.Idade };
 
 	/// <summary>
 	/// O CORPO EMPRESTADO: uma copia da ficha do hospede (por JSON, o caminho do savefile -- como o corpo do transe, `DarCorpoProprio`) e um
 	/// corpo de luta novo com os membros dele um a um. O Tuffle o levanta: o nocaute sai, a vida volta e o Ki enche; o membro perdido continua
-	/// perdido. Os ganchos sao os do Tuffle (as pecas caem dele, o arremesso e o dele, a cena e a dele) -- e NAO ha `AoMorrer` nem
+	/// perdido. Os ganchos sao os do Tuffle (as pecas caem dele, o arremesso e o dele, a cena e a dele) -- e o `AoMorrer` so arma o prazo, sem
 	/// `NegarMorte`: a morte deste corpo e a do hospede, cobrada pelas regras dele na expulsao.
 	/// </summary>
 	private (Fighter, CombatState) CorpoEmprestado(ServerPlayer tuffle, ServerPlayer hospede)
@@ -452,9 +572,11 @@ public sealed partial class GameServer
 			// adiantada pra antes da copia; a liberacao do SSJ4 que a saida deu fica.
 			if (!hospede.Forma.NaBase) Reverter(hospede, "voce cai, e a forma se desfaz.");
 		}
+		ApagarOsBuffs(hospede);   // (2026-12-23, o pedido 482) ...e o que ele tinha aceso: so cairia no tique de 1 Hz, e a copia o levava pra sempre
 		Fighter copia = JsonSerializer.Deserialize<Fighter>(JsonSerializer.Serialize(hospede.Ficha, CopiaDeFicha), CopiaDeFicha)!;
 		// (2026-12-15, o pedido 396) A copia usa o dinheiro de quem a dirige, nunca o do hospede.
 		UsarCarteira(tuffle.Ficha, copia);
+		copia.fusion_cooldown_until = tuffle.Ficha.fusion_cooldown_until;   // (2026-12-23, o pedido 482) a espera pra fundir tambem e da pessoa
 		copia.KO = false;
 		copia.train = false;
 		copia.med = false;
@@ -463,7 +585,7 @@ public sealed partial class GameServer
 		foreach (BodyPart p in corpo.Corpo.Partes)
 		{
 			if (hospede.Combate.Corpo.Achar(p.Nome) is not { } real) continue;
-			p.Decepado = real.Decepado;
+			(p.Decepado, p.Perdido, p.FeridaAberta) = (real.Decepado, real.Perdido, real.FeridaAberta);
 			p.Vida = real.Decepado ? 0 : p.VidaMax;
 		}
 		LigarAoTuffle(corpo, tuffle);
@@ -494,10 +616,25 @@ public sealed partial class GameServer
 	/// <summary>Os ganchos do corpo emprestado, que sao os do Tuffle -- ver <see cref="CorpoEmprestado"/>. O login os poe tambem na copia que volta do disco.</summary>
 	private void LigarAoTuffle(CombatState corpo, ServerPlayer tuffle)
 	{
-		corpo.AoDecepar = (_, caiu) => SoltarPecas(tuffle, caiu);
+		corpo.RaboProtegido = tuffle.RaboProtegidoPorSsj4;
 		corpo.SendoArremessado = () => tuffle.TiquesDeVoo > 0;
 		corpo.EmCinematica = () => EmCena(tuffle);
 		corpo.RitmoDaRecarga = () => RitmoDaRecargaDe(tuffle);
+		// (2026-12-24, o pedido 483) O RESTO DO QUE O `PrepararCombate` PENDURA EM TODO CORPO, e este nao tinha: o Majin que se desfaz e morre pro ki (sem
+		// isto a copia de um Majin nunca morria em luta), a plateia da arena, o casco de quem pilota, o modo deus e a luta do torneio. Os ganchos do
+		// corpo dele fecham sobre ele, e nao sobre o corpo: servem iguais aqui. A zona segura so vale no hospedeiro permanente, que e o corpo dele
+		// agora -- na posse comum ela deixaria o Tuffle segurar alguem pra sempre onde ninguem o alcanca.
+		CombatState dele = tuffle.Combate;
+		(corpo.SeDesfazAoMorrer, corpo.AoSeDesfazer) = (dele.SeDesfazAoMorrer, dele.AoSeDesfazer);
+		corpo.AoDecepar = dele.AoDecepar;   // a peca no chao, e o aviso e o rabo que nao volta, que faltavam
+		(corpo.ProtecaoDaNave422, corpo.AoLeme, corpo.ModoDeus, corpo.BarraQuemBate) = (dele.ProtecaoDaNave422, dele.AoLeme, dele.ModoDeus, dele.BarraQuemBate);
+		corpo.NaZonaSegura = () => HospedeiroPermanenteDe(tuffle) != null && NaZonaSegura(tuffle);
+		// (2026-12-23, o pedido 482) sem o prazo, o tique levava quem morre na mente pro Outro Mundo antes de as bordas do transe o trazerem de volta
+		corpo.AoMorrer = _ =>
+		{
+			tuffle.RelogioDaMorte = NowMs() + Alem.MsNoChao;
+			tuffle.KarmaDaMorteContado = false;   // (2026-12-24, o pedido 483) a trava rearma a cada morte, como no `AMorteAconteceu`
+		};
 	}
 
 	/// <summary>(2026-10-30, o pedido 180) A posse de hospedeiro permanente que este jogador dirige, ou nula.</summary>
@@ -524,11 +661,12 @@ public sealed partial class GameServer
 			Limiares = a.Forma.Limiares, FormasDespertadas = [.. a.Forma.Liberadas], FormasEstreadas = [.. a.Forma.EstreiaVista],
 			PortasCortadas = [.. a.Forma.PortasCortadas], Maestrias = a.Forma.Maestria.ParaSave(),
 			GradesLigados = a.Forma.GradesLigados, CPelasDivinas = a.Forma.CPelasDivinas, CPeloMistico = a.Forma.CPeloMistico,
+			Niveis = a.Niveis.ParaSave(),
 		};
 
 		(Fighter ficha, CombatState combate, DisfarceG12? visto) = (a.Ficha, a.Combate, a.CorpoDaPosse);
 		(string raca, string classe) = (a.Race, a.Class);
-		(Jandirus.Core.Skills.SkillBook livro, Jandirus.Core.Forms.EstadoDeForma forma) = (a.Livro, a.Forma);
+		(Jandirus.Core.Skills.SkillBook livro, Jandirus.Core.Forms.EstadoDeForma forma, Jandirus.Core.Skills.NiveisDeSkill niveis) = (a.Livro, a.Forma, a.Niveis);
 		UsarCarteira(a.Ficha, posse.FichaDoTuffle);
 		a.Ficha = posse.FichaDoTuffle;
 		a.Combate = posse.CombateDoTuffle;
@@ -537,18 +675,26 @@ public sealed partial class GameServer
 		a.Class = posse.ClasseDoTuffle;
 		a.Livro = posse.LivroDoTuffle;
 		a.Forma = posse.FormaDoTuffle;
+		a.Niveis = posse.NiveisDoTuffle;
 		try
 		{
 			a.Ficha.Class = a.Class;
 			CharacterSave salvo = AccountStore.DeJogador(a, NowMs());
 			salvo.Hospedeiro = copia;
+			// (2026-12-24, o pedido 483) GRAVADO NO MEIO DE UM TRANSE, o corpo que ficou la fora e o da COPIA: os membros e o folego do bloco sao dela, e o
+			// login (`TirarOSaveDoTranse`) os punha no corpo dele -- e na copia, os ferimentos da mente. Dele, so o endereco.
+			if (salvo.Transe is { } t)
+			{
+				(copia.Membros, copia.Ficha.Ki, copia.Ficha.stamina, copia.Ficha.dead, copia.Ficha.KO) = (t.Membros, t.Ki, t.Vigor, t.Morto, false);
+				(t.Membros, t.Ki, t.Vigor, t.Morto) = (salvo.Membros, a.Ficha.Ki, a.Ficha.stamina, a.Ficha.dead);
+			}
 			return salvo;
 		}
 		finally
 		{
 			(a.Ficha, a.Combate, a.CorpoDaPosse) = (ficha, combate, visto);
 			(a.Race, a.Class) = (raca, classe);
-			(a.Livro, a.Forma) = (livro, forma);
+			(a.Livro, a.Forma, a.Niveis) = (livro, forma, niveis);
 		}
 	}
 
@@ -592,8 +738,10 @@ public sealed partial class GameServer
 		UsarCarteira(a.Ficha, copia);
 		copia.raboPresoMod = 1;   // o aperto no rabo nao atravessa o logout (o `PrepararCombate`)
 		// (2026-12-06, o pedido 301) A COPIA GRAVADA DE MACACO GIGANTE antes do 301 foi pro disco com os numeros da fera (o `FichaSemOsBuffs`
-		// nao os tirava): a mesma cura do login do corpo dele (`CharacterStore`), aqui na copia, que aquela nao alcanca.
-		CurarAFeraGravada(copia);
+		// nao os tirava): a mesma cura do login do corpo dele (`CharacterStore`), aqui na copia, que aquela nao alcanca. (2026-12-24, o pedido 483) A lista
+		// inteira, e nao so a fera: o Ki Shield, o Kaio-ken, o estudo e as copias do Split Form.
+		AccountStore.LimparODaSessao(copia);
+		copia.ReconhecerOTamanho();   // (2026-12-23, o pedido 482) e a gravada antes do 482 nao diz que tamanho mora nos mods dela
 		// (2026-10-31, o pedido 201) A COPIA GRAVADA ANTES DO PEDIDO 201 nao tem o BP do roubo: ela rendia 90% dele (o pedido 159). O roubado e o
 		// BP dela sobre 0,9, e o dominio e o que da os mesmos 90% -- ninguem perde poder no login por causa da regra nova.
 		if (copia.tuffle_bp_roubado <= 0)
@@ -626,8 +774,9 @@ public sealed partial class GameServer
 		{
 			Tuffle = a, Hospede = new ServerPlayer { Id = -1, Peer = null, Name = h.Corpo.Nome, Conta = h.ContaDoHospede },
 			FichaDoTuffle = a.Ficha, CombateDoTuffle = a.Combate, Corpo = h.Corpo, Permanente = true,
-			RacaDoTuffle = a.Race, ClasseDoTuffle = a.Class, LivroDoTuffle = a.Livro, FormaDoTuffle = a.Forma,
+			RacaDoTuffle = a.Race, ClasseDoTuffle = a.Class, LivroDoTuffle = a.Livro, FormaDoTuffle = a.Forma, NiveisDoTuffle = a.Niveis,
 		};
+		a.Niveis = CopiaDosNiveis(h.Niveis ?? a.Niveis.ParaSave());   // o save de antes do 483 so tem os dele, ja misturados: a copia segue de onde estava
 		a.Ficha = copia;
 		a.Combate = corpo;
 		a.CorpoDaPosse = h.Corpo;
@@ -636,6 +785,15 @@ public sealed partial class GameServer
 		a.Livro = livro;
 		a.Forma = formas;
 		corpo.SincronizarVida();
+		// (2026-12-24, o pedido 483) O QUE O LOGIN CURA NO CORPO COMUM, na copia tambem: o sigilo e o poder contido nao vem do disco, e quem saiu
+		// caido recomeca a contagem do nocaute
+		AcordarVisivel(a);
+		AcordarComOPoderInteiro(a);
+		RearmarONocaute(a);
+		a.Ficha.Idade = IdadeDoCorpo(a);   // (2026-12-23, o pedido 482) a copia faz os anos que passaram com ele fora
+		AfirmarOTamanho(a);
+		PorNoPisoDaForma(a);
+		AcordarSemAbsorcao(a);   // ...e os NPC que ela devorou voltam a ter registro: sem ele, o poder emprestado nunca mais saia dela
 		a.Ficha.Statify();
 		a.SigAtributos = "";
 		AplicarPoderes(a);
@@ -701,20 +859,26 @@ public sealed partial class GameServer
 		foreach (PosseDoTuffle p in posses)
 		{
 			ServerPlayer a = p.Tuffle, b = p.Hospede;
+			// (2026-12-23, o pedido 482) NA MENTE NADA E REAL: quem cai ou morre la dentro acorda no corpo emprestado, inteiro la fora (as bordas do
+			// transe, no tique seguinte). So a queda do corpo de verdade acaba com a posse.
+			bool deVerdade = !NaMente(a);
 			// (2026-10-29, o pedido 159) O HOSPEDEIRO PERMANENTE: o nocaute nao expulsa (a copia e dele agora), e a MORTE dela leva o Tuffle junto.
 			// Nao ha corpo de verdade pra arrastar: o hospede joga do Outro Mundo.
 			if (p.Permanente)
 			{
-				if (a.Ficha.dead || (a.Combate.Corpo.DeveMorrer() && !a.Combate.Corpo.RegeneraDecepado))
+				if (deVerdade && (a.Ficha.dead || (a.Combate.Corpo.DeveMorrer() && !a.Combate.Corpo.RegeneraDecepado)))
 					DeixarOHospedeiro(p, $"a cópia de {p.Corpo.Nome} morre -- e você morre junto com ela.", morreJunto: true);
 				else DominarOHospedeiro(a, p);   // (2026-10-31, o pedido 201)
 				continue;
 			}
-			if (!PosseNaoAcabaNoNocauteDeTeste && (a.Ficha.KO || a.Ficha.dead))
+			if (deVerdade && !PosseNaoAcabaNoNocauteDeTeste && (a.Ficha.KO || a.Ficha.dead))
 			{
 				Expulsar(p, $"o corpo de {p.Corpo.Nome} caiu -- e você é expulso dele, de volta ao seu.");
 				continue;
 			}
+			// (2026-12-24, o pedido 483) O HOSPEDE QUE MORRE LA DENTRO (o Deus da Destruicao, quando o ultimo Kaioshin cai) leva o corpo com ele. Sem
+			// isto a alma ia e voltava do Enma a cada tique, puxada pra junto do Tuffle.
+			if (b.Ficha.dead) { Expulsar(p, $"{p.Corpo.Nome} morreu -- e você é expulso do corpo dele."); continue; }
 			if (!b.Zone.Equals(a.Zone)) MoveToZone(b.Id, a.Zone, a.Pos);
 			else b.Pos = a.Pos;
 		}
@@ -763,6 +927,7 @@ public sealed partial class GameServer
 	private void Expulsar(PosseDoTuffle posse, string praOTuffle)
 	{
 		ServerPlayer a = posse.Tuffle, b = posse.Hospede;
+		SoltarDoCorpoEmprestado(a);
 		_posses.Remove(a.Id);
 		_posses.Remove(b.Id);
 
@@ -787,38 +952,56 @@ public sealed partial class GameServer
 		a.Race = posse.RacaDoTuffle;
 		a.Class = posse.ClasseDoTuffle;
 		a.Livro = posse.LivroDoTuffle;
+		string desenhada = a.Forma.Atual;
 		a.Forma = posse.FormaDoTuffle;
+		a.Niveis = posse.NiveisDoTuffle;
+		a.Ficha.Idade = a.Idade;   // (2026-12-23, o pedido 482) como no `DeixarOHospedeiro`
+		ApagarALoucura(a);
 		a.Ficha.Statify();
 		a.SigAtributos = "";
 
 		// ---- o hospede volta a ser corpo, onde o emprestado estava ----
 		b.PossuidoPor = 0;
 		b.Combate.Possuido = false;
-		if (b.Zone.Equals(zona)) b.Pos = onde;
-		else MoveToZone(b.Id, zona, onde);
+		// (2026-12-24, o pedido 483) DE UMA PRISAO DE UM SO (o selo, um Majin, a arena do Babidi) o hospede sai: o preso e quem dirigia o corpo, a volta
+		// esta marcada nele, e quem ficasse la no lugar dele nunca mais sairia -- nem relogando.
+		if (ForaDaPrisao(a, b, (zona, onde)) is not { } la) MandarProBerco(b);
+		else if (b.Zone.Equals(la.Zona)) b.Pos = la.Pos;
+		else MoveToZone(b.Id, la.Zona, la.Pos);
 		b.Facing = a.Facing;
 		// DEITADO PRO MESMO RUMO em que o corpo emprestado caiu -- e o mesmo corpo, e quem viu a queda nao pode ve-lo virar no chao.
 		b.CongelarDirecaoDeitada(caiuPara);
 		foreach (BodyPart p in corpo.Corpo.Partes)
 		{
 			if (b.Combate.Corpo.Achar(p.Nome) is not { } real) continue;
-			real.Decepado = p.Decepado;
+			(real.Decepado, real.Perdido, real.FeridaAberta) = (p.Decepado, p.Perdido, p.FeridaAberta);   // (483) e o rabo que nao volta mais
 			real.Vida = Math.Clamp(p.Vida, 0, real.VidaMax);
 		}
+		AjustarGanhoDoRabo(b);
 		b.Combate.SincronizarVida();
-		if (!morreu || !b.Combate.Morrer())
+		// (2026-12-23, o pedido 482) A VELHICE QUE MATOU O CORPO E DELE: a marca de que nao tem volta vai junto, e ela passa por cima do seguro
+		b.Ficha.aged_out |= emprestada.aged_out;
+		b.Combate.Desfeito |= corpo.Desfeito;   // (2026-12-24, o pedido 483) o Majin que se desfez, la dentro ou antes, segue em pedacos, e se refaz inteiro
+		if (!b.Ficha.dead && (!morreu || !b.Combate.Morrer(ignorarSeguro: emprestada.aged_out)))
 			b.Combate.Nocautear(corpo.NocauteRestante > 0 ? corpo.NocauteRestante : MeleeResolver.TetoDoNocaute, porVital: corpo.NocautePorVital);
+		// ...e vivo ele nao acorda onde nao da pra ficar (o vacuo, caido e sem respirar, ou um planeta que acabou): o berco. Depois da linha de cima, porque
+		// a morte pode ser negada (o nucleo do bio-androide, a ressurreicao do Lendario). O corpo de quem morreu fica onde caiu.
+		if (!b.Ficha.dead && !DaPraFicar(b, b.Zone, b.Pos)) MandarProBerco(b);
 
 		// ---- o Tuffle sai do lado ----
 		Vec2 ao = onde + new Vec2(ZoneCollision.TileSize, 0);
 		CravarPosicao(a, MapaDaZonaOuCatalogo(zona)?.PontoLivrePerto(ao) ?? ao);
+		// (2026-12-24, o pedido 483) O PLANETA EXPLODIU COM O CORPO TOMADO NELE: ele sobe pro espaco como quem sobrou, e nao fica num mundo que acabou
+		if (ZonaMorta(zona)) EvacuarParaOEspaco(a, zona);
 
+		AplicarGravidade(a);   // (2026-12-24, o pedido 483) como no `DeixarOHospedeiro`
 		AplicarPoderes(a);
 		AplicarEfeitos(a);
 		MandarSkills(a, forcar: true);
 		MandarFicha(a);
 		MandarAtributos(a);
 		TrocarAparencias(a);
+		TrocarAFormaDesenhada(a, desenhada);
 		TrocarAparencias(b);
 		MandarPossuido(b, 0);
 

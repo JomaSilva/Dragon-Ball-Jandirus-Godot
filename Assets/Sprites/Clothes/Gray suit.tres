@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=120 format=3]
+[gd_resource type="SpriteFrames" load_steps=121 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Clothes/Gray suit.png" id="1_atlas"]
 
@@ -473,6 +473,10 @@ region = Rect2(192, 320, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_117"]
 atlas = ExtResource("1_atlas")
 region = Rect2(224, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_118"]
+atlas = ExtResource("1_atlas")
+region = Rect2(256, 320, 32, 32)
 
 [resource]
 animations = [{
@@ -960,6 +964,14 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_117")
+}],
+"loop": true,
+"name": &"enrage_original",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_118")
 }],
 "loop": true,
 "name": &"enrage",

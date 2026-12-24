@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bi4txw1sxuitt"
+path="res://.godot/imported/Homem.png-e0faac0c0ced26dbc53eff3696dfdbd5.image"
+
+[deps]
+
+source_file="res://Assets/Sprites/Generations/Corpos/Adulto/Homem.png"
+dest_files=["res://.godot/imported/Homem.png-e0faac0c0ced26dbc53eff3696dfdbd5.image"]
+
+[params]
+

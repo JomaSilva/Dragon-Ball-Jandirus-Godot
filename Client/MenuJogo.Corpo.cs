@@ -143,6 +143,33 @@ public partial class MenuJogo
 			};
 			esquerda.AddChild(paleta);
 		}
+		// (2026-12-20, o pedido 466) A troca de formas continua no menu de acoes. Aqui editamos apenas as cores.
+		if (Jandirus.Core.Races.FormasDeFrost.EhFrost(GameClient.Instance?.Atributos.Raca ?? ""))
+		{
+			var cores = new Button { Name = "CoresFrost466", Text = "Cores do Frost Demon", CustomMinimumSize = new Vector2(0, 34) };
+			cores.Pressed += () =>
+			{
+				if (World.Instancia?.MeuFrost466() == null)
+				{
+					Chat.Sistema("As cores só podem ser alteradas no seu próprio corpo de Frost Demon.");
+					return;
+				}
+				Fechar();
+				TelaDeCoresFrost466.Instancia?.Abrir();
+			};
+			esquerda.AddChild(cores);
+		}
+		// (2026-12-22, o pedido 481) As familias do corpo novo. Frost, Bio e Janemba tem a paleta deles.
+		if (World.Instancia?.MeuCorpo481(false) != null)
+		{
+			var cores = new Button { Name = "CoresCorpo481", Text = "Cores do corpo", CustomMinimumSize = new Vector2(0, 34) };
+			cores.Pressed += () =>
+			{
+				Fechar();
+				TelaDeCoresCorpo481.Instancia?.Abrir();
+			};
+			esquerda.AddChild(cores);
+		}
 		Nota("cada região na cor da vida do próprio membro; roxo é o que foi arrancado.", esquerda);
 
 		var direita = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -228,5 +255,5 @@ public partial class MenuJogo
 	/// e decepado de cada membro; a faixa desenha a VIDA INTEIRA, que muda por outro caminho (a media
 	/// arredondada pode mexer sem que a lista de 4% em 4% do corpo mexa), entao ela entra aqui.
 	/// </summary>
-	private string ExtraDaAssinaturaDeCorpo(SheetState f) => $"{f.HP:0}";
+	private string ExtraDaAssinaturaDeCorpo(SheetState f) => $"{f.HP:0}|{GameClient.Instance?.Atributos.Raca}|{World.Instancia?.MeuCorpo481(false)?.Folha.Id}";
 }

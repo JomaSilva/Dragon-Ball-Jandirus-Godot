@@ -157,6 +157,32 @@ public static class Envelhecimento
 	}
 
 	/// <summary>
+	/// (2026-12-22, o pedido 481) O CORPO E DE CRIANCA OU ADOLESCENTE, antes de completar a <see cref="IdadeDeAdulto"/> da raca. Muda o desenho e,
+	/// desde o pedido 482, o tamanho (<see cref="Tamanhos"/>); o alcance e a colisao nao perguntam isto. Quem nao tem a folha de jovem conserva a
+	/// de adulto (`PaletaCorpo481.TemJovem`).
+	/// </summary>
+	public static bool CorpoJovem(string raca, double idade) => idade < IdadeDeAdulto(raca);
+
+	/// <summary>
+	/// (2026-12-23, o pedido 482) A IDADE EM QUE O CORPO VIRA ADULTO, por raca. O dono: *"Personagens saiyajins q tem idade entre 0-15 anos vao ter
+	/// o sprite de crianca / adolescente, humanos de 0-18, namek 0-3, majins nunca ficam na forma de crianca / adolescente a nao ser q vire a pure
+	/// form, bio androides sao o mesmo q majin"*. Zero = a idade nao muda o corpo: o Majin e o Bio nascem crescidos, e o Makyo so tem o de crianca
+	/// (<see cref="Appearance.PaletaCorpo481.SoDeCrianca"/>). O bicho e a maquina nao estao na lista. As outras racas sao a proposta que foi ao dono
+	/// no mesmo dia.
+	/// </summary>
+	public static int IdadeDeAdulto(string raca) => raca switch
+	{
+		"Saiyan" or "Legendary Saiyan" or "Halfbreed" or "Half-Saiyan" or "Half-Breed" or "Quarter-Saiyan" => 15,
+		"Namekian" => 3,
+		"Human" or "Demigod" or "Tsujin" or "Heran" or "Shapeshifter" or "Meta" or "Yardrat" or "Alien" or "Arlian" or "Kanassa" or "Kanassa-Jin"
+			or "Gray" or "Kai" or "Demon" or "SpiritDoll" or "Spirit Doll" => MaioridadeDoCorpo,
+		_ => 0,   // Majin, BioAndroid, Android, Frost Demon, Saibaman, Makyo
+	};
+
+	/// <summary>A maior idade da tabela: com ela ninguem mais e jovem.</summary>
+	public const int MaioridadeDoCorpo = 18;
+
+	/// <summary>
 	/// O TETO DA CAIXA DE IDADE NA CRIACAO -- o `agemax` do formulario (CreationUI.dm:126).
 	///
 	/// E o AUGE, e nao o tempo de vida: o original nao deixa ninguem nascer ja em declinio, e faz
@@ -319,6 +345,12 @@ public static class Envelhecimento
 	/// so os meses inteiros).
 	/// </summary>
 	public static long MesesCorridos(long contadoAteMs, long agoraMs) => agoraMs <= contadoAteMs ? 0 : (agoraMs - contadoAteMs) / MsPorMes;
+
+	/// <summary>(2026-12-23, o pedido 482) A idade por extenso: a crianca de um ano nao tem "1 anos".</summary>
+	public static string Anos(int idade) => idade == 1 ? "1 ano" : $"{idade} anos";
+
+	/// <summary>(2026-12-23, o pedido 482) A idade a que se volta: "a 1 ano", "aos 25 anos".</summary>
+	public static string AosAnos(int idade) => idade == 1 ? "a 1 ano" : $"aos {idade} anos";
 
 	/// <summary>
 	/// MESES DE IDADE A MAIS: os do relogio, e os de fora dele -- o `Age += 0.1` do Growth Spurt do Saibaman e do Toque do Tempo

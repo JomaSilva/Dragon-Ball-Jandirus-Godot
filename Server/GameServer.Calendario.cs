@@ -218,6 +218,18 @@ public sealed partial class GameServer
 		return EnvelhecerMeses(pl, meses, avisar);
 	}
 
+	/// <summary>
+	/// (2026-12-23, o pedido 482) A IDADE QUE ELE TEM AGORA, com o personagem fora do jogo: a do save mais o que o relogio andou, sem gravar nada. A carta
+	/// da tela de personagens mostra o corpo com que ele vai entrar. Quem nao envelhece aqui e quem nao envelhece no <see cref="ContarAIdade"/>.
+	/// </summary>
+	private int IdadeNaPorta(AccountSave acc, int slot)
+	{
+		if (acc.Slots[slot] is not { } c) return 0;
+		if (c.IdadeContadaAteMs <= 0 || c.Ficha.dead || c.Skills.Contains(SkillTimeStoreG11)
+			|| string.Equals(CargoDoPersonagem(acc.Conta, slot), Jandirus.Core.Ranks.KitDoDeus.Cargo, StringComparison.OrdinalIgnoreCase)) return c.Idade;
+		return Envelhecimento.MaisMeses(c.Idade, c.MesesDaIdade, Envelhecimento.MesesCorridos(c.IdadeContadaAteMs, RelogioDaIdadeMs())).Idade;
+	}
+
 	/// <summary>A DATA DE HOJE pra quem entra, e os anos que passaram com ele fora -- e o que a velhice fez com ele nesse tempo.</summary>
 	private void AvisarDoCalendarioNoLogin(ServerPlayer pl, int anosLaFora)
 	{
@@ -225,8 +237,10 @@ public sealed partial class GameServer
 		if (anosLaFora > 0 && !pl.Ficha.dead)
 		{
 			Avisar(pl, anosLaFora == 1
-				? $"Um ano se passou enquanto você esteve fora: você tem {pl.Idade} anos agora."
-				: $"{anosLaFora} anos se passaram enquanto você esteve fora: você tem {pl.Idade} anos agora.");
+				? $"Um ano se passou enquanto você esteve fora: você tem {Envelhecimento.Anos(IdadeDoCorpo(pl))} agora."
+				: $"{anosLaFora} anos se passaram enquanto você esteve fora: você tem {IdadeDoCorpo(pl)} anos agora.");
+			// (2026-12-23, o pedido 482) a idade anda com ele fora, e e assim que a maioria cresce
+			if (CorpoJovemDeVerdade(pl, pl.Idade - anosLaFora) != CorpoJovemDeVerdade(pl)) AvisarQueOCorpoMudou(pl);
 			AvisarDaVelhice(pl, pl.Idade - anosLaFora);
 		}
 	}
@@ -248,10 +262,10 @@ public sealed partial class GameServer
 
 		int antes = pl.Idade;
 		pl.Idade = idade;
-		pl.Ficha.Idade = idade;
+		pl.Ficha.Idade = IdadeDoCorpo(pl);   // (2026-12-23, o pedido 482) dentro de outro corpo a ficha e a dele, e o ano que virou e o dele tambem
 		pl.Ficha.ContarOsAnos(anos);
 		pl.Ficha.Statify();
-		if (avisar) Avisar(pl, $"Você faz {pl.Idade} anos.");
+		if (avisar) Avisar(pl, $"Você faz {Envelhecimento.Anos(IdadeDoCorpo(pl))}.");
 		AIdadeMudou(pl, antes, avisar);
 		return anos;
 	}
@@ -269,11 +283,20 @@ public sealed partial class GameServer
 	/// `avisar` falso e o LOGIN: o corpo ainda nao entrou na zona, a entrada ja manda a aparencia com o bit certo, e os avisos saem com o
 	/// mundo na tela (<see cref="AvisarDoCalendarioNoLogin"/>).
 	/// </summary>
-	private void AIdadeMudou(ServerPlayer pl, int idadeDeAntes, bool avisar = true)
+	private void AIdadeMudou(ServerPlayer pl, int idadeDeAntes, bool avisar = true, (bool NaTela, bool DeVerdade)? jovemAntes = null)
 	{
 		if (!avisar) return;
-		if (Envelhecimento.PassouDoAuge(pl.Ficha.Race, idadeDeAntes) != Envelhecimento.PassouDoAuge(pl.Ficha.Race, pl.Idade))
+		// (2026-12-22, o pedido 481) ...e quem completa a idade de adulto da raca cresce na tela de todo mundo (ou volta a ser jovem, pelo desejo
+		// e pelo admin)
+		// (2026-12-23, o pedido 482) ...o mundo ve o rosto (o imitado tambem); o aviso e do corpo de verdade. `jovemAntes`: ver `DarAIdade`
+		(bool naTela, bool deVerdade) = jovemAntes ?? (JovemNaTela(pl, idadeDeAntes), CorpoJovemDeVerdade(pl, idadeDeAntes));
+		if (naTela != JovemNaTela(pl) || Envelhecimento.PassouDoAuge(pl.Ficha.Race, IdadeDoCorpo(pl, idadeDeAntes))
+				!= Envelhecimento.PassouDoAuge(pl.Ficha.Race, IdadeDoCorpo(pl)))
+		{
 			ReapresentarOCorpo(pl);
+			CrescerOCorpoLargado(pl);
+		}
+		if (deVerdade != CorpoJovemDeVerdade(pl)) AvisarQueOCorpoMudou(pl);
 		AvisarDaVelhice(pl, idadeDeAntes);
 		// (2026-12-09, o pedido 355) ...E QUEM FICOU COM MENOS DE 18 PERDE O BEBE A CAMINHO -- todo escritor da idade passa por aqui (o
 		// desejo de juventude, o admin, o Restore_Youth, o Time Store). Ver `GameServer.Filhos.cs`.
@@ -288,21 +311,23 @@ public sealed partial class GameServer
 	{
 		if (pl.Ficha.dead) return;
 		string raca = pl.Ficha.Race;
+		int idade = IdadeDoCorpo(pl);   // (2026-12-23, o pedido 482) as duas idades do corpo em uso, como a raca
+		idadeDeAntes = IdadeDoCorpo(pl, idadeDeAntes);
 		// (2026-12-03, o pedido 282) a queda lenta do poder entra no aviso, com o passo da raca (Humano 0,4% por ano, Saiyajin 0,25%)
-		if (!Envelhecimento.PassouDoAuge(raca, idadeDeAntes) && Envelhecimento.PassouDoAuge(raca, pl.Idade))
+		if (!Envelhecimento.PassouDoAuge(raca, idadeDeAntes) && Envelhecimento.PassouDoAuge(raca, idade))
 			Avisar(pl, $"Você passou do auge da sua raça: o cabelo embranquece, o poder passa a cair "
 					 + $"{Envelhecimento.QuedaPorAnoNoDeclinio(raca) * 100:0.####}% por ano até o fim da vida, os ganhos de BP caem "
 					 + $"{(1 - Envelhecimento.GanhoDepoisDoAuge) * 100:0}% e todo custo de Ki fica {(1 - Envelhecimento.KiDepoisDoAuge) * 100:0}% menor.");
 
-		if (!Envelhecimento.ChegouAoFimDaVida(raca, pl.Idade)) return;
-		double chance = Envelhecimento.ChanceDeMorrerDeVelhice(raca, pl.Idade) * 100;
+		if (!Envelhecimento.ChegouAoFimDaVida(raca, idade)) return;
+		double chance = Envelhecimento.ChanceDeMorrerDeVelhice(raca, idade) * 100;
 		// O PODER E O EFEITO INTEIRO DA IDADE (`PoderDaIdade`), e e isso que a ficha dele sente: (2026-12-03, o pedido 282) no ano em que
 		// chega ao lifespan sao 10% a menos (x0,90), e 5% a mais por ano inteiro alem
-		double debuff = (1 - Envelhecimento.PoderDaIdade(raca, pl.Idade, morto: false)) * 100;
+		double debuff = (1 - Envelhecimento.PoderDaIdade(raca, idade, morto: false)) * 100;
 		if (!Envelhecimento.ChegouAoFimDaVida(raca, idadeDeAntes))
 			Avisar(pl, $"Você chegou ao fim da vida da sua raça: a cada hora no jogo há {chance:0}% de chance de morrer de velhice, e o seu "
 					 + $"poder está {debuff:0.#}% menor. Só a juventude das Esferas do Dragão desfaz.");
-		else if (Envelhecimento.AnosAlemDaVida(raca, pl.Idade) > Envelhecimento.AnosAlemDaVida(raca, idadeDeAntes))
+		else if (Envelhecimento.AnosAlemDaVida(raca, idade) > Envelhecimento.AnosAlemDaVida(raca, idadeDeAntes))
 			Avisar(pl, $"A velhice aperta: {chance:0}% de chance de morrer a cada hora, poder {debuff:0.#}% menor.");
 	}
 
@@ -322,14 +347,18 @@ public sealed partial class GameServer
 	/// mais de um sorteio por tique.
 	/// ===============================================================================================
 	///
+	/// (2026-12-23, o pedido 482) UM CORPO, UM SORTEIO: o hospede escondido espera, e quem anda no corpo dele e sorteado pela idade dele. O acumulado
+	/// do proprio Neo Tuffle nao zera por ele entrar num corpo novo.
+	///
 	/// Roda no `TickFichas`, so pra jogador de verdade. Matar dentro do laco dele e seguro: o `Morrer` so arma a viagem (`AMorteAconteceu`).
 	/// </summary>
 	private void SortearAVelhice(ServerPlayer pl)
 	{
-		bool noFim = !pl.Ficha.dead && Envelhecimento.ChegouAoFimDaVida(pl.Ficha.Race, pl.Idade);
+		if (pl.PossuidoPor != 0) { pl.VelhiceVistaEmMs = 0; return; }
+		bool noFim = !pl.Ficha.dead && Envelhecimento.ChegouAoFimDaVida(pl.Ficha.Race, IdadeDoCorpo(pl));
 		if (!noFim || !LugarFisicoDe(pl).Equals(pl.Zone))
 		{
-			if (!noFim) pl.MsDeVelhice = 0;
+			if (!noFim && pl.CorpoDaPosse == null) pl.MsDeVelhice = 0;
 			pl.VelhiceVistaEmMs = 0;
 			return;
 		}
@@ -339,6 +368,6 @@ public sealed partial class GameServer
 		pl.VelhiceVistaEmMs = agora;
 		if (pl.MsDeVelhice < Envelhecimento.MsEntreSorteios) return;
 		pl.MsDeVelhice -= Envelhecimento.MsEntreSorteios;
-		if (DadoDaVelhice() < Envelhecimento.ChanceDeMorrerDeVelhice(pl.Ficha.Race, pl.Idade)) MorrerDeVelhice(pl);
+		if (DadoDaVelhice() < Envelhecimento.ChanceDeMorrerDeVelhice(pl.Ficha.Race, IdadeDoCorpo(pl))) MorrerDeVelhice(pl);
 	}
 }

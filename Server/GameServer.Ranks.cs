@@ -483,9 +483,10 @@ public partial class GameServer
 
 	/// <summary>
 	/// O MUNDO INTEIRO FICA SABENDO. Cargo e posicao social: se ninguem soube, nao houve.
-	/// Um lugar so porque a reivindicacao e a outorga precisam anunciar igual.
+	/// Um lugar so porque a reivindicacao e a outorga precisam anunciar igual. (2026-12-24, o pedido 484) <paramref name="nome"/> e o do anuncio da
+	/// luta que deu o cargo: quem a comecou com um nome a termina com ele.
 	/// </summary>
-	private void AnunciarCargo(RankDef r, ServerPlayer pl, string largou)
+	private void AnunciarCargo(RankDef r, ServerPlayer pl, string largou, string? nome = null)
 	{
 		foreach (ServerPlayer o in _players.Values)
 		{
@@ -493,7 +494,7 @@ public partial class GameServer
 			// perto de voce: ninguem fica mais familiar por ter lido a outorga de um cargo.
 			Mandar(o, Protocol.Fala.Sistema, "",
 				o == pl ? $"VOCE E O NOVO {r.Nome.ToUpperInvariant()}."
-						: $"{pl.Name} assumiu o cargo de {r.Nome}.",
+						: $"{nome ?? pl.NomeVisto} assumiu o cargo de {r.Nome}.",
 				falante: null);
 
 			// E A LISTA VAI JUNTO. O cliente so pede a lista de cargos quando ela esta VAZIA -- ou

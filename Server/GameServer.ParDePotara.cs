@@ -59,22 +59,22 @@ public sealed partial class GameServer
 
 		ServerPlayer? alvo = Marcado(pl);
 		if (alvo == null || alvo == pl) { Avisar(pl, "marque quem vai receber os brincos (duplo clique na pessoa)."); return; }
-		if (!EhPessoa(alvo)) { Avisar(pl, $"{alvo.Name} não é um jogador: os brincos Potara só vão pras mãos de gente de verdade."); return; }
+		if (!EhPessoa(alvo)) { Avisar(pl, $"{alvo.NomeVisto} não é um jogador: os brincos Potara só vão pras mãos de gente de verdade."); return; }
 		if (RecusaPeloMesmoIp(pl, alvo)) return;   // (2026-11-01, o pedido 212) -- ver `GameServer.MesmoIp.cs`
-		if (alvo.Ficha.KO || CaidoPelaMorte(alvo)) { Avisar(pl, $"{alvo.Name} está caído: espere ele se levantar."); return; }
+		if (alvo.Ficha.KO || CaidoPelaMorte(alvo)) { Avisar(pl, $"{alvo.NomeVisto} está caído: espere ele se levantar."); return; }
 		if (Fusao.DistanciaEmTilesDoDm(pl.Pos, alvo.Pos, ZoneCollision.TileSize) > ParDePotara.TilesPraDar)
 		{
-			Avisar(pl, $"{alvo.Name} está longe demais: os brincos se dão a até {ParDePotara.TilesPraDar} passos.");
+			Avisar(pl, $"{alvo.NomeVisto} está longe demais: os brincos se dão a até {ParDePotara.TilesPraDar} passos.");
 			return;
 		}
 		if (pl.Mochila.Quantos(CatalogoDeItens.BrincosPotara) <= 0) return;
-		if (alvo.Mochila.Guardar(CatalogoDeItens.BrincosPotara) > 0) { Avisar(pl, $"a mochila de {alvo.Name} está cheia."); return; }
+		if (alvo.Mochila.Guardar(CatalogoDeItens.BrincosPotara) > 0) { Avisar(pl, $"a mochila de {alvo.NomeVisto} está cheia."); return; }
 
 		pl.Mochila.Tirar(CatalogoDeItens.BrincosPotara);
 		MandarMochila(pl);
 		MandarMochila(alvo);
 
-		Avisar(pl, $"você dá um par de brincos Potara a {alvo.Name}.");
+		Avisar(pl, $"você dá um par de brincos Potara a {alvo.NomeVisto}.");
 		// O KAIOSHIN FICA SABENDO QUANDO VEM O PROXIMO: sem a frase, o par que nao volta no tique seguinte pareceria defeito.
 		if (CargoDaOsBrincos(pl) && pl.Mochila.Quantos(CatalogoDeItens.BrincosPotara) <= 0)
 		{
@@ -82,7 +82,7 @@ public sealed partial class GameServer
 			Avisar(pl, horas < 0.05 ? "o cargo te entrega outro par agora."
 								   : $"o cargo te entrega outro par em {horas:0.#} h (um par por dia).");
 		}
-		Avisar(alvo, $"{pl.Name} te dá um par de brincos Potara! Marque alguém (duplo clique) e use \"Jogar no alvo marcado\" na mochila "
+		Avisar(alvo, $"{pl.NomeVisto} te dá um par de brincos Potara! Marque alguém (duplo clique) e use \"Jogar no alvo marcado\" na mochila "
 				   + "(tecla I) pra oferecer a fusão. O par se gasta quando a fusão acontece.");
 		GD.Print($"[server] {pl.Name} DEU um par de brincos Potara a {alvo.Name}");
 	}

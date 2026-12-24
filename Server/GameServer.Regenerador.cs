@@ -132,7 +132,7 @@ public sealed partial class GameServer
 		if (r.Ligado)
 		{
 			DesligarOTanque(obra, r);
-			AnunciarAVista(obra, $"{pl.Name} desliga o regenerador.");
+			AnunciarAVista(obra, $"{pl.NomeVisto} desliga o regenerador.");
 			return;
 		}
 
@@ -146,7 +146,7 @@ public sealed partial class GameServer
 
 		r.Ligado = true;
 		GravarMundo();
-		AnunciarAVista(obra, $"{pl.Name} liga o regenerador: quem ficar no tile dele é curado.");
+		AnunciarAVista(obra, $"{pl.NomeVisto} liga o regenerador: quem ficar no tile dele é curado.");
 		MandarObras(obra.Zona);
 	}
 

@@ -80,6 +80,12 @@ public partial class World
 	/// <summary>OS QUE ESPERAM A VEZ: por id, o ultimo estado que o servidor mostrou e a hora do retrato de onde ele veio (a que o `RemotePlayer.Receive` usa pra carimbar a amostra).</summary>
 	private readonly Dictionary<int, (EntityState Estado, long ServidorMs)> _aNascer = [];
 
+	/// <summary>
+	/// (2026-12-22, o pedido 481) As folhas novas que um corpo pediu e que as outras threads ainda montam. Na fila, quem espera folha deixa a
+	/// vez pro proximo: nascer antes da hora faria o quadro esperar por ela.
+	/// </summary>
+	private readonly Dictionary<int, System.Threading.Tasks.Task> _folhasNoAr = [];
+
 	/// <summary>A lista de um estado so que a fila entrega ao <see cref="TratarEstados"/>. Reusada: um nascimento nao aloca lista.</summary>
 	private readonly List<EntityState> _vezDeNascer = new(1);
 
@@ -121,7 +127,10 @@ public partial class World
 		GameClient? cli = GameClient.Instance;
 		int teto = TetoDoQuadro, semBoneco = 0;
 		foreach (EntityState e in estados)
-			if ((cli == null || e.Id != cli.LocalId) && !_remotos.ContainsKey(e.Id) && ++semBoneco > teto) return true;
+			// (2026-12-23, o pedido 481) quem chega sozinho com a roupa ainda sendo montada noutra thread tambem espera: nascer agora pararia o
+			// quadro por ela (3,6 ms medidos). A vez dele chega no quadro em que a folha fica pronta, um ou dois depois.
+			if ((cli == null || e.Id != cli.LocalId) && !_remotos.ContainsKey(e.Id) &&
+				(++semBoneco > teto || _folhasNoAr.TryGetValue(e.Id, out var folhas) && !folhas.IsCompleted)) return true;
 		return false;
 	}
 
@@ -171,9 +180,12 @@ public partial class World
 			bool achou = false;
 			foreach ((int id, (EntityState estado, long _)) in _aNascer)
 			{
+				if (_folhasNoAr.TryGetValue(id, out var folhas) && !folhas.IsCompleted) continue;
 				float d = eu.DistanceSquaredTo(new Vector2(estado.Pos.X, estado.Pos.Y));
 				if (!achou || d < menor || (d == menor && id < vez)) (vez, menor, achou) = (id, d, true);
 			}
+			if (!achou) return;   // os que faltam ainda esperam a roupa: a vez volta no quadro seguinte
+			_folhasNoAr.Remove(vez);
 			_aNascer.Remove(vez, out (EntityState Estado, long ServidorMs) guardado);
 			_vezDeNascer.Clear();
 			_vezDeNascer.Add(guardado.Estado);

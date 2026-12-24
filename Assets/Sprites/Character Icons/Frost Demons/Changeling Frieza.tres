@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=43 format=3]
+[gd_resource type="SpriteFrames" load_steps=44 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Frost Demons/Changeling Frieza.png" id="1_atlas"]
 
@@ -165,6 +165,10 @@ region = Rect2(128, 160, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_40"]
 atlas = ExtResource("1_atlas")
 region = Rect2(160, 160, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_41"]
+atlas = ExtResource("1_atlas")
+region = Rect2(192, 160, 32, 32)
 
 [resource]
 animations = [{
@@ -389,5 +393,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_41")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

@@ -1,4 +1,5 @@
 using Godot;
+using Jandirus.Core.Forms;
 
 namespace Jandirus.Client;
 
@@ -114,6 +115,11 @@ public partial class RoboDeCena : Node
 		// A AMOSTRAGEM CORRE ANTES DA MAQUINA DE PASSOS, e todo quadro: as perguntas do dono sao sobre
 		// o que dura ("do inicio ao fim") e sobre o que e raro (o raio a cada 1..2 s). Uma medida so
 		// nos instantes agendados nao distingue "sumiu" de "nao calhou".
+		if (_filmar && _estado == 4)
+		{
+			FilmarEnrage();
+			return;
+		}
 		if (_estado == 2) Amostrar();
 
 		_t += delta;
@@ -307,6 +313,14 @@ public partial class RoboDeCena : Node
 		if (Mundo is not { } mundo || Corpo is not { } corpo) return;
 		int eu = C?.LocalId ?? 0;
 		if (eu == 0) { Conferir(false, "a bancada esta conectada"); return; }
+
+		if (_filmar) { FilmarEnrage(); return; }
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--pose473") >= 0)
+		{
+			_acabou = true;
+			ProvarEnrage(mundo, corpo, eu);
+			return;
+		}
 
 		string id = Roteiro[_cenaAtual];
 		if (Jandirus.Core.Forms.Catalogo.Def(id) is not { } def
@@ -832,4 +846,148 @@ public partial class RoboDeCena : Node
 			Transformacao.ParedeGastaAVezDeTeste = false;
 		}
 	}
+
+
+	// (2026-12-20, o pedido 473) --diagcena com --pose473 testa a mesma pilha usada na filmagem com --filme473.
+	private readonly bool _filmar = Array.IndexOf(OS.GetCmdlineArgs(), "--filme473") >= 0;
+	private int _trecho473, _fotos473;
+	private ulong _ultimo473;
+	private bool _viuPose473, _viuVirada473;
+
+	private static CharacterVisual Vestir473(Node2D corpo)
+	{
+		var v = corpo.GetNode<CharacterVisual>("Visual");
+		var cat = Core.Appearance.VisualCatalog.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/visual.json"));
+		v.Vestir(cat, new Core.Appearance.Appearance
+		{
+			Cabelo = "Spike",
+			Roupa = [new Core.Appearance.PecaDeRoupa("res://Assets/Sprites/Clothes/Clothes_TankTopandPants.tres").Pintar470(0, new(26, 174, 188))]
+		}, "Saiyan", "Male");
+		v.MostrarRabo(true);
+		return v;
+	}
+
+	private void Veredito473()
+	{
+		_acabou = true;
+		DevolverAFauna();
+		GD.Print(_falhas.Count == 0 ? "[cena] ===== TUDO OK =====" : $"[cena] ===== {_falhas.Count} FALHA(S) =====");
+	}
+
+	private void ProvarEnrage(World mundo, Node2D corpo, int eu)
+	{
+		var vis = Vestir473(corpo);
+		var ssj = Catalogo.Def("ssj1")!;
+		int donos = vis.DonosDaPoseDeTeste;
+		ushort b = Catalogo.Rede(Catalogo.IdBase);
+		bool Grito() => vis.PoseDeTeste == "enrage";
+		Transformacao Cena(FormaDef d, DegrauDeCena grau)
+		{
+			var c = Transformacao.Rodar(corpo.GetParent(), corpo, d, Cinematicas.NoDegrau(d, grau)!, souEu: false);
+			c.SetProcess(false);
+			return c;
+		}
+		static void Avancar(Transformacao c, double falta)
+		{
+			double alvo = c.CenaDeTeste.SegundosAteAVirada - falta;
+			while (c.Rodando && c.TempoDeTeste + .00001 < alvo) c._Process(Math.Min(.1, alvo - c.TempoDeTeste));
+		}
+		bool todos = true;
+		int formas = 0;
+		foreach (var d in Catalogo.Todas)
+		{
+			bool raiva = Catalogo.NasceDaRaiva(d);
+			if (raiva) formas++;
+			foreach (var grau in new[]{ DegrauDeCena.Estreia, DegrauDeCena.Curta })
+			{
+				var cena = Cinematicas.NoDegrau(d, grau);
+				if (cena == null) { todos &= !raiva; continue; }
+				double t = Transformacao.ViradaDeRaiva(d, cena);
+				todos &= raiva ? t > 0 && t == cena.SegundosAteAVirada && t <= cena.SegundosPreso : t == 0;
+				if (raiva) Nota($"R473 {d.Id} {grau} virada={t} preso={cena.SegundosPreso}");
+			}
+		}
+		Conferir(todos && formas == 12, "R473.1 catalogo de estreias e repeticoes");
+		var cheia = Cena(ssj, DegrauDeCena.Estreia);
+		Avancar(cheia, 2.05);
+		bool quieto = !Grito();
+		Avancar(cheia, 1.99);
+		bool roupa = vis.CamadasDeTeste().Any(x => x.Nome == "roupa0" && x.Sprite.Visible && x.Sprite.Animation == "enrage");
+		bool pose = Grito() && !vis.CamadasDeTeste().Any(x => x.Nome == "olho" && x.Sprite.Visible);
+		Avancar(cheia, .01);
+		bool ateFim = Grito();
+		Avancar(cheia, -.05);
+		Conferir(quieto && pose && roupa && ateFim && !Grito() && vis.DonosDaPoseDeTeste == donos, "R473.2 estreia e traje");
+		cheia.Free();
+		var curta = Cena(ssj, Cinematicas.Degrau(ssj, false, 49.9));
+		Avancar(curta, 2.01);
+		quieto = !Grito();
+		Avancar(curta, .25);
+		pose = Grito();
+		Avancar(curta, -.05);
+		Conferir(quieto && pose && !Grito(), "R473.3 repeticao curta");
+		curta.Free();
+		var cortada = Cena(ssj, DegrauDeCena.Curta);
+		Avancar(cortada, 1.0);
+		pose = Grito();
+		cortada.AcabarSeViraDepois(null, 0);
+		Conferir(pose && !Grito() && !cortada.Rodando && vis.DonosDaPoseDeTeste == donos, "R473.4 cena interrompida");
+		var besta = Catalogo.Def("beast")!;
+		var uma = Cena(besta, DegrauDeCena.Curta);
+		var outra = Cena(besta, DegrauDeCena.Curta);
+		uma.Free();
+		pose = Grito();
+		outra.Free();
+		Conferir(pose && !Grito() && vis.DonosDaPoseDeTeste == donos, "R473.5 duas trancas");
+		var normal = Cena(Catalogo.Def("ssj3")!, DegrauDeCena.Curta);
+		Avancar(normal, 1);
+		Conferir(!Grito(), "R473.6 SSJ3 nao nasce da raiva");
+		normal.Free();
+		var imediato = Cinematicas.Degrau(ssj, false, 50);
+		mundo.AoMudarForma(eu, b, ssj.IdRede, imediato);
+		Conferir(imediato == DegrauDeCena.Nenhuma && !Grito() && !vis.PoseTravadaDeTeste, "R473.7 instante sem grito");
+		Veredito473();
+	}
+
+	private void FilmarEnrage()
+	{
+		if (Mundo is not { } mundo || Corpo is not { } corpo || C is not { } cli) return;
+		ushort b = Catalogo.Rede(Catalogo.IdBase), forma = Catalogo.Rede("ssj1");
+		if (_estado == 1)
+		{
+			_estado = 4;
+			_fotos473 = 0;
+			_viuPose473 = _viuVirada473 = false;
+			Vestir473(corpo);
+			mundo.AoMudarForma(cli.LocalId, b, forma, _trecho473 == 0 ? DegrauDeCena.Estreia : DegrauDeCena.Curta);
+			_cena = corpo.GetParent().GetChildren().OfType<Transformacao>().LastOrDefault(c => c.Rodando && c.AlvoDaCena == corpo);
+			return;
+		}
+		if (_cena == null || !IsInstanceValid(_cena) || !_cena.Rodando)
+		{
+			Conferir(_viuPose473 && _viuVirada473 && _foto473[_trecho473] && _fotos473 >= 30, "R473.8 gravacao " + _trecho473);
+			mundo.AoMudarForma(cli.LocalId, forma, b, DegrauDeCena.Nenhuma);
+			if (++_trecho473 == 2) { Nota("R473.9 dois trechos encerrados"); Veredito473(); return; }
+			Decalques.Instancia?.Limpar();
+			_estado = 1;
+			_t = 0;
+			_espera = 2;
+			return;
+		}
+		double relativo = _cena.TempoDeTeste - _cena.CenaDeTeste.SegundosAteAVirada;
+		if (relativo < -4.5 || relativo > 2.6) return;
+		ulong agora = Time.GetTicksMsec();
+		if (agora < _ultimo473 + 16) return;
+		_ultimo473 = agora;
+		string pose = corpo.GetNode<CharacterVisual>("Visual").PoseDeTeste;
+		_viuPose473 |= relativo < 0 && pose == "enrage";
+		_viuVirada473 |= relativo >= 0 && pose != "enrage";
+		using var quadro = GetViewport().GetTexture().GetImage();
+		string arquivo = $"user://grito473-{_trecho473}-{(int)Math.Round(5000 + relativo * 1000):D5}-{agora:D12}.jpg";
+		if (quadro.SaveJpg(arquivo, .98f) == Error.Ok) _fotos473++;
+		if (pose == "enrage" && relativo > -1.25 && relativo < -1.1 && !_foto473[_trecho473])
+			_foto473[_trecho473] = quadro.SavePng($"user://enrage473-{_trecho473}.png") == Error.Ok;
+	}
+
+	private readonly bool[] _foto473 = new bool[2];
 }

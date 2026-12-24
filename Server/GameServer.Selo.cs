@@ -175,7 +175,12 @@ public sealed partial class GameServer
 	/// </summary>
 	private void SeloNoLogin(ServerPlayer pl)
 	{
-		if (!pl.Selo.Preso) return;
+		if (!pl.Selo.Preso)
+		{
+			// (2026-12-24, o pedido 483) NO SELO SEM ESTAR SELADO: era onde acordava pra sempre quem ficou la no lugar do preso (ver `ForaDaPrisao`)
+			if (EhOSelo(pl.Zone)) MandarProBerco(pl);
+			return;
+		}
 
 		// `if(Planet!="Sealed") GotoPlanet("Sealed")` (`:63-64`): entrou selado, volta pro selo.
 		if (!EhOSelo(pl.Zone)) MoveToZone(pl.Id, ZonaDosSelados, PosDoSelo);
@@ -226,7 +231,8 @@ public sealed partial class GameServer
 
 			// `if(Planet!="Sealed") GotoPlanet("Sealed")` (`:63-64`) -- saiu do bolso por qualquer
 			// via (admin, morte, passagem), volta. E o que impede o selo de virar decoracao.
-			if (!EhOSelo(pl.Zone)) MoveToZone(pl.Id, ZonaDosSelados, PosDoSelo);
+			// (2026-12-24, o pedido 483) O hospede do Neo Tuffle volta quando a posse acabar: puxado agora, o Tuffle o traria de novo a cada tique.
+			if (!EhOSelo(pl.Zone) && !HospedeEscondido(pl)) MoveToZone(pl.Id, ZonaDosSelados, PosDoSelo);
 
 			bool poteVivo = pl.Selo.PoteId != 0 && _noChao.Any(o => o.Id == pl.Selo.PoteId);
 			switch (pl.Selo.Passo(pl.Ficha.expressedBP, poteVivo))
@@ -368,7 +374,7 @@ public sealed partial class GameServer
 			}
 			Selar(alvo, 0, 1, f.PoteId);
 			foreach (ServerPlayer o in ZoneList(f.Zona.Hash))
-				Avisar(o, $"{alvo.Name} foi selado pelo Mafuba!");
+				Avisar(o, $"{alvo.NomeVisto} foi selado pelo Mafuba!");
 
 			// `icon_state = "Closed"` (`:120`): o pote fecha. O cliente redesenha pelo pacote de obras.
 			if (_noChao.FirstOrDefault(x => x.Id == f.PoteId) is { } pote) MandarObras(pote.Zona);
@@ -422,7 +428,7 @@ public sealed partial class GameServer
 			foreach (ServerPlayer alvo in ZoneList(p.Zona.Hash).ToList())
 			{
 				// (2026-10-27, o pedido 132) ...e o NPC de saga a fenda nao suga: ele nao sai do planeta da saga (`EhDeSaga`)
-				if (alvo.Selo.Preso || alvo.Ficha.dead || EhDeSaga(alvo)) continue;
+				if (alvo.Selo.Preso || alvo.Ficha.dead || EhDeSaga(alvo) || HospedeEscondido(alvo)) continue;   // (483) nem o hospede do Neo Tuffle
 
 				float dist = Vec2.Distance(alvo.Pos, p.Pos);
 
@@ -430,7 +436,7 @@ public sealed partial class GameServer
 				if (dist <= ZoneCollision.TileSize / 2f)
 				{
 					foreach (ServerPlayer o in ZoneList(p.Zona.Hash))
-						Avisar(o, $"{alvo.Name} é sugado pra dentro da Dead Zone!");
+						Avisar(o, $"{alvo.NomeVisto} é sugado pra dentro da Dead Zone!");
 					Selar(alvo, p.BpDeQuemAbriu, 0, 0);
 					continue;
 				}

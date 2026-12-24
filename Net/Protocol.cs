@@ -214,6 +214,9 @@ public static class Protocol
         /// servidor julga, com a folga de latencia da regra. Nao ha "acertei" neste pacote.
         /// </summary>
         RespiracaoTecla = 28,
+
+        /// <summary>(2026-12-20, o pedido 476) G liga ou desliga o visor. Bool ligado, uint geracao. So o servidor decide os alvos.</summary>
+        VisorScouter = 29,
     }
 
     /// <summary>As duas acoes do <see cref="C2S.Bloco"/>.</summary>
@@ -393,6 +396,9 @@ public static class Protocol
         /// ===================================================================================================
         /// </summary>
         Canalizando = 7,
+
+        // (Ensaio 480) Nos tres bits de pose viaja como Normal. O bit da guarda fica na ocupacao estendida.
+        Bloqueando = 8,
     }
 
     /// <summary>
@@ -563,6 +569,31 @@ public static class Protocol
 
     /// <summary>Os golpes de melee. O `tipo` da conta de dano/cadencia sai daqui.</summary>
     public enum Golpe : byte { Leve = 0, Pesado = 1 }
+
+    /// <summary>
+    /// (2026-12-22, o pedido 481) SOCO E CHUTE SE REVEZAM AO ACASO, e todas as telas veem o mesmo golpe. O dono: *"soco e chute vao ficar
+    /// revesando de forma aleatoria no combate"*. O corpo novo tem quatro golpes desenhados (0 soco, 1 soco de esquerda, 2 chute, 3 chute de
+    /// esquerda) e nunca repete o que acabou de dar. Quem sorteia e quem golpeia: o jogador na tecla (vai nos bits 4 e 5 do `C2S.Action`), o
+    /// servidor pelos NPCs e pelas tecnicas. Dali o numero viaja no relato (<see cref="HitEvent.Golpe"/>) e ninguem sorteia de novo. A folha
+    /// antiga nao tem chute, e nela os quatro sao o mesmo soco. Quem perdeu um membro nao golpeia com ele (sem nenhum dos quatro, soca o ar).
+    /// </summary>
+    public static byte ProximoGolpe(int anterior, Jandirus.Core.Combat.MascaraDeFeridas.Membro faltam = default)
+    {
+        Span<byte> pode = stackalloc byte[4];
+        int n = 0;
+        bool Tem(int golpe) => (faltam & MembroDoGolpe(golpe)) == 0;
+        for (byte g = 0; g < 4; g++) if (g != anterior && Tem(g)) pode[n++] = g;
+        return n > 0 ? pode[Random.Shared.Next(n)] : (byte)(Tem(anterior) ? anterior : 0);
+    }
+
+    /// <summary>(2026-12-22, o pedido 481) O membro que da cada um dos quatro golpes.</summary>
+    public static Jandirus.Core.Combat.MascaraDeFeridas.Membro MembroDoGolpe(int golpe) => golpe switch
+    {
+        1 => Jandirus.Core.Combat.MascaraDeFeridas.Membro.BracoEsq,
+        2 => Jandirus.Core.Combat.MascaraDeFeridas.Membro.PernaDir,
+        3 => Jandirus.Core.Combat.MascaraDeFeridas.Membro.PernaEsq,
+        _ => Jandirus.Core.Combat.MascaraDeFeridas.Membro.BracoDir,
+    };
 
     /// <summary>Peso de cada golpe na conta: soma no dano e multiplica a espera.</summary>
     public static double PesoDoGolpe(Golpe g) => g == Golpe.Pesado ? 3 : 1;
@@ -872,7 +903,8 @@ public static class Protocol
         /// <summary>
         /// (2026-10-27) A LISTA DE QUEM ENFRENTAR NA MENTE (o pedido 124c): `bool abrir` (falso = a tela fecha: a luta comecou) + `ushort n`
         /// + por linha `byte tipo` (`Core.Npc.MenteOponentes.Tipo`) + `string id` (o do pedido) + `string nome` + `string raca` + `string
-        /// genero` + `bool temFoto` [+ a aparencia]. A foto vai pros habitantes, os chefes e os jogadores vistos desde a lista (a cara de
+        /// genero` + `byte foto` (0 = nenhuma, 2 = de corpo jovem, 3 = a folha nova do Freeza; os bits 2 e 3 sao o tamanho, o pedido 482)
+        /// [+ a aparencia]. A foto vai pros habitantes, os chefes e os jogadores vistos desde a lista (a cara de
         /// quando foram vistos); o reflexo e o jogador de ficha antiga o cliente ja guarda. Ver `GameServer.MenteLista.cs`.
         /// </summary>
         MenteOponentes = 185,
@@ -900,6 +932,9 @@ public static class Protocol
         /// Ver `GameServer.MandarMeuNome` e `GameClient.MeuNomeMudou`.
         /// </summary>
         MeuNome = 188,
+
+        // (2026-12-20, o pedido 467) So para o dono que pediu a paleta de um laboratorio. Id da obra e paleta Bio448.
+        CoresLab467 = 197,
 
         /// <summary>
         /// (2026-11-01, o pedido 213) OS CUSTOS DO OUTRO MUNDO DESTE SERVIDOR: `double volta` + `double multiplicador do Hakai` + `double passe`
@@ -933,6 +968,9 @@ public static class Protocol
         CenaDoDemon = 193,
         Mundo412 = 194,
         Vestes412 = 195,
+
+        /// <summary>(2026-12-19, o pedido 452) So ao procurado. Nivel (0 limpa) e, se houver, centro galactico da busca.</summary>
+        BuscaDaPatrulha = 196,
 
         /// <summary>
         /// O QUE DA PRA LEVAR DE QUEM ESTA NOCAUTEADO AO MEU ALCANCE -- a resposta do verbo `saquear` (item 9b do
@@ -1573,23 +1611,13 @@ public static class Protocol
         Refugio = 51,
 
         /// <summary>
-        /// OS SENTIDOS: quem eu SINTO (a skill Sense) ou quem o SCOUTER LE -- a lista da aba Sense/Scan
-        /// do menu P, o `ui_tab_sense`/`ui_tab_scan` do `HtmlUI.dm:360-419` calculado no servidor.
-        ///
-        /// ============================ POR QUE E UM PACOTE, E NAO O SNAPSHOT ============================
-        /// O snapshot leva posicao e pose de quem esta na zona -- e NADA de poder, de proposito (ver
-        /// <see cref="SheetState"/>: "BP alheio se descobre com scouter ou sentido de ki, nunca de graca").
-        /// Esta lista e exatamente essa descoberta: ela so existe pra quem tem a skill ou o aparelho, e o
-        /// que ela carrega passa pelo sigilo (`GameServer.Sigilo`) -- no modo Sense o BP absoluto vai como
-        /// NaN e so a RAZAO viaja; no modo Scan vai o numero, porque o scouter e a porta de leitura.
-        ///
-        /// PESSOAL E LENTO: sai a no maximo 1 Hz e so quando a lista MUDA (assinatura, como o
-        /// <see cref="Atributos"/>). Ver `GameServer.Sentidos.cs`.
-        /// ==============================================================================================
-        ///
-        /// Formato: `bool scan` + `byte n` + n x <see cref="PresencaState"/>.
+        /// (2026-12-20, o pedido 476) Aba Sense, mesmo de scouter equipado. O bit do antigo Scan vai sempre falso,
+        /// seguido pelo nivel da skill, a contagem em um byte e as presencas. So poder relativo, nunca o BP.
         /// </summary>
         Sentidos = 52,
+
+        /// <summary>(2026-12-20, o pedido 476) Visor ligado. Geracao, zona e leituras dos outros corpos. Ver PutVisorScouter.</summary>
+        VisorScouter = 198,
 
         /// <summary>
         /// O PISCAR DO INSTANT TRANSMISSION, pra zona inteira: <c>int corpo</c> + <c>float x</c> + <c>float y</c>.
@@ -1857,6 +1885,11 @@ public static class Protocol
         ErgueADeathBall = 6,
         /// <summary>(v0.3.2) A DEATH BALL CRESCEU UM ESTAGIO: so o som, `chargeincrease.ogg` (`DeathBall.dm:83`).</summary>
         CresceADeathBall = 7,
+        /// <summary>
+        /// (2026-12-23, o pedido 481) O GOLPE DESENHADO SEM RELATO: o vislumbre do embate de zanzoken e o soco no saco de pancada. Sem som. Sao
+        /// quatro valores, este mais o numero do golpe (0 a 3) -- ver <see cref="ProximoGolpe"/>.
+        /// </summary>
+        Golpe = 8,
     }
 
     /// <summary>O primeiro byte do <see cref="S2C.GodKi"/>: como esta o ki divino deste personagem.</summary>
@@ -2092,7 +2125,7 @@ public static class Protocol
     {
         Nenhum = 0,
         Sense = 1 << 0,      // aprendeu a skill: a aba "Sense" passa a existir
-        Scouter = 1 << 1,    // scouter LIGADO: a aba "Sense" vira "Scan" (leitura exata de BP)
+        Scouter = 1 << 1,    // scouter equipado. G controla o visor sem trocar a aba Sense.
         Nav = 1 << 2,        // nav system: a aba "Nav" e o minimapa do espaco
         Admin = 1 << 3,
     }
@@ -2172,6 +2205,9 @@ public static class Protocol
         public float Willpower, Stamina;
         public uint Poderes;
         public int Idade;
+
+        /// <summary>(2026-12-23, o pedido 482) O tamanho que vale agora nos atributos, e o escolhido na criacao. Ver `Core.Races.Tamanhos`.</summary>
+        public Tamanho Tamanho, TamanhoEscolhido;
 
         /// <summary>
         /// (2026-10-17) OS MESES VIVIDOS RUMO AO PROXIMO ANO, de 0 a 9 -- os decimos do `Age` do DM. (2026-12-02, o pedido 281) Cada um vale
@@ -2362,6 +2398,7 @@ public static class Protocol
             w.Put(Poderes);
             w.Put(Idade);
             w.Put(MesesDaIdade);
+            w.Put((byte)Tamanho); w.Put((byte)TamanhoEscolhido);
             w.Put(Raca ?? "");
             w.Put(Classe ?? "");
             w.Put(FormaAtual);
@@ -2400,6 +2437,7 @@ public static class Protocol
             Poderes = r.GetUInt(),
             Idade = r.GetInt(),
             MesesDaIdade = r.GetByte(),
+            Tamanho = (Tamanho)r.GetByte(), TamanhoEscolhido = (Tamanho)r.GetByte(),
             Raca = r.GetString(24),
             Classe = r.GetString(24),
             FormaAtual = r.GetUShort(),
@@ -2478,6 +2516,9 @@ public static class Protocol
     /// </summary>
     public const int MaxNomeNoFio = 96;
 
+    /// <summary>(2026-12-23, o pedido 482) O tamanho do corpo viaja nos bits 2 e 3 do byte da fusao do `S2C.PeerLook`; o tipo dela usa os dois de baixo.</summary>
+    public const int BitDoTamanhoNoLook = 2;
+
     /// <summary>
     /// DEFEITO INJETADO (bancada `--diagbalao`, "O NOME COMPRIDO NO FIO"): o servidor volta a escrever o nome sem o corte
     /// do <see cref="NomeNoFio"/>, e o nome acima do teto chega VAZIO. Falso em jogo, sempre.
@@ -2542,34 +2583,63 @@ public static class Protocol
     }
 
     // =====================================================================
-    // OS SENTIDOS -- uma presenca da aba Sense/Scan (ver S2C.Sentidos e GameServer.Sentidos.cs)
-    // =====================================================================
-    /// <summary>
-    /// UMA PRESENCA QUE EU SINTO (ou que o scouter le): uma linha da aba Sense/Scan, ja decidida pelo
-    /// servidor. Os campos que um modo nao tem viajam com a marca de AUSENCIA (NaN, 255, 65535, -1, "")
-    /// e nao com zero -- zero e um valor possivel, e a tela precisa saber "nao veio" pra nao desenhar.
-    /// </summary>
+    // (2026-12-20, o pedido 476) O visor do scouter e separado do Sense. A posicao em pixels tambem vale no espaco,
+    // onde os eixos podem ser negativos e o snapshot comum so traz os corpos dos setores proximos.
+    public readonly record struct LeituraScouter(int Corpo, Vec2 Pos, double Bp);
+
+    // 16 bytes por corpo. O BP ja vem arredondado. Cabe inteiro ate o teto de 100 milhoes e -1 significa "???".
+    public static void PutVisorScouter(this NetDataWriter w, uint geracao, ulong zona, IReadOnlyList<LeituraScouter> lista)
+    {
+        w.Put(geracao);
+        w.Put(zona);
+        w.Put(lista.Count);
+        foreach (LeituraScouter p in lista)
+        {
+            w.Put(p.Corpo);
+            w.PutVec(p.Pos);
+            w.Put(double.IsNaN(p.Bp) ? -1 : (int)p.Bp);
+        }
+    }
+
+    public static (uint Geracao, ulong Zona, List<LeituraScouter> Lista) GetVisorScouter(this NetDataReader r)
+    {
+        uint geracao = r.GetUInt();
+        ulong zona = r.GetULong();
+        int n = r.GetInt();
+        if (n < 0 || 16L * n != r.AvailableBytes) throw new System.IO.InvalidDataException("Tamanho incorreto da lista do visor.");
+        var lista = new List<LeituraScouter>(n);
+        for (int i = 0; i < n; i++)
+        {
+            int corpo = r.GetInt();
+            Vec2 pos = r.GetVec();
+            int bp = r.GetInt();
+            lista.Add(new LeituraScouter(corpo, pos, bp < 0 ? double.NaN : bp));
+        }
+        return (geracao, zona, lista);
+    }
+
+    /// <summary>Uma presenca na aba Sense. As marcas de ausencia no fio continuam as mesmas.</summary>
     public struct PresencaState
     {
         /// <summary>O nome -- so de quem eu CONHECO (contato do convivio). Vazio = "??? (assinatura)".</summary>
         public string Nome;
         /// <summary>A assinatura de quem eu NAO conheco (a que o `HtmlUI.dm:374` escreve entre parenteses); vazia quando o nome vai, ou quando o corpo nao tem identidade (NPC).</summary>
         public string Assinatura;
-        /// <summary>1 = perto (ate 15 tiles), 2 = neste mundo, 3 = na galaxia. No Scan e sempre 2 (a area inteira).</summary>
+        /// <summary>O primeiro nivel da skill capaz de sentir este corpo.</summary>
         public byte Alcance;
-        /// <summary>O poder em % do MEU (`expressedBP alheio / max(meu, 1)`, inteiro como o `round(x, 1)` do DM). NaN no Scan.</summary>
+        /// <summary>O poder em % do MEU (`expressedBP alheio / max(meu, 1)`, arredondado para inteiro).</summary>
         public float PoderRelativo;
-        /// <summary>O BP EXATO -- so no Scan. No Sense e SEMPRE NaN (`GameServer.SemLeitura`): o sigilo mora aqui.</summary>
+        /// <summary>Reservado. No Sense o poder absoluto vai sempre como NaN.</summary>
         public double Bp;
         /// <summary>A distancia em tiles, o `get_dist` do DM. <see cref="DistanciaDesconhecida"/> na galaxia.</summary>
         public ushort Distancia;
         /// <summary>O rumo em oito pontos, o `sense_dir_word` do DM -- indice em <see cref="NomesDosRumos"/> (0 = "?").</summary>
         public byte Rumo;
-        /// <summary>A celula (tile) -- so no Scan (`([E.x],[E.y])`). -1 quando nao vem.</summary>
+        /// <summary>Coordenadas reservadas. No Sense vao como -1.</summary>
         public short X, Y;
         /// <summary>Onde esta -- so na galaxia (o `z[D.z]` do DM virou o nome do lugar). Vazia nas outras.</summary>
         public string Zona;
-        /// <summary>E um chefe NPC (o `isBoss` do DM, que e o unico NPC que o scouter le).</summary>
+        /// <summary>E um chefe NPC.</summary>
         public bool Chefe;
 
         /// <summary>
@@ -2604,10 +2674,10 @@ public static class Protocol
     /// <summary>A marca de "distancia nao informada" em <see cref="PresencaState.Distancia"/> (a galaxia so diz o lugar).</summary>
     public const ushort DistanciaDesconhecida = ushort.MaxValue;
 
-    /// <param name="nivel">(2026-10-18) o NIVEL DO SENSE de quem le (`SenseEmNiveis`; 0 no modo Scan) -- a aba diz o alcance que ele tem.</param>
-    public static void PutSentidos(this NetDataWriter w, bool scan, byte nivel, IReadOnlyList<PresencaState> lista)
+    /// <param name="nivel">(2026-10-18) o NIVEL DO SENSE de quem le (`SenseEmNiveis`) -- a aba diz o alcance que ele tem.</param>
+    public static void PutSentidos(this NetDataWriter w, byte nivel, IReadOnlyList<PresencaState> lista)
     {
-        w.Put(scan);
+        w.Put(false);   // bit reservado do antigo Scan
         w.Put(nivel);
         w.Put((byte)Math.Min(lista.Count, 255));
         for (int i = 0; i < lista.Count && i < 255; i++) lista[i].Write(w);
@@ -2640,6 +2710,9 @@ public static class Protocol
         /// quem conhece o combo), pra os dois lados ouvirem o MESMO impacto.
         /// </summary>
         public byte Nivel;
+
+        /// <summary>(2026-12-22, o pedido 481) Qual dos quatro golpes desenhados foi este. Ver <see cref="ProximoGolpe"/>.</summary>
+        public byte Golpe;
         public bool TemDano;
         public float Dano;
         public string Membro;
@@ -2726,7 +2799,7 @@ public static class Protocol
 
         public void Write(NetDataWriter w)
         {
-            w.Put(Atacante); w.Put(Alvo); w.Put(Desfecho); w.Put(Nivel);
+            w.Put(Atacante); w.Put(Alvo); w.Put(Desfecho); w.Put((byte)((Nivel & 15) | ((Golpe & 3) << 4)));
             if (Alvo != 0) w.PutVec(PosAtacante);   // ver `PosAtacante`
             w.Put(TemDano);
             if (TemDano) { w.Put(Dano); w.Put(Membro ?? ""); }
@@ -2743,6 +2816,8 @@ public static class Protocol
                 Atacante = r.GetInt(), Alvo = r.GetInt(), Desfecho = r.GetByte(),
                 Nivel = r.GetByte(), Membro = "",
             };
+            h.Golpe = (byte)((h.Nivel >> 4) & 3);
+            h.Nivel &= 15;
             if (h.Alvo != 0) h.PosAtacante = r.GetVec();
             h.TemDano = r.GetBool();
             if (h.TemDano) { h.Dano = r.GetFloat(); h.Membro = r.GetString(32); }
@@ -2837,6 +2912,156 @@ public static class Protocol
     // (2026-12-18, o pedido 448) Os dois bits baixos continuam sendo do Janemba. A constante muda a digital do protocolo.
     private const int DeslocamentoBio448 = 2;
 
+    // (2026-12-20, o pedido 466) O bit alto entra na digital da rede. As contagens antigas de zero a sete continuam validas.
+    private const byte ComTintasFrost466 = 0x80;
+    // (2026-12-22, o pedido 481) As familias do corpo novo (`PaletaCorpo481`), no bit ao lado. Sem escolha o pacote e o vistos.dat nao mudam.
+    private const byte ComCoresDoCorpo481 = 0x40;
+
+    private static byte MascaraCorpo481(Appearance a)
+    {
+        int bits = 0;
+        for (int casa = 1; casa < PaletaCorpo481.Casas; casa++)
+            if (a.CorDoCorpo481(casa).HasValue) bits |= 1 << casa;
+        return (byte)bits;
+    }
+
+    private static void PutCoresDoCorpo481(NetDataWriter w, Appearance a, byte presentes)
+    {
+        w.Put(presentes);
+        for (int casa = 1; casa < PaletaCorpo481.Casas; casa++)
+            if ((presentes & (1 << casa)) != 0 && a.CorDoCorpo481(casa) is { } cor) { w.Put(cor.R); w.Put(cor.G); w.Put(cor.B); }
+    }
+
+    private static bool GetCoresDoCorpo481(NetDataReader r, Appearance a)
+    {
+        if (r.AvailableBytes < 1) return false;
+        int presentes = r.GetByte();
+        // a casa 0 e a pele, que viaja no campo dela
+        if (presentes == 0 || (presentes & 1) != 0 || r.AvailableBytes < 3 * System.Numerics.BitOperations.PopCount((uint)presentes)) return false;
+        for (int casa = 1; casa < PaletaCorpo481.Casas; casa++)
+            if ((presentes & (1 << casa)) != 0) a.PintarCorpo481(casa, new Rgb(r.GetByte(), r.GetByte(), r.GetByte()));
+        return true;
+    }
+
+    /// <summary>
+    /// (2026-12-22, o pedido 481) O verbo das cores do corpo: a folha que o painel viu e as oito casas, "-" onde fica a cor original. No maximo
+    /// 3 + 8 * 7 letras.
+    /// </summary>
+    public static string CoresDoCorpo481(Appearance a, PaletaCorpo481.Folha481 folha) =>
+        folha.Id + "|" + string.Join(',', Enumerable.Range(0, PaletaCorpo481.Casas)
+            .Select(c => folha.Pinta(c) && a.CorDoCorpo481(c) is { } cor ? $"{cor.R:X2}{cor.G:X2}{cor.B:X2}" : "-"));
+
+    /// <summary>As oito cores do verbo, ou nulo quando ele nao e desta folha, pede familia que ela nao tem ou veio torto.</summary>
+    public static Rgb?[]? LerCoresDoCorpo481(string arg, PaletaCorpo481.Folha481 folha)
+    {
+        string prefixo = folha.Id + "|";
+        if (arg.Length > MaxArgDeVerbo || !arg.StartsWith(prefixo, StringComparison.Ordinal)) return null;
+        string[] partes = arg[prefixo.Length..].Split(',');
+        if (partes.Length != PaletaCorpo481.Casas) return null;
+        var cores = new Rgb?[PaletaCorpo481.Casas];
+        for (int c = 0; c < partes.Length; c++)
+        {
+            if (partes[c] == "-") continue;
+            if (!folha.Pinta(c) || partes[c].Length != 6
+                || !int.TryParse(partes[c], System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture,
+                	out int rgb)) return null;
+            cores[c] = new Rgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        }
+        return cores;
+    }
+
+    private static byte MascaraFrost466(Appearance a, Span<byte> canais)
+    {
+        if (!a.TemTintasFrost466() || a.FormasDeFrost.Count is not (3 or 7)) return 0;
+        int presentes = 0;
+        for (int slot = 0; slot < a.FormasDeFrost.Count; slot++)
+        {
+            int bits = 0;
+            for (int c = 0; c < 8; c++)
+                if (a.CorFrost466(slot, c).HasValue) bits |= 1 << c;
+            canais[slot] = (byte)bits;
+            if (bits != 0) presentes |= 1 << slot;
+        }
+        return (byte)presentes;
+    }
+
+    private static void PutTintasFrost466(NetDataWriter w, Appearance a, byte presentes, ReadOnlySpan<byte> canais)
+    {
+        w.Put(presentes);
+        for (int slot = 0; presentes != 0; slot++, presentes >>= 1)
+        {
+            if ((presentes & 1) == 0) continue;
+            w.Put(canais[slot]);
+            for (int c = 0, bits = canais[slot]; bits != 0; c++, bits >>= 1)
+                if ((bits & 1) != 0 && a.CorFrost466(slot, c) is { } cor)
+                {
+                    w.Put(cor.R);
+                    w.Put(cor.G);
+                    w.Put(cor.B);
+                }
+        }
+    }
+
+    private static bool GetTintasFrost466(NetDataReader r, Appearance a, bool permiteLimpar)
+    {
+        int n = a.FormasDeFrost.Count;
+        if (n is not (3 or 7) || r.AvailableBytes < 1) return false;
+        int presentes = r.GetByte();
+        if (presentes == 0) return permiteLimpar;
+        if ((presentes >> n) != 0) return false;
+        for (int slot = 0; presentes != 0; slot++, presentes >>= 1)
+        {
+            if ((presentes & 1) == 0) continue;
+            if (r.AvailableBytes < 1) return false;
+            int bits = r.GetByte();
+            int canais = Jandirus.Core.Races.PaletaFrost466.Canais(a.FormasDeFrost[slot]);
+            if (bits == 0 || (bits >> canais) != 0) return false;
+            for (int c = 0; bits != 0; c++, bits >>= 1)
+            {
+                if ((bits & 1) == 0) continue;
+                if (r.AvailableBytes < 3) return false;
+                a.PintarFrost466(slot, c, new Rgb(r.GetByte(), r.GetByte(), r.GetByte()));
+            }
+        }
+        return true;
+    }
+
+    // (2026-12-20, o pedido 466) O verbo identifica o desenho de cada posicao para recusar uma previa desatualizada.
+    // (2026-12-20, o pedido 466) No maximo 1 + 7 + 1 + 7 + 56 * 3 = 184 bytes, ou 248 caracteres Base64.
+    public static string PaletaFrost466(Appearance a)
+    {
+        if (a.FormasDeFrost.Count is not (3 or 7)) return "";
+        var w = new NetDataWriter();
+        w.Put((byte)a.FormasDeFrost.Count);
+        foreach (string nome in a.FormasDeFrost)
+        {
+            int indice = Array.IndexOf(FormasDeFrost.Catalogo, nome);
+            if (indice < 0) return "";
+            w.Put((byte)indice);
+        }
+        Span<byte> canais = stackalloc byte[FormasDeFrost.Total];
+        byte presentes = MascaraFrost466(a, canais);
+        PutTintasFrost466(w, a, presentes, canais);
+        return Convert.ToBase64String(w.CopyData());
+    }
+
+    public static Appearance? LerPaletaFrost466(string arg, Appearance atual)
+    {
+        if (arg.Length == 0 || arg.Length > MaxArgDeVerbo) return null;
+        Span<byte> dados = stackalloc byte[MaxArgDeVerbo];
+        if (!Convert.TryFromBase64String(arg, dados, out int n) || n < 2 || Convert.ToBase64String(dados[..n]) != arg) return null;
+        int quantos = dados[0];
+        if (quantos is not (3 or 7) || quantos != atual.FormasDeFrost.Count || n < quantos + 2) return null;
+        for (int i = 0; i < quantos; i++)
+        {
+            int indice = dados[i + 1];
+            if (indice >= FormasDeFrost.Catalogo.Length || FormasDeFrost.Catalogo[indice] != atual.FormasDeFrost[i]) return null;
+        }
+        var r = new NetDataReader(dados[(quantos + 1)..n].ToArray());
+        var a = new Appearance { FormasDeFrost = [.. atual.FormasDeFrost] };
+        return GetTintasFrost466(r, a, true) && r.AvailableBytes == 0 ? a : null;
+    }
+
     private static void PutPaleta448(NetDataWriter w, Appearance a, bool soBio)
     {
         int presentes = soBio ? 0 : ((a.CorJanemba.HasValue ? PrimariaJanemba : 0) | (a.CorJanemba2.HasValue ? SecundariaJanemba : 0));
@@ -2920,6 +3145,83 @@ public static class Protocol
         return tem ? c : null;
     }
 
+    // (2026-12-20, o pedido 470) O bit alto so aparece com familias. Sem ele, o pacote fica igual,
+    // inclusive para os retratos que o cliente ja tem no disco. Um bit por familia, tres bytes por cor.
+    private const byte ComFamilias470 = 0x80;
+    public const int MaxIdDaPilha470 = 128;
+
+    private static void PutRoupa470(NetDataWriter w, IReadOnlyList<PecaDeRoupa> roupa)
+    {
+        int n = Math.Min(roupa.Count, Appearance.MaxRoupa);
+        bool pintada = false;
+        for (int i = 0; i < n; i++) pintada |= !string.IsNullOrEmpty(roupa[i].Cores470);
+        w.Put((byte)(n | (pintada ? ComFamilias470 : 0)));
+        for (int i = 0; i < n; i++)
+        {
+            PecaDeRoupa peca = roupa[i];
+            w.Put(peca.Caminho);
+            w.PutRgb(peca.Cor);
+            if (!pintada) continue;
+            byte canais = 0;
+            for (int j = 0; j < 8; j++)
+                if (peca.Cor470(j) != null) canais |= (byte)(1 << j);
+            w.Put(canais);
+            for (int j = 0; j < 8; j++)
+                if (peca.Cor470(j) is { } c)
+                {
+                    w.Put(c.R);
+                    w.Put(c.G);
+                    w.Put(c.B);
+                }
+        }
+    }
+
+    private static void GetRoupa470(NetDataReader r, List<PecaDeRoupa> roupa)
+    {
+        int cabecalho = r.GetByte();
+        bool pintada = (cabecalho & ComFamilias470) != 0;
+        int n = cabecalho & ~ComFamilias470;
+        if (n > Appearance.MaxRoupa) throw new System.IO.InvalidDataException();
+        for (int i = 0; i < n; i++)
+        {
+            // Ler toda a peca antes de descartar um caminho comprido demais. Ha mais dados depois dela.
+            string caminho = r.GetString(120);
+            var peca = new PecaDeRoupa(caminho, r.GetRgb());
+            int canais = pintada ? r.GetByte() : 0;
+            if (canais != 0)
+            {
+                if (peca.Cor != null || caminho.Length == 0 || canais >= 1 << PaletaRoupa470.Canais(caminho))
+                    throw new System.IO.InvalidDataException();
+                for (int j = 0; j < 8; j++)
+                    if ((canais & (1 << j)) != 0)
+                        peca = peca.Pintar470(j, new Rgb(r.GetByte(), r.GetByte(), r.GetByte()));
+            }
+            if (caminho.Length > 0) roupa.Add(peca);
+        }
+    }
+
+    // O pedido identifica a peca que o painel viu. A resposta de uma tela velha nao repinta outra roupa.
+    public static string Roupa470(int slot, PecaDeRoupa antes, PecaDeRoupa depois)
+    {
+        if ((uint)slot >= Appearance.MaxRoupa || antes.Caminho != depois.Caminho || depois.Cor != null || !depois.Valida470()) return "";
+        string original = antes.Cor is { } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : antes.Cores470;
+        return $"{slot}|{antes.Caminho}|{original}|{depois.Cores470}";
+    }
+
+    public static PecaDeRoupa? LerRoupa470(string arg, IReadOnlyList<PecaDeRoupa> roupa, out int slot)
+    {
+        slot = -1;
+        if (arg.Length < 4 || arg.Length > MaxArgDeVerbo || arg[1] != '|') return null;
+        int indice = arg[0] - '0';
+        if ((uint)indice >= (uint)roupa.Count || indice >= Appearance.MaxRoupa) return null;
+        PecaDeRoupa antes = roupa[indice];
+        if (PaletaRoupa470.Canais(antes.Caminho) == 0) return null;
+        var depois = new PecaDeRoupa(antes.Caminho, null, arg[(arg.LastIndexOf('|') + 1)..]);
+        if (arg != Roupa470(indice, antes, depois)) return null;
+        slot = indice;
+        return depois;
+    }
+
     /// <summary>
     /// A aparencia escolhida na criacao. Vai junto do JoinRequest porque no desenho do dono
     /// TODA a criacao acontece antes de conectar -- quando a conexao abre, o personagem ja
@@ -2933,19 +3235,18 @@ public static class Protocol
         w.Put(a.Cabelo);
         w.PutRgb(a.CorCabelo);
         w.PutRgb(a.CorOlho);
-        w.Put((byte)Math.Min(a.Roupa.Count, Appearance.MaxRoupa));
-        for (int i = 0; i < a.Roupa.Count && i < Appearance.MaxRoupa; i++)
-        {
-            // O CAMINHO E A COR, nesta ordem -- e a leitura tem que casar byte a byte.
-            w.Put(a.Roupa[i].Caminho);
-            w.PutRgb(a.Roupa[i].Cor);
-        }
+        PutRoupa470(w, a.Roupa);
 
         // OS CORPOS DAS FORMAS DO FROST DEMON, no fim do pacote. Vazio pra todas as outras racas,
         // e ai custa um byte -- o preco de nao ter um segundo pacote so pra uma raca.
-        w.Put((byte)Math.Min(a.FormasDeFrost.Count, Jandirus.Core.Races.FormasDeFrost.Total));
-        for (int i = 0; i < a.FormasDeFrost.Count && i < Jandirus.Core.Races.FormasDeFrost.Total; i++)
-            w.Put(a.FormasDeFrost[i]);
+        int quantos = Math.Min(a.FormasDeFrost.Count, FormasDeFrost.Total);
+        Span<byte> canais = stackalloc byte[FormasDeFrost.Total];
+        byte presentes = MascaraFrost466(a, canais);
+        byte doCorpo481 = MascaraCorpo481(a);
+        w.Put((byte)(quantos | (presentes == 0 ? 0 : ComTintasFrost466) | (doCorpo481 == 0 ? 0 : ComCoresDoCorpo481)));
+        for (int i = 0; i < quantos; i++) w.Put(a.FormasDeFrost[i]);
+        if (presentes != 0) PutTintasFrost466(w, a, presentes, canais);
+        if (doCorpo481 != 0) PutCoresDoCorpo481(w, a, doCorpo481);
 
         // A COR DA CHAMA DESTE CORPO, no fim de tudo. Quatro bytes (ver `PutRgb`), uma vez por
         // pessoa por zona -- o `PeerLook` nao repete.
@@ -2992,31 +3293,23 @@ public static class Protocol
             CorCabelo = r.GetRgb(),
             CorOlho = r.GetRgb(),
         };
-        // o teto vem do PROTOCOLO, nao do que o pacote afirma: um byte diz ate 255 pecas e
-        // ler 255 strings de um cliente forjado seria trabalho de graca pro servidor
-        int n = Math.Min((int)r.GetByte(), Appearance.MaxRoupa);
-        for (int i = 0; i < n; i++)
-        {
-            // A COR E LIDA SEMPRE, mesmo quando o caminho e descartado.
-            //
-            // O `GetString(max)` do LiteNetLib NAO trunca: acima do teto ele CONSOME os bytes e
-            // devolve string VAZIA. Pular a leitura da cor junto desalinharia o resto do pacote --
-            // e o `SlotList` manda tres aparencias em fila, entao um desalinho vira "meu
-            // personagem sumiu". Le-se o par inteiro; descarta-se depois.
-            string caminho = r.GetString(120);
-            Rgb? cor = r.GetRgb();
-            if (caminho.Length > 0) a.Roupa.Add(new PecaDeRoupa(caminho, cor));
-        }
+        GetRoupa470(r, a.Roupa);
 
         // MESMO TETO DO PROTOCOLO, pela mesma razao da roupa: o byte diz ate 255, e ler 255 nomes
         // de um cliente forjado seria trabalho de graca. O que passar do teto e ignorado, e quem
         // decide se o nome existe mesmo e `FormasDeFrost.Sanear`, no servidor.
-        int nf = Math.Min((int)r.GetByte(), Jandirus.Core.Races.FormasDeFrost.Total);
+        int byteDeFormas = r.GetByte();
+        int nf = byteDeFormas & ~(ComTintasFrost466 | ComCoresDoCorpo481);
+        bool pintado = (byteDeFormas & ComTintasFrost466) != 0;
+        if (nf > FormasDeFrost.Total) throw new System.IO.InvalidDataException();
         for (int i = 0; i < nf; i++)
         {
             string corpo = r.GetString(64);
+            if (pintado && Array.IndexOf(FormasDeFrost.Catalogo, corpo) < 0) throw new System.IO.InvalidDataException();
             if (corpo.Length > 0) a.FormasDeFrost.Add(corpo);
         }
+        if (pintado && !GetTintasFrost466(r, a, false)) throw new System.IO.InvalidDataException();
+        if ((byteDeFormas & ComCoresDoCorpo481) != 0 && !GetCoresDoCorpo481(r, a)) throw new System.IO.InvalidDataException();
 
         // A COR DA CHAMA, no fim de tudo -- na MESMA ordem do `PutAppearance`. Nulo aqui e legitimo
         // e nao e defeito: quem le DERIVA (ver `Appearance.CorAura`). No caminho de entrada
@@ -3051,12 +3344,7 @@ public static class Protocol
             w.Put((ushort)Math.Clamp(inv.Pilhas[i].Quantidade, 0, ushort.MaxValue));
         }
 
-        w.Put((byte)Math.Min(vestindo.Count, Appearance.MaxRoupa));
-        for (int i = 0; i < vestindo.Count && i < Appearance.MaxRoupa; i++)
-        {
-            w.Put(vestindo[i].Caminho);
-            w.PutRgb(vestindo[i].Cor);
-        }
+        PutRoupa470(w, vestindo);
 
         int ne = Math.Min(esferas?.Count ?? 0, Jandirus.Core.Magic.EsferaNaMochila.TetoNoPacote);
         w.Put((byte)ne);
@@ -3069,26 +3357,14 @@ public static class Protocol
         int n = Math.Min((int)r.GetByte(), Jandirus.Core.Items.Inventario.Slots);
         for (int i = 0; i < n; i++)
         {
-            // 64 E NAO 32: o LIVRO DE ENSINAMENTOS carrega os proprios dados NO ID
-            // (`Livro|Advanced Targeted Mastery|100`, 35 letras -- ver `LivroDeEnsinamentos`).
-            // `GetString(max)` do LiteNetLib devolve VAZIO quando o texto passa do limite -- ele
-            // consome os bytes do mesmo jeito, entao o pacote nao se desalinha: o livro
-            // simplesmente SUMIA da mochila do dono, sem erro em lugar nenhum.
-            string id = r.GetString(64);
+            // (2026-12-20, o pedido 470) A paleta faz parte do id e pode faze-lo passar de 64.
+            string id = r.GetString(MaxIdDaPilha470);
             int q = r.GetUShort();
             if (id.Length > 0 && q > 0) inv.Pilhas.Add(new Jandirus.Core.Items.Pilha(id, q));
         }
 
-        // AS PECAS VESTIDAS -- o mesmo teto e a mesma disciplina do `GetAppearance`: a cor e lida SEMPRE, mesmo
-        // com o caminho descartado, senao um caminho comprido demais desalinharia o que vem depois.
         vestindo.Clear();
-        int nv = Math.Min((int)r.GetByte(), Appearance.MaxRoupa);
-        for (int i = 0; i < nv; i++)
-        {
-            string caminho = r.GetString(120);
-            Rgb? cor = r.GetRgb();
-            if (caminho.Length > 0) vestindo.Add(new PecaDeRoupa(caminho, cor));
-        }
+        GetRoupa470(r, vestindo);
 
         // (2026-10-19) AS ESFERAS DO DRAGAO NA MAO entram na lista da tela DEPOIS dos itens, um slot cada -- alem dos 30, porque
         // nao ocupam espaco da mochila (ver `PutInventario`). Id que nao e de esfera nao entra.
@@ -3159,7 +3435,8 @@ public static class Protocol
     /// ================================================================================================
     /// </summary>
     public static void PorEstadoDeSkills(NetDataWriter w, SkillBook livro, IReadOnlyList<string> verbos,
-                                         IReadOnlyList<string> semReembolso)
+                                         IReadOnlyList<string> semReembolso,
+        Jandirus.Core.Combat.ArteDeKi kame = Jandirus.Core.Combat.ArteDeKi.Kamehameha1)
     {
         w.Put((ushort)livro.Destravadas.Count);
         foreach (string p in livro.Destravadas) w.Put(p);
@@ -3183,6 +3460,8 @@ public static class Protocol
 
         w.Put((ushort)Math.Min(semReembolso.Count, ushort.MaxValue));
         foreach (string p in semReembolso) w.Put(p);
+        // (2026-12-19, o pedido 453) Somente a variante visual que saiu para este personagem. A semente fica no servidor.
+        w.Put((ushort)kame);
     }
 
     /// <summary>
@@ -3193,11 +3472,14 @@ public static class Protocol
     /// <see cref="PorEstadoDeSkills"/> SOBE ESTE NUMERO, e a porta recusa o desencontrado ("mesma versao, builds
     /// diferentes"). 2 = a lista das que nao devolvem marco (2026-10-11).
     /// </summary>
-    public const int RevisaoDaCaudaDeSkills = 2;
+    public const int RevisaoDaCaudaDeSkills = 3;
 
     /// <summary>O espelho de <see cref="PorEstadoDeSkills"/> -- o cliente e a bancada leem por aqui.</summary>
     public static (List<string> Destravadas, List<EstadoDeArvore> Arvores, List<string> Verbos, List<string> SemReembolso)
-        LerEstadoDeSkills(NetDataReader r)
+        LerEstadoDeSkills(NetDataReader r) => LerEstadoDeSkills(r, out _);
+
+    public static (List<string> Destravadas, List<EstadoDeArvore> Arvores, List<string> Verbos, List<string> SemReembolso)
+        LerEstadoDeSkills(NetDataReader r, out Jandirus.Core.Combat.ArteDeKi kame)
     {
         int nd = r.GetUShort();
         var destravadas = new List<string>(nd);
@@ -3229,6 +3511,7 @@ public static class Protocol
         int ns = r.GetUShort();
         var semReembolso = new List<string>(ns);
         for (int i = 0; i < ns; i++) semReembolso.Add(r.GetString(96));
+        kame = (Jandirus.Core.Combat.ArteDeKi)r.GetUShort();
         return (destravadas, arvores, verbos, semReembolso);
     }
 }
@@ -3542,6 +3825,9 @@ public struct SlotInfo
     public string Nome, Raca, Classe, Genero;
     public int Idade;
     public double BP;
+    /// <summary>(2026-12-23, o pedido 482) O tamanho escolhido na criacao, e se ele ainda esta na hora de bebe: os dois pro retrato.</summary>
+    public Tamanho Tamanho;
+    public bool Bebe;
     public Appearance Visual;
 
     /// <summary>
@@ -3562,7 +3848,7 @@ public struct SlotInfo
         w.Put(Ocupado);
         if (!Ocupado) { w.Put(RacaSorteada ?? ""); w.Put(LinhagemSorteada ?? ""); w.Put(ClasseDoFrost ?? ""); return; }
         w.Put(Nome); w.Put(Raca); w.Put(Classe); w.Put(Genero);
-        w.Put(Idade); w.Put(BP);
+        w.Put(Idade); w.Put(BP); w.Put((byte)((int)Tamanho | (Bebe ? 4 : 0)));
         w.PutAppearance(Visual);
     }
 
@@ -3579,6 +3865,8 @@ public struct SlotInfo
         s.Nome = r.GetString(24); s.Raca = r.GetString(24);
         s.Classe = r.GetString(32); s.Genero = r.GetString(8);
         s.Idade = r.GetInt(); s.BP = r.GetDouble();
+        byte corpo = r.GetByte();
+        (s.Tamanho, s.Bebe) = ((Tamanho)(corpo & 3), (corpo & 4) != 0);
         s.Visual = r.GetAppearance();
         return s;
     }
@@ -3880,6 +4168,9 @@ public struct EntityState
     /// </summary>
     private const byte MascaraDaOcupacao = 0x0F;
 
+    // (Ensaio 480) Os valores da ocupacao cabem em sete bits. A guarda usa o oitavo apenas no byte estendido.
+    private const byte BitDaGuarda = 0x80;
+
     /// <summary>
     /// ESTE CORPO ESTA DE KAIO-KEN -- o primeiro dos 4 bits de cima do terceiro byte, que o comentario
     /// logo acima guardava pra "o proximo estado de mundo".
@@ -4053,6 +4344,7 @@ public struct EntityState
         // O TERCEIRO BYTE: o que este corpo esta FAZENDO. Ver `Ocupacao` -- ele e o unico do pacote
         // que nao e opcional porque nao sobrou bit nenhum pra servir de porta.
         byte ocupacao = (byte)Ocupacao;
+        if (Pose == Protocol.Pose.Bloqueando) ocupacao |= BitDaGuarda;
         bool estendida = ocupacao >= MascaraDaOcupacao;   // (2026-10-17) a porta: o valor de verdade vai no fim
         w.Put((byte)((estendida ? MascaraDaOcupacao : ocupacao) | (Kaioken ? BitKaioken : 0)
                    | (Reunindo ? BitReunindo : 0) | (CargaAlta ? BitCargaAlta : 0)
@@ -4096,7 +4388,17 @@ public struct EntityState
         if (e.Pose == Protocol.Pose.Canalizando) e.Canal = r.GetByte();
         if ((terceiro & BitLevado) != 0) e.LevadoPor = r.GetInt();
         // (2026-10-17) A PORTA DA OCUPACAO ESTENDIDA: com 15 nos 4 bits, o valor de verdade e o ultimo byte -- ver `MascaraDaOcupacao`.
-        e.Ocupacao = Jandirus.Core.World.CorpoOcupado.DeByte(ocupacao == MascaraDaOcupacao ? r.GetByte() : ocupacao);
+        if (ocupacao == MascaraDaOcupacao) ocupacao = r.GetByte();
+        if (e.Pose == Protocol.Pose.Normal && (ocupacao & BitDaGuarda) != 0)
+        {
+            byte original = (byte)(ocupacao & ~BitDaGuarda);
+            if ((byte)Jandirus.Core.World.CorpoOcupado.DeByte(original) == original)
+            {
+                e.Pose = Protocol.Pose.Bloqueando;
+                ocupacao = original;
+            }
+        }
+        e.Ocupacao = Jandirus.Core.World.CorpoOcupado.DeByte(ocupacao);
         return e;
     }
 }

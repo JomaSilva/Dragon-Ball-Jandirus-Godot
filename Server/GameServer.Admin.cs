@@ -642,7 +642,7 @@ public sealed partial class GameServer
 			case "admin_restaurar_planeta": AdminRestaurarPlaneta(pl, arg); break;
 
 			// ---------------------------------------------------------- informacao
-			case "admin_quem": VerboQuem(pl); break;
+			case "admin_quem": VerboQuem(pl, admin: true); break;
 			case "admin_fichas": AdminFichaDeTodos(pl); break;
 			case "admin_racas": AdminRacas(pl); break;
 			case "admin_ips": AdminIps(pl); break;
@@ -1722,7 +1722,7 @@ public sealed partial class GameServer
 		if (AlvoOuQuemUsa(adm, alvo) is not { } p) return;
 
 		Avisar(adm, $"-- {p.Name} --");
-		Avisar(adm, $"  conta '{p.Conta}' slot {p.Slot + 1} · {p.Race}/{p.Ficha.Class} · {p.Genero} · {p.Idade} anos"
+		Avisar(adm, $"  conta '{p.Conta}' slot {p.Slot + 1} · {p.Race}/{p.Ficha.Class} · {p.Genero} · {Jandirus.Core.Races.Envelhecimento.Anos(p.Idade)}"
 				  + (p.Linhagem.Length > 0 ? $" · {p.Linhagem}" : ""));
 		Avisar(adm, $"  BP {p.Ficha.BP:N0} (expresso {p.Ficha.expressedBP:N0})");
 		Avisar(adm, $"  vida {p.Ficha.HP:0}% · Ki {p.Ficha.Ki:N0}/{p.Ficha.MaxKi:N0}"

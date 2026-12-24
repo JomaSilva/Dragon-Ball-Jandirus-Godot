@@ -359,12 +359,12 @@ public partial class GameServer
 			// AVISA QUEM JA ESTAVA LA -- todos, e nao so o vizinho: com tres pessoas no bolso, contar
 			// so pra uma seria a mesma "linha nova em dois dos tres lugares" de sempre.
 			foreach (ServerPlayer o in ZoneList(mente.Hash))
-				if (o != pl && o.Peer != null) Avisar(o, $"outra consciencia adentra a sua mente... e {pl.Name}.");
+				if (o != pl && o.Peer != null && !HospedeEscondido(o)) Avisar(o, $"outra consciencia adentra a sua mente... e {pl.NomeVisto}.");
 
-			string deQuem = dono != null ? $"na mente de {dono.Name}" : "numa mente que nao e a sua";
+			string deQuem = dono != null ? $"na mente de {dono.NomeVisto}" : "numa mente que nao e a sua";
 			Avisar(pl, $"voce mergulha {deQuem}. Aqui nada e real -- ferimentos nao voltam com voce. "
 					 + "Pra acordar: a tecla de meditar de novo, ou o botao no alto da tela.");
-			GD.Print($"[server] {pl.Name} entrou {deQuem}");
+			GD.Print($"[server] {pl.Name} entrou {(dono != null ? $"na mente de {dono.Name}" : deQuem)}");
 			return;
 		}
 
@@ -447,13 +447,13 @@ public partial class GameServer
 		// viagem de proposito: `MoveToZone` ja tirou este corpo da lista da mente, entao o laco fala
 		// exatamente com quem sobrou.
 		foreach (ServerPlayer o in ZoneList(mente.Hash))
-			if (o.Peer != null) Avisar(o, $"a presenca de {pl.Name} se desfaz da sua mente...");
+			if (o.Peer != null && !HospedeEscondido(o)) Avisar(o, $"a presenca de {pl.NomeVisto} se desfaz da sua mente...");
 
 		// (2026-10-27, o pedido 124c) O DONO QUE FICOU SOZINHO volta a ter a lista: a chegada da visita tinha desfeito a luta dele, e sem isto
 		// ele so escolheria de novo saindo e mergulhando outra vez.
 		if (_players.GetValueOrDefault(DimensaoMental.Anfitriao(mente)) is { } anfitriao && anfitriao != pl
 			&& anfitriao.Zone.Hash == mente.Hash && !LutandoNaMente(anfitriao)
-			&& !ZoneList(mente.Hash).Any(o => o != anfitriao && EhPessoa(o)))
+			&& !ZoneList(mente.Hash).Any(o => o != anfitriao && EhPessoa(o) && !HospedeEscondido(o)))
 			MandarOponentesDaMente(anfitriao, abrir: true);
 	}
 
@@ -852,11 +852,11 @@ public partial class GameServer
 		//
 		// "OUTRA PESSOA" e `EhPessoa` e nao `Peer != null`: o que nao pode estar na mente e alguem com
 		// ficha propria -- e o corpo que a mente ergueu (reflexo ou lembranca) nao tem conta nenhuma,
-		// entao ele nunca se conta a si mesmo como visita.
+		// entao ele nunca se conta a si mesmo como visita. (2026-12-24, o pedido 483) Nem o hospede do Neo Tuffle, que anda escondido com ele.
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o != pl && EhPessoa(o))
+			if (o != pl && EhPessoa(o) && !HospedeEscondido(o))
 			{
-				Avisar(pl, $"{o.Name} esta na sua mente -- as lembrancas nao se erguem com visita.");
+				Avisar(pl, $"{o.NomeVisto} esta na sua mente -- as lembrancas nao se erguem com visita.");
 				return;
 			}
 

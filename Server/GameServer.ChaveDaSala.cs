@@ -111,7 +111,7 @@ public sealed partial class GameServer
 	/// <summary>O DESEJO DA CHAVE (o pedido 196): uma chave pra quem recebe o pedido -- de qualquer dragao, uma so.</summary>
 	private bool DesejoDaChaveDaSala(ServerPlayer quem, SetDeEsferas s)
 	{
-		AnunciarDesejo($"{quem.Name} recebe de {s.NomeDoDragao} uma Chave da Sala do Tempo!");
+		AnunciarDesejo($"{NomeNoDesejo(quem)} recebe de {s.NomeDoDragao} uma Chave da Sala do Tempo!");
 		DarAChaveDaSala(quem, "o dragão te dá uma Chave da Sala do Tempo -- e ela foi direto pra sua mochila.",
 						"o dragão te dá uma Chave da Sala do Tempo -- mas a sua mochila está cheia, e ela caiu aos seus pés.");
 		return true;
@@ -164,7 +164,7 @@ public sealed partial class GameServer
 			Avisar(pl, "o dragão não enxerga nenhuma Sala do Tempo nos mundos em volta. Nenhum pedido foi gasto.");
 			return false;
 		}
-		AnunciarDesejo($"{pl.Name} pergunta a {s.NomeDoDragao} onde fica a Sala do Tempo mais próxima.");
+		AnunciarDesejo($"{pl.NomeVisto} pergunta a {s.NomeDoDragao} onde fica a Sala do Tempo mais próxima.");
 		Avisar(pl, $"{s.NomeDoDragao}: a Sala do Tempo mais perto de você fica em {OndeFicaASala(pl, sala)}");
 		GD.Print($"[server] {pl.Name} pediu a sala mais proxima: {sala.Corpo.Nome} [{sala.Sx}:{sala.Sy}], {sala.Dilatacao:0.##} ano(s)/dia");
 		return true;
@@ -190,9 +190,9 @@ public sealed partial class GameServer
 			return false;
 		}
 		AnunciarInvocacaoDoSuper(pl);
-		AnunciarSupers($"{alvo.Name} pede ao SUPER SHENLONG que revele uma Sala do Tempo!");
+		AnunciarSupers($"{alvo.NomeVisto} pede ao SUPER SHENLONG que revele uma Sala do Tempo!");
 		Avisar(alvo, $"SUPER SHENLONG: a Sala do Tempo de {SalaDePlaneta.TextoDaDilatacao(anos)} mais perto de você fica em {OndeFicaASala(alvo, sala)}");
-		if (alvo != pl) Avisar(pl, $"a resposta foi para {alvo.Name} -- você apenas pronunciou.");
+		if (alvo != pl) Avisar(pl, $"a resposta foi para {alvo.NomeVisto} -- você apenas pronunciou.");
 		GD.Print($"[server] {alvo.Name} pediu ao Super a sala de {anos:0.##} ano(s)/dia: {sala.Corpo.Nome} [{sala.Sx}:{sala.Sy}]");
 		return true;
 	}

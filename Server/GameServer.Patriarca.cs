@@ -87,7 +87,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		AvisarPertoG3(guru, RaioDaVista, $"{guru.Name} põe a mão sobre a cabeça de {pl.Name}...");
+		AvisarPertoG3(guru, RaioDaVista, $"{guru.Name} põe a mão sobre a cabeça de {pl.NomeVisto}...");
 		Avisar(pl, $"{guru.Name}: \"Desperte... AGORA!\" Uma torrente de poder oculto explode de dentro de você!");
 		if (!pl.Ficha.ReceberGuru417()) return;
 		Avisar(pl, "Bênção do Grande Patriarca! +20% de velocidade de carga e +10% de regeneração de Ki, ganho de BP e domínio da gravidade.");

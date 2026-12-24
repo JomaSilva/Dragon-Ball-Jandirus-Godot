@@ -94,7 +94,7 @@ public partial class GameServer
 	/// nao foi chamado e a area nao tem estado nenhum. Se quem carrega cai, **nada aconteceu com o
 	/// planeta**. Por isso mora aqui, no ator, e nao no registro de mortos.
 	/// </summary>
-	private readonly Dictionary<int, (double Faltam, ZoneKey Zona, double Bp)> _cargaDoPlanetDestroy = [];
+	private readonly Dictionary<int, (double Faltam, ZoneKey Zona, double Bp, Jandirus.Core.Stats.Fighter Corpo, string Nome)> _cargaDoPlanetDestroy = [];
 
 	// =====================================================================
 	// AS SONDAS DA AGONIA -- os cinco pontos onde a bancada consegue INJETAR um defeito
@@ -375,7 +375,7 @@ public partial class GameServer
 		private readonly GameServer _s;
 		private readonly List<EstadoDaMorte> _foto;
 		private readonly Dictionary<string, double> _tremores;
-		private readonly Dictionary<int, (double Faltam, ZoneKey Zona, double Bp)> _cargas;
+		private readonly Dictionary<int, (double Faltam, ZoneKey Zona, double Bp, Jandirus.Core.Stats.Fighter Corpo, string Nome)> _cargas;
 
 		/// <summary>
 		/// AS FERIDAS DE MUNDO TAMBEM ENTRAM NO PALCO. Elas nao vao pro disco, entao a pasta do dono
@@ -424,7 +424,7 @@ public partial class GameServer
 			// morrendo (`e ??= new`). Guardar a referencia devolveria o objeto que a bancada estragou.
 			_foto = [.. s._mortos.Todos.Select(Copiar)];
 			_tremores = new Dictionary<string, double>(s._proximoTremor);
-			_cargas = new Dictionary<int, (double, ZoneKey, double)>(s._cargaDoPlanetDestroy);
+			_cargas = new(s._cargaDoPlanetDestroy);
 			_feridas = s._feridasDeMundo.ToDictionary(
 				kv => kv.Key,
 				kv => new FeridaDeMundo
@@ -458,7 +458,7 @@ public partial class GameServer
 			_s._proximoTremor.Clear();
 			foreach ((string k, double v) in _tremores) _s._proximoTremor[k] = v;
 			_s._cargaDoPlanetDestroy.Clear();
-			foreach ((int k, (double, ZoneKey, double) v) in _cargas) _s._cargaDoPlanetDestroy[k] = v;
+			foreach (var par in _cargas) _s._cargaDoPlanetDestroy[par.Key] = par.Value;
 			_s._feridasDeMundo.Clear();
 			foreach ((string k, FeridaDeMundo v) in _feridas) _s._feridasDeMundo[k] = v;
 
@@ -477,7 +477,7 @@ public partial class GameServer
 		private static EstadoDaMorte Copiar(EstadoDaMorte e) => new()
 		{
 			Chave = e.Chave, Nome = e.Nome, Fase = e.Fase, Estagio = e.Estagio,
-			Faltam = e.Faltam, BpDoAlgoz = e.BpDoAlgoz, IdDoAlgoz = e.IdDoAlgoz, Motivo = e.Motivo,
+			Faltam = e.Faltam, BpDoAlgoz = e.BpDoAlgoz, IdDoAlgoz = e.IdDoAlgoz, NomeDoAlgoz = e.NomeDoAlgoz, Motivo = e.Motivo,
 		};
 	}
 
@@ -891,6 +891,7 @@ public partial class GameServer
 			Faltam = MortePlanetaria.SegundosDoEstagio[0],
 			BpDoAlgoz = bpDoAlgoz,
 			IdDoAlgoz = idDoAlgoz,
+			NomeDoAlgoz = _players.GetValueOrDefault(idDoAlgoz)?.NomeVisto ?? "",
 			Motivo = motivo,
 		});
 		SalvarPlanetasMortos();
@@ -1016,7 +1017,7 @@ public partial class GameServer
 	/// que o `isBeingDestroyed = 1` do original quer dizer.
 	/// ==============================================================
 	/// </summary>
-	public bool ComecarDestruicao(ZoneKey zona, double bpDoAlgoz, string motivo, int idDoAlgoz = 0)
+	public bool ComecarDestruicao(ZoneKey zona, double bpDoAlgoz, string motivo, int idDoAlgoz = 0, string nomeDoAlgoz = "")
 	{
 		if (ChaveDePlaneta.Da(zona) is not { } chave)
 		{
@@ -1032,6 +1033,9 @@ public partial class GameServer
 		e.Estagio = MortePlanetaria.UltimoEstagio + 1;   // o `planet_death_stage = 4` do `:78`
 		e.Faltam = Agonia.SegundosDeExplosao;
 		e.BpDoAlgoz = bpDoAlgoz;
+		// (2026-12-24, o pedido 484) ...e o nome com que ele comecou: a carga do Planet Destroy o traz, e o pavio lento volta aqui minutos depois, com o mesmo id
+		if (nomeDoAlgoz.Length > 0) e.NomeDoAlgoz = nomeDoAlgoz;
+		else if (e.NomeDoAlgoz.Length == 0 || e.IdDoAlgoz != idDoAlgoz) e.NomeDoAlgoz = _players.GetValueOrDefault(idDoAlgoz)?.NomeVisto ?? "";
 		e.IdDoAlgoz = idDoAlgoz;
 		e.Motivo = motivo;
 		_mortos.Por(e);
@@ -1111,7 +1115,7 @@ public partial class GameServer
 			algoz.Ficha.planetasDestruidos++;
 			Persistir(algoz);
 			// (2026-10-31, o pedido 198) ...e na ficha da Patrulha Galactica: destruir um planeta e o crime que mais pesa.
-			CrimeDePlaneta(algoz, zona.Name);
+			CrimeDePlaneta(algoz, zona, e.NomeDoAlgoz);
 		}
 
 		// ============================ A FURIA DO MUNDO, MEDIDA UMA VEZ ============================
@@ -1235,7 +1239,7 @@ public partial class GameServer
 		AnunciarNoMundo($"{NomeDoMundo(zona)} NÃO EXISTE MAIS.");
 		// (2026-10-31, o pedido 198) O JORNAL GALACTICO conta o planeta destruido, e por quem -- ver `GameServer.JornalGalactico.cs`.
 		Noticiar(TipoDeNoticia.PlanetaDestruido, algoz != null
-			? $"o planeta {NomeDoMundo(zona)} foi destruído por {algoz.Name}."
+			? $"o planeta {NomeDoMundo(zona)} foi destruído por {(e.NomeDoAlgoz.Length > 0 ? e.NomeDoAlgoz : algoz.NomeVisto)}."
 			: $"o planeta {NomeDoMundo(zona)} foi destruído.");
 
 		// ============================ E AS ESFERAS DO DRAGAO DAQUI VAO JUNTO ============================
@@ -1732,7 +1736,7 @@ public partial class GameServer
 
 		foreach (int id in _cargaDoPlanetDestroy.Keys.ToList())
 		{
-			(double faltam, ZoneKey zona, double bp) = _cargaDoPlanetDestroy[id];
+			(double faltam, ZoneKey zona, double bp, Jandirus.Core.Stats.Fighter corpo, string nome) = _cargaDoPlanetDestroy[id];
 
 			if (!_players.TryGetValue(id, out ServerPlayer? pl))
 			{
@@ -1740,17 +1744,19 @@ public partial class GameServer
 				continue;
 			}
 
-			if (pl.Ficha.KO || pl.Ficha.dead || !pl.Zone.Equals(zona))
+			// (2026-12-24, o pedido 484) ...e quem carregava num corpo TOMADO e caiu ja saiu dele, de pe, antes deste tique (`TickDasPosses`): a energia era
+			// daquele corpo. Sem esta conta o nocaute que a frase da carga pede nao parava nada, e o planeta explodia.
+			if (pl.Ficha.KO || pl.Ficha.dead || !pl.Zone.Equals(zona) || pl.Ficha != corpo)
 			{
 				_cargaDoPlanetDestroy.Remove(id);
 				MandarEfeito(pl, "carga_final", 0);
 				Avisar(pl, "a energia que você juntava se desfaz.");
-				AnunciarNoPlaneta(zona, $"A energia que {pl.Name} juntava sobre {zona.Name} SE DESFEZ!");
+				AnunciarNoPlaneta(zona, $"A energia que {nome} juntava sobre {zona.Name} SE DESFEZ!");
 				continue;
 			}
 
 			faltam -= dt;
-			if (faltam > 0) { _cargaDoPlanetDestroy[id] = (faltam, zona, bp); continue; }
+			if (faltam > 0) { _cargaDoPlanetDestroy[id] = (faltam, zona, bp, corpo, nome); continue; }
 
 			_cargaDoPlanetDestroy.Remove(id);
 			MandarEfeito(pl, "carga_final", 0);
@@ -1768,7 +1774,7 @@ public partial class GameServer
 			// segundos de outra pessoa. O Ki nao volta (ele saiu no `:338` do original, como no DM),
 			// mas o jogador pelo menos fica sabendo o que aconteceu com ele.
 			// ======================================================================================================
-			if (!ComecarDestruicao(zona, bp, $"Planet Destroy de {pl.Name}", pl.Id))
+			if (!ComecarDestruicao(zona, bp, $"Planet Destroy de {pl.Name}", pl.Id, nome))
 			{
 				Avisar(pl, $"você solta tudo o que juntou e não acontece nada: {zona.Name} já estava "
 						 + "condenado por outra mão.");
@@ -1857,11 +1863,11 @@ public partial class GameServer
 		pl.Ficha.Ki -= kiDaDestruicao;
 
 		// 6. `var/mexpressedBP = usr.expressedBP` (`:342`) -- fixado AQUI, antes da carga.
-		_cargaDoPlanetDestroy[pl.Id] = (MortePlanetaria.SegundosDeCarga, zona, pl.Ficha.expressedBP);
+		_cargaDoPlanetDestroy[pl.Id] = (MortePlanetaria.SegundosDeCarga, zona, pl.Ficha.expressedBP, pl.Ficha, pl.NomeVisto);
 		MandarEfeito(pl, "carga_final", -1);
 
 		Avisar(pl, $"você começa a concentrar tudo o que tem sobre {zona.Name}. Trinta segundos.");
-		AnunciarNoPlaneta(zona, $"*{pl.Name} está concentrando energia para DESTRUIR {zona.Name}!* "
+		AnunciarNoPlaneta(zona, $"*{pl.NomeVisto} está concentrando energia para DESTRUIR {zona.Name}!* "
 							  + "Nocauteiem-no em 30 SEGUNDOS!");
 		GD.Print($"[server] {pl.Name} comecou a carga do Planet Destroy em '{zona.Name}' "
 			   + $"(BP fixado em {pl.Ficha.expressedBP:0})");
@@ -2206,6 +2212,6 @@ public partial class GameServer
 	{
 		foreach (ServerPlayer p in PlateiaDoCeu(zona))
 			if (p.Peer != null) Avisar(p, texto);
-		GD.Print($"[planeta] {zona.Name}: {texto}");
+		GD.Print($"[planeta] {zona.Name}: {texto}{DeQuemFala(texto)}");
 	}
 }

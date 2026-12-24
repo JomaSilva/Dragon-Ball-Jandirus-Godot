@@ -74,6 +74,8 @@ public partial class CorpoSecando : Node2D
 		_essencia = new CpuParticles2D
 		{
 			Name = "Essencia",
+			// (2026-12-22, o pedido 481) O corpo novo deita no piso do quadro. O antigo gira em pe e fica no meio dele.
+			Position = new Vector2(0, GetParent()?.GetNodeOrNull<CharacterVisual>("Visual")?.FolhaDoCorpo?.HasMeta("g480") == true ? 11 : 0),
 			Texture = _fiapo ??= Aura.Radial(3),
 			Amount = 26,
 			Lifetime = 0.9,

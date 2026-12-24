@@ -178,6 +178,7 @@ public sealed partial class GameServer
 		public bool Espalhado;   // SpreadDamage (todos os membros) ou damage_mob (um membro)
 		public bool Letal;
 		public string Nome = "";
+		public string DeQuem = "";   // (2026-12-24, o pedido 484) o nome com que ele bateu: o eco sai ate 4 s depois
 	}
 
 	private readonly Dictionary<int, RushG10> _rushG10 = [];
@@ -332,8 +333,8 @@ public sealed partial class GameServer
 		double dose = 1 + pl.Ficha.Ephysoff / 2 + pl.Ficha.Etechnique / 2;
 		FerirUmMembroG10(alvo, pl, dose, pl.Combate.Letal);
 		AgendarAtrasoG10(pl, alvo, NowMs() + 1500, dose, espalhado: false, letal: pl.Combate.Letal, nome: "choque");
-		Avisar(pl, $"voce crava um punho em {alvo.Name}: o golpe fica no membro e volta a doer em 1,5 s (-{custo:0} de energia).");
-		Avisar(alvo, $"a energia do golpe de {pl.Name} fica presa no seu corpo.");
+		Avisar(pl, $"voce crava um punho em {alvo.NomeVisto}: o golpe fica no membro e volta a doer em 1,5 s (-{custo:0} de energia).");
+		Avisar(alvo, $"a energia do golpe de {pl.NomeVisto} fica presa no seu corpo.");
 	}
 
 	/// <summary>
@@ -358,8 +359,8 @@ public sealed partial class GameServer
 		long agora = NowMs();
 		AgendarAtrasoG10(pl, alvo, agora + 2000, onda, espalhado: true, letal: letal, nome: "eco");
 		AgendarAtrasoG10(pl, alvo, agora + 4000, onda, espalhado: true, letal: letal, nome: "eco");
-		Avisar(pl, $"seu punho reverbera em {alvo.Name}: o corpo inteiro sente, tres vezes, a cada 2 s (-{custo:0} de energia).");
-		Avisar(alvo, $"o golpe de {pl.Name} ecoa pelo seu corpo inteiro.");
+		Avisar(pl, $"seu punho reverbera em {alvo.NomeVisto}: o corpo inteiro sente, tres vezes, a cada 2 s (-{custo:0} de energia).");
+		Avisar(alvo, $"o golpe de {pl.NomeVisto} ecoa pelo seu corpo inteiro.");
 	}
 
 	/// <summary>
@@ -379,8 +380,8 @@ public sealed partial class GameServer
 
 		double estouro = 70 + pl.Ficha.Ephysoff + pl.Ficha.Etechnique;
 		AgendarAtrasoG10(pl, alvo, NowMs() + 2000, estouro, espalhado: false, letal: pl.Combate.Letal, nome: "estouro");
-		Avisar(pl, $"voce crava um dedo em {alvo.Name}: em 2 s o membro mirado estoura (-{custo:0} de energia).");
-		Avisar(alvo, $"o dedo de {pl.Name} deixa alguma coisa pulsando no seu corpo.");
+		Avisar(pl, $"voce crava um dedo em {alvo.NomeVisto}: em 2 s o membro mirado estoura (-{custo:0} de energia).");
+		Avisar(alvo, $"o dedo de {pl.NomeVisto} deixa alguma coisa pulsando no seu corpo.");
 	}
 
 	/// <summary>
@@ -442,8 +443,8 @@ public sealed partial class GameServer
 		Falar(pl, Protocol.Fala.Diz, "ATATATATATATATATATA!");
 		// `BarrageAttack(..., 100, 1)`: ate cem golpes de dano/100 = um golpe inteiro (ver o cabecalho).
 		GolpeResultado rajada = GolpeG3(pl, alvo, addDano: 0, nivel: 3);
-		Avisar(pl, $"voce despeja a rajada em {alvo.Name}: ele fica dez segundos sem reagir (-18 de folego, -{custo:0} de energia).");
-		Avisar(alvo, $"{pl.Name} te enche de socos: voce nao consegue reagir.");
+		Avisar(pl, $"voce despeja a rajada em {alvo.NomeVisto}: ele fica dez segundos sem reagir (-18 de folego, -{custo:0} de energia).");
+		Avisar(alvo, $"{pl.NomeVisto} te enche de socos: voce nao consegue reagir.");
 
 		// `if(BarrageAttack(...)) { damage_mob(target, NormDamageCalc(target)); sleep(10); damage_mob(target, 70) }`
 		// (`:112-116`): o bloco que o DM nunca entrava (ver GolpeFinalDoHokutoG10). "Encostou" e o
@@ -470,15 +471,15 @@ public sealed partial class GameServer
 		Travar(alvo, 0.4);
 		if (alvo.Voando)
 		{
-			Avisar(pl, $"{alvo.Name} esta no ar: nao ha chao pra ele tropecar (-{custo:0} de energia).");
+			Avisar(pl, $"{alvo.NomeVisto} esta no ar: nao ha chao pra ele tropecar (-{custo:0} de energia).");
 			return;
 		}
 
 		double dano = 1 + pl.Ficha.Etechnique;
 		Travar(alvo, 3.0);
 		EspalharDanoG3(alvo, pl, dano, letal: false);
-		AvisarPertoG3(pl, 8 * ZoneCollision.TileSize, $"{pl.Name} passa uma rasteira em {alvo.Name}!!!");
-		Avisar(pl, $"{alvo.Name} cai: tres segundos sem reagir, e o tombo pega o corpo inteiro (-{custo:0} de energia).");
+		AvisarPertoG3(pl, 8 * ZoneCollision.TileSize, $"{pl.NomeVisto} passa uma rasteira em {alvo.NomeVisto}!!!");
+		Avisar(pl, $"{alvo.NomeVisto} cai: tres segundos sem reagir, e o tombo pega o corpo inteiro (-{custo:0} de energia).");
 	}
 
 	// =====================================================================
@@ -521,11 +522,11 @@ public sealed partial class GameServer
 		// intocavel na porta do `FerirUmMembroG10`.
 		double extra = DanoExtraRevengeDemonG10(pl.Ficha, alvo.Ficha);
 		FerirUmMembroG10(alvo, pl, extra, pl.Combate.Letal);
-		AvisarPertoG3(pl, 8 * ZoneCollision.TileSize, $"{pl.Name} arremessa {alvo.Name} pra frente!");
+		AvisarPertoG3(pl, 8 * ZoneCollision.TileSize, $"{pl.NomeVisto} arremessa {alvo.NomeVisto} pra frente!");
 		if (!EhCadaver(alvo))
 			Arremessar(alvo, MeleeArea.Frente(pl.Facing), Agarrao.ForcaDoArremesso(pl.Ficha),
 					   TiquesDoArremessoDoDemonioG10);
-		Avisar(pl, $"soco, jab na cara e {alvo.Name} voa pra frente (-{custo:0} de energia).");
+		Avisar(pl, $"soco, jab na cara e {alvo.NomeVisto} voa pra frente (-{custo:0} de energia).");
 	}
 
 	/// <summary>
@@ -607,8 +608,8 @@ public sealed partial class GameServer
 		// `AttackMultiple(target, 16 + dmg, 1, null, "slams", null, 3)` (`:72`) -- no PRESO, que e quem fez a
 		// viagem nos bracos (o DM batia no marcado: ver o cabecalho).
 		GolpeG3(pl, preso, addDano: 16 + dmg, nivel: 3);
-		Avisar(pl, $"voce esmaga {preso.Name} no fim da corrida ({passos} passos, {paredes} paredes; -{custo:0} de energia).");
-		AvisarSePessoa(preso, $"{pl.Name} te esmaga no chao no fim da corrida!");
+		Avisar(pl, $"voce esmaga {preso.NomeVisto} no fim da corrida ({passos} passos, {paredes} paredes; -{custo:0} de energia).");
+		AvisarSePessoa(preso, $"{pl.NomeVisto} te esmaga no chao no fim da corrida!");
 		int celulas = RacharChao(pl.Zone, pl.Pos, f.expressedBP,
 								 raio: Math.Clamp((int)Math.Floor(f.Ephysoff / 2 + 1), 0, RaioMaximoDeViewG10), chance: 1,
 								 levaBlocos: true);
@@ -665,8 +666,8 @@ public sealed partial class GameServer
 		}
 
 		GolpeG3(pl, preso, addDano: 5, nivel: 1);
-		Avisar(pl, $"voce arrasta {preso.Name} por {passos} tiles e ele sai machucado (-{custo:0} de energia).");
-		AvisarSePessoa(preso, $"{pl.Name} te arrasta pelo chao!");
+		Avisar(pl, $"voce arrasta {preso.NomeVisto} por {passos} tiles e ele sai machucado (-{custo:0} de energia).");
+		AvisarSePessoa(preso, $"{pl.NomeVisto} te arrasta pelo chao!");
 	}
 
 	/// <summary>
@@ -692,8 +693,8 @@ public sealed partial class GameServer
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
 			if (Vec2.Distance(o.Pos, pl.Pos) <= raioPx) MandarEfeito(o, "terremoto", 600);
 
-		Avisar(pl, $"voce prensa {alvo.Name}: ele fica dois segundos sem reagir e o chao racha em {raio} tiles ({celulas} celulas; -{custo:0} de energia).");
-		Avisar(alvo, $"a prensa de {pl.Name} te deixa sem reacao.");
+		Avisar(pl, $"voce prensa {alvo.NomeVisto}: ele fica dois segundos sem reagir e o chao racha em {raio} tiles ({celulas} celulas; -{custo:0} de energia).");
+		Avisar(alvo, $"a prensa de {pl.NomeVisto} te deixa sem reacao.");
 	}
 
 	// =====================================================================
@@ -714,8 +715,8 @@ public sealed partial class GameServer
 		Travar(preso, 0.4);
 		GolpeG3(pl, preso!, addDano: 4, nivel: 2);
 		preso!.ContadorDaLuta = Math.Max(0, preso.ContadorDaLuta - 4);
-		Avisar(pl, $"voce aperta {preso.Name} e desfaz parte da luta dele pra escapar (-4; -{custo:0} de energia).");
-		AvisarSePessoa(preso, $"{pl.Name} aperta voce: parte do que voce tinha lutado pra sair se desfaz.");
+		Avisar(pl, $"voce aperta {preso.NomeVisto} e desfaz parte da luta dele pra escapar (-4; -{custo:0} de energia).");
+		AvisarSePessoa(preso, $"{pl.NomeVisto} aperta voce: parte do que voce tinha lutado pra sair se desfaz.");
 	}
 
 	/// <summary>
@@ -731,8 +732,8 @@ public sealed partial class GameServer
 		preso!.ContadorDaLuta = Math.Max(0, preso.ContadorDaLuta - 15);
 		GolpeG3(pl, preso, addDano: 0, nivel: 2);
 		Travar(preso, 5.0);
-		Avisar(pl, $"voce trava {preso.Name} numa chave: cinco segundos sem reagir e a luta dele pra escapar cai 15 (-{custo:0} de energia).");
-		AvisarSePessoa(preso, $"{pl.Name} te prende numa chave: voce nao consegue reagir.");
+		Avisar(pl, $"voce trava {preso.NomeVisto} numa chave: cinco segundos sem reagir e a luta dele pra escapar cai 15 (-{custo:0} de energia).");
+		AvisarSePessoa(preso, $"{pl.NomeVisto} te prende numa chave: voce nao consegue reagir.");
 	}
 
 	/// <summary>
@@ -746,7 +747,7 @@ public sealed partial class GameServer
 		Travar(preso, 0.4);
 		GolpeG3(pl, preso!, addDano: 10, nivel: 3);
 		Falar(pl, Protocol.Fala.Diz, "POWER SLAM!");
-		Avisar(pl, $"voce levanta e esmaga {preso!.Name} no chao (-{custo:0} de energia).");
+		Avisar(pl, $"voce levanta e esmaga {preso!.NomeVisto} no chao (-{custo:0} de energia).");
 	}
 
 	/// <summary>
@@ -759,8 +760,8 @@ public sealed partial class GameServer
 		Travar(preso, 0.4);
 		GolpeG3(pl, preso!, addDano: 5, nivel: 3);
 		Travar(preso, 2.0);
-		Avisar(pl, $"SUPLEX em {preso!.Name}: dois segundos sem reagir (-{custo:0} de energia).");
-		AvisarSePessoa(preso, $"{pl.Name} te aplica um suplex!");
+		Avisar(pl, $"SUPLEX em {preso!.NomeVisto}: dois segundos sem reagir (-{custo:0} de energia).");
+		AvisarSePessoa(preso, $"{pl.NomeVisto} te aplica um suplex!");
 	}
 
 	// =====================================================================
@@ -799,7 +800,7 @@ public sealed partial class GameServer
 		{
 			ServerPlayer marcado = alvo!;
 			f.Ki -= kiReq;
-			Avisar(pl, $"voce bombeia Ki no corpo e acelera contra {marcado.Name} (-{kiReq:0.#} de energia).");
+			Avisar(pl, $"voce bombeia Ki no corpo e acelera contra {marcado.NomeVisto} (-{kiReq:0.#} de energia).");
 			Vec2 de = pl.Pos;
 			AvancarG3(pl, marcado, 3 * ZoneCollision.TileSize);
 			if (Vec2.Distance(de, pl.Pos) > 0.5f)
@@ -843,7 +844,7 @@ public sealed partial class GameServer
 		Vec2 de = pl.Pos;
 		if (PontoLivre(pl.Zone, alvo.Pos + (alvo.Pos - pl.Pos).Normalized() * DistanciaDeParada) is not { } atras)
 		{
-			Avisar(pl, $"nao ha espaco atras de {alvo.Name}: voce fica onde esta (-{custo:0} de energia).");
+			Avisar(pl, $"nao ha espaco atras de {alvo.NomeVisto}: voce fica onde esta (-{custo:0} de energia).");
 			return;
 		}
 
@@ -851,8 +852,8 @@ public sealed partial class GameServer
 		pl.Facing = MoveRules.FacingFrom(alvo.Pos - pl.Pos, pl.Facing);
 		AnunciarZanzo(pl, de);
 		MandarEfeito(alvo, "zanzoken", 300);
-		Avisar(pl, $"voce some e reaparece atras de {alvo.Name}, olhando pra ele (-{custo:0} de energia).");
-		Avisar(alvo, $"{pl.Name} some e reaparece nas suas costas.");
+		Avisar(pl, $"voce some e reaparece atras de {alvo.NomeVisto}, olhando pra ele (-{custo:0} de energia).");
+		Avisar(alvo, $"{pl.NomeVisto} some e reaparece nas suas costas.");
 	}
 
 	/// <summary>
@@ -906,7 +907,7 @@ public sealed partial class GameServer
 		if (f.Ki >= custo && alvoValido && !f.KO && !emRush && !exausto && pl.Combate != null)
 		{
 			ServerPlayer presa = alvo!;
-			Avisar(pl, $"voce tenta aparecer ao lado de {presa.Name}! (-{custo:0.#} de energia)");
+			Avisar(pl, $"voce tenta aparecer ao lado de {presa.NomeVisto}! (-{custo:0.#} de energia)");
 			f.Ki -= custo;
 			int rushmax = Math.Max((int)DmMath.Round(RushmodG10(pl) * Math.Log(Math.Max(f.Espeed, 1e-9)), 1), 1);
 			var r = new RushG10
@@ -952,7 +953,7 @@ public sealed partial class GameServer
 		pl.Facing = MoveRules.FacingFrom(alvo.Pos - pl.Pos, pl.Facing);
 		AnunciarZanzo(pl, de);
 		GolpeG3(pl, alvo, addDano: 0, nivel: 2);   // `usr.MeleeAttack()`
-		AvisarPertoG3(alvo, 3 * ZoneCollision.TileSize, $"{pl.Name} aparece e golpeia {alvo.Name}!");
+		AvisarPertoG3(alvo, 3 * ZoneCollision.TileSize, $"{pl.NomeVisto} aparece e golpeia {alvo.NomeVisto}!");
 		pl.Niveis.Creditar(PathDoRushG10, r.ExpPorSalto);
 
 		r.Faltam--;
@@ -1041,7 +1042,7 @@ public sealed partial class GameServer
 			if (!TemAlvoG10(m)) continue;
 			if (_rng.NextDouble() * 100 >= 100 - m.Ficha.Ewillpower * 20) continue;
 			VirarAlvoDeG10(m, pl);
-			AvisarSePessoa(m, $"{pl.Name} te irrita demais! Seu alvo agora e ele!");
+			AvisarSePessoa(m, $"{pl.NomeVisto} te irrita demais! Seu alvo agora e ele!");
 			pegos++;
 		}
 		Avisar(pl, pegos == 0
@@ -1064,7 +1065,7 @@ public sealed partial class GameServer
 			if (!TemAlvoG10(m)) continue;
 			if (_rng.NextDouble() * 100 >= 100 - m.Ficha.Ewillpower * 25) continue;
 			Travar(m, 1.5);
-			AvisarSePessoa(m, $"{pl.Name} bate na propria bunda e voce fica um segundo e meio pasmo!");
+			AvisarSePessoa(m, $"{pl.NomeVisto} bate na propria bunda e voce fica um segundo e meio pasmo!");
 			pegos++;
 		}
 		Avisar(pl, pegos == 0
@@ -1094,15 +1095,15 @@ public sealed partial class GameServer
 		}
 		if (_rng.NextDouble() * 100 >= 100 - m.Ficha.Ewillpower * 22)
 		{
-			Avisar(pl, $"{m.Name} nem se abala.");
+			Avisar(pl, $"{m.NomeVisto} nem se abala.");
 			return;
 		}
 
 		double dmg = (CombatMath.DanoBase(pl.Ficha, m.Ficha) + 2)
 					 * CombatMath.BpModulus(pl.Ficha.expressedBP, m.Ficha.expressedBP) * 0.25;
 		FerirUmMembroG10(m, pl, dmg, pl.Combate.Letal);
-		AvisarSePessoa(m, $"{pl.Name} te causa um dano mental!!");
-		Avisar(pl, $"{m.Name} leva o dano mental direto no corpo.");
+		AvisarSePessoa(m, $"{pl.NomeVisto} te causa um dano mental!!");
+		Avisar(pl, $"{m.NomeVisto} leva o dano mental direto no corpo.");
 	}
 
 	// =====================================================================
@@ -1115,7 +1116,7 @@ public sealed partial class GameServer
 		_atrasosG10.Add(new AtrasoG10
 		{
 			Autor = autor.Id, Alvo = alvo.Id, QuandoMs = quandoMs, Dano = dano,
-			Espalhado = espalhado, Letal = letal, Nome = nome,
+			Espalhado = espalhado, Letal = letal, Nome = nome, DeQuem = autor.NomeVisto,
 		});
 		LigarPulso();
 	}
@@ -1146,7 +1147,7 @@ public sealed partial class GameServer
 
 			if (a.Espalhado) EspalharDanoG3(alvo, autor, a.Dano, a.Letal);
 			else FerirUmMembroG10(alvo, autor, a.Dano, a.Letal);
-			AvisarSePessoa(alvo, $"o {a.Nome} de {autor.Name} ainda ecoa no seu corpo.");
+			AvisarSePessoa(alvo, $"o {a.Nome} de {a.DeQuem} ainda ecoa no seu corpo.");
 		}
 	}
 

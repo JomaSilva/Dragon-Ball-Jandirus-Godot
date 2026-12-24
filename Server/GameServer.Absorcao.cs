@@ -186,14 +186,14 @@ public partial class GameServer
 		if (_prontoEstocar.TryGetValue(pl.Id, out long pronta) && agora < pronta) return;
 		if (alvo.Ficha.AndroideAbsorcao)
 		{
-			Avisar(pl, $"a cauda bate em metal: o corpo de {alvo.Name} é máquina por dentro -- não há essência nenhuma pra beber.");
+			Avisar(pl, $"a cauda bate em metal: o corpo de {alvo.NomeVisto} é máquina por dentro -- não há essência nenhuma pra beber.");
 			return;
 		}
 		Jandirus.Core.Combat.CombatState? c = alvo.Combate;
 		if (c == null || c.IntocavelPara(pl.Combate) || CaidoPelaMorte(alvo)) return;   // (2026-10-27, o pedido 129) `IntocavelPara`
 		if (Jandirus.Core.Races.BioAndroids.MembroDaEstocada(c.Corpo) is not { } membro)
 		{
-			Avisar(pl, $"não sobrou nada em {alvo.Name} pra cauda beber.");
+			Avisar(pl, $"não sobrou nada em {alvo.NomeVisto} pra cauda beber.");
 			return;
 		}
 		_prontoEstocar[pl.Id] = agora + (long)(Jandirus.Core.Races.BioAndroids.SegundosEntreEstocadas * 1000);
@@ -229,8 +229,8 @@ public partial class GameServer
 			Quebrou = !quebradoAntes && membro.Quebrado, Decepou = !decepadoAntes && membro.Decepado,
 			Nocauteou = !caidoAntes && v.KO, Morreu = !mortoAntes && v.dead,
 		}, nivel: 2);
-		Falar(pl, Protocol.Fala.Emote, $"crava a cauda em {alvo.Name} ({Jandirus.Core.Combat.DebuffsDeMembro.NomeNaTela(membro.Nome).ToLowerInvariant()}) e bebe!");
-		AvisarSePessoa(alvo, $"a cauda de {pl.Name} fura {MembroNaFrase(membro.Nome, seu: true)} -- e bebe a sua energia.");
+		Falar(pl, Protocol.Fala.Emote, $"crava a cauda em {alvo.NomeVisto} ({Jandirus.Core.Combat.DebuffsDeMembro.NomeNaTela(membro.Nome).ToLowerInvariant()}) e bebe!");
+		AvisarSePessoa(alvo, $"a cauda de {pl.NomeVisto} fura {MembroNaFrase(membro.Nome, seu: true)} -- e bebe a sua energia.");
 	}
 
 	/// <summary>
@@ -288,7 +288,7 @@ public partial class GameServer
 		// O ANDROIDE DE ABSORCAO E MAQUINA POR DENTRO (o dono: *"nao funciona em androides de absorçao de energia, mas em androides de energia
 		// infinita funciona"*). O de energia infinita passa -- e e o atalho da escada (`ContarAbsorcaoDoBio`).
 		if (alvo.Ficha.AndroideAbsorcao)
-		{ Avisar(pl, $"o corpo de {alvo.Name} é máquina por dentro -- não há essência nenhuma pra beber."); return; }
+		{ Avisar(pl, $"o corpo de {alvo.NomeVisto} é máquina por dentro -- não há essência nenhuma pra beber."); return; }
 
 		_execucoesDoBio[pl.Id] = new ExecucaoDoBio
 		{
@@ -297,10 +297,10 @@ public partial class GameServer
 			De = pl.Pos,
 		};
 		MarcarAgressao(alvo, pl);
-		Falar(pl, Protocol.Fala.Emote, $"crava a cauda em {alvo.Name} e começa a beber a essência dele...");
-		Avisar(pl, $"você crava a cauda em {alvo.Name}: {Jandirus.Core.Races.BioAndroids.SegundosDaExecucao:0} s PARADO junto dele -- andar, "
+		Falar(pl, Protocol.Fala.Emote, $"crava a cauda em {alvo.NomeVisto} e começa a beber a essência dele...");
+		Avisar(pl, $"você crava a cauda em {alvo.NomeVisto}: {Jandirus.Core.Races.BioAndroids.SegundosDaExecucao:0} s PARADO junto dele -- andar, "
 					  + "cair ou ele se levantar desfaz.");
-		Avisar(alvo, $"a cauda de {pl.Name} atravessa o seu corpo -- e ele começa a te SECAR por dentro.");
+		Avisar(alvo, $"a cauda de {pl.NomeVisto} atravessa o seu corpo -- e ele começa a te SECAR por dentro.");
 	}
 
 	/// <summary>
@@ -362,8 +362,8 @@ public partial class GameServer
 		f.stamina = Math.Min(Math.Max(f.maxstamina, f.stamina), f.stamina + f.maxstamina * Jandirus.Core.Races.BioAndroids.DevolveAExecucao);
 		f.CurrentNutrition = Math.Min(f.CurrentNutrition + 50, Nutricao.Tanque(f.Metabolism));
 
-		Falar(pl, Protocol.Fala.Emote, $"bebe {alvo.Name} até a última gota -- o corpo dele SECA e se desfaz em pó!");
-		Avisar(alvo, $"cada célula do seu corpo é bebida por {pl.Name}. Você seca... e morre.");
+		Falar(pl, Protocol.Fala.Emote, $"bebe {alvo.NomeVisto} até a última gota -- o corpo dele SECA e se desfaz em pó!");
+		Avisar(alvo, $"cada célula do seu corpo é bebida por {pl.NomeVisto}. Você seca... e morre.");
 
 		// ---- A VITIMA MORRE, E O CORPO SOME ----
 		// `ignorarSeguro: true` e o `buudead = 6` do original ("consumido ate a ultima celula: nem death-regen salva"). PELA PORTA
@@ -382,7 +382,7 @@ public partial class GameServer
 		RepercutirPoder(pl);
 
 		// (2026-12-09, o pedido 343) a frase diz a regra, e so: nao ha ganho, entao nao ha numero -- com scouter ou sem
-		Avisar(pl, $"você absorve {alvo.Name} por inteiro -- nenhum poder novo: a absorção do Bio só faz você evoluir. Vida, fôlego e Ki: +20%.");
+		Avisar(pl, $"você absorve {alvo.NomeVisto} por inteiro -- nenhum poder novo: a absorção do Bio só faz você evoluir. Vida, fôlego e Ki: +20%.");
 
 		// ---- E SO ENTAO A ESCADA ----
 		// Depois da morte e depois do poder, como no DM (`Absorption.dm:143`): a evolucao e um EVENTO em cima de uma absorcao que ja aconteceu.
@@ -505,7 +505,7 @@ public partial class GameServer
 		if (marco > 0) Avisar(pl, $"voce rompeu um patamar: daqui pra frente treinar rende {marco:0.#}x.");
 
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o != pl) Avisar(o, $"o corpo destrocado de {pl.Name} esta se RECOMPONDO -- e ha "
+			if (o != pl) Avisar(o, $"o corpo destrocado de {pl.NomeVisto} esta se RECOMPONDO -- e ha "
 								   + "relampagos dourados nas rachaduras da carapaca.");
 		return true;
 	}

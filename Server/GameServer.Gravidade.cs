@@ -200,7 +200,7 @@ public sealed partial class GameServer
 
 		bool estavaLigada = g.Grav > 0;
 		g.Grav = 0;
-		g.PedidaPor = pl.Name;
+		g.PedidaPor = pl.NomeVisto;
 		g.MudaEm = NowMs() + (long)(CampoDeGravidade.SegundosAteMudar * 1000);
 
 		AnunciarAVista(obra, estavaLigada

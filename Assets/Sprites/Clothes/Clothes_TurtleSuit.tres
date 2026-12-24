@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=95 format=3]
+[gd_resource type="SpriteFrames" load_steps=96 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Clothes/Clothes_TurtleSuit.png" id="1_atlas"]
 
@@ -374,6 +374,10 @@ region = Rect2(32, 288, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(64, 288, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_93"]
+atlas = ExtResource("1_atlas")
+region = Rect2(96, 288, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -697,7 +701,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_77")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -803,5 +807,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_93")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

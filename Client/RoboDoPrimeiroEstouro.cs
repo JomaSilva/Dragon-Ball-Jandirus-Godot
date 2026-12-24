@@ -906,6 +906,7 @@ public partial class RoboDoPrimeiroEstouro : Node
 
 	public override void _Ready()
 	{
+		FolhasPresas.EsperasDeTeste = [];   // (2026-12-23, o pedido 481) a falha diz que folha fez a tela esperar
 		// O DEFEITO DA RODADA `--semensaio` JA ENTROU: quem liga o `Aquecimento.SemEnsaioDeTeste` e o `Boot`, na
 		// linha em que o aquecimento nasce -- o ensaio e do lobby, e este robo nao poderia chegar antes dele.
 		// Sai aqui: no `finally` da conferencia e, se a janela for fechada na mao, no `_ExitTree`.

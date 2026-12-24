@@ -22,7 +22,7 @@ public sealed partial class GameServer
 	private void OMajinSeDesfez(ServerPlayer pl)
 	{
 		Avisar(pl, $"seu corpo se desfaz em pedaços -- você se refaz em {CombatState.SegundosDesfeito:0} segundos.");
-		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} se desfaz em pedaços!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"{NomeVisivel(pl)} se desfaz em pedaços!", excetoCentro: true);
 		GD.Print($"[server] {pl.Name} se DESFEZ em pedacos (Majin) -- se refaz em {CombatState.SegundosDesfeito:0} s");
 	}
 }

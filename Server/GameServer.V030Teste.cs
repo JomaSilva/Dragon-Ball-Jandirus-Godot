@@ -361,6 +361,35 @@ public sealed partial class GameServer
 				   demonico.Ocupacao == Ocupacao.CargaDemoniaca && secando.Ocupacao == Ocupacao.Secando && grito.Ocupacao == Ocupacao.GritoDoDesabafo
 				   && grito.LevadoPor == 9 && grito.Canal == 3 && grito.Voando && grito.Kaioken
 				   && bytesDoSecando == bytesDoDemonico + 1 && bytesDoGrito == bytesDoDemonico + 1);
+
+		// (Ensaio 480) As nove poses passam pelo mesmo leitor com voo, colo, cauda e ocupacao de ambos os tamanhos.
+		bool intactas480 = true;
+		foreach (Protocol.Pose pose480 in Enum.GetValues<Protocol.Pose>())
+		foreach (Ocupacao ocupacao480 in Enum.GetValues<Ocupacao>())
+		{
+			var origem480 = Cheio(ocupacao480);
+			origem480.Pose = pose480;
+			origem480.Facing = 3;
+			origem480.Moving = origem480.Rabo = origem480.Oculto = true;
+			var lida480 = Volta(origem480, out int tamanho480);
+			int extra480 = (byte)ocupacao480 >= 15 || pose480 == Protocol.Pose.Bloqueando ? 1 : 0;
+			if (pose480 != Protocol.Pose.Canalizando) extra480--;
+			intactas480 &= lida480.Pose == pose480 && lida480.Ocupacao == ocupacao480 && tamanho480 == bytesDoDemonico + extra480
+				&& lida480.Facing == 3 && lida480.Moving && lida480.Rabo && lida480.Oculto && lida480.Voando && lida480.LevadoPor == 9
+				&& lida480.Kaioken && lida480.Canal == (pose480 == Protocol.Pose.Canalizando ? 3 : 0);
+		}
+		AfirmarV30("480 as poses antigas e a guarda preservam os outros campos do corpo", intactas480);
+		bool guardaAnterior480 = chefe.Combate.Bloqueando;
+		try
+		{
+			chefe.Combate.Bloqueando = true;
+			var erguida480 = Volta(EstadoDe(chefe, NowMs()), out _);
+			chefe.Combate.Bloqueando = false;
+			var baixada480 = Volta(EstadoDe(chefe, NowMs()), out _);
+			AfirmarV30("480 a guarda aparece e some no snapshot", erguida480.Pose == Protocol.Pose.Bloqueando
+				&& baixada480.Pose != Protocol.Pose.Bloqueando);
+		}
+		finally { chefe.Combate.Bloqueando = guardaAnterior480; }
 	}
 
 	// =====================================================================

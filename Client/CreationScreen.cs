@@ -36,6 +36,7 @@ public partial class CreationScreen : CanvasLayer
 	private LineEdit _nome = null!;
 	private TextEdit _historia = null!;
 	private SpinBox _idade = null!;
+	private Label _notaDoJovem481 = null!;
 	private Label _descricao = null!, _erro = null!, _notaDaIdade = null!, _contaLetras = null!;
 	private HBoxContainer _linhaCorpo = null!;
 	private VBoxContainer _blocoCabelo = null!;
@@ -69,9 +70,11 @@ public partial class CreationScreen : CanvasLayer
 	/// Normal quando a vaga nao disse nada (o filho, a tela montada antes da lista de vagas). Ver `Reabrir`.
 	/// </summary>
 	private string _classeDoFrost = FormasDeFrost.ClasseNormal;
-	private HBoxContainer _linhaCorCabelo = null!, _linhaCorPele = null!, _linhaCorOlho = null!;
-	private ColorPickerButton _corCabelo = null!, _corOlho = null!, _corPele = null!;
-	private CheckBox _tingirCabelo = null!, _tingirOlho = null!, _tingirPele = null!;
+	private HBoxContainer _linhaCorCabelo = null!, _linhaCorOlho = null!;
+	private ColorPickerButton _corCabelo = null!, _corOlho = null!;
+	private CheckBox _tingirCabelo = null!, _tingirOlho = null!;
+	private VBoxContainer _blocoCores481 = null!;
+	private GradeDeCores481 _cores481 = null!;
 	private CharacterVisual _boneco = null!;
 	private VBoxContainer _listaRoupa = null!;
 
@@ -117,14 +120,69 @@ public partial class CreationScreen : CanvasLayer
 		var colunas = new HBoxContainer();
 		colunas.AddThemeConstantOverride("separation", 24);
 		centro.AddChild(colunas);
+		_colunas481 = colunas;
 
 		_palco = MontarPalco();
 		colunas.AddChild(_palco);
 		colunas.AddChild(MontarFormulario());
+		colunas.MinimumSizeChanged += CaberOAnuncio481;   // a pagina que cresce depois de aberta (a recusa em vermelho, por exemplo)
 	}
 
 	/// <summary>A coluna do boneco. Escondida na etapa do planeta -- ver `MostrarEtapa`.</summary>
 	private Control? _palco;
+	private bool _previaJovem480;
+	private bool _menorDeIdade481;
+	private HBoxContainer _idadesDaPrevia480 = null!;
+
+	// (2026-12-23, o pedido 482) a pagina do tamanho: a lista de cartoes, a nota da raca, e se ela esta aberta
+	private Control _paginaDoTamanho482 = null!;
+	private VBoxContainer _tamanhos482 = null!;
+	private Label _notaDoTamanho482 = null!;
+	private bool _vendoOTamanho482;
+
+	// (2026-12-22, o pedido 481) No jogo o corpo e o da idade. A previa acompanha a caixa quando ela cruza a idade de adulto da raca, e os dois
+	// botoes continuam pra comparar as pecas nos dois tamanhos em qualquer pagina.
+	private void AcompanharAIdade481()
+	{
+		bool menor = Envelhecimento.CorpoJovem(_ficha.Race, _idade.Value);
+		if (menor == _menorDeIdade481) return;
+		_menorDeIdade481 = menor;
+		MostrarIdadeNaPrevia482(menor);
+	}
+
+	private void MostrarIdadeNaPrevia482(bool jovem)
+	{
+		_previaJovem480 = jovem;
+		_idadesDaPrevia480.GetChild<Button>(jovem ? 1 : 0).SetPressedNoSignal(true);
+		_idadesDaPrevia480.GetChild<Button>(jovem ? 0 : 1).SetPressedNoSignal(false);
+		Previa();
+	}
+
+	/// <summary>(2026-12-23, o pedido 482) O QUE A TELA DIZ DA IDADE E DO TAMANHO, refeito a cada raca: cada uma vira adulta numa idade.</summary>
+	private void DizerAIdadeDaRaca482(string raca)
+	{
+		int anos = Envelhecimento.IdadeDeAdulto(raca);
+		foreach (Button b in _idadesDaPrevia480.GetChildren().OfType<Button>())
+			b.TooltipText = $"Muda só a prévia. No jogo, o personagem usa o corpo jovem até completar {anos} anos.";
+		_notaDoTamanho482.Text = anos > 0
+			? $"O tamanho vale no corpo de adulto. Até completar {anos} anos, o personagem é sempre Small."
+			: "Esta raça já nasce com o corpo de adulto.";
+		// so estas duas tem forma que incha o corpo (`Catalogo.CorpoAVista`); os nomes delas sao descoberta de quem joga
+		if (raca is "Saiyan" or "Halfbreed") _notaDoTamanho482.Text += " Algumas formas deixam o corpo Large enquanto duram.";
+	}
+
+	/// <summary>A nota da pagina da idade, que muda com o corpo tambem: nem todo corpo tem a folha de jovem, e a crianca e Small em todos.</summary>
+	private void DizerOCorpoDaIdade482()
+	{
+		int anos = Envelhecimento.IdadeDeAdulto(_ficha.Race);
+		_notaDoJovem481.Visible = anos > 0;
+		_notaDoJovem481.Text = TemCorpoJovem481() ? $"Até completar {anos} anos, o personagem usa o corpo jovem, no tamanho Small."
+			: $"Até completar {anos} anos, o personagem é sempre Small.";
+	}
+
+	/// <summary>Este corpo tem a versao jovem? So nas racas que envelhecem, e nos corpos que ganharam a folha.</summary>
+	private bool TemCorpoJovem481() =>
+		_cat != null && Envelhecimento.CorpoJovem(_ficha.Race, 1) && PaletaCorpo481.TemJovem(_cat.CorpoSprite(_visual, _ficha.Race, Genero()));
 
 	/// <summary>O palco da previa: o boneco grande, girando com as setas.</summary>
 	private Control MontarPalco()
@@ -177,8 +235,8 @@ public partial class CreationScreen : CanvasLayer
 			Jandirus.Core.World.Facing d = dir;
 			b.Pressed += () =>
 			{
-				if (_previaDaEvolucao430) _facingAtual = d;
-				_boneco.SetMotion(d, _previaDaEvolucao430 && _andando430);
+				_facingAtual = d;   // (2026-12-21, o pedido 480) Conservar o mesmo angulo entre a previa adulta e a jovem.
+				_boneco.SetMotion(d, _andando430);
 			};
 			giro.AddChild(b);
 		}
@@ -187,6 +245,25 @@ public partial class CreationScreen : CanvasLayer
 		var andar = new CheckBox { Text = "andando", ButtonPressed = false };
 		andar.Toggled += on => { _andando430 = on; _boneco.SetMotion(_facingAtual, on); };
 		caixa.AddChild(andar);
+
+		// (2026-12-21, o pedido 480) Apenas a previa. Duas opcoes na coluna de 230 px, abaixo do giro.
+		_idadesDaPrevia480 = new HBoxContainer { Name = "IdadesDaPrevia480" };
+		var grupo = new ButtonGroup();
+		foreach (bool jovem in new[] { false, true })
+		{
+			var botao = new Button
+			{
+				Text = jovem ? "Jovem" : "Adulto", ToggleMode = true, ButtonGroup = grupo, ButtonPressed = !jovem,
+				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+			};
+			botao.Pressed += () =>
+			{
+				_previaJovem480 = jovem;
+				Previa();
+			};
+			_idadesDaPrevia480.AddChild(botao);
+		}
+		caixa.AddChild(_idadesDaPrevia480);
 
 		return caixa;
 	}
@@ -348,11 +425,11 @@ public partial class CreationScreen : CanvasLayer
 			PaginaDeFormas(), () => Jandirus.Core.Races.FormasDeFrost.EhFrost(_ficha.Race)));
 
 		_etapas.Add(new Etapa("ROUPA",
-			$"Até {Appearance.MaxRoupa} peças, cada uma com a sua cor.", PaginaDeRoupa(), () => true));
+			$"Até {Appearance.MaxRoupa} peças. Escolha as cores de cada uma.", PaginaDeRoupa(), () => true));
 
-		_etapas.Add(new Etapa("PORTE DO CORPO",
+		_etapas.Add(new Etapa("TAMANHO DO CORPO",
 			"A ÚNICA escolha desta tela que mexe em atributo -- e ela é permanente.",
-			PaginaDePorte(), () => true));
+			_paginaDoTamanho482 = PaginaDePorte(), () => CharacterDraft.EscolheTamanho(_ficha.Race)));
 
 		_etapas.Add(new Etapa("QUEM É VOCÊ?",
 			"Nome, idade e a história que te trouxe até aqui.", PaginaDeIdentidade(), () => true));
@@ -376,6 +453,12 @@ public partial class CreationScreen : CanvasLayer
 			_facingAtual = Jandirus.Core.World.Facing.South;
 			Previa();
 		}
+		// (2026-12-23, o pedido 482) A PAGINA DO TAMANHO MOSTRA O ADULTO, que e em quem ele aparece; ao sair, a previa volta pra idade da caixa.
+		if (_vendoOTamanho482 != (e.Pagina == _paginaDoTamanho482))
+		{
+			_vendoOTamanho482 = !_vendoOTamanho482;
+			MostrarIdadeNaPrevia482(!_vendoOTamanho482 && _menorDeIdade481);
+		}
 		_erro.Text = "";
 
 		// ============================ O BONECO SO APARECE QUANDO HA BONECO ============================
@@ -397,7 +480,32 @@ public partial class CreationScreen : CanvasLayer
 
 		_btVoltar.Text = PrimeiraEtapa ? "Cancelar" : "Voltar";
 		_btAvancar.Text = UltimaEtapa ? "Entrar no mundo" : "Avançar";
+		MostrarAnuncio481();
 	}
+
+	/// <summary>
+	/// (2026-12-23, o pedido 481) O ANUNCIO DO ALTO (a frase do Enma, o filho de quem) SAI DA PAGINA EM QUE ELE NAO CABE. A APARENCIA de quem tem
+	/// cabelo ocupa sozinha a janela de 720 pontos, e com tres linhas em cima os botoes de baixo saiam da tela. Na primeira etapa, que e onde se
+	/// le, ele fica sempre: com a raca sorteada ela e o berco, e a altura daquela pagina conta com ele (ver `PaginaDeBerco`).
+	/// </summary>
+	private void MostrarAnuncio481()
+	{
+		_anuncio.Visible = _anuncio.Text.Length > 0;
+		CaberOAnuncio481();
+	}
+
+	/// <summary>So esconde: quem mostra de novo e a troca de etapa. Assim a pagina que cresce nao o faz piscar.</summary>
+	private void CaberOAnuncio481()
+	{
+		if (!_anuncio.Visible || PrimeiraEtapa || AnuncioNaoSaiDeTeste) return;
+		if (_colunas481.GetCombinedMinimumSize().Y > GetViewport().GetVisibleRect().Size.Y) _anuncio.Visible = false;
+	}
+
+	/// <summary>
+	/// DEFEITOS INJETADOS (`--telas481`): o anuncio fica em toda pagina; as cores da criacao cancelada passam pra seguinte; e a janela de cores da
+	/// roupa mostra o corpo adulto de quem vai nascer jovem. Falsos em jogo, sempre.
+	/// </summary>
+	internal static bool AnuncioNaoSaiDeTeste, CoresFicamDeTeste, JovemSoNaPreviaDeTeste;
 
 	/// <summary>
 	/// (v0.3.0) NAO HA ETAPA ANTES DESTA pra este personagem? Era `_passo == 0` -- e com a raca sorteada a primeira etapa e o
@@ -484,40 +592,31 @@ public partial class CreationScreen : CanvasLayer
 		{
 			string alvo = peca.Caminho;
 			var h = new HBoxContainer();
+			string nome = NomeDeArquivo(alvo);
 			h.AddChild(new Label
 			{
-				Text = "  " + NomeDeArquivo(alvo),
-				SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+				Text = "  " + nome, TooltipText = nome, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+				VerticalAlignment = VerticalAlignment.Center, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
 			});
 
-			// O MARCADOR DE "TINGIR" e o mesmo par de `LinhaDeCor`: sem ele nao ha como VOLTAR
-			// pra cor natural do sprite, que e o padrao e o que a maioria das pecas quer.
-			var tingir = new CheckBox { Text = "cor", ButtonPressed = peca.Cor != null };
-			var cor = new ColorPickerButton
+			// (2026-12-20, o pedido 470) As amostras seguem as familias da folha, inclusive em areas separadas.
+			int canais = PaletaRoupa470.Canais(alvo);
+			for (int j = 0; j < canais; j++)
 			{
-				Color = peca.Cor is { } c ? new Color(c.R / 255f, c.G / 255f, c.B / 255f) : new Color("ffffff"),
-				CustomMinimumSize = new Vector2(70, 24),
-				Disabled = peca.Cor == null,
-				EditAlpha = false,
-			};
-
-			void Pintar()
-			{
-				cor.Disabled = !tingir.ButtonPressed;
-				int i = _visual.Roupa.FindIndex(p => p.Caminho == alvo);
-				if (i < 0) return;
-				_visual.Roupa[i] = new PecaDeRoupa(alvo, tingir.ButtonPressed ? DeCor(cor.Color) : null);
-				// SO REPINTA A PREVIA. `Repintar()` reconstroi esta lista inteira, e reconstruir a
-				// linha embaixo do seletor que o jogador esta arrastando fecha o seletor a cada
-				// pixel de mudanca -- escolher cor viraria impossivel.
-				Previa();
+				Rgb rgb = peca.Cor470(j) ?? peca.Cor ?? PaletaRoupa470.Padrao(alvo, j);
+				h.AddChild(new ColorRect
+				{
+					Color = new Color(rgb.ToString()), TooltipText = rgb.ToString(), CustomMinimumSize = new Vector2(11, 16),
+					SizeFlagsVertical = Control.SizeFlags.ShrinkCenter
+				});
 			}
-
-			tingir.Toggled += _ => Pintar();
-			cor.ColorChanged += _ => Pintar();
-			h.AddChild(tingir);
-			h.AddChild(cor);
-
+			var cores = new Button
+			{
+				Name = "CoresPeca470", Text = "Cores", CustomMinimumSize = new Vector2(72, 0),
+				Disabled = canais == 0 && peca.Cor == null
+			};
+			cores.Pressed += () => AbrirCoresDaRoupa470(alvo);
+			h.AddChild(cores);
 			var x = new Button { Text = "tirar" };
 			x.Pressed += () =>
 			{
@@ -635,7 +734,8 @@ public partial class CreationScreen : CanvasLayer
 		VBoxContainer p = NovaPagina();
 		_caixaBerco = new VBoxContainer();
 		_caixaBerco.AddThemeConstantOverride("separation", 8);
-		p.AddChild(Rolagem(_caixaBerco, 320));
+		// (2026-12-23, o pedido 481) Era 320: com a frase do Enma e a da raca sorteada em cima, a pagina passava da janela.
+		p.AddChild(Rolagem(_caixaBerco, 290));
 		return p;
 	}
 
@@ -798,8 +898,13 @@ public partial class CreationScreen : CanvasLayer
 		_corpo = new OptionButton { Name = "CorpoDaCriacao" };
 		_corpo.ItemSelected += i =>
 		{
+			if (i < 0 || i >= _corpo.ItemCount) return;
 			bool antes = PodeEvoluir430();
-			_visual.Corpo = _visual.Tom = (int)i;
+			_visual.Corpo = (int)i;
+			_visual.Tom = _ficha.Race == "Majin" ? 0 : (int)i;
+			// (2026-12-22, o pedido 481) O outro corpo mostra as cores dele. Majin e Kai guardam a escolha, como antes.
+			if (_cat?.CorposDe(_ficha.Race).CorLivre != true) LimparCores481();
+			MostrarCores481();
 			Repintar();
 			if (antes != PodeEvoluir430()) MostrarEtapa();
 		};
@@ -809,9 +914,13 @@ public partial class CreationScreen : CanvasLayer
 		// COR OPCIONAL. O padrao e NAO tingir: os sprites ja vem coloridos, com realce e
 		// sombra desenhados. Quando o jogador liga a cor, ela e SOMADA por cima (o ICON_ADD
 		// do jogo) -- multiplicar apagaria o desenho e o cabelo viraria uma silhueta.
-		(_linhaCorPele, _tingirPele, _corPele) = LinhaDeCor("Cor do corpo", new Color("ff9ab5"),
-			() => { _visual.CorPele = _tingirPele.ButtonPressed ? DeCor(_corPele.Color) : null; Previa(); });
-		p.AddChild(_linhaCorPele);
+		// (2026-12-22, o pedido 481) As familias de cor da folha nova, no lugar da linha unica. Cada uma parte da cor original.
+		_blocoCores481 = new VBoxContainer();
+		_blocoCores481.AddChild(Tema.Rotulo("Cores do corpo"));
+		_cores481 = new GradeDeCores481();
+		_cores481.Mudou += Previa;
+		_blocoCores481.AddChild(_cores481);
+		p.AddChild(_blocoCores481);
 
 		// CABELO: grade de icones. Ver o penteado antes de escolher e o ponto todo -- um
 		// dropdown com 59 nomes ("Kylin 2"?) nao diz nada.
@@ -855,8 +964,39 @@ public partial class CreationScreen : CanvasLayer
 		VBoxContainer p = NovaPagina();
 		_escolhaDeFormas = new EscolhaDeFormasDoFrost();
 		_escolhaDeFormas.Mudou += Previa;
+		_escolhaDeFormas.TrocouCorpo466 += slot => _visual.LimparFrost466(slot);
+		_escolhaDeFormas.EditarCores466 += AbrirCoresFrost466;
 		p.AddChild(_escolhaDeFormas);
 		return p;
+	}
+
+	// (2026-12-20, o pedido 466) Na criacao, Aplicar grava no rascunho. O envio continua no fim do assistente.
+	private TelaDeCoresFrost466? _coresFrost466;
+
+	private void AbrirCoresFrost466()
+	{
+		if (!FormasDeFrost.EhFrost(_ficha.Race)) return;
+		if (_coresFrost466 == null)
+		{
+			_coresFrost466 = new TelaDeCoresFrost466 { Name = "CoresNaCriacao466" };
+			AddChild(_coresFrost466);
+		}
+		_coresFrost466.AbrirNaCriacao(_visual, Genero(), _escolhaDeFormas.SlotAberto, (cores, slot) =>
+		{
+			if (!_visual.FormasDeFrost.SequenceEqual(cores.FormasDeFrost)) return;
+			_visual.CopiarCoresFrost466(cores);
+			_escolhaDeFormas.AbrirAba466(slot);
+		});
+	}
+
+	internal Appearance VisualFrost466DeTeste => _visual.Copiar();
+
+	internal void AbrirFormas466DeTeste()
+	{
+		if (!FormasDeFrost.EhFrost(_ficha.Race)) return;
+		Layer = 8;
+		_passo = _etapas.FindIndex(e => e.Pagina == _escolhaDeFormas.GetParent());
+		MostrarEtapa();
 	}
 
 	/// <summary>
@@ -865,6 +1005,7 @@ public partial class CreationScreen : CanvasLayer
 	/// </summary>
 	private void PrepararFormasDoFrost()
 	{
+		_visual.LimparFrost466();
 		_visual.FormasDeFrost.Clear();
 		foreach (int degrau in Jandirus.Core.Races.FormasDeFrost.DegrausDe(_classeDoFrost))
 			_visual.FormasDeFrost.Add(Jandirus.Core.Races.FormasDeFrost.Padrao(_classeDoFrost, degrau));
@@ -886,6 +1027,38 @@ public partial class CreationScreen : CanvasLayer
 	/// </summary>
 	internal static bool ClasseDoFrostNoCombateDeTeste;
 
+	// (2026-12-20, o pedido 470) O seletor so entrega a peca editada quando o jogador confirma.
+	private TelaDeCoresRoupa470? _coresRoupa470;
+
+	private void AbrirCoresDaRoupa470(string caminho)
+	{
+		int slot = _visual.Roupa.FindIndex(p => p.Caminho == caminho);
+		if (slot < 0) return;
+		if (!IsInstanceValid(_coresRoupa470))
+		{
+			_coresRoupa470 = new TelaDeCoresRoupa470 { Name = "CoresNaCriacao470" };
+			AddChild(_coresRoupa470);
+		}
+		_coresRoupa470!.AbrirNaCriacao(AparenciaDaPrevia470(), _ficha.Race, Genero(), slot, peca =>
+		{
+			int i = _visual.Roupa.FindIndex(p => p.Caminho == peca.Caminho);
+			if (i < 0) return;
+			_visual.Roupa[i] = peca;
+			Repintar();
+		});
+	}
+
+#if DEBUG
+	internal void VestirNaCriacao470DeTeste(string caminho)
+	{
+		Layer = 8;
+		_passo = _etapas.FindIndex(e => e.Pagina == _listaRoupa.GetParent());
+		MostrarEtapa();
+		_botoesRoupa433[caminho].ButtonPressed = true;
+		_botoesRoupa433[caminho].EmitSignal(BaseButton.SignalName.Pressed);
+	}
+#endif
+
 	private Control PaginaDeRoupa()
 	{
 		VBoxContainer p = NovaPagina();
@@ -906,27 +1079,29 @@ public partial class CreationScreen : CanvasLayer
 	private Control PaginaDePorte()
 	{
 		VBoxContainer p = NovaPagina();
-		var caixa = new VBoxContainer();
+		VBoxContainer caixa = _tamanhos482 = new VBoxContainer();
 		caixa.AddThemeConstantOverride("separation", 8);
 		p.AddChild(caixa);
 
+		// (2026-12-23, o pedido 482) com o nome que a aba Stats e os avisos usam, e o que muda no desenho
 		(string, string, string)[] opcoes =
 		[
-			("Medium", "Padrão", "Nenhum ajuste de atributos. O corpo que a sua raça te deu."),
-			("Small", "Ágil", "Acerta, esquiva, corre e recupera fôlego com mais facilidade. Em troca, "
-							+ "corte severo em força e resistência física."),
-			("Large", "Gigante", "Resistência e força enormes. Em troca, mais lento, recupera devagar "
-							   + "e é mais fácil de acertar."),
+			("Medium", "Medium (padrão)", "Nenhum ajuste de atributos. O corpo que a sua raça te deu."),
+			("Small", "Small (ágil)", "Um pouco menor. Acerta, esquiva, corre e recupera fôlego com mais facilidade. Em troca, "
+									+ "corte severo em força e resistência física."),
+			("Large", "Large (gigante)", "Um pouco maior. Resistência e força enormes. Em troca, mais lento, recupera devagar "
+									   + "e é mais fácil de acertar."),
 		];
 
 		foreach ((string valor, string titulo, string texto) in opcoes)
 		{
 			string v = valor;
 			Button b = CartaoLargo(titulo, texto);
-			b.Pressed += () => { MarcarSelecionado(caixa, b); _ficha.Porte = v; };
+			b.Pressed += () => { MarcarSelecionado(caixa, b); _ficha.Porte = v; Previa(); };
 			caixa.AddChild(b);
 			if (v == "Medium") b.ButtonPressed = true;
 		}
+		p.AddChild(_notaDoTamanho482 = new Label { AutowrapMode = TextServer.AutowrapMode.Word });
 		return p;
 	}
 
@@ -947,7 +1122,10 @@ public partial class CreationScreen : CanvasLayer
 		p.AddChild(Linha("Nome", _nome));
 
 		_idade = new SpinBox { MinValue = 1, MaxValue = 200, Value = 18 };
+		_idade.ValueChanged += _ => AcompanharAIdade481();
 		p.AddChild(Linha("Idade", _idade));
+		_notaDoJovem481 = new Label { AutowrapMode = TextServer.AutowrapMode.Word };
+		p.AddChild(_notaDoJovem481);
 
 		_notaDaIdade = new Label { AutowrapMode = TextServer.AutowrapMode.Word };
 		_notaDaIdade.AddThemeColorOverride("font_color", Tema.TextoFraco);
@@ -1067,6 +1245,7 @@ public partial class CreationScreen : CanvasLayer
 	/// </summary>
 	internal static Texture2D? Miniatura(string caminho)
 	{
+		if (Geracoes480.Retrato(caminho) is { } novo) return novo;   // (2026-12-22, o pedido 481) um quadro solto, sem a folha
 		var f = FolhasPresas.Carregar(caminho);
 		if (f == null) return null;
 
@@ -1111,6 +1290,12 @@ public partial class CreationScreen : CanvasLayer
 		"Goku" or "Vegeta" or "Kid Gohan" or "Mohawk" or "Spike" or "Lan" or "Cloud" or "Also Cloud" or "Roxas" or "Spiked2" or "Toushiro" or
 			"Zelos" or "Inferno" or "Caulifla" or "Kale" or "Vegito" or "Super" or "Hitsugaya" or "Bedhead" => 4,   // Espetados
 		"Lyndis" or "Ponytail" or "Ronin" or "Blue" or "Female Ponytail" or "Side-tail" or "Anime" or "Ren" or "FemBroly" => 5,   // Presos
+		// (2026-12-21, o pedido 480) Os cortes de Generations entram nas categorias do pente.
+		"Shop" or "Short" or "Yamcha GT" or "Female Short" => 1,
+		"Android 18" or "Bulma Afro" or "Mrs. Brief" or "Trunks" => 2,
+		"Bulma Long" or "Izuna" or "Maximillia" or "Yamcha Wild" => 3,
+		"Cumber" or "Gogeta" or "Goten" or "Gotenks" or "Granola" or "Shallot" or "Zancrus" or "Vegeta Jr" or "Strange" => 4,
+		"Kefla" or "Pig Tail" or "Trunks Ponytail" => 5,
 		"Bald" => 6,   // Sem cabelo
 		"Android17 Suit" or "Black Goku Suit Fixed" or "Blue suit" or "Clothes Daimaou" or "Clothes Elder Kaio" or "Clothes Guardian" or
 			"Clothes Tuxedo" or "Clothes, Kimono" or "ClothesAssassin" or "ClothesAssassinHoodless" or "ClothesFullYardrat" or
@@ -1185,8 +1370,9 @@ public partial class CreationScreen : CanvasLayer
 		var grade = new GridContainer { Name = cabelo ? "Cabelos433" : "Roupas433", Columns = cabelo ? 5 : 4 };
 		grade.AddThemeConstantOverride("h_separation", 5);
 		grade.AddThemeConstantOverride("v_separation", 5);
-		const int altura = 154;
+		const int altura = AlturaDaGrade433;
 		var rolagem = Rolagem(grade, altura);
+		if (cabelo) _rolagemCabelo481 = rolagem;
 		rolagem.FollowFocus = true;
 		rolagem.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
 		pagina.AddChild(rolagem);
@@ -1229,16 +1415,18 @@ public partial class CreationScreen : CanvasLayer
 	// sem alterar o quadro original do personagem e sem esticar a largura ou a altura da peca.
 	private static Button Opcao433(Texture2D? icone, string nome, bool cabelo)
 	{
-		if (icone is AtlasTexture folha && folha.Atlas is { } atlas)
+		// (2026-12-22, o pedido 481) O icone da arte nova ja e o quadro solto, e perde a margem do mesmo jeito.
+		if (icone != null)
 		{
-			using var pixels = folha.GetImage();
+			(Texture2D atlas, Rect2 quadro) = icone is AtlasTexture { Atlas: { } a } folha ? (a, folha.Region) : (icone, new Rect2(Vector2.Zero, icone.GetSize()));
+			using var pixels = icone.GetImage();
 			if (pixels != null)
 			{
 				Rect2I tinta = pixels.GetUsedRect();
-				if (tinta.Size.X > 0 && tinta.Size.Y > 0 && folha.Region.Size == (Vector2)pixels.GetSize())
+				if (tinta.Size.X > 0 && tinta.Size.Y > 0 && quadro.Size == (Vector2)pixels.GetSize())
 					icone = new AtlasTexture
 					{
-						Atlas = atlas, Region = new Rect2(folha.Region.Position + (Vector2)tinta.Position, (Vector2)tinta.Size), FilterClip = true,
+						Atlas = atlas, Region = new Rect2(quadro.Position + (Vector2)tinta.Position, (Vector2)tinta.Size), FilterClip = true,
 					};
 			}
 		}
@@ -1385,7 +1573,6 @@ public partial class CreationScreen : CanvasLayer
 	private void EscolherRaca(string raca)
 	{
 		_ficha.Race = raca;
-
 		// LINHAGEM: so nas tres racas em que o jogador escolhe de verdade. A pagina inteira e
 		// pulada quando nao ha o que escolher (ver `Etapa.Cabe`), entao aqui so se monta a lista.
 		MontarLinhagens(CharacterDraft.EscolhasDeClasse(raca));
@@ -1415,9 +1602,15 @@ public partial class CreationScreen : CanvasLayer
 		// voltar pra ele encontraria a grade vazia -- ela le `FormasDeFrost[slot]` pra saber o que
 		// marcar. Preencher na troca de raca cobre a ida e a volta.
 		if (Jandirus.Core.Races.FormasDeFrost.EhFrost(raca)) PrepararFormasDoFrost();
-		else _visual.FormasDeFrost.Clear();
+		else
+		{
+			_visual.FormasDeFrost.Clear();
+			_visual.LimparFrost466();
+		}
 
 		AoTrocarGenero();
+		DizerAIdadeDaRaca482(raca);
+		AcompanharAIdade481();
 		_descricao.Text = Descrever(raca);
 	}
 
@@ -1462,7 +1655,10 @@ public partial class CreationScreen : CanvasLayer
 
 		// quando a raca tem TONS (pele clara/morena/negra, verdes do Namekuseijin) o rotulo e
 		// o tom; senao e o proprio corpo, que ai e escolha de silhueta
-		List<string> rotulos = b.Tons.Count > 0
+		// (2026-12-21, o pedido 480) O terceiro indice masculino e reservado aos saves antigos. A lista do catalogo permanece inteira.
+		List<string> rotulos = _ficha.Race == "Majin"
+			? [.. b.Para(genero).Take(2).Select((_, i) => $"Majin {i + 1}")]
+			: b.Tons.Count > 0
 			? b.Tons
 			: [.. b.Para(genero).Select(NomeDeArquivo)];
 
@@ -1473,8 +1669,8 @@ public partial class CreationScreen : CanvasLayer
 		_visual.Tom = 0;
 		_linhaCorpo.Visible = _corpo.ItemCount > 1;
 
-		_linhaCorPele.Visible = b.CorLivre;
-		if (!b.CorLivre) { _tingirPele.ButtonPressed = false; _visual.CorPele = null; }
+		LimparCores481();
+		MostrarCores481();
 
 		// cabelo: seis racas nao tem, e o Saiyajin nao colore (o sprite dele JA e preto,
 		// com realce -- tingir de preto apagaria o desenho)
@@ -1504,6 +1700,29 @@ public partial class CreationScreen : CanvasLayer
 
 	private string Genero() => !_ficha.TemGenero ? "Male" : _generoEscolhido;
 
+	private void LimparCores481()
+	{
+		_visual.CorPele = null;
+		_visual.LimparCores481();
+	}
+
+	// (2026-12-22, o pedido 481) O corpo aberto diz as familias. O Frost, o Bio e o Janemba tem a tela deles.
+	private void MostrarCores481()
+	{
+		int familias = _cores481.Mostrar(_visual, _cat == null ? null : PaletaCorpo481.Da(_cat.FolhaDeRepouso481(_visual, _ficha.Race, Genero())));
+		_blocoCores481.Visible = familias > 0;
+		// (2026-12-23, o pedido 481) Com tres familias ou mais a pagina passava da janela de 720 pontos: as linhas a mais saem da grade de cabelos.
+		int linhas = Math.Max(0, (familias + 1) / 2 - 1);
+		_rolagemCabelo481.CustomMinimumSize = new Vector2(0, Math.Max(AlturaDaGrade433 / 2, AlturaDaGrade433 - 54 * linhas));
+	}
+
+	private const int AlturaDaGrade433 = 154;
+	private ScrollContainer _rolagemCabelo481 = null!;
+	private Control _colunas481 = null!;
+
+	internal Rect2 Painel481DeTeste => _colunas481.GetGlobalRect();
+	internal (GradeDeCores481 Grade, bool Visivel, CharacterVisual Boneco) Cores481DeTeste => (_cores481, _blocoCores481.Visible, _boneco);
+
 	/// <summary>A PREVIA AO VIVO: remonta as camadas do boneco com a ficha atual.</summary>
 	private void Repintar()
 	{
@@ -1520,6 +1739,18 @@ public partial class CreationScreen : CanvasLayer
 	private void Previa()
 	{
 		if (_cat == null) return;
+		_idadesDaPrevia480.Visible = TemCorpoJovem481();
+		DizerOCorpoDaIdade482();
+		// (2026-12-23, o pedido 482) o tamanho escolhido, so no boneco: as janelas de cor mostram as pecas de perto, no tamanho do meio
+		Appearance mostrar = AparenciaDaPrevia470().Copiar();
+		mostrar.Tamanho = Tamanhos.Da(_ficha.Porte);
+		_boneco.Vestir(_cat, mostrar, _ficha.Race, Genero());
+		_boneco.SetMotion(_facingAtual, _andando430);
+	}
+
+	// (2026-12-20, o pedido 470) O provador parte do mesmo corpo que esta visivel na criacao.
+	private Appearance AparenciaDaPrevia470()
+	{
 
 		// ============================ O FROST DEMON MOSTRA A FORMA QUE ESTA SENDO EDITADA ============================
 		// `VisualCatalog.CorpoSprite` devolve SEMPRE a forma base -- e certo pro jogo (e nela que o
@@ -1534,8 +1765,7 @@ public partial class CreationScreen : CanvasLayer
 		if (Jandirus.Core.Races.FormasDeFrost.EhFrost(_ficha.Race)
 			&& slotAberto > 0 && slotAberto < _visual.FormasDeFrost.Count)
 		{
-			mostrar = _visual.Copiar();
-			mostrar.FormasDeFrost[0] = _visual.FormasDeFrost[slotAberto];
+			mostrar = TelaDeCoresFrost466.ParaPrevia(_visual, slotAberto);
 		}
 
 		// (2026-12-18, o pedido 430) Somente a copia da previa evolui. O personagem sempre nasce com o corpo escolhido.
@@ -1545,8 +1775,14 @@ public partial class CreationScreen : CanvasLayer
 			mostrar.Corpo = EvolucaoDemonio.PrimeiroCorpo;
 			mostrar.Tom = 0;
 		}
-		_boneco.Vestir(_cat, mostrar, _ficha.Race, Genero());
-		_boneco.SetMotion(_facingAtual, _previaDaEvolucao430 && _andando430);
+		// (2026-12-23, o pedido 481) A idade entra aqui, e nao so no boneco: a janela de cores da roupa parte desta mesma ficha.
+		// (o pedido 482) O corpo sem a folha de jovem nao tem os botoes, e segue a caixa da idade: a crianca dele tambem e pequena.
+		if ((TemCorpoJovem481() ? _previaJovem480 : _menorDeIdade481 && !_vendoOTamanho482) && !JovemSoNaPreviaDeTeste)
+		{
+			mostrar = mostrar.Copiar();
+			mostrar.Jovem480 = true;
+		}
+		return mostrar;
 	}
 
 	/// <summary>O que da pra dizer sem entregar a classe (que e sorteio cego).</summary>
@@ -1586,7 +1822,7 @@ public partial class CreationScreen : CanvasLayer
 					   : bp >= 100 ? "Começa forte."
 					   : bp >= 30 ? "Começa mediano."
 					   : "Começa fraco.";
-		return $"{inicio} {classes}{escolhe}";
+		return $"{inicio} {classes}{escolhe}{(CharacterDraft.EscolheTamanho(raca) ? "" : " O corpo é sempre Small.")}";
 	}
 
 	private void Confirmar()
@@ -1607,6 +1843,11 @@ public partial class CreationScreen : CanvasLayer
 		// sanear ANTES de mandar: o servidor vai rodar a mesma conferencia, e e melhor o
 		// jogador ver o ajuste aqui do que descobrir depois que a roupa nao veio
 		if (!PodeEvoluir430()) _visual.CorJanemba = _visual.CorJanemba2 = null;
+		if (_ficha.Race == "Majin")
+		{
+			_visual.Jovem480 = false;
+			_visual.Corpo = _corpo.Selected == 1 ? 1 : 0;
+		}
 		_cat?.Sanear(_visual, _ficha.Race, _ficha.Gender);
 
 		Visible = false;
@@ -1668,6 +1909,9 @@ public partial class CreationScreen : CanvasLayer
 	{
 		// (2026-10-19) A CLASSE DO FROST DEMON DA VAGA ENTRA ANTES DA RACA SORTEADA (que pode ser o proprio Icer), e a lista de corpos
 		// se refaz se a raca que ficou da criacao anterior ja e o Frost Demon -- a vaga nova pode ser de outra classe.
+		_coresFrost466?.Fechar();
+		_coresRoupa470?.Fechar();
+		_visual.LimparFrost466();
 		_classeDoFrost = classeDoFrost == Jandirus.Core.Races.FormasDeFrost.ClasseMutante && !ClasseDoFrostIgnoradaDeTeste
 			? Jandirus.Core.Races.FormasDeFrost.ClasseMutante : Jandirus.Core.Races.FormasDeFrost.ClasseNormal;
 		if (Jandirus.Core.Races.FormasDeFrost.EhFrost(_ficha.Race)) PrepararFormasDoFrost();
@@ -1678,6 +1922,9 @@ public partial class CreationScreen : CanvasLayer
 		_filho = null;
 		_esperandoOServidor = false;   // (2026-10-23) criacao nova: a recusa de uma ficha de antes nao a reabre
 		_ficha.FilhoDe = 0;
+		// (2026-12-23, o pedido 482) o tamanho tambem volta ao do meio: o segundo personagem nascia com o do primeiro
+		_ficha.Porte = "Medium";
+		MarcarSelecionado(_tamanhos482, _tamanhos482.GetChild<Button>(0));
 		// (2026-10-24) A IDADE DO BEBE E LIDA ANTES DE O MINIMO SUBIR: o `MinValue = 1` grampeia o zero do filho em 1 na hora, e o "< 1"
 		// de depois nunca mais o via -- a criacao comum depois da do filho abria com 1 ano, e nao com os 18 de sempre (o dono: "Consertar").
 		bool idadeDoBebe = _idade.Value < 1 && !IdadeDoBebeFicaDeTeste;
@@ -1691,6 +1938,14 @@ public partial class CreationScreen : CanvasLayer
 		_visual.Roupa.Clear();
 		// (2026-12-18, o pedido 430) Outra vaga comeca com as cores originais. ReabrirComOMotivo preserva o rascunho.
 		RestaurarCores430();
+		// (2026-12-23, o pedido 481) e as familias do corpo tambem: so trocar de raca ou de corpo as limpava, e a calca pintada na criacao
+		// cancelada nascia na vaga seguinte
+		if (!CoresFicamDeTeste)
+		{
+			LimparCores481();
+			MostrarCores481();
+			Previa();
+		}
 		_limparFiltros433?.Invoke();
 		foreach (Node n in _gradeRoupa.GetChildren()) if (n is Button b) b.ButtonPressed = false;
 		RedesenharRoupa();
@@ -1731,7 +1986,7 @@ public partial class CreationScreen : CanvasLayer
 			: "";
 		string texto = anuncio.Length > 0 && sorteio.Length > 0 ? anuncio + "\n" + sorteio : anuncio + sorteio;
 		_anuncio.Text = texto;
-		_anuncio.Visible = texto.Length > 0;
+		MostrarAnuncio481();
 		Visible = true;
 	}
 
@@ -1768,7 +2023,7 @@ public partial class CreationScreen : CanvasLayer
 			? $"Você vai nascer do ovo de {bebe.Mae}: {NomeBonito(bebe.Raca)}{linhagem}, com 0 anos."
 			: $"Você vai nascer como filho(a) de {bebe.Pai} e {bebe.Mae}: {NomeBonito(bebe.Raca)}{linhagem}, com 0 anos.";
 		_anuncio.Text = anuncio.Length > 0 ? anuncio + "\n" + texto : texto;
-		_anuncio.Visible = true;
+		MostrarAnuncio481();
 	}
 
 	/// <summary>
@@ -1845,6 +2100,122 @@ public partial class CreationScreen : CanvasLayer
 	internal static bool NoneNaListaDeTeste;
 	internal string TrilhaDeTeste => _trilha.Text;
 	internal (string Raca, string Linhagem) FichaDeTeste => (_ficha.Race, _ficha.ChosenClass);
+
+#if DEBUG
+	// (2026-12-23, o pedido 481) O robo das telas escolhe pelos controles do jogador e para na etapa pedida.
+	internal bool Montar481DeTeste(string raca, string genero, int corpo, string cabelo, int idade, string etapa, string[] roupas)
+	{
+		Layer = 8;
+		_visual.Roupa.Clear();
+		EscolherRaca(raca);
+		_generoEscolhido = genero;
+		AoTrocarGenero();
+		if (corpo < _corpo.ItemCount)
+		{
+			_corpo.Select(corpo);
+			_corpo.EmitSignal(OptionButton.SignalName.ItemSelected, (long)corpo);
+		}
+		if (_gradeCabelo.GetChildren().OfType<Button>().FirstOrDefault(b => b.TooltipText == cabelo) is { } corte && VisualCatalog.TemCabelo(raca))
+			corte.EmitSignal(BaseButton.SignalName.Pressed);
+		_idade.Value = idade;
+		foreach (string r in roupas) _visual.Roupa.Add(new PecaDeRoupa(r));
+		int p = _etapas.FindIndex(e => e.Titulo == etapa);
+		bool cabe = p >= 0 && _etapas[p].Cabe();
+		if (cabe) _passo = p;
+		MostrarEtapa();
+		Repintar();
+		return cabe;
+	}
+
+	internal Appearance Rascunho481DeTeste => _visual;
+
+	/// <summary>(2026-12-23, o pedido 482) Clica no cartao deste tamanho.</summary>
+	internal bool EscolherTamanho482DeTeste(string porte)
+	{
+		if (Array.IndexOf(CharacterDraft.Portes, porte) is not (>= 0 and int i) || i >= _tamanhos482.GetChildCount()) return false;
+		_tamanhos482.GetChild<Button>(i).EmitSignal(BaseButton.SignalName.Pressed);
+		return _ficha.Porte == porte;
+	}
+	internal (string Porte, int Cartao) Tamanho482DeTeste =>
+		(_ficha.Porte, _tamanhos482.GetChildren().OfType<Button>().ToList().FindIndex(b => b.ButtonPressed));
+	internal string NotaDoTamanho482DeTeste => _notaDoTamanho482.Text;
+	internal string NotaDaIdade482DeTeste => _notaDoJovem481.Visible ? _notaDoJovem481.Text : "";
+
+	/// <summary>As etapas que este personagem tem, na ordem.</summary>
+	internal string[] Etapas481DeTeste => [.. _etapas.Where(e => e.Cabe()).Select(e => e.Titulo)];
+	/// <summary>A altura da rolagem do berco: com a antiga, 320, a pagina com o anuncio passa da janela.</summary>
+	internal float AlturaDoBerco481DeTeste { set => ((Control)_caixaBerco.GetParent()).CustomMinimumSize = new Vector2(0, value); }
+	internal string[] Racas481DeTeste => [.. CharacterDraft.Planetas.SelectMany(CharacterDraft.RacasDoPlaneta).Distinct()];
+
+	/// <summary>Abre a janela de cores da primeira peca vestida e devolve o corpo que ela mostra.</summary>
+	internal string CorpoNasCoresDaRoupa481DeTeste()
+	{
+		AbrirCoresDaRoupa470(_visual.Roupa[0].Caminho);
+		string folha = _coresRoupa470!.PreviaDeTeste.FolhaDoCorpo?.GetMeta("g480", "").AsString() ?? "";
+		_coresRoupa470.Fechar();
+		return folha;
+	}
+
+	/// <summary>Os botoes de uma das grades, cada um com o caminho da arte que o icone dele mostra.</summary>
+	internal List<(string Caminho, Button Botao)> GradeDeIcones481DeTeste(bool cabelo) => cabelo
+		? [.. _gradeCabelo.GetChildren().OfType<Button>().Zip(_cat!.Cabelos, (b, c) => (c.Sprite ?? "", b))]
+		: [.. _botoesRoupa433.Select(p => (p.Key, p.Value))];
+
+	// (2026-12-21, o pedido 480) Passar pela previa jovem antes de escolher Majin. A tela de teste nao tem ligacao com a rede.
+	internal static bool ConferirMajins480DeTeste(Node palco)
+	{
+		var tela = new CreationScreen { Visible = false };
+		palco.AddChild(tela);
+		try
+		{
+			if (tela._cat is not { } cat) return false;
+			tela.EscolherRaca("Human");
+			var jovem = tela._idadesDaPrevia480.GetChild<Button>(1);
+			jovem.ButtonPressed = true;
+			jovem.EmitSignal(BaseButton.SignalName.Pressed);
+			if (!tela._boneco.Jovem480) return false;
+			// (2026-12-22, o pedido 481) A caixa de idade manda no corpo ao cruzar os 18 anos, nos dois sentidos.
+			tela._idade.Value = 17;
+			if (!tela._boneco.Jovem480 || !jovem.ButtonPressed) return false;
+			tela._idade.Value = 18;
+			if (tela._boneco.Jovem480 || jovem.ButtonPressed) return false;
+			tela.EscolherRaca("BioAndroid");
+			if (tela._idadesDaPrevia480.Visible) return false;
+			tela.EscolherRaca("Human");
+			tela.EscolherRaca("Majin");
+			if (tela._idadesDaPrevia480.Visible || !tela._idade.Editable) return false;
+			foreach (string genero in new[] { "Male", "Female" })
+			{
+				tela._generoEscolhido = genero;
+				tela.AoTrocarGenero();
+				if (tela._corpo.ItemCount != 2 || !tela._linhaCorpo.Visible) return false;
+				for (int i = 0; i < 2; i++)
+				{
+					tela._corpo.Select(i);
+					tela._corpo.EmitSignal(OptionButton.SignalName.ItemSelected, (long)i);
+					string id = "A" + ((genero == "Male" ? 131 : 133) + i);
+					if (tela._visual.Corpo != i || tela._boneco.Jovem480 || tela._boneco.FolhaDoCorpo?.GetMeta("g480", "").AsString() != id) return false;
+				}
+				tela._corpo.EmitSignal(OptionButton.SignalName.ItemSelected, 2L);
+				if (tela._visual.Corpo != 1) return false;
+			}
+
+			bool ok = false;
+			tela.Pronto += (f, ap) => ok = f.Race == "Majin" && f.Gender == "Female" && f.Age == 17 && ap.Corpo == 1 && !ap.Jovem480;
+			tela._nome.Text = "Teste Majin";
+			tela._historia.Text = "Teste de criacao do Majin.";
+			tela._idade.Value = 17;
+			tela.Confirmar();
+			tela.EscolherRaca("Human");
+			if (!ok || !tela._idadesDaPrevia480.Visible || !tela._boneco.Jovem480) return false;
+
+			var legado = new Appearance { Corpo = 2, Cabelo = "Bald" };
+			cat.Sanear(legado, "Majin", "Male");
+			return legado.Corpo == 2 && cat.CorpoSprite(legado, "Majin", "Male") == "res://Assets/Sprites/DU/Mobs/Kid Buu.tres";
+		}
+		finally { tela.QueueFree(); }
+	}
+#endif
 
 	/// <summary>O anuncio que esta na tela agora (vazio = nenhum). Pra bancada `--diagv030`.</summary>
 	internal string AnuncioDeTeste => _anuncio != null && _anuncio.Visible ? _anuncio.Text : "";

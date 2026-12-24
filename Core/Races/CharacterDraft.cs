@@ -49,6 +49,9 @@ public sealed class CharacterDraft
 	///
 	/// Medium nao ajusta nada; Small troca forca e resistencia por velocidade e recuperacao; Large
 	/// faz o contrario. Ver <see cref="PorteDoCorpo"/>.
+	///
+	/// (2026-12-23, o pedido 482) VALE QUANDO O CORPO E DE ADULTO: o de crianca e sempre Small, e as formas de corpo inchado sao Large enquanto
+	/// duram. Ver <see cref="Tamanhos.DeAgora"/>.
 	/// </summary>
 	public string Porte = "Medium";
 
@@ -81,6 +84,9 @@ public sealed class CharacterDraft
 	public int FilhoDe;
 
 	public static readonly string[] Portes = ["Medium", "Small", "Large"];
+
+	/// <summary>(2026-12-23, o pedido 482) *"makyo por so terem corpo de crianca eles sao sempre considerados small entao nem escolha de tamanho tem"*.</summary>
+	public static bool EscolheTamanho(string raca) => raca != "Makyo";
 
 	/// <summary>Raças que NAO passam pelo passo de genero (o BYOND forcava Male).</summary>
 	public static readonly string[] SemGenero =

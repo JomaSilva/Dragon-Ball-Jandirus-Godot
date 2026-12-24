@@ -263,8 +263,8 @@ public partial class MenuJogo
 		// (`Envelhecimento.MsPorMes`), e o que falta pro aniversario sai em horas. "Ate": o pedaco do mes que ja correu nao vem na ficha.
 		int anos = cli.Atributos.Idade, meses = cli.Atributos.MesesDaIdade;
 		long minutos = (Jandirus.Core.World.Calendario.MesesPorAno - meses) * Jandirus.Core.Races.Envelhecimento.MsPorMes / 60_000;
-		Linha("Sua idade", $"{anos} anos e {meses} {(meses == 1 ? "mês" : "meses")} -- faz {anos + 1} em até {minutos / 60} h {minutos % 60:00} min",
-			  null, corpo);
+		Linha("Sua idade", $"{Jandirus.Core.Races.Envelhecimento.Anos(anos)} e {meses} {(meses == 1 ? "mês" : "meses")} "
+			  + $"-- faz {anos + 1} em até {minutos / 60} h {minutos % 60:00} min", null, corpo);
 		Nota($"Um dia do jogo dura {Jandirus.Core.World.Ceu.SegundosPorDia / 60:0} minutos; o mês tem {Jandirus.Core.World.Calendario.DiasPorMes} "
 			  + $"dias e o ano, {Jandirus.Core.World.Calendario.MesesPorAno} meses. A idade anda 1 ano a cada "
 			  + $"{Jandirus.Core.Races.Envelhecimento.MsPorAno / 3_600_000} horas de relógio, mesmo com você fora do jogo -- e mais depressa na "

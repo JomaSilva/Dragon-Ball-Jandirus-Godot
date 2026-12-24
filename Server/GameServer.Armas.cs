@@ -806,7 +806,7 @@ public sealed partial class GameServer
 			MandarMochila(alvo);
 			MandarEfeito(alvo, "explosao_final", 400);
 			Avisar(alvo, "seu campo de força não aguenta e estoura!");
-			Avisar(dono, $"o campo de força de {alvo.Name} estoura.");
+			Avisar(dono, $"o campo de força de {alvo.NomeVisto} estoura.");
 		}
 		// (a armadura mora no cofre: o id do item nao muda a cada tiro, e a mochila nem e reenviada)
 		else if (sobra < armadura) EscreverNaGaveta(CampoDeForca.Cofre(id), sobra, maxima);

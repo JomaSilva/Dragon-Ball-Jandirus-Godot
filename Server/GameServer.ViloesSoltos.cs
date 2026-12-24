@@ -442,11 +442,11 @@ public sealed partial class GameServer
 		KarmaPorDerrotarChefe(algoz);
 		// A NOTICIA VEM ANTES DA MISSAO, com a chave da derrota: se quem o derrotou estava na missao da Patrulha contra ele, a linha da
 		// Patrulha (com o cargo) toma o lugar desta -- uma derrota, uma noticia no jornal do dia (o pedido 200).
-		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{algoz.Name} derrotou {v.Nome} em {onde}: a ameaça que escapou da saga acabou.", ChaveDaDerrotaDoSolto(v));
+		Noticiar(TipoDeNoticia.VilaoDerrotado, $"{algoz.NomeVisto} derrotou {v.Nome} em {onde}: a ameaça que escapou da saga acabou.", ChaveDaDerrotaDoSolto(v));
 		MissaoAoDerrotarSolto(v, algoz);   // (2026-10-31, o pedido 200) a missao da Patrulha contra ele, com o zeni
 		string frase = v.ComExercito
-			? $"{algoz.Name} derrotou {v.Nome} em {onde} -- e o império dele foge do planeta!"
-			: $"{algoz.Name} derrotou {v.Nome} em {onde}!";
+			? $"{algoz.NomeVisto} derrotou {v.Nome} em {onde} -- e o império dele foge do planeta!"
+			: $"{algoz.NomeVisto} derrotou {v.Nome} em {onde}!";
 		AnunciarNoMundo(frase);
 		GD.Print($"[soltos] {algoz.Name} derrotou {v.Nome} em {v.ZonaNome}");
 	}

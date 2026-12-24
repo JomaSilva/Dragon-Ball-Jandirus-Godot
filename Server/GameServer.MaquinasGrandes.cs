@@ -113,16 +113,18 @@ public sealed partial class GameServer
 		{
 			Id = _nextId++,
 			Peer = null,
-			Name = dono.Name + " Simulation",      // `x.name="[usr.name] Simulation"`
+			Name = dono.NomeVisto + " Simulation",      // `x.name="[usr.name] Simulation"`
+			Disfarce = DisfarceDaCopia(dono, dono.NomeVisto + " Simulation"),   // (2026-12-24, o pedido 484) como na copia do Split Form
+			BebeRestanteS = dono.BebeRestanteS,   // (2026-12-23, o pedido 482) a copia do bebe e um bebe
 			Zone = dono.Zone,
 			Pos = onde,
 			Facing = Facing.South,
 			Race = dono.Race,
 			Class = dono.Class,
-			Genero = dono.Genero,
+			Genero = GeneroDoCorpo(dono),   // (2026-12-23, o pedido 482) as tres do corpo em uso, como no reflexo
 			Planeta = dono.Planeta,
-			Idade = dono.Idade,
-			Visual = dono.Visual.Copiar(),         // `x.icon=usr.icon`, `x.overlays=usr.overlays`
+			Idade = IdadeDoCorpo(dono),
+			Visual = VisualDaCopia(dono),         // `x.icon=usr.icon`, `x.overlays=usr.overlays`
 			LastInputMs = NowMs(),
 			// O CEREBRO DE FABRICA, E AQUI ELE E O LITERAL (o argumento da copia do Split Form, `CriarSplitformG12`): a
 			// simulacao e um `mob/npc/Enemy/Simulation`, que nao declara tempero nenhum e herda os do `/mob/npc`
@@ -145,6 +147,10 @@ public sealed partial class GameServer
 		// `x.kidef = usr.Ekidef`, `x.physdef=usr.Ephysdef + 1`, `x.speed=usr.Espeed`, `x.physoff=usr.Ephysoff + 1`,
 		// `x.technique =usr.Etechnique`: os EFETIVOS de quem pediu viram a base dela (os `Mod` ficam em 1).
 		c.kidef = d.Ekidef; c.physdef = d.Ephysdef + 1; c.speed = d.Espeed; c.physoff = d.Ephysoff + 1; c.technique = d.Etechnique;
+		// (2026-12-23, o pedido 482) Os efetivos ja trazem o ajuste em que ele esta; o corpo dela e o da base, no tamanho que ele teria fora de forma,
+		// e o tique nao soma outro ajuste por cima.
+		c.tamanhoNosMods = TamanhoEscolhido(dono);
+		c.NascerNoTamanho(TamanhoDeAgora(sim));
 		c.HP = 100;   // `x.HP=100`
 		c.KO = false; c.dead = false;
 		c.maxstamina = d.maxstamina; c.stamina = d.maxstamina;

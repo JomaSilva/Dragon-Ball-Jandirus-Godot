@@ -47,9 +47,9 @@ public partial class GameServer
 		if (!pl.Forma.NaBase) RecuarPara(pl, Jandirus.Core.Forms.Catalogo.IdBase);
 
 		f.bio_larva = true;
-		pl.Visual.Corpo = BioAndroids.IndiceDoCorpo(BioAndroids.Larva);
+		VisualDoCorpo(pl).Corpo = BioAndroids.IndiceDoCorpo(BioAndroids.Larva);   // (2026-12-24, o pedido 483) o corpo em uso: na posse, o tomado
 		// (2026-12-18, o pedido 448) A roupa absorvida e uma copia da ficha que tambem precisa trocar de folha.
-		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = VisualDoCorpo(pl).Corpo;
 		f.Statify();
 		AplicarForma(pl);   // e o `RepercutirPoder` la dentro ja le o selo
 		pl.SigAtributos = "";
@@ -57,7 +57,7 @@ public partial class GameServer
 		Persistir(pl);
 		Avisar(pl, "você se recolhe na carapaça de LARVA: o poder fica selado (5), nem o sense nem o scouter te acham, e você voa sem esforço. "
 				   + $"Pra amadurecer de volta, enterre-se ({BioAndroids.SegundosEnterradoPraAmadurecer / 60:0} min sem sair da terra).");
-		AvisarPertoG3(pl, RaioDaVista, $"o corpo de {pl.Name} se contrai numa carapaça de larva!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"o corpo de {pl.NomeVisto} se contrai numa carapaça de larva!", excetoCentro: true);
 		GD.Print($"[server] {pl.Name} vestiu a LARVA (degrau maduro {f.bio_stage}, marco {f.bio_marco})");
 	}
 
@@ -73,7 +73,7 @@ public partial class GameServer
 		{
 			Desenterrar(pl);
 			Avisar(pl, "você sai da terra antes de amadurecer -- a conta recomeça do zero.");
-			AvisarPertoG3(pl, RaioDaVista, $"a terra se mexe e {pl.Name} sai dela.", excetoCentro: true);
+			AvisarPertoG3(pl, RaioDaVista, $"a terra se mexe e {pl.NomeVisto} sai dela.", excetoCentro: true);
 			return;
 		}
 		if (f.KO || f.dead) { Avisar(pl, "nao da, caido."); return; }
@@ -86,7 +86,7 @@ public partial class GameServer
 		if (pl.Combate != null) pl.Combate.Enterrado = true;
 		Avisar(pl, "você cava e some na terra: ninguém te vê nem te alcança aqui embaixo. "
 				   + $"{BioAndroids.SegundosEnterradoPraAmadurecer / 60:0} min sem sair e a carapaça amadurece.");
-		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} cava o chão e some!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} cava o chão e some!", excetoCentro: true);
 	}
 
 	/// <summary>A larva sai da terra (pelo verb, pelo amadurecer ou porque saiu da condicao): vista, alcancavel e andando de novo.</summary>
@@ -143,9 +143,9 @@ public partial class GameServer
 	{
 		Fighter f = pl.Ficha;
 		f.bio_larva = false;
-		pl.Visual.Corpo = BioAndroids.IndiceDoCorpo(f.bio_stage);
+		VisualDoCorpo(pl).Corpo = BioAndroids.IndiceDoCorpo(f.bio_stage);
 		// (2026-12-18, o pedido 448) A roupa absorvida e uma copia da ficha que tambem precisa trocar de folha.
-		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = VisualDoCorpo(pl).Corpo;
 		f.Statify();
 		AplicarForma(pl);
 		f.Ki = f.MaxKi;
@@ -156,7 +156,7 @@ public partial class GameServer
 		TrocarAparencias(pl);
 		Persistir(pl);
 		Avisar(pl, $"a carapaça se rompe e você sai da terra INTEIRO, de volta a {BioAndroids.NomeDoDegrau(f.bio_stage)}: o seu poder volta todo.");
-		AvisarPertoG3(pl, RaioDaVista, $"a terra se abre e {pl.Name} emerge da carapaça!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"a terra se abre e {pl.NomeVisto} emerge da carapaça!", excetoCentro: true);
 		GD.Print($"[server] {pl.Name} amadureceu da LARVA de volta ao degrau {f.bio_stage} (marco {f.bio_marco})");
 	}
 

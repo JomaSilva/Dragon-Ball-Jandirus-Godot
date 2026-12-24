@@ -3,6 +3,7 @@ shader_type canvas_item;
 
 // --- o ICON_ADD do BYOND: a APARENCIA depende disto, nao mexer ---
 uniform vec3 tinta = vec3(0.0);
+uniform bool iris_geracoes = false;
 
 /// 0 = SOMA (o ICON_ADD do BYOND, e o padrao), 1 = MATIZ com o sombreado do desenho preservado.
 /// Ver o bloco no `fragment` -- e `CharacterVisual.Tingir`, que escreve os dois SEMPRE juntos.
@@ -135,6 +136,22 @@ uniform float ferida_deitado : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 amp_braco = vec2(0.0);
 uniform vec2 amp_perna = vec2(0.0);
 
+// (2026-12-22, o pedido 481) O MAPA DOS MEMBROS DA BASE NOVA. As faixas la embaixo valem pro corpo em pe das folhas antigas. A base nova deita,
+// voa, soca e chuta nas quatro direcoes, e a mesma faixa apagava meio corpo do nocauteado sem um braco. Aqui cada ponto das 193 poses ja diz de
+// que membro e (0 cabeca, 1 torso, 2 abdomen, 3 braco esquerdo, 4 braco direito, 5 perna esquerda, 6 perna direita, vezes 40), num desenho por
+// idade, e a folha do corpo e a da roupa tem as mesmas celulas dele. Os lados sao os DELE, sem a troca de espelho: `amp_dele` na mesma ordem.
+//
+// O BRACO QUE PASSA NA FRENTE DO CORPO NAO DEIXA BURACO: de lado, deitado e na guarda ele cobre o peito, e tirar o ponto dele mostrava o chao
+// no meio do lutador. O verde e o azul do mapa dizem de que ponto da mesma pose vem o que estava atras (a distancia em pixels, somada a 128), e a
+// roupa le o mesmo desvio, entao o peito volta vestido. Sem desvio, o ponto era so do membro e some.
+//
+// (2026-12-23) (0, 0, 0) = O RABO OU A ASA que a folha do corpo ja traz desenhados: nao sao membro nenhum, nao caem com ele e nao se ferem. O mapa do
+// corpo de gente dava cada ponto deles ao membro mais perto, e sem um braco a ponta do rabo do Freeza ficava no ar.
+uniform bool membros_tem = false;
+uniform bool membros_fundo = true;
+uniform sampler2D membros : filter_nearest;
+uniform vec4 amp_dele = vec4(0.0);
+
 // O PEDACO QUE O CORTE SOLTOU (2026-10-19, o dono: "o pedaco some junto"). As faixas do corte la embaixo foram medidas no
 // corpo de gente, e nas folhas de outra proporcao elas atravessam o que nao e o membro -- o rabo do Frost Demon que passa
 // pela lateral e pelo chao -- e deixavam um pedaco FLUTUANDO no ar. Achar pedaco solto e conta de vizinhanca, que shader
@@ -187,17 +204,23 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	vec2 uv_pele = UV;
+	vec2 uv = UV;
+	if (membros_tem && membros_fundo && ferida_modo > 0 && amp_dele != vec4(0.0)) {
+		vec3 mapa = texture(membros, UV).rgb;
+		int dele = int(round(mapa.r * 6.375));
+		if (dele > 2 && amp_dele[min(dele, 6) - 3] > 0.5) uv += (round(mapa.gb * 255.0) - 128.0) * TEXTURE_PIXEL_SIZE;
+	}
+	vec4 c = ocultar_raiz(texture(TEXTURE, uv), uv, TEXTURE_PIXEL_SIZE);
+	vec2 uv_pele = uv;
 
 	// A SOBRANCELHA -- ver os uniforms dela, la em cima. Modo 0 nao le a mascara (a folha sem mascara tem modo 0).
 	vec4 sob = vec4(0.0);
 	if (sobrancelha_modo > 0) {
-		sob = texture(sobrancelha_mascara, UV);
+		sob = texture(sobrancelha_mascara, uv);
 		if (sobrancelha_modo == 2 && sob.r > 0.5 && sob.g > 0.5) {
 			int testa = int(round(sob.b * 255.0 / 64.0));
 			vec2 passo = testa == 0 ? vec2(0.0, -1.0) : testa == 1 ? vec2(1.0, 0.0) : testa == 2 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
-			uv_pele = UV + passo * TEXTURE_PIXEL_SIZE;
+			uv_pele = uv + passo * TEXTURE_PIXEL_SIZE;
 			c.rgb = texture(TEXTURE, uv_pele).rgb;
 		}
 	}
@@ -215,6 +238,8 @@ void fragment() {
 	// ==============================================================================
 	if (pele_seletiva) {
 		c.rgb = pintar_pele(c.rgb, uv_pele, tinta);
+	} else if (tinta_modo >= 2) {
+		c.rgb = pintar_cauda(c, tinta, tinta_modo);
 	} else if (tinta_modo == 1) {
 		float luz = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 		c.rgb = clamp(tinta * (luz * 2.0), 0.0, 1.0);
@@ -237,10 +262,10 @@ void fragment() {
 	// levado duas vezes; este bloco tinha ficado pra tras porque a caixa nao existia aqui.
 	if (contorno > 0.0 || aura > 0.0) {
 		vec2 p = TEXTURE_PIXEL_SIZE;
-		float viz = texture(TEXTURE, clamp(UV + vec2( p.x, 0.0), quadro_min, quadro_max)).a
-				  * texture(TEXTURE, clamp(UV + vec2(-p.x, 0.0), quadro_min, quadro_max)).a
-				  * texture(TEXTURE, clamp(UV + vec2(0.0,  p.y), quadro_min, quadro_max)).a
-				  * texture(TEXTURE, clamp(UV + vec2(0.0, -p.y), quadro_min, quadro_max)).a;
+		float viz = texture(TEXTURE, clamp(uv + vec2( p.x, 0.0), quadro_min, quadro_max)).a
+				  * texture(TEXTURE, clamp(uv + vec2(-p.x, 0.0), quadro_min, quadro_max)).a
+				  * texture(TEXTURE, clamp(uv + vec2(0.0,  p.y), quadro_min, quadro_max)).a
+				  * texture(TEXTURE, clamp(uv + vec2(0.0, -p.y), quadro_min, quadro_max)).a;
 		float borda = c.a * (1.0 - viz);
 
 		// A FORMA VEM PRIMEIRO e o IMPACTO por cima -- assim um soco levado continua se lendo em
@@ -266,7 +291,7 @@ void fragment() {
 		// desenho. Usar `UV` cru aqui poria a "cabeca" na altura de qualquer coisa,
 		// dependendo de onde a pose caiu na folha -- e mudaria a cada quadro de animacao.
 		vec2 caixa = max(quadro_max - quadro_min, vec2(1e-6));
-		vec2 quv = (UV - quadro_min) / caixa;
+		vec2 quv = (uv - quadro_min) / caixa;
 
 		// ---- do quadro pro CORPO ----
 		// Em pe os dois eixos coincidem. Deitado, o corpo corre no X com a cabeca no x ALTO: girar
@@ -300,6 +325,13 @@ void fragment() {
 		float w_abd = tronco * baixo * (1.0 - braco);
 		float w_tor = tronco * (1.0 - baixo) * (1.0 - braco);
 		float w_bra = tronco * braco;
+		vec3 de_quem = membros_tem ? texture(membros, uv).rgb : vec3(1.0);
+		int parte = !membros_tem ? -1 : de_quem.g < 0.002 ? 9 : int(round(de_quem.r * 6.375));   // 9 = o rabo e a asa da folha
+		if (parte >= 0) {
+			fuv = quv;
+			w_cab = float(parte == 0); w_tor = float(parte == 1); w_abd = float(parte == 2);
+			w_bra = float(parte == 3 || parte == 4); w_per = float(parte == 5 || parte == 6);
+		}
 
 		float hema = f_hema[0]*w_cab + f_hema[1]*w_tor + f_hema[2]*w_abd
 				   + f_hema[3]*w_bra + f_hema[4]*w_per;
@@ -334,11 +366,12 @@ void fragment() {
 		float so_perna = step(0.795, fuv.y);
 		float perdeu = so_braco * mix(amp_braco.x, amp_braco.y, lado)
 					 + so_perna * mix(amp_perna.x, amp_perna.y, lado);
+		if (parte >= 0) perdeu = parte > 2 && parte < 7 ? amp_dele[parte - 3] : 0.0;
 		// O PIXEL DA MASCARA PELO `quv`, que vai do centro do primeiro pixel do quadro ao do ultimo (a caixa do
 		// `BorraoDirecional.Caixa`): vezes (tamanho - 1) e arredondado, e o indice do pixel. `texelFetch` e nao
 		// `texture`: mascara de pixel nao se interpola.
 		if (amp_solto_tem)
-			perdeu += texelFetch(amp_solto, ivec2(round(quv * (vec2(textureSize(amp_solto, 0)) - 1.0))), 0).r;
+			perdeu += texelFetch(amp_solto, ivec2(round((UV - quadro_min) / caixa * (vec2(textureSize(amp_solto, 0)) - 1.0))), 0).r;
 		c.a *= 1.0 - step(0.5, perdeu);
 
 		if (c.a > 0.01 && (hema > 0.001 || sang > 0.001)) {
@@ -348,7 +381,7 @@ void fragment() {
 			// Travando a coordenada na grade de texels do proprio quadro, cada mancha tem
 			// a mesma resolucao que o resto do desenho.
 			vec2 res0 = caixa / TEXTURE_PIXEL_SIZE;
-			vec2 res = mix(res0, res0.yx, ferida_deitado);
+			vec2 res = parte >= 0 ? res0 : mix(res0, res0.yx, ferida_deitado);
 			vec2 q = floor(fuv * res) / max(res, vec2(1.0));
 			vec2 sem = vec2(ferida_semente, ferida_semente * 1.7);
 
@@ -506,5 +539,7 @@ void fragment() {
 	// vez so, como o cenario. Tirar o boneco do ciclo do dia nao e assunto deste arquivo: e topologia
 	// (em que canvas ele desenha), porque o ambiente nao passa por aqui pra ser recusado.
 	// ======================================================================================================
+	// A iris ja esta desenhada na base. A segunda camada so substitui pixels se houver uma cor escolhida.
+	if (iris_geracoes && dot(tinta,tinta) < 0.0000001) c.a = 0.0;
 	COLOR = c * cor_do_node;
 }

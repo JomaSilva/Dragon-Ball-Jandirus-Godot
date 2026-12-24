@@ -53,7 +53,12 @@ public sealed partial class GameServer
 	private void Crescer(ServerPlayer pl)
 	{
 		ReapresentarAparencia(pl);
-		Avisar(pl, "Você cresceu! Agora você tem a aparência que escolheu na criação.");
+		CrescerOCorpoLargado(pl);
+		// (2026-12-22, o pedido 481) dos bracos pro corpo de crianca: o de adulto, no tamanho escolhido, chega com a idade da raca (o pedido 482)
+		Avisar(pl, CorpoJovemDeVerdade(pl)
+			? "Você cresceu! Agora você tem a aparência que escolheu na criação, no corpo jovem. O corpo de adulto, no tamanho que você escolheu, "
+			  + $"vem aos {Jandirus.Core.Races.Envelhecimento.IdadeDeAdulto(pl.Race)} anos."
+			: $"Você cresceu! Agora você tem a aparência que escolheu na criação, no tamanho {Jandirus.Core.Races.Tamanhos.Porte(TamanhoEscolhido(pl))}.");
 		GD.Print($"[server] {pl.Name} cresceu: a hora de bebe acabou");
 	}
 

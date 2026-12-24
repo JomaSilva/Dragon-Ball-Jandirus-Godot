@@ -26,7 +26,7 @@ namespace Jandirus.Client;
 /// </summary>
 public partial class RoboDoFlick : Node2D
 {
-	private CharacterVisual _base = null!, _fera = null!;
+	private CharacterVisual _base = null!, _fera = null!, _velho = null!;
 	private double _seg;
 	private int _fase, _ok, _falhou;
 
@@ -69,6 +69,14 @@ public partial class RoboDoFlick : Node2D
 		if (!Godot.FileAccess.FileExists(dados)) { Checa("PRECONDICAO: visual.json existe", false); Encerrar(); return; }
 		VisualCatalog cat = _cat = VisualCatalog.Parse(Godot.FileAccess.GetFileAsString(dados));
 
+		// (2026-12-23, o pedido 481) A base ganhou a folha com o nocaute dos quatro lados. A regra de um quadro so continua valendo nos corpos que o
+		// dono mandou manter, e e no Janemba gordo que ela se mede.
+		_velho = new CharacterVisual { Name = "Velho" };
+		AddChild(_velho);
+		var demonio = new Appearance { Cabelo = "Bald", Corpo = cat.CorposDe("Demon").Para("Male").FindIndex(s =>
+			s.EndsWith("DemonForm1.tres", StringComparison.Ordinal)) };
+		_velho.Vestir(cat, demonio, "Demon", "Male");
+		_velho.SetMotion(Facing.South, false);
 		_base = new CharacterVisual { Name = "Base" };
 		_fera = new CharacterVisual { Name = "Fera" };
 		AddChild(_base);
@@ -158,7 +166,7 @@ public partial class RoboDoFlick : Node2D
 				// 3) O KO DO MACACO DEITA COMO O DE TODO MUNDO
 				// =====================================================================
 				GD.Print("[flick] -- 3) o KO: o mesmo quadro deitado e a mesma rotacao pra todo corpo --");
-				// (rumo da cabeca, graus do corpo base, quadro do macaco, graus do macaco): os tres primeiros rumos
+				// (rumo da cabeca, graus do corpo de um quadro so, quadro do macaco, graus do macaco): os tres primeiros rumos
 				// sao iguais pros dois; no OESTE o corpo de um quadro so da meia-volta (e fica de ponta-cabeca,
 				// como sempre ficou) e o macaco, que tem o quadro espelhado, deita com ele SEM girar. O SUL e +90 e
 				// o NORTE -90 desde 2026-10-16: a cabeca vai pro rumo, como no arremesso (ver o fim desta fase).
@@ -168,18 +176,18 @@ public partial class RoboDoFlick : Node2D
 					(Facing.East, 0f, "ko_west", 0f), (Facing.West, 180f, "ko_east", 0f),
 				})
 				{
-					_base.SetMotion(rumo, false); _fera.SetMotion(rumo, false);
-					_base.SetPose(Protocol.Pose.Nocauteado); _fera.SetPose(Protocol.Pose.Nocauteado);
-					_base.DeitarPor(rumo); _fera.DeitarPor(rumo);
-					Checa($"com a cabeca pro {rumo}: o corpo base deita com o quadro unico `ko` e {grausBase:0} graus",
-						  _base.AnimacaoDeTeste == "ko" && Mathf.IsEqualApprox(_base.RotationDegrees, grausBase),
-						  $"{_base.AnimacaoDeTeste} @ {_base.RotationDegrees:0}");
+					_velho.SetMotion(rumo, false); _fera.SetMotion(rumo, false);
+					_velho.SetPose(Protocol.Pose.Nocauteado); _fera.SetPose(Protocol.Pose.Nocauteado);
+					_velho.DeitarPor(rumo); _fera.DeitarPor(rumo);
+					Checa($"com a cabeca pro {rumo}: o corpo de um quadro so deita com o quadro unico `ko` e {grausBase:0} graus",
+						  _velho.AnimacaoDeTeste == "ko" && Mathf.IsEqualApprox(_velho.RotationDegrees, grausBase),
+						  $"{_velho.AnimacaoDeTeste} @ {_velho.RotationDegrees:0}");
 					Checa($"com a cabeca pro {rumo}: o macaco deita com `{quadroFera}` a {grausFera:0} graus"
-						  + (rumo == Facing.West ? " (o espelho, e nao a meia-volta que o punha de ponta-cabeca)" : " (os mesmos graus do corpo base)"),
+						  + (rumo == Facing.West ? " (o espelho, e nao a meia-volta que o punha de ponta-cabeca)" : " (os mesmos graus do corpo de um quadro so)"),
 						  _fera.AnimacaoDaFormaDeTeste == quadroFera && Mathf.IsEqualApprox(_fera.RotationDegrees, grausFera),
 						  $"{_fera.AnimacaoDaFormaDeTeste} @ {_fera.RotationDegrees:0}");
-					_base.SetPose(Protocol.Pose.Normal); _fera.SetPose(Protocol.Pose.Normal);
-					_base.GirarPara(default); _fera.GirarPara(default);
+					_velho.SetPose(Protocol.Pose.Normal); _fera.SetPose(Protocol.Pose.Normal);
+					_velho.GirarPara(default); _fera.GirarPara(default);
 				}
 				Checa("de pe de novo, o macaco volta ao quadro parado da direcao em que olha",
 					  Comeca(_fera.AnimacaoDaFormaDeTeste, "default") && Mathf.IsZeroApprox(_fera.RotationDegrees), _fera.AnimacaoDaFormaDeTeste);
@@ -194,13 +202,13 @@ public partial class RoboDoFlick : Node2D
 					var fora = new List<string>();
 					foreach (Facing rumo in new[] { Facing.South, Facing.North, Facing.East, Facing.West })
 					{
-						_base.SetPose(Protocol.Pose.Nocauteado); _base.DeitarPor(rumo);
-						Vector2 noKo = Vector2.Right.Rotated(_base.Rotation);
-						_base.SetPose(Protocol.Pose.Normal); _base.VoarPara(rumo);
-						Vector2 noVoo = Vector2.Up.Rotated(_base.Rotation);
+						_velho.SetPose(Protocol.Pose.Nocauteado); _velho.DeitarPor(rumo);
+						Vector2 noKo = Vector2.Right.Rotated(_velho.Rotation);
+						_velho.SetPose(Protocol.Pose.Normal); _velho.VoarPara(rumo);
+						Vector2 noVoo = Vector2.Up.Rotated(_velho.Rotation);
 						if (noKo.Dot(noVoo) < 0.99f) fora.Add($"{rumo}: cabeca no ko {noKo.Round()}, no arremesso {noVoo.Round()}");
 					}
-					_base.GirarPara(default);
+					_velho.GirarPara(default);
 					return string.Join("; ", fora);
 				}
 				string discordam = Discordam();
@@ -213,6 +221,38 @@ public partial class RoboDoFlick : Node2D
 						  comDefeito.Contains("South") && comDefeito.Contains("North") && !comDefeito.Contains("East") && !comDefeito.Contains("West"), comDefeito);
 				}
 				finally { CharacterVisual.KoVerticalComoAntesDeTeste = false; }
+
+				// ============================ (2026-12-23, o pedido 481) O CORPO NOVO TEM O DESENHO DE CADA LADO ============================
+				// O nocaute e o voo ja saem com a cabeca pro lado certo, entao nada gira. E o arremesso veste o voo, e nunca o nocaute.
+				foreach (Facing rumo in new[] { Facing.South, Facing.North, Facing.East, Facing.West })
+				{
+					string lado = rumo.ToString().ToLowerInvariant();
+					_base.SetPose(Protocol.Pose.Nocauteado); _base.DeitarPor(rumo);
+					Checa($"com a cabeca pro {rumo}: o corpo novo deita com `ko_{lado}`, sem girar",
+						  _base.AnimacaoDeTeste == "ko_" + lado && Mathf.IsZeroApprox(_base.RotationDegrees), $"{_base.AnimacaoDeTeste} @ {_base.RotationDegrees:0}");
+					_base.SetPose(Protocol.Pose.Voando); _base.VoarPara(rumo);
+					Checa($"...e arremessado pro {rumo} ele voa com `flight_{lado}`, sem girar",
+						  _base.AnimacaoDeTeste == "flight_" + lado && Mathf.IsZeroApprox(_base.RotationDegrees), $"{_base.AnimacaoDeTeste} @ {_base.RotationDegrees:0}");
+					_base.SetPose(Protocol.Pose.Normal); _base.GirarPara(default);
+				}
+				// OS QUATRO GOLPES: o numero do relato escolhe o desenho no corpo novo; o macaco e o corpo antigo tem um golpe so.
+				string[] familias = ["attack", "lpunch", "kick", "lkick"];
+				for (int golpe = 0; golpe < 4; golpe++)
+				{
+					_base.RestartState("attack", Protocol.AttackPoseMs / 1000.0, golpe);
+					_fera.RestartState("attack", Protocol.AttackPoseMs / 1000.0, golpe);
+					_velho.RestartState("attack", Protocol.AttackPoseMs / 1000.0, golpe);
+					Checa($"golpe {golpe}: o corpo novo da `{familias[golpe]}`, e o macaco e o corpo antigo dao `attack`",
+						  Comeca(_base.AnimacaoDeTeste, familias[golpe] + "_") && Comeca(_fera.AnimacaoDaFormaDeTeste, "attack")
+						  	&& Comeca(_velho.AnimacaoDeTeste, "attack"),
+						  $"{_base.AnimacaoDeTeste}/{_fera.AnimacaoDaFormaDeTeste}/{_velho.AnimacaoDeTeste}");
+				}
+				CharacterVisual.CriaturaNaPoseNovaDeTeste = true;
+				_fera.RestartState("attack", Protocol.AttackPoseMs / 1000.0, 1);
+				Checa("[injecao] com o macaco nas poses da base (`CriaturaNaPoseNovaDeTeste`) o soco de esquerda some: ele fica parado",
+					  !Comeca(_fera.AnimacaoDaFormaDeTeste, "attack"), _fera.AnimacaoDaFormaDeTeste);
+				CharacterVisual.CriaturaNaPoseNovaDeTeste = false;
+				foreach (CharacterVisual v in new[] { _base, _fera, _velho }) v.SetPose(Protocol.Pose.Normal);
 
 				// =====================================================================
 				// 4) O GESTO DO KIAI: A POSE DE TIRO, UMA VEZ (dono, 2026-09-07)

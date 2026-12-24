@@ -54,6 +54,8 @@ public sealed partial class GameServer
 			OPertoDemaisAndaOResto();
 			OInputEmVooNaoDesfazOArranque();
 			ATrocaDeZonaTambemAbreAJanela();
+			ConferirFila451();
+			ConferirInterrupcao451();
 		}
 		finally { EscutaDeGolpes = null; LimparTudoDaBancada(); }
 		GD.Print($"[arranque] ================ {_arrOk} OK, {_arrFalhou} FALHA(S) ================");
@@ -233,6 +235,85 @@ public sealed partial class GameServer
 		AplicarInput(d, d.SeqInput + 1, (uint)RelogioDeQuadrosMs(), pedidoD, flags);
 		AfirmarArranque($"CONTRA-EXEMPLO (o relogio parado na zona velha): os mesmos {passo:0.0} px sao pagos e o corpo ANDA",
 			(d.Pos - pedidoD).Length < 0.01f, $"{(d.Pos - chegadaD).Length:0.0} px andados");
+	}
+
+	// (2026-12-19, o pedido 451) Seis passos de corrida nasceram em 200 ms, mas o servidor le todos no mesmo quadro.
+	private void ConferirFila451()
+	{
+		const byte flags = (byte)Facing.East | Protocol.InputAndando | Protocol.InputCorrendo;
+		Vec2 passo = new(MoveRules.SpeedPx(1f, true) / 30, 0);
+		ServerPlayer Corredor(string nome)
+		{
+			ServerPlayer c = Forjar(nome, CorredorSeco(10), 5_551);
+			c.LastInputMs = NowMs() - 200;
+			c.SpeedStat = 1;
+			c.OrcamentoPx = 0;
+			c.CorrecaoEsperadaAte = 0;
+			return c;
+		}
+
+		var a = Corredor("arrFila");
+		Vec2 origem = a.Pos;
+		long fim = System.Diagnostics.Stopwatch.GetTimestamp();
+		for (uint i = 1; i <= 6; i++)
+		{
+			long quando = fim - (6L - i) * System.Diagnostics.Stopwatch.Frequency / 30;
+			AplicarInput(a, i, 42, origem + passo * i, flags, quando);
+		}
+		AfirmarArranque("S451.FILA. seis passos de um quadro pagos pela hora de chegada mesmo com relogio de cliente parado",
+			a.Corrections == 0 && Vec2.Distance(a.Pos, origem + passo * 6) < 0.01f, $"{a.Corrections} correcoes, {a.Pos.X - origem.X:0.0} px");
+		long marca = a.LastInputMs;
+		Vec2 valido = a.Pos;
+		float credito = a.OrcamentoPx;
+		AplicarInput(a, 5, 43, valido - passo, flags);
+		AplicarInput(a, 6, 44, valido - passo, flags);
+		AfirmarArranque("S451.ORDEM. repeticao e canal atrasado nao mexem no corpo nem no relogio",
+			a.Pos.Equals(valido) && a.LastInputMs == marca && a.SeqInput == 6 && a.OrcamentoPx == credito && a.Corrections == 0);
+		var b = Corredor("arrLimite");
+		origem = b.Pos;
+		AplicarInput(b, 6, 900_000, origem + passo * 6, flags);
+		AfirmarArranque("S451.LIMITE. sem intermediarios, a mesma distancia continua acima do teto mesmo com relogio remoto adiantado",
+			b.Corrections == 1 && Math.Abs(b.Pos.X - origem.X - 47.52f) < 0.01f, $"{b.Pos.X - origem.X:0.00} px");
+		var c = Corredor("arrAntes");
+		origem = c.Pos;
+		MoveToZone(c.Id, c.Zone, origem);
+		marca = c.LastInputMs;
+		AplicarInput(c, 1, 0, origem + passo * 4, flags, fim - System.Diagnostics.Stopwatch.Frequency);
+		AfirmarArranque("S451.ZONA. passo recebido antes do salto nao reabre o tempo da zona anterior",
+			c.LastInputMs == marca && c.Pos.Equals(origem) && c.Corrections == 0 && c.OrcamentoPx == 0);
+
+		var bits = new byte[8];
+		bits[3] = 1 << 4;
+		var mapa = ZoneCollision.Montar(8, 8, bits);
+		Vec2 pe = new(112, 104);
+		credito = 0;
+		bool aceito = MoveRules.ValidateStep(pe, pe + new Vec2(32, 0), 0.1f, 1, mapa, ref credito, out var recuo, out var motivo);
+		AfirmarArranque("S451.MURO. mesmo com limite de velocidade uma parede continua sendo correcao absoluta",
+			!aceito && recuo.Equals(pe) && motivo == MoveRules.Recusa.Colisao);
+	}
+
+	// (2026-12-19, o pedido 451) A bancada roda antes de abrir a porta. Interromper a leitura entre o primeiro e o segundo evento.
+	private void ConferirInterrupcao451()
+	{
+		if (_net.IsRunning || _entradas.Count != 0 || _leitura.Count != 0)
+		{
+			AfirmarArranque("S451.PREMISSA. filas isoladas antes da partida", false);
+			return;
+		}
+		try
+		{
+			Enfileirar(new(EventoRede.Saida));
+			Enfileirar(new(EventoRede.Conexao));
+			PrepararLeitura();
+			_leitura.Dequeue();
+			Enfileirar(new(EventoRede.Pacote));
+			PrepararLeitura();
+			bool primeiro = _leitura.TryDequeue(out var a) && a.Tipo == EventoRede.Conexao;
+			PrepararLeitura();
+			bool depois = _leitura.TryDequeue(out var b) && b.Tipo == EventoRede.Pacote;
+			AfirmarArranque("S451.RETOMAR. a conexao que sobrou entra antes do pacote novo", primeiro && depois);
+		}
+		finally { _leitura.Clear(); _entradas.Clear(); }
 	}
 
 	/// <summary>Um pacote de input como o cliente o monta, chegando 100 ms depois do anterior.</summary>

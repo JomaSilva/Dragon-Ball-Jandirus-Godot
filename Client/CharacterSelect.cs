@@ -199,7 +199,7 @@ public partial class CharacterSelect : CanvasLayer
         const int lado = 32 * escala;
         var moldura = new Control
         {
-            CustomMinimumSize = new Vector2(200, lado + 16),
+            CustomMinimumSize = new Vector2(200, lado + 24),   // (2026-12-23, o pedido 482) cabe a cabeca do corpo Large
             ClipContents = true,
         };
         caixa.AddChild(moldura);
@@ -209,10 +209,13 @@ public partial class CharacterSelect : CanvasLayer
             // o retrato E o personagem: mesmas camadas, mesma pilha do jogo
             var boneco = new CharacterVisual
             {
-                Position = new Vector2(100, lado / 2 + 8),
+                Position = new Vector2(100, lado / 2 + 16),
                 Scale = new Vector2(escala, escala),
             };
             moldura.AddChild(boneco);
+            s.Visual.Jovem480 = Jandirus.Core.Races.Envelhecimento.CorpoJovem(s.Raca, s.Idade);   // (2026-12-22, o pedido 481)
+            (s.Visual.Tamanho, s.Visual.Bebe) = (s.Tamanho, s.Bebe);
+            s.Visual.CabeloDeVelho = Jandirus.Core.Races.Envelhecimento.PassouDoAuge(s.Raca, s.Idade);
             boneco.Vestir(_cat, s.Visual, s.Raca, s.Genero);
         }
         else
@@ -616,7 +619,7 @@ public partial class CharacterSelect : CanvasLayer
     /// o rotulo DESENHADO pela tela de producao -- os dois tem que dizer a mesma coisa.
     /// ==============================================================================================================
     /// </summary>
-    public static string RotuloDoSlot(SlotInfo s) => $"{NomeDaRaca.Bonito(s.Raca)}  ·  {s.Idade} anos";
+    public static string RotuloDoSlot(SlotInfo s) => $"{NomeDaRaca.Bonito(s.Raca)}  ·  {Jandirus.Core.Races.Envelhecimento.Anos(s.Idade)}";
 
     /// <summary>
     /// A REGRA QUE A BANCADA INJETA: nenhum pedaco do rotulo pode ser uma chave crua de raca que tem

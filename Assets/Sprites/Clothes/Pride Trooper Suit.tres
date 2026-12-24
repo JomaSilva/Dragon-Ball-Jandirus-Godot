@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=55 format=3]
+[gd_resource type="SpriteFrames" load_steps=56 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Clothes/Pride Trooper Suit.png" id="1_atlas"]
 
@@ -213,6 +213,10 @@ region = Rect2(96, 192, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_52"]
 atlas = ExtResource("1_atlas")
 region = Rect2(128, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_53"]
+atlas = ExtResource("1_atlas")
+region = Rect2(160, 192, 32, 32)
 
 [resource]
 animations = [{
@@ -533,5 +537,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_53")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

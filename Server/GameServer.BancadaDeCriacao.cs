@@ -112,7 +112,8 @@ public sealed partial class GameServer
 		if (penteado.Length == 0) { Avisar(pl, "escolha o penteado na tela que o pente abre."); return; }
 		if (CatalogoDeItens.Visual is not { } cat || !cat.TemCabeloChamado(penteado)) { Avisar(pl, "esse penteado não existe."); return; }
 
-		Rgb? cor = pl.Visual.CorCabelo;
+		var cara = VisualDoCorpo(pl);   // (2026-12-24, o pedido 483) a do corpo em uso: num corpo tomado, o pente mexia no cabelo do Neo Tuffle
+		Rgb? cor = cara.CorCabelo;
 		if (p.Length > 1 && p[1].Trim().Length > 0)
 		{
 			if (!BancadaDeCriacao.LerCor(p[1].Trim(), out Rgb lida)) { Avisar(pl, "essa cor não existe: são seis dígitos (RRGGBB)."); return; }
@@ -121,8 +122,8 @@ public sealed partial class GameServer
 		// *"Saiyan hair created from here will always be black."* -- a regra da criacao (`VisualCatalog.Sanear`).
 		if (VisualCatalog.CabeloNatural(pl.Race) && !BancadaDeCriacao.SaiyajinTingeDeTeste) cor = null;
 
-		pl.Visual.Cabelo = penteado;
-		pl.Visual.CorCabelo = cor;
+		cara.Cabelo = penteado;
+		cara.CorCabelo = cor;
 		ReapresentarAparencia(pl);
 		Persistir(pl);
 		Falar(pl, Protocol.Fala.Emote, "passa o pente e muda o penteado.");
@@ -135,11 +136,12 @@ public sealed partial class GameServer
 	private void TingirOsOlhos(ServerPlayer pl, string pedido)
 	{
 		if (pl.Ficha.KO || CaidoPelaMorte(pl)) { Avisar(pl, "caído, você não consegue."); return; }
-		if (!VisualCatalog.CorpoTemRosto(pl.Visual, pl.Race)) { Avisar(pl, "este corpo não tem olhos pra tingir."); return; }
+		var cara = VisualDoCorpo(pl);   // (2026-12-24, o pedido 483) como no pente
+		if (!VisualCatalog.CorpoTemRosto(cara, pl.Race)) { Avisar(pl, "este corpo não tem olhos pra tingir."); return; }
 		if (pedido.Trim().Length == 0) { Avisar(pl, "escolha a cor na tela que a tinta abre."); return; }
 		if (!BancadaDeCriacao.LerCor(pedido.Trim(), out Rgb cor)) { Avisar(pl, "essa cor não existe: são seis dígitos (RRGGBB)."); return; }
 
-		pl.Visual.CorOlho = cor;
+		cara.CorOlho = cor;
 		ReapresentarAparencia(pl);
 		Persistir(pl);
 		Falar(pl, Protocol.Fala.Emote, "pinga a tinta nos olhos, e a cor deles muda.");

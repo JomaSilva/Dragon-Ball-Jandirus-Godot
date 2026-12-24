@@ -30,6 +30,9 @@ public sealed class Invasao
 	public ZoneKey Zona;
 	public string Planeta = "";
 
+	/// <summary>(2026-12-24, o pedido 484) Com que nome ele invadiu: o mundo leu este, e o fracasso sai depois de ele cair.</summary>
+	public string NomeDoInvasor = "";
+
 	/// <summary>Tem cidadao? Ver `GameServer.TemPovo` -- e o que substituiu o `conq_premade`.</summary>
 	public bool TemPovo;
 
@@ -134,7 +137,7 @@ public partial class GameServer
 		ChaveDePlaneta.Da(z) is { } c && _invasoes.TryGetValue(c, out Invasao? i) ? i : null;
 
 	private string NomeDoCorpo(int id) =>
-		_players.TryGetValue(id, out ServerPlayer? p) ? p.Name : "alguém";
+		_players.TryGetValue(id, out ServerPlayer? p) ? p.NomeVisto : "alguém";
 
 	/// <summary>Anuncia pro mundo E pra bancada. Ver `AnunciarNoMundo` (a das sagas) -- e o mesmo canal.</summary>
 	private void AnunciarConquista(string texto)
@@ -236,6 +239,7 @@ public partial class GameServer
 			Chave = chave,
 			Zona = pl.Zone,
 			Planeta = p.Nome,
+			NomeDoInvasor = pl.NomeVisto,
 			TemPovo = povo,
 			Nativa = dono == null,
 			Invasor = pl.Id,
@@ -260,13 +264,13 @@ public partial class GameServer
 		_proximaCampanha[pl.Assinatura] = _relogioDoMundo + Conquista.SegundosEntreCampanhas;
 
 		AnunciarConquista(povo
-			? $"{pl.Name} fincou a bandeira de INVASÃO em {NomeVisivel(p.Nome)}! As forças de defesa respondem!"
-			: $"{pl.Name} fincou a bandeira de conquista em {NomeVisivel(p.Nome)} -- um mundo sem povo. "
+			? $"{pl.NomeVisto} fincou a bandeira de INVASÃO em {NomeVisivel(p.Nome)}! As forças de defesa respondem!"
+			: $"{pl.NomeVisto} fincou a bandeira de conquista em {NomeVisivel(p.Nome)} -- um mundo sem povo. "
 			  + $"Ela firma em {Conquista.SegundosDePlantio:0}s; quem chegar antes pode arrancá-la.");
 
 		if (inv.DonoAntigoAssinatura.Length > 0)
 			RecadoAoDono(inv.DonoAntigoAssinatura,
-				$"Seu domínio {NomeVisivel(p.Nome)} está sendo INVADIDO por {pl.Name}! "
+				$"Seu domínio {NomeVisivel(p.Nome)} está sendo INVADIDO por {pl.NomeVisto}! "
 				+ "Arranque a bandeira dele ou reze pela guarnição.");
 
 		GD.Print($"[conquista] INVASAO de {p.Nome} por {pl.Name} | expresso {inv.ExpressoNoPlantio:N0} "
@@ -506,12 +510,12 @@ public partial class GameServer
 		_invasoes.Remove(inv.Chave);
 		LimparOnda(inv, tudo: true);
 
-		AnunciarConquista($"A invasão de {NomeVisivel(inv.Planeta)} por {NomeDoCorpo(inv.Invasor)} "
+		AnunciarConquista($"A invasão de {NomeVisivel(inv.Planeta)} por {inv.NomeDoInvasor} "
 						+ $"FRACASSOU -- {porque}.");
 
 		if (inv.DonoAntigoAssinatura.Length > 0)
 			RecadoAoDono(inv.DonoAntigoAssinatura,
-				$"Seu domínio {NomeVisivel(inv.Planeta)} RESISTIU à invasão de {NomeDoCorpo(inv.Invasor)}!");
+				$"Seu domínio {NomeVisivel(inv.Planeta)} RESISTIU à invasão de {inv.NomeDoInvasor}!");
 
 		GD.Print($"[conquista] invasao de {inv.Planeta} fracassou ({porque}) | {inv.Mortos} defensor(es) mortos");
 	}
@@ -556,9 +560,9 @@ public partial class GameServer
 
 		if (inv.DonoAntigoAssinatura.Length > 0)
 			RecadoAoDono(inv.DonoAntigoAssinatura,
-				$"Você PERDEU o domínio de {NomeVisivel(inv.Planeta)} para {pl.Name}!");
+				$"Você PERDEU o domínio de {NomeVisivel(inv.Planeta)} para {inv.NomeDoInvasor}!");
 
-		AnunciarConquista($"{NomeVisivel(inv.Planeta)} CAIU! {pl.Name} é o novo soberano do planeta!");
+		AnunciarConquista($"{NomeVisivel(inv.Planeta)} CAIU! {inv.NomeDoInvasor} é o novo soberano do planeta!");
 		Avisar(pl, "colete o tributo na sua bandeira -- e apareça: domínio sem soberano por perto se perde.");
 		GD.Print($"[conquista] {pl.Name} conquistou {inv.Planeta} ({inv.Mortos} defensores mortos)");
 	}
@@ -606,7 +610,7 @@ public partial class GameServer
 			RancorNoInicio = pl.RancorAte,
 		};
 
-		AnunciarNaZonaDaInvasao(inv, $"{pl.Name} agarra a bandeira de invasão e começa a arrancá-la do chão!");
+		AnunciarNaZonaDaInvasao(inv, $"{pl.NomeVisto} agarra a bandeira de invasão e começa a arrancá-la do chão!");
 	}
 
 	/// <summary>
@@ -667,8 +671,9 @@ public partial class GameServer
 			if (inv.TemPovo && inv.Nativa)
 				SomarReputacao(inv.Planeta, m, Conquista.RepPorArrancarBandeira, "defendeu-a-invasao");
 
-			AnunciarConquista($"{m.Name} ARRANCA a bandeira de invasão de {NomeVisivel(inv.Planeta)}! "
+			AnunciarConquista($"{m.NomeVisto} ARRANCA a bandeira de invasão de {NomeVisivel(inv.Planeta)}! "
 							+ "A conquista fracassa!");
+			GD.Print($"[conquista] {m.Name} ({m.Conta}) arrancou a bandeira de invasao de {inv.Planeta}");
 		}
 	}
 
@@ -743,7 +748,7 @@ public partial class GameServer
 				if (!berserk) SomarReputacao(inv.Planeta, matador,
 					lider ? Conquista.RepPorMatarLider : Conquista.RepPorMatarDefensor, "matou-defensor");
 				// (2026-10-31, o pedido 198) o defensor NATIVO tambem e gente do planeta: a Patrulha Galactica anota.
-				CrimeContraOPovo(matador, inv.Planeta, lider);
+				CrimeContraOPovo(matador, inv.Planeta, lider, morto);
 			}
 			return;
 		}
@@ -768,6 +773,6 @@ public partial class GameServer
 
 		// (2026-10-31, o pedido 198) E A PATRULHA GALACTICA ANOTA: *"jogadores q matam muitos npcs de um planeta (...) vao ganhando niveis
 		// de procurado na galaxia"*. Ver `GameServer.PatrulhaGalactica.cs`.
-		CrimeContraOPovo(matador, planeta, realeza);
+		CrimeContraOPovo(matador, planeta, realeza, morto);
 	}
 }

@@ -54,6 +54,7 @@ public sealed partial class GameServer
 				AsRecusasDaRoupa();
 				ARoupaNoFioENaCarga();
 				ARoupaTiradaQueSome();
+				FamiliasDeCor470();
 			}
 			finally
 			{
@@ -106,6 +107,122 @@ public sealed partial class GameServer
 					 CatalogoDeItens.Get("Roupa|InventadaPelaBancada|") == null
 					 && CatalogoDeItens.Get($"Roupa|{RoupaGuardada.De(crua).Nome}|azul") == null
 					 && RoupaGuardada.Ler("Scouter") == null);
+	}
+
+	// (2026-12-20, o pedido 470) Preparar as fotos usando a mesma apresentacao que leva a peca ao dono e aos vizinhos.
+	internal bool Vestir470DeTeste(int id, params PecaDeRoupa[] pecas)
+	{
+		if (!_players.TryGetValue(id, out var pl) || pecas.Length > Appearance.MaxRoupa || pecas.Any(p => !p.Valida470())) return false;
+		pl.Visual.Roupa = [.. pecas];
+		ReapresentarAparencia(pl);
+		return true;
+	}
+
+	internal Appearance? Roupa470DeTeste(int id) => _players.TryGetValue(id, out var pl) ? pl.Visual.Copiar() : null;
+
+	private void FamiliasDeCor470()
+	{
+		var cat = _visual!;
+		static Rgb Tinta(int i) => new((byte)(7 + i), (byte)(128 + i), (byte)(249 - i));
+		static PecaDeRoupa Pintada(string caminho)
+		{
+			var p = new PecaDeRoupa(caminho);
+			for (int i = PaletaRoupa470.Canais(caminho) - 1; i >= 0; i--) p = p.Pintar470(i, Tinta(i));
+			return p;
+		}
+		var pecas = cat.Roupas.Concat(cat.Armaduras).Select(Pintada).ToArray();
+		var invalida = pecas.Where(p =>
+		{
+			int n = PaletaRoupa470.Canais(p.Caminho);
+			string id = RoupaGuardada.De(p).Id;
+			return n is < 1 or > 8 || !p.Valida470() || !Enumerable.Range(0, n).All(i => Equals(p.Cor470(i), Tinta(i)))
+				|| id.Contains('/') || id.Length + 1 > Protocol.MaxIdDaPilha470 || RoupaGuardada.Ler(id)?.Peca(cat) != p
+				|| CatalogoDeItens.Get(id)?.Arte != p.Caminho;
+		}).ToList();
+		AfirmarRoupa("F470.1. cada peca e armadura cabe na mochila e recupera o desenho e todas as cores",
+			invalida.Count == 0 && pecas.Length >= 221, string.Join(", ", invalida.Select(p => p.Caminho)));
+
+		var pintada = pecas.MaxBy(p => RoupaGuardada.De(p).Id.Length);
+		string idPintado = RoupaGuardada.De(pintada).Id;
+		var natural = new PecaDeRoupa(pintada.Caminho);
+		var simples = new PecaDeRoupa(pintada.Caminho, TintaDeBancada);
+		var limpa = pintada;
+		int canais = PaletaRoupa470.Canais(pintada.Caminho);
+		for (int i = 0; i < canais; i++) limpa = limpa.Pintar470(i, PaletaRoupa470.Padrao(pintada.Caminho, i));
+		Rgb prova = Equals(PaletaRoupa470.Padrao(pintada.Caminho, 0), Rgb.Preto) ? Rgb.Branco : Rgb.Preto;
+		var uma = simples.Pintar470(0, prova);
+		AfirmarRoupa("F470.2. o tom padrao restaura a folha, a tinta antiga sai e a copia nao afeta o original",
+			canais > 1 && limpa == natural && uma.Cor == null && Equals(uma.Cor470(0), prova)
+			&& pintada.Pintar470(0, null).Cor470(0) == null && Equals(pintada.Cor470(0), Tinta(0)) && Equals(pintada.Cor470(1), Tinta(1)));
+
+		var op = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+		string antigo = "{\"Roupa\":[\"" + natural.Caminho + "\",{\"Caminho\":\"" + natural.Caminho + "\",\"Cor\":{\"R\":42,\"G\":111,\"B\":208}}]}";
+		var velho = System.Text.Json.JsonSerializer.Deserialize<Appearance>(antigo, op)!;
+		AfirmarRoupa("F470.3. saves com nomes e com tinta unica preservam a identidade anterior",
+			velho.Roupa.SequenceEqual([natural, simples]) && !System.Text.Json.JsonSerializer.Serialize(velho, op).Contains("Cores470")
+			&& RoupaGuardada.De(simples).Id.EndsWith("|2A6FD0", StringComparison.Ordinal));
+
+		var visual = new Appearance { Roupa = [pintada, simples, natural] };
+		var salvo = new CharacterSave { Visual = visual };
+		salvo.Mochila.Guardar(idPintado);
+		string json = System.Text.Json.JsonSerializer.Serialize(salvo, op);
+		var lido = System.Text.Json.JsonSerializer.Deserialize<CharacterSave>(json, op)!;
+		lido.Mochila.Sanear();
+		var copia = visual.Copiar();
+		copia.Roupa[0] = natural;
+		AfirmarRoupa("F470.4. o save guarda a paleta no corpo e na mochila", lido.Visual.Roupa.SequenceEqual(visual.Roupa)
+			&& lido.Mochila.Quantos(idPintado) == 1 && visual.Roupa[0] == pintada && copia.Roupa[0] == natural);
+
+		var w = new LiteNetLib.Utils.NetDataWriter();
+		w.PutAppearance(velho);
+		w.PutAppearance(visual);
+		w.PutAppearance(new Appearance { Roupa = [uma] });
+		w.Put(470);
+		var leitor = new LiteNetLib.Utils.NetDataReader(w.CopyData());
+		AfirmarRoupa("F470.5. tres visuais em fila sem deslocar a leitura", leitor.GetAppearance().Roupa.SequenceEqual(velho.Roupa)
+			&& leitor.GetAppearance().Roupa.SequenceEqual(visual.Roupa) && leitor.GetAppearance().Roupa.SequenceEqual([uma])
+			&& leitor.GetInt() == 470 && leitor.AvailableBytes == 0);
+
+		w = new LiteNetLib.Utils.NetDataWriter();
+		w.PutInventario(salvo.Mochila, visual.Roupa);
+		w.Put(470);
+		leitor = new LiteNetLib.Utils.NetDataReader(w.CopyData());
+		var vestidas = new List<PecaDeRoupa>();
+		var inv = leitor.GetInventario(vestidas);
+		AfirmarRoupa("F470.6. pecas longas atravessam equipadas e guardadas", idPintado.Length > 64 && inv.Quantos(idPintado) == 1
+			&& vestidas.SequenceEqual(visual.Roupa) && leitor.GetInt() == 470 && leitor.AvailableBytes == 0, idPintado);
+
+		string pedido = Protocol.Roupa470(0, pintada, uma);
+		string apagar = Protocol.Roupa470(0, pintada, natural);
+		AfirmarRoupa("F470.7. colorir e apagar so mudam a peca vista, sem trocar o caminho", pedido.Length <= Protocol.MaxArgDeVerbo
+			&& Protocol.LerRoupa470(pedido, visual.Roupa, out int pos) == uma && pos == 0
+			&& Protocol.LerRoupa470(apagar, visual.Roupa, out _) == natural
+			&& Protocol.LerRoupa470(pedido, copia.Roupa, out _) == null
+			&& Protocol.LerRoupa470(pedido, [pecas.First(p => p.Caminho != pintada.Caminho)], out _) == null);
+
+		string prefixo = idPintado[..(idPintado.LastIndexOf('|') + 1)] + "~";
+		string[] ruins = ["~", "8000012", "0000", "00000Z0", "01234560123456", "11234560123456", "00000ff", "0000012|"];
+		AfirmarRoupa("F470.8. posicao inexistente, indices fora de ordem, duplicados e tintas truncadas sao recusados",
+			ruins.All(t => Protocol.LerRoupa470(apagar + t, visual.Roupa, out _) == null && CatalogoDeItens.Get(prefixo + t) == null)
+			&& Protocol.LerRoupa470("9" + pedido[1..], visual.Roupa, out _) == null && !(simples with { Cores470 = pintada.Cores470 }).Valida470());
+
+		ServerPlayer pl = VestidoDeBancada("Paleta");
+		pl.Visual.Roupa = [pintada];
+		MandarMochila(pl, forcar: true);
+		string sig = pl.SigMochila;
+		pl.Visual.Roupa[0] = uma;
+		MandarMochila(pl);
+		AfirmarRoupa("F470.9. so repintar ja muda a assinatura do pacote da mochila", sig != pl.SigMochila);
+		pl.Visual.Roupa[0] = pintada;
+		ComandoDeItem(pl, "item_despir", idPintado);
+		bool guardou = pl.Mochila.Quantos(idPintado) == 1 && pl.Visual.Roupa.Count == 0;
+		ComandoDeItem(pl, "item_vestir", idPintado);
+		AfirmarRoupa("F470.10. tirar e vestir devolve todas as familias", guardou && pl.Mochila.Ocupados == 0 && pl.Visual.Roupa.SequenceEqual([pintada]));
+
+		string saque = Saque.IdDaVestida(pintada);
+		var fusao = Jandirus.Core.Social.Fusao.RoupaDaFusao(Jandirus.Core.Social.TipoDeFusao.Potara, [pintada], null);
+		AfirmarRoupa("F470.11. o item saqueado e a peca herdada pela Potara conservam as cores",
+			Saque.EhDoCorpo(saque, out string guardada) && RoupaGuardada.Ler(guardada)?.Peca(cat) == pintada && fusao.SequenceEqual([pintada]));
 	}
 
 	// =====================================================================

@@ -2138,6 +2138,12 @@ public static class Catalogo
 	public static double PorteDaForma(FormaDef? d) => d == null || FormaNaoMudaOPorteDeTeste ? 1 : d.Porte;
 
 	/// <summary>
+	/// (2026-12-23, o pedido 482) O CORPO QUE ESTA FORMA PROMETE NA TELA. O Grade 2 declara o inchado do DM, mas desde os corpos novos ele usa o do
+	/// SSJ1 -- e por isso nao fica grande. Ver <see cref="Races.Tamanhos.DoCorpo"/>.
+	/// </summary>
+	public static CorpoDeForma CorpoAVista(FormaDef? d) => d == null || d.Id == "grade2" ? CorpoDeForma.Nenhum : d.Corpo;
+
+	/// <summary>
 	/// ============================ O POTENCIAL DESPERTO APARECE NA PELE DO NAMEKUSEIJIN ============================
 	/// Dono, 2026-10-13: *"nameks q tem potential unlocked/mistico ficam levemente amarelados a cor de pele"*.
 	///
@@ -4214,7 +4220,7 @@ public static class Catalogo
 	/// pedido e justamente que ele NAO grite. Quem separa o SSJ4 do resto da escada e a pelagem
 	/// vermelha do corpo inteiro, nao dois pixels.
 	/// </summary>
-	private const string AmareloDoOlhoDoSsj4 = "e5ca82";
+	public const string AmareloDoOlhoDoSsj4 = "e5ca82";
 
 	/// <summary>
 	/// O AMARELO DO WRATHFUL -- a unica excecao nomeada da tabela do dono, e ela existe porque a linha

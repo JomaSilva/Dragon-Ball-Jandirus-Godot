@@ -179,7 +179,7 @@ public sealed partial class GameServer
 					{
 						n.UltimoAgressor = alvo.Id;
 						n.RancorAte = f.Ate;
-						Falar(n, Protocol.Fala.Diz, $"{alvo.Name}, reconhece esta cicatriz? Voltei por você.");
+						Falar(n, Protocol.Fala.Diz, $"{alvo.NomeVisto}, reconhece esta cicatriz? Voltei por você.");
 					}
 				}
 				else CravarOPoder(n, media * (f.Tipo == Evento412.Gigante ? 2.5 : 1.25));

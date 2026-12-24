@@ -11,7 +11,8 @@ public sealed partial class GameServer
 	// (2026-12-16, o pedido 412) So viajam os dados da aparencia e da escada de formas. A ficha, a conta e as tecnicas continuam com a pessoa.
 	private sealed class ModeloEco412
 	{
-		public string Nome = "", Raca = "", Classe = "", Sangue = "", Genero = "";
+		public string Nome = "", Raca = "", Classe = "", Sangue = "", Genero = "", Porte = "";   // (2026-12-23, o pedido 482) o tamanho dele
+		public int Idade;   // (2026-12-23, o pedido 482) e a idade: o mais forte que era crianca volta crianca. Zero = gravado antes dela
 		public VisualDoEco Visual = new();
 		public double BP, MaestriaDivina;
 		public HashSet<int> Liberadas = [];
@@ -43,7 +44,7 @@ public sealed partial class GameServer
 		return new ModeloEco412
 		{
 			Nome = maior.Nome, Raca = maior.Raca, Classe = maior.Ficha.Class, Sangue = maior.Ficha.SaiyanLineage,
-			Genero = maior.Genero, BP = maior.Ficha.BP, Visual = maior.Visual.Copiar(),
+			Genero = maior.Genero, Porte = maior.Porte, Idade = maior.Idade, BP = maior.Ficha.BP, Visual = maior.Visual.Copiar(),
 			MaestriaDivina = maior.Ficha.godki?.mastery ?? 0, Liberadas = Catalogo.RedesDoSave(maior.FormasDespertadas),
 			Maestrias = new(maior.Maestrias),
 		};
@@ -61,7 +62,7 @@ public sealed partial class GameServer
 			online.Add((p.Conta.ToLowerInvariant(), p.Slot));
 			yield return new CharacterSave
 			{
-				Nome = p.Name, Raca = p.Race, Genero = p.Genero, Ficha = p.Ficha, Visual = p.Visual,
+				Nome = p.Name, Raca = p.Race, Genero = p.Genero, Porte = p.Porte, Idade = p.Idade, Ficha = p.Ficha, Visual = p.Visual,
 				FormasDespertadas = [.. p.Forma.Liberadas.Where(id => id != p.FormaEmprestadaPeloRitual)],
 				Maestrias = p.Forma.Maestria.ParaSave()
 			};
@@ -123,6 +124,8 @@ public sealed partial class GameServer
 		var n = NascerNpc(molde.Id, z, local, ++_lugarDosViloes, moldeDaSala: molde);
 		if (n?.Papel == null) return null;
 		n.Visual = e.Visual.Copiar();
+		n.TamanhoDoRosto = Jandirus.Core.Races.Tamanhos.Da(e.Porte);
+		n.IdadeDoRosto = e.Idade > 0 ? e.Idade : null;
 		n.Class = n.Ficha.Class = e.Classe;
 		n.Ficha.SaiyanLineage = e.Sangue;
 		n.Ficha.godki = new GodKiState { awakened = true, mastery = Math.Max(33, e.MaestriaDivina) };

@@ -55,7 +55,7 @@ public partial class GameServer
 
 		List<ServerPlayer> cands = QuemPodeGuardarAsSete(pl);
 		if (cands.Count == 0) { Avisar(pl, "chame quem vai receber para o seu lado (adjacente)."); return; }
-		if (nome.Length == 0) { Avisar(pl, "a quem? " + string.Join(", ", cands.Select(o => o.Name))); return; }
+		if (nome.Length == 0) { Avisar(pl, "a quem? " + string.Join(", ", cands.Select(o => o.NomeVisto))); return; }
 
 		ServerPlayer? r = AcharNaLista(cands, nome);
 		if (r == null)
@@ -67,14 +67,15 @@ public partial class GameServer
 		_ofertasDeDoacao[r.Conta] = new OfertaDeDoacao
 		{
 			DeConta = pl.Conta,
-			DeNome = pl.Name,
+			DeNome = pl.NomeVisto,
 			DeAssinatura = pl.Assinatura,
 			Numeros = [.. minhas.Select(s => s.Numero)],
 			Ate = NowMs() + PrazoDaOfertaDeGuardaMs,
 		};
 
-		Avisar(pl, $"você oferece as suas {minhas.Length} Super Esfera(s) a {r.Name}. Agora é com {r.Name}.");
-		Avisar(r, $"{pl.Name} quer te DAR {minhas.Length} Super Esfera(s): elas passam a ser suas, de vez. "
+		AnotarOsNomes(pl, r);
+		Avisar(pl, $"você oferece as suas {minhas.Length} Super Esfera(s) a {r.NomeVisto}. Agora é com {r.NomeVisto}.");
+		Avisar(r, $"{pl.NomeVisto} quer te DAR {minhas.Length} Super Esfera(s): elas passam a ser suas, de vez. "
 				+ $"Responda na janela que abriu, em {PrazoDaOfertaDeGuardaMs / 1000}s.");
 
 		MandarOMenuDoDragao(r, abrir: true, foco: AcoesDoDragao.AceitarDoacao, qual: QualDragao.Super);
@@ -100,7 +101,7 @@ public partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "você recusa as Super Esferas.");
-			if (doador != null) Avisar(doador, $"{pl.Name} recusou as suas Super Esferas.");
+			if (doador != null) Avisar(doador, $"{NomeNoConvite(doador, pl)} recusou as suas Super Esferas.");   // (2026-12-24, o pedido 484) o nome da oferta
 			return;
 		}
 
@@ -124,11 +125,11 @@ public partial class GameServer
 		SalvarSupers();
 
 		Avisar(pl, $"{o.DeNome} te deu {oferecidas.Count} Super Esfera(s). Agora elas são suas.");
-		if (doador != null) Avisar(doador, $"você deu {oferecidas.Count} Super Esfera(s) a {pl.Name}. Elas não são mais suas.");
+		if (doador != null) Avisar(doador, $"você deu {oferecidas.Count} Super Esfera(s) a {NomeNoConvite(doador, pl)}. Elas não são mais suas.");
 
 		// O dono novo vale pra TODOS, como na guarda: quem olha uma esfera no radar passa a ler o nome de quem recebeu.
 		foreach (ServerPlayer p in Jogadores) MandarSupers(p);
-		GD.Print($"[super] {o.DeNome} deu {oferecidas.Count} Super Esfera(s) a {pl.Name}");
+		GD.Print($"[super] {doador?.Name ?? o.DeNome} deu {oferecidas.Count} Super Esfera(s) a {pl.Name}");
 	}
 
 	/// <summary>O numero da primeira destas esferas que alguem esta TOMANDO agora (`_disputasDeSuper`), ou nulo.</summary>
@@ -160,13 +161,13 @@ public partial class GameServer
 		}
 
 		foreach (ServerPlayer o in QuemPodeGuardarAsSete(pl).OrderByDescending(o => o.Id == pl.AlvoId)
-															.ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+															.ThenBy(o => o.NomeVisto, StringComparer.OrdinalIgnoreCase)
 															.Take(FioDoMenuDoDragao.MaxEscolhas))
 		{
 			e.Escolhas.Add(new EscolhaDoDragao
 			{
 				Pedido = "#" + o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-				Rotulo = o.Name,
+				Rotulo = o.NomeVisto,
 				Marcado = o.Id == pl.AlvoId,
 			});
 		}

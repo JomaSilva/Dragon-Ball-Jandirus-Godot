@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=51 format=3]
+[gd_resource type="SpriteFrames" load_steps=52 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Demons/Base_Skully.png" id="1_atlas"]
 
@@ -197,6 +197,10 @@ region = Rect2(160, 192, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_48"]
 atlas = ExtResource("1_atlas")
 region = Rect2(192, 192, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_49"]
+atlas = ExtResource("1_atlas")
+region = Rect2(0, 224, 32, 32)
 
 [resource]
 animations = [{
@@ -445,5 +449,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"blast_west",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_49")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

@@ -99,8 +99,8 @@ public partial class GameServer
 		AplicarDisciplina(aluno);
 
 		GD.Print($"[server] {mestre.Name} ensinou {def.Nome} a {aluno.Name}");
-		Avisar(mestre, $"voce ensina o {def.Nome} a {aluno.Name}.");
-		Avisar(aluno, $"{mestre.Name} te ensina o {def.Nome}. "
+		Avisar(mestre, $"voce ensina o {def.Nome} a {aluno.NomeVisto}.");
+		Avisar(aluno, $"{mestre.NomeVisto} te ensina o {def.Nome}. "
 					+ $"Comece por '{def.NomeDoToggle}' -- o resto vem lutando com ela ligada.");
 		aluno.SigAtributos = "";   // a aba precisa refletir a disciplina nova
 	}
@@ -238,16 +238,16 @@ public partial class GameServer
 
 	private static string PorQueNaoAprende(RecusaDeDisciplina r, DisciplinaDef def, ServerPlayer aluno) => r switch
 	{
-		RecusaDeDisciplina.JaSabe => $"{aluno.Name} ja domina o {def.Nome}.",
-		RecusaDeDisciplina.Caido => $"{aluno.Name} nao esta em condicoes de aprender nada.",
+		RecusaDeDisciplina.JaSabe => $"{aluno.NomeVisto} ja domina o {def.Nome}.",
+		RecusaDeDisciplina.Caido => $"{aluno.NomeVisto} nao esta em condicoes de aprender nada.",
 		RecusaDeDisciplina.ClasseRara =>
-			$"{aluno.Name} é de uma classe rara ({aluno.Ficha.Class}), e classe rara não aprende o {def.Nome}.",
+			$"{aluno.NomeVisto} é de uma classe rara ({aluno.Ficha.Class}), e classe rara não aprende o {def.Nome}.",
 		// A MENSAGEM DIZ O QUE ACONTECEU. "Nao pode aprender" manda a pessoa procurar um requisito
 		// que ela nunca vai achar -- as duas disciplinas se excluem e isso e definitivo.
 		RecusaDeDisciplina.OutraDisciplina =>
-			$"{aluno.Name} ja trilhou a outra disciplina, e as duas se excluem. Nao ha volta.",
+			$"{aluno.NomeVisto} ja trilhou a outra disciplina, e as duas se excluem. Nao ha volta.",
 		RecusaDeDisciplina.SemGodKi =>
-			$"{aluno.Name} ainda nao domina o ki divino o bastante "
+			$"{aluno.NomeVisto} ainda nao domina o ki divino o bastante "
 			+ $"({Disciplinas.GodKiParaAprender:0}% de maestria divina).",
 		_ => "agora nao.",
 	};
@@ -879,7 +879,7 @@ public partial class GameServer
 
 		Avisar(pl, "a AURA OF DESTRUCTION NEGA o golpe fatal! Voce fica de pe por um fio -- e ela ESTOURA.");
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o != pl) Avisar(o, $"a aura de {pl.Name} estoura numa DESTRUCTION EXPLOSION!");
+			if (o != pl) Avisar(o, $"a aura de {pl.NomeVisto} estoura numa DESTRUCTION EXPLOSION!");
 
 		DestructionExplosion(pl);
 		GD.Print($"[server] {pl.Name}: a aura negou a morte (energia {EnergiaDoKit(pl):0}%)");
@@ -917,7 +917,7 @@ public partial class GameServer
 			o.UltimoAgressor = pl.Id;   // `V.lastDamager = src` (`:284`)
 			FerirUmMembroG10(o, pl, dano, pl.Combate?.Letal ?? false, zona: "torso");
 			MandarEfeito(o, "explosao_final", 500);
-			Avisar(o, $"a aura de {pl.Name} estoura em cima de voce.");
+			Avisar(o, $"a aura de {pl.NomeVisto} estoura em cima de voce.");
 			pegos++;
 		}
 		MandarEfeito(pl, "explosao_final", 500);

@@ -47,7 +47,8 @@ public partial class GameServer
 			Peer = null,                       // e o que faz dele um NPC
 			// (2026-10-27, o pedido 124c) A LEMBRANCA DE UM JOGADOR (`lembranca`) e este mesmo corpo de treino com o nome, a raca, o genero
 			// e a cara DELE -- de quando o vi (`Conhecido.AparenciaVista`); o poder entra depois do espelho, mais abaixo.
-			Name = (lembranca?.Nome ?? dono.Name) + " (mente)",
+			Name = (lembranca?.Nome ?? dono.NomeVisto) + " (mente)",
+			Disfarce = lembranca == null ? DisfarceDaCopia(dono, dono.NomeVisto + " (mente)") : null,   // (2026-12-24, o pedido 484) a visita da mente o ve
 			Zone = zona,
 			Pos = dono.Pos + new Vec2(DistanciaDoOponente, 0),
 			Race = lembranca is { Raca.Length: > 0 } && lembranca.Raca != "?" ? lembranca.Raca : dono.Race,
@@ -58,10 +59,14 @@ public partial class GameServer
 			// COPIA, e nao a mesma instancia. Dono e clone dividiam o MESMO objeto (e a mesma lista
 			// de roupa): tingir uma peca num aparecia no outro, e o `Sanear` de um reescrevia a
 			// lista do outro. O `Copiar()` existia pra isto e nunca tinha sido chamado.
-			Visual = (lembranca?.AparenciaVista ?? dono.Visual).Copiar(),
-			Genero = lembranca is { Genero.Length: > 0 } && lembranca.Genero != "?" ? lembranca.Genero : dono.Genero,
+			Visual = lembranca?.AparenciaVista?.Copiar() ?? VisualDaCopia(dono),
+			Genero = lembranca is { Genero.Length: > 0 } && lembranca.Genero != "?" ? lembranca.Genero : GeneroDoCorpo(dono),
 			Planeta = dono.Planeta,
-			Idade = dono.Idade,
+			Idade = IdadeDoCorpo(dono),   // (2026-12-23, o pedido 482) o reflexo e do corpo em uso, tambem na posse do Neo Tuffle
+			// (2026-12-22, o pedido 481) a lembranca tem o corpo de quem ela lembra; a ficha antiga, sem idade, lembra um adulto
+			IdadeDoRosto = lembranca == null ? null : lembranca.IdadeVista ?? Jandirus.Core.Races.Envelhecimento.MaioridadeDoCorpo,
+			TamanhoDoRosto = lembranca?.TamanhoVisto,
+			BebeRestanteS = lembranca == null ? dono.BebeRestanteS : 0,   // (2026-12-23, o pedido 482) a copia do bebe e um bebe
 			LastInputMs = NowMs(),
 
 			// ============================ O REFLEXO TEM TEMPERO PROPRIO NO DM, E O PORT USAVA O DE FABRICA ============================
@@ -96,6 +101,9 @@ public partial class GameServer
 		if (lembranca != null)
 		{
 			clone.Ficha.Race = clone.Race;
+			// (2026-12-23, o pedido 482) o poder visto ja tem a idade DELE dentro: com a de quem lembra ela contava outra vez, e na raca do lembrado
+			if (lembranca.PoderVisto > 0)
+				clone.Ficha.Idade = Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(clone.Race, Jandirus.Core.Races.Envelhecimento.IdadeAdulta);
 			clone.Ficha.BP = Math.Max(lembranca.PoderVisto > 0 ? lembranca.PoderVisto : dono.Ficha.ExpressoSemAVelhice, 1);
 			clone.Ficha.Statify();
 			clone.Ficha.Ki = clone.Ficha.MaxKi;
@@ -228,6 +236,7 @@ public partial class GameServer
 		reflexo.techniqueMod = dono.techniqueMod;
 		reflexo.kioffMod = dono.kioffMod; reflexo.kidefMod = dono.kidefMod; reflexo.kiskillMod = dono.kiskillMod;
 		reflexo.speedMod = dono.speedMod; reflexo.magiMod = dono.magiMod;
+		reflexo.NascerNoTamanho(dono.tamanhoNosMods);   // (2026-12-23, o pedido 482)
 
 		reflexo.HP = 100;
 		reflexo.KO = false;
@@ -323,7 +332,8 @@ public partial class GameServer
 		_zonasComGente.Clear();
 		foreach (ServerPlayer p in _players.Values)
 		{
-			if (p.Cerebro != null) _dirigidos.Add(p);
+			// (2026-12-24, o pedido 483) O hospede do Neo Tuffle so assiste, tambem quando e a IA que o dirige (o Majin que enlouquece la dentro).
+			if (p.Cerebro != null && !HospedeEscondido(p)) _dirigidos.Add(p);
 
 			// SO JOGADOR CONTA. Um planeta cheio de NPC continua sendo um planeta vazio pra esta
 			// pergunta -- e o `if(!P || !P.client...)` do `planet_activity_loop`. Sem isso os cidadaos
@@ -517,7 +527,8 @@ public partial class GameServer
 		// decisao, com recarga propria (`NPCAI.dm:374`). Ver `TickDoContraFeixe`.
 		// (2026-12-17, o pedido 421) O Yakon gira e suga. Tambem nao rebate raios por reflexo.
 		bool yakon421 = npc.Papel?.Molde.Id == "yakon";
-		if (!yakon421) TickDoContraFeixe(npc, NowMs());
+		if (!yakon421 && (!_rondas452.TryGetValue(npc.Id, out var agente452) || !(agente452.Posto.Guarda || agente452.Posto.Nave)))
+			TickDoContraFeixe(npc, NowMs());
 
 		// --- 1. DE QUEM E ESTE CORPO, E ATRAS DE QUEM ELE VAI ---------------------
 		ServerPlayer? presa;
@@ -666,6 +677,11 @@ public partial class GameServer
 			// A IMAGEM DE UM MAJIN, dentro dele: a presa e o prisioneiro que ela guarda, e so ele -- nem
 			// molde, nem fera. Ver `GuiarOGuardiaoDoMajin` (`GameServer.AbsorcaoMajin.cs`).
 			if (!GuiarOGuardiaoDoMajin(npc, out presa, out destino)) return;
+		}
+		else if (_rondas452.TryGetValue(npc.Id, out Ronda452? ronda))
+		{
+			// (2026-12-19, o pedido 452) Patrulha a vizinhanca. O soldado comum atacaria os moradores.
+			if (!GuiarRonda452(npc, ronda, out presa, out destino)) return;
 		}
 		else if (_patrulheiroDe.ContainsKey(npc.Id))
 		{
@@ -1454,4 +1470,369 @@ public partial class GameServer
 		or Protocol.C2S.Transformar or Protocol.C2S.Zanzoken
 		or Protocol.C2S.TreinoTecla or Protocol.C2S.RespiracaoTecla
 		|| (id == Protocol.C2S.Activity && !Jandirus.Core.Forms.Oozaru.FeraMeditaDeTeste);
+}
+
+public sealed partial class GameServer
+{
+	// (2026-12-19, o pedido 452) Rondas locais, separadas das ondas que descem atras de uma pessoa.
+	// O posto e uma vizinhanca em uso. O centro fica fixo enquanto houver gente perto. Dois visitantes
+	// proximos compartilham os mesmos guardas, mesmo quando ha mais de uma busca sobre aquele lugar.
+	private sealed class Posto452(ZoneKey zona, Vec2 centro)
+	{
+		public readonly ZoneKey Zona = zona;
+		public readonly Vec2 Centro = centro;
+		public readonly bool Nave = Espaco.EhEspaco(zona);
+		public bool Guarda;
+		public int Faixa = -1, Nivel, Responsavel;
+		public double Poder;
+		public readonly int[] Ids = new int[6];
+		public readonly long[] ReporEm = new long[6];
+		public int Vagas => Faixa switch { 2 => Nave ? 4 : 6, 1 => 2, 0 => 1, _ => 0 };
+	}
+
+	private sealed class Ronda452(Posto452 posto)
+	{
+		public readonly Posto452 Posto = posto;
+		public int Responsavel = posto.Responsavel, Nivel = posto.Nivel;
+		public int Alvo;
+		public FichaDaPatrulha? Ficha;
+		public Vec2 Destino;
+		public long MudarEm;
+	}
+
+	private readonly List<Posto452> _postos452 = [];
+	private readonly HashSet<ulong> _comMoradores452 = [];
+	private readonly Dictionary<int, Ronda452> _rondas452 = [];
+	private readonly List<ServerPlayer> _visitantes452 = [], _vigias452 = [], _suspeitos452 = [];
+	private readonly List<(ServerPlayer Pl, BuscaGalactica Busca)> _buscasDaRonda452 = [];
+	private ulong _lugarDaRonda452 = 0x4520_0000UL;
+
+	// (2026-12-19, o pedido 452) So pares com pelo menos um agente das novas rondas. Um jogador da Patrulha
+	// continua participando do combate normal, e o Deus da Destruicao nao pertence ao esquadrao de agentes.
+	private bool ColegasDeRonda452(int a, int b)
+	{
+		if (_rondas452.Count == 0) return false;
+		bool rondaA = _rondas452.ContainsKey(a), rondaB = _rondas452.ContainsKey(b);
+		if (!rondaA && !rondaB) return false;
+		return (rondaA || (_patrulheiroDe.ContainsKey(a) && !_billsDaPatrulha.Contains(a)))
+			&& (rondaB || (_patrulheiroDe.ContainsKey(b) && !_billsDaPatrulha.Contains(b)));
+	}
+
+	private bool NaveDaRonda452(int id) => _rondas452.Count > 0 && _rondas452.TryGetValue(id, out var r) && r.Posto.Nave;
+	private bool RondaSobre452(int id, int alvo) => _rondas452.TryGetValue(id, out var r) && r.Alvo == alvo;
+
+	private void LiberarRonda452(Posto452 posto, int vaga)
+	{
+		int id = posto.Ids[vaga];
+		posto.Ids[vaga] = 0;
+		if (!_rondas452.Remove(id)) return;
+		// (2026-12-19, o pedido 452) Encerrar tambem as disputas e tiros ainda vivos quando a busca muda de setor.
+		SoltarDoEmbateDeKi(id);
+		SoltarDoRaio(id);
+		LimparProjeteisDeUmDono(id, posto.Zona.Hash);
+		_contraFeixeLivreEm.Remove(id);
+		if (_players.TryGetValue(id, out var npc)) RemoverNpc(npc);
+	}
+
+	private void ZerarRondas452()
+	{
+		foreach (var posto in _postos452)
+			for (int i = 0; i < posto.Ids.Length; i++) LiberarRonda452(posto, i);
+		_postos452.Clear();
+		_buscasDaRonda452.Clear();
+		_vigias452.Clear();
+		_visitantes452.Clear();
+		_suspeitos452.Clear();
+		_comMoradores452.Clear();
+	}
+
+	// (2026-12-19, o pedido 452) Avistamento real no chao ou em orbita. Um passageiro dentro da nave,
+	// um fugitivo oculto e alguem atras de uma parede nao sao denunciados por proximidade no mapa.
+	private bool Enxerga452(ServerPlayer vigia, ServerPlayer alvo)
+	{
+		if (vigia == alvo || !vigia.Zone.Equals(alvo.Zone) || alvo.Ficha.dead || alvo.Ficha.KO || vigia.Ficha.dead || vigia.Ficha.KO) return false;
+		float raio = (Espaco.EhEspaco(vigia.Zone) ? 18 : 10) * ZoneCollision.TileSize;
+		if ((vigia.Pos - alvo.Pos).LengthSquared > raio * raio || EstaOculto(alvo.Id) || _cegoAte.GetValueOrDefault(vigia.Id) > NowMs()) return false;
+		if (_rondas452.TryGetValue(vigia.Id, out var r) && r.Posto.Guarda)
+			return MapaDaZonaOuCatalogo(vigia.Zone) is { } m && Exterior452(alvo.Zone, m, alvo.Pos) && !m.PathBlocked(vigia.Pos, alvo.Pos);
+		return LinhaDeVisaoLivre(vigia, alvo);
+	}
+
+	// (2026-12-19, o pedido 452) Um crime pode trocar a mancha entre dois pulsos. Ate a retirada
+	// dos antigos efetivos eles ainda estao na lista de corpos, mas ja nao podem deslocar outra busca.
+	private bool EmServico452(ServerPlayer vigia)
+	{
+		if (!_rondas452.TryGetValue(vigia.Id, out var r)) return true;
+		var posto = r.Posto;
+		if (!posto.Zona.Equals(vigia.Zone) || OndeEsta452(vigia) is not { } pos) return false;
+		if (posto.Guarda && (!_comMoradores452.Contains(vigia.Zone.Hash) || (vigia.Pos - posto.Centro).LengthSquared > 8 * Tile412 * (8 * Tile412))) return false;
+
+		foreach (var suspeito in _suspeitos452)
+			if (BuscaDoProcurado452(suspeito) is { } b && b.Faixa(pos) > 0) return !posto.Guarda;
+		return posto.Guarda;
+	}
+
+	private void TickRondas452()
+	{
+		if (PatrulhaNaoCacaDeTeste || _patrulha.Count == 0)
+		{
+			ZerarRondas452();
+			return;
+		}
+
+		// (2026-12-19, o pedido 452) Uma passagem pelas entidades por segundo. Apenas os jogadores
+		// pedem postos e apenas os procurados sao comparados com os vigias, fora do tique da IA.
+		_visitantes452.Clear();
+		_suspeitos452.Clear();
+		_comMoradores452.Clear();
+		_vigias452.Clear();
+		_buscasDaRonda452.Clear();
+		foreach (var p in _players.Values)
+		{
+			if (p.Ficha.dead) continue;
+			if (MoradorDoCerco(p)) _comMoradores452.Add(p.Zone.Hash);
+			if (p.Ficha.KO) continue;
+			if (_rondas452.ContainsKey(p.Id) || (_patrulheiroDe.ContainsKey(p.Id) && !_billsDaPatrulha.Contains(p.Id)))
+			{
+				_vigias452.Add(p);
+				continue;
+			}
+			if ((p.Peer == null && !PatrulhaVeCorpoSemTelaDeTeste) || !EhPessoa(p)) continue;
+			var ficha = FichaOuNulo(p);
+			if (ficha != null && ficha.PresoAte > NowMs()) continue;
+			bool procurado = ficha != null && Jandirus.Core.Npc.PatrulhaGalactica.Nivel(ficha.Pontos) > 0;
+			if (procurado) _suspeitos452.Add(p);
+			if (p.Zone.Kind == ZoneKey.KindInterior || NaZonaDaPrisao(p.Zone)) continue;
+			if (!Espaco.EhEspaco(p.Zone) && (!Espaco.EhPlaneta(p.Zone) || ZonaMorta(p.Zone) || ZonaCondenada(p.Zone))) continue;
+			_visitantes452.Add(p);
+			if (!procurado && !EhOlhoDeFora(p) && ficha is { Membro: true }) _vigias452.Add(p);
+		}
+
+		foreach (var pl in _suspeitos452)
+		{
+			var busca = BuscaDoProcurado452(pl);
+			if (pl.Zone.Kind != ZoneKey.KindInterior && OndeEsta452(pl) is { } pos && (busca == null || busca.Faixa(pos) == 0))
+			{
+				foreach (var vigia in _vigias452)
+				{
+					if (!Enxerga452(vigia, pl) || !EmServico452(vigia)) continue;
+					Avistar452(pl);
+					busca = BuscaDoProcurado452(pl);
+					break;
+				}
+			}
+			if (busca != null) _buscasDaRonda452.Add((pl, busca));
+		}
+		if (_suspeitos452.Count == 0)
+		{
+			ZerarRondas452();
+			return;
+		}
+
+		foreach (var posto in _postos452) posto.Faixa = -1;
+		foreach (var p in _visitantes452)
+			if (OndeEsta452(p) is { } pos) AtivarPosto452(p, pos);
+
+		long agora = NowMs();
+		for (int k = _postos452.Count - 1; k >= 0; k--)
+		{
+			var posto = _postos452[k];
+			for (int i = 0; i < posto.Ids.Length; i++)
+			{
+				if (i >= posto.Vagas) LiberarRonda452(posto, i);
+				else ManterVaga452(posto, i, agora);
+			}
+			if (posto.Faixa < 0) _postos452.RemoveAt(k);
+		}
+	}
+
+	// (2026-12-19, o pedido 452) Um unico guarda por capital habitada, mesmo fora da mancha. Na Terra e nos demais
+	// mundos com bairros, o marco e a primeira praca. Em Namek o Patriarca e o povo nascem perto do berco.
+	// O mundo sorteado so entra se ja tem cidade. Nao geramos um mapa so para guarnecer a praca.
+	private Vec2? CapitalHabitada452(ZoneKey zona)
+	{
+		if (zona.Kind == ZoneKey.KindPremade)
+		{
+			if (!TemPovo(zona.Name)) return null;
+			if (zona.Name == "Namek") return PontoDeNascimento(zona);
+			foreach (var praca in Pracas412)
+				if (praca.Zona.Equals(zona)) return praca.Ponto();
+			return null;
+		}
+		return CidadeDa(zona) is { } c ? new Vec2((c.CentroX + .5f) * Tile412, (c.CentroY + .5f) * Tile412) : null;
+	}
+
+	private bool Exterior452(ZoneKey zona, ZoneCollision mapa, Vec2 p)
+	{
+		int x = (int)MathF.Floor(p.X / Tile412), y = (int)MathF.Floor(p.Y / Tile412);
+		if (mapa.CasaDoBairro(x, y) || mapa.NasceuDentro(x, y) || mapa.Coberta(x, y) || DentroDeBase(zona, p)) return false;
+		if (CidadeDa(zona) is { } c)
+			foreach (var casa in c.Casas)
+				if (casa.Contem(x, y)) return false;
+		return true;
+	}
+
+	private void AtivarPosto452(ServerPlayer p, Vec2 pos)
+	{
+		int faixa = 0, nivel = 0, responsavel = 0;
+		double poder = 0;
+		foreach (var (alvo, busca) in _buscasDaRonda452)
+		{
+			int f = busca.Faixa(pos);
+			if (f == 0 || f < faixa) continue;
+			double bp = Math.Max(alvo.Ficha.BP, alvo.Ficha.expressedBP) * Jandirus.Core.Npc.PatrulhaGalactica.Forca(busca.Nivel);
+			if (f == faixa && bp <= poder) continue;
+			faixa = f;
+			nivel = busca.Nivel;
+			responsavel = alvo.Id;
+			poder = bp;
+		}
+		Vec2 centro = p.Pos;
+		if (faixa == 0)
+		{
+			if (Espaco.EhEspaco(p.Zone) || !_comMoradores452.Contains(p.Zone.Hash) || CapitalHabitada452(p.Zone) is not { } capital) return;
+			const float ativo = 48 * ZoneCollision.TileSize;
+			if ((p.Pos - capital).LengthSquared > ativo * ativo) return;
+			centro = capital;
+			nivel = 1;
+			poder = 1000;
+		}
+
+		const float perto = 28 * ZoneCollision.TileSize;
+		Posto452? posto = null;
+		foreach (var outro in _postos452)
+		{
+			if (outro.Guarda != (faixa == 0) || !outro.Zona.Equals(p.Zone) || (outro.Centro - centro).LengthSquared > perto * perto) continue;
+			posto = outro;
+			break;
+		}
+		if (posto == null)
+		{
+			posto = new Posto452(p.Zone, centro) { Guarda = faixa == 0 };
+			_postos452.Add(posto);
+		}
+		if (faixa < posto.Faixa || (faixa == posto.Faixa && poder <= posto.Poder)) return;
+		posto.Faixa = faixa;
+		posto.Nivel = nivel;
+		posto.Responsavel = responsavel;
+		posto.Poder = poder;
+	}
+
+	// (2026-12-19, o pedido 452) Os postos novos espalham agentes pelo terreno livre. Para caminhar,
+	// sorteie trechos curtos e desimpedidos, sem usar interiores nem nascer sobre agua ou dentro de bases.
+	private Vec2? PontoDeRonda452(Posto452 posto, Vec2? de = null)
+	{
+		const int t = ZoneCollision.TileSize;
+		ZoneCollision? mapa = posto.Nave ? null : MapaDaZonaOuCatalogo(posto.Zona);
+		if (!posto.Nave && mapa == null) return null;
+		for (int i = 0; i < 24; i++)
+		{
+			double a = _rng.NextDouble() * Math.Tau;
+			float r = t * (posto.Guarda ? _rng.Next(2, 6) : de.HasValue ? _rng.Next(3, 9) : _rng.Next(6, 14));
+			Vec2 p = (de ?? posto.Centro) + new Vec2((float)Math.Cos(a), (float)Math.Sin(a)) * r;
+			if ((p - posto.Centro).LengthSquared > 18 * t * (18 * t)) continue;
+
+			if (mapa != null)
+			{
+				int x = (int)MathF.Floor(p.X / t), y = (int)MathF.Floor(p.Y / t);
+				if (!mapa.ServeDeChao(x, y)) continue;
+				p = mapa.CentroDaCelula(x, y);
+				if (!Exterior452(posto.Zona, mapa, p)) continue;
+				if (de is { } onde && mapa.PathBlocked(onde, p)) continue;
+			}
+			else
+			{
+				bool dentro = false;
+				foreach (var (_, busca) in _buscasDaRonda452)
+					if (busca.Faixa(p) >= posto.Faixa) { dentro = true; break; }
+				if (!dentro) continue;
+			}
+
+			bool livre = true;
+			if (!de.HasValue)
+			{
+				foreach (var visitante in _visitantes452)
+					if (posto.Zona.Equals(visitante.Zone) && (visitante.Pos - p).LengthSquared < 3 * t * (3 * t)) { livre = false; break; }
+				if (!livre) continue;
+				foreach (int id in posto.Ids)
+					if (id != 0 && _players.TryGetValue(id, out var outro) && (outro.Pos - p).LengthSquared < 3 * t * (3 * t)) { livre = false; break; }
+			}
+			if (livre) return p;
+		}
+		return null;
+	}
+
+	private void ManterVaga452(Posto452 posto, int i, long agora)
+	{
+		int id = posto.Ids[i];
+		if (id != 0 && (!_players.TryGetValue(id, out var anterior) || anterior.Ficha.dead || anterior.Ficha.KO || !anterior.Zone.Equals(posto.Zona)))
+		{
+			// (2026-12-19, o pedido 452) Quem venceu uma ronda tem folga. Nao nasce um substituto no segundo seguinte.
+			LiberarRonda452(posto, i);
+			posto.ReporEm[i] = agora + (long)(1000 * Jandirus.Core.Npc.PatrulhaGalactica.SegundosEntreOndas(posto.Nivel));
+			return;
+		}
+		if (id == 0)
+		{
+			if (agora < posto.ReporEm[i] || PontoDeRonda452(posto) is not { } onde) return;
+			if (NascerAgente452(posto.Zona, onde, posto.Poder, _lugarDaRonda452++) is not { } novo) return;
+			posto.Ids[i] = id = novo.Id;
+			_rondas452[id] = new Ronda452(posto) { Destino = onde };
+		}
+
+		var npc = _players[id];
+		var ronda = _rondas452[id];
+		// (2026-12-19, o pedido 452) Nao herdar a forca de outro procurado nem recuperar recursos ao trocar o foco.
+		if (ronda.Responsavel != posto.Responsavel || ronda.Nivel != posto.Nivel)
+		{
+			ronda.Responsavel = posto.Responsavel;
+			ronda.Nivel = posto.Nivel;
+			var f = npc.Ficha;
+			double vida = f.HP, ki = f.Ki;
+			f.BP = Math.Max(1, posto.Poder);
+			f.Statify();
+			f.PowerLevel();
+			f.HP = vida;
+			f.Ki = Math.Min(f.MaxKi, ki);
+		}
+		if (posto.Guarda) return;
+		ronda.Alvo = 0;
+		ronda.Ficha = null;
+		float melhor = float.MaxValue;
+		foreach (var (alvo, _) in _buscasDaRonda452)
+		{
+			if (!Enxerga452(npc, alvo)) continue;
+			float d = (alvo.Pos - npc.Pos).LengthSquared;
+			if (d >= melhor) continue;
+			ronda.Alvo = alvo.Id;
+			ronda.Ficha = FichaOuNulo(alvo);
+			melhor = d;
+		}
+		if (ronda.Alvo == 0 && (agora >= ronda.MudarEm || !npc.Moving || (npc.Pos - ronda.Destino).LengthSquared < 16 * 16))
+		{
+			ronda.Destino = PontoDeRonda452(posto, npc.Pos) ?? posto.Centro;
+			ronda.MudarEm = agora + _rng.Next(2500, 4501);
+		}
+	}
+
+	// (2026-12-19, o pedido 452) A tripulacao acompanha o contato sem golpear de dentro do casco.
+	// Em terra, quando o procurado some da vista o agente retoma a ronda no proprio setor.
+	private bool GuiarRonda452(ServerPlayer npc, Ronda452 ronda, out ServerPlayer? presa, out Vec2 destino)
+	{
+		presa = null;
+		destino = (ronda.Destino - npc.Pos).LengthSquared <= 12 * 12 ? npc.Pos : ronda.Destino;
+		if (npc.Ficha.KO || npc.Ficha.dead || !npc.Zone.Equals(ronda.Posto.Zona)) { npc.Moving = false; return false; }
+		if (ronda.Posto.Guarda) { npc.Moving = false; return false; }
+		if (ronda.Alvo != 0)
+		{
+			if (ronda.Ficha is { } f && Jandirus.Core.Npc.PatrulhaGalactica.Nivel(f.Pontos) > 0
+				&& _players.TryGetValue(ronda.Alvo, out var alvo) && Enxerga452(npc, alvo))
+			{
+				if (!ronda.Posto.Nave) presa = alvo;
+				destino = ronda.Posto.Nave && (alvo.Pos - npc.Pos).LengthSquared < 64 * 64 ? npc.Pos : alvo.Pos;
+			}
+			else ronda.Alvo = 0;
+		}
+		return true;
+	}
 }

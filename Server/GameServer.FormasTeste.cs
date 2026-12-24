@@ -2368,6 +2368,7 @@ public partial class GameServer
 				Protocol.C2S.Voz,
 				// O RADIO DO SCOUTER (2026-10-10) passa pelo motivo da voz: e a mesma boca, por outra rota.
 				Protocol.C2S.VozDeRadio,
+				Protocol.C2S.VisorScouter,   // (2026-12-20, o pedido 476) interface apenas. A tecla manda ligado e a geracao da tela.
 				// A OBRA DE BASE (2026-10-09) passa pelo motivo da `Tech`, que ja ergue maquina com o corpo
 				// possuido: construir e interface, e quem confere alcance e terreno e o servidor. Entrou sem
 				// lado e deixou esta linha vermelha por algumas horas -- de novo o que ela existe pra fazer.

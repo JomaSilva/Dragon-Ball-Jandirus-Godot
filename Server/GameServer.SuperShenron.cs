@@ -18,6 +18,9 @@ public sealed class OfertaDeGuarda
 	public string DeConta = "";
 	public string DeNome = "";
 
+	/// <summary>(2026-12-24, o pedido 484) O nome que ele MOSTRAVA ao oferecer, que e o que os outros leem. O de cima vai pro registro da guarda.</summary>
+	public string DeNomeVisto = "";
+
 	/// <summary>Assinatura do doador. E ela que vira `_benefSig`: o desejo e do PERSONAGEM.</summary>
 	public string DeAssinatura = "";
 
@@ -108,6 +111,21 @@ public sealed partial class GameServer
 	/// e o que faz "o falante so PRONUNCIA" ser verdade e nao promessa.
 	/// </summary>
 	private string _pedidoDoBenef = "", _alvoDoPedido = "";
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) QUEM A JANELA ESCOLHEU, do jeito que vai pro disco: a assinatura e o nome dele, que atravessam reinicio (o `#id` nao
+	/// atravessa, e o nome que ele mostra muda de dono), e o nome que a lista mostrava, que e o unico que se le. Num campo so, pra toda limpeza da
+	/// procuracao levar os tres juntos. O que se digita continua sendo o texto digitado.
+	/// </summary>
+	private static string AlvoRegistrado(ServerPlayer o, string naLista) => string.Join('\t', "=", o.Assinatura, o.Name, naLista);
+
+	/// <summary>O alvo do pedido registrado do jeito que a janela o manda: o `#id` que ele tem AGORA (`#0` = nao esta no mundo), ou o texto digitado.</summary>
+	private string AlvoDoRegistro =>
+		_alvoDoPedido.Split('\t') is not ["=", string sig, string nome, _] ? _alvoDoPedido
+			: "#" + (_players.Values.FirstOrDefault(o => EhPessoa(o) && o.Assinatura == sig && o.Name == nome)?.Id ?? 0);
+
+	/// <summary>...e do jeito que se le.</summary>
+	private string AlvoDoPedidoNaTela => _alvoDoPedido.Split('\t') is ["=", _, _, string naLista] ? naLista : _alvoDoPedido;
 
 	/// <summary>As ofertas de guarda em aberto, por conta de QUEM RECEBE a oferta.</summary>
 	private readonly Dictionary<string, OfertaDeGuarda> _ofertasDeGuarda =
@@ -233,7 +251,7 @@ public sealed partial class GameServer
 		// ==================================================================================
 		string id = procurando ? _pedidoDoBenef : arg.Trim().Split(' ', 2)[0].Trim();
 		string alvoDoDesejo = procurando
-			? _alvoDoPedido
+			? AlvoDoRegistro
 			: arg.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } p2
 				? p2[1].Trim() : "";
 
@@ -243,7 +261,7 @@ public sealed partial class GameServer
 					 + "de desejos dele. Você apenas pronuncia.");
 			if (benef != null)
 			{
-				Avisar(benef, $"{pl.Name} está diante das esferas e espera o SEU pedido.");
+				Avisar(benef, $"{pl.NomeVisto} está diante das esferas e espera o SEU pedido.");
 				// A JANELA DELE ABRE NA LISTA: e a vez de quem emprestou escolher, e sem ela nao ha por onde.
 				MandarOMenuDoDragao(benef, abrir: true, qual: QualDragao.Super);
 			}
@@ -304,8 +322,8 @@ public sealed partial class GameServer
 				AnunciarInvocacaoDoSuper(pl);
 				alvo.Ficha.Zeni += Desejos.ZeniDoSuperDesejo;
 				Persistir(alvo);
-				AnunciarSupers($"SUPER SHENLONG concedeu riqueza colossal a {alvo.Name}!");
-				if (alvo != pl) Avisar(pl, $"a riqueza foi para {alvo.Name} -- você apenas pronunciou.");
+				AnunciarSupers($"SUPER SHENLONG concedeu riqueza colossal a {alvo.NomeVisto}!");
+				if (alvo != pl) Avisar(pl, $"a riqueza foi para {alvo.NomeVisto} -- você apenas pronunciou.");
 				return true;
 
 			// -------------------------------------------------- (2026-10-29, o pedido 169) TODOS os planetas de volta
@@ -317,7 +335,7 @@ public sealed partial class GameServer
 				if (mortos.Count == 0) { Avisar(pl, "nenhum mundo foi destruído. Nenhum pedido foi gasto."); return false; }
 				AnunciarInvocacaoDoSuper(pl);
 				int voltaram = mortos.Count(m => RessuscitarPlaneta(m.Zona));
-				AnunciarSupers($"SUPER SHENLONG atendeu {pl.Name}: TODOS os mundos destruídos voltam a existir ({voltaram})!");
+				AnunciarSupers($"SUPER SHENLONG atendeu {pl.NomeVisto}: TODOS os mundos destruídos voltam a existir ({voltaram})!");
 				return voltaram > 0;
 			}
 
@@ -339,13 +357,13 @@ public sealed partial class GameServer
 
 				if (nome.Length == 0)
 				{
-					Avisar(pl, "quem? " + string.Join(", ", mortos.Select(o => o.Name))
+					Avisar(pl, "quem? " + string.Join(", ", mortos.Select(o => o.NomeVisto))
 							 + " -- e quem morreu de VELHICE não volta.");
 					return false;
 				}
 
-				// PELO `#id` QUE A JANELA MANDA, ou pelo nome (o pedido REGISTRADO guarda o nome: ele vai pro
-				// disco, e id de sessao nao atravessa reinicio). Ver `AcharNaLista`.
+				// PELO `#id` QUE A JANELA MANDA, ou pelo nome digitado (o pedido REGISTRADO volta a ser `#id` no
+				// `AlvoDoRegistro`: id de sessao nao atravessa reinicio). Ver `AcharNaLista`.
 				ServerPlayer? t = AcharNaLista(mortos, nome);
 				if (t == null)
 				{
@@ -359,7 +377,7 @@ public sealed partial class GameServer
 				// `T.loc = locate(U.x + 1, U.y, U.z)` (:1617) -- ao lado de QUEM FALOU, e nao do pedinte:
 				// e o dragao que esta ali, e a alma volta onde o dragao esta.
 				Ressuscitar(t, pl.Zone, new Vec2(pl.Pos.X + ZoneCollision.TileSize, pl.Pos.Y));
-				AnunciarSupers($"SUPER SHENLONG trouxe {t.Name} de volta à vida!");
+				AnunciarSupers($"SUPER SHENLONG trouxe {t.NomeVisto} de volta à vida!");
 				return true;
 			}
 
@@ -383,14 +401,15 @@ public sealed partial class GameServer
 				// "Recusar o preço" (era uma frase pra digitar numa caixa de texto). Ver `AceitarOPreco`.
 				// ============================================================================
 				_precoPendente = (alvo.Conta, pl.Id, NowMs() + PrazoDaOfertaDeGuardaMs);
-				Avisar(alvo, (alvo == pl ? "você está" : $"{pl.Name} está")
+				if (alvo != pl) AnotarOsNomes(pl, alvo);
+				Avisar(alvo, (alvo == pl ? "você está" : $"{pl.NomeVisto} está")
 						   + " prestes a pedir" + (alvo == pl ? "" : " em seu nome")
 						   + ": trocar TODO o seu tempo de vida por poder absoluto. Você viverá SÓ MAIS "
 						   + "UM ANO -- com o DOBRO do maior poder do jogo -- e dessa morte não há "
 						   + "revive, apenas reencarnação. A janela de desejos espera a sua palavra.");
 				MandarOMenuDoDragao(alvo, abrir: true, foco: AcoesDoDragao.Preco, qual: QualDragao.Super);
 				if (alvo != pl)
-					Avisar(pl, $"{alvo.Name} precisa aceitar o preço em pessoa. Nada foi consumido.");
+					Avisar(pl, $"{alvo.NomeVisto} precisa aceitar o preço em pessoa. Nada foi consumido.");
 				return false;
 			}
 
@@ -419,7 +438,7 @@ public sealed partial class GameServer
 				}
 				AnunciarInvocacaoDoSuper(pl);
 				bool deu = Conceder(alvo, SetDoSuper, d, nome);
-				if (deu && alvo != pl) Avisar(pl, $"o desejo foi para {alvo.Name} -- você apenas pronunciou.");
+				if (deu && alvo != pl) Avisar(pl, $"o desejo foi para {alvo.NomeVisto} -- você apenas pronunciou.");
 				return deu;
 		}
 	}
@@ -467,7 +486,7 @@ public sealed partial class GameServer
 			&& !string.Equals(arg.Trim(), "ACEITO O PRECO", StringComparison.OrdinalIgnoreCase))
 		{
 			Avisar(pl, "o desejo foi recusado. Nada aconteceu.");
-			if (falante != null) Avisar(falante, $"{pl.Name} recusou o preço.");
+			if (falante != null) Avisar(falante, $"{NomeNoConvite(falante, pl)} recusou o preço.");   // (2026-12-24, o pedido 484) o nome da oferta
 			return;
 		}
 
@@ -492,7 +511,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private void AnunciarInvocacaoDoSuper(ServerPlayer quem)
 	{
-		AnunciarSupers($"O céu de TODA a galáxia escurece... {quem.Name} invocou SUPER SHENLONG na "
+		AnunciarSupers($"O céu de TODA a galáxia escurece... {quem.NomeVisto} invocou SUPER SHENLONG na "
 					 + "língua dos deuses!");
 		// (2026-12-09, o pedido 353) NO ESPACO -- onde as Super Esferas estao, e portanto onde o dragao e chamado -- o funil recusa: o vacuo
 		// nao tem ceu (`ForcarClima`). O ceu que escurece e o de um planeta; o anuncio continua mundial, como no DM.
@@ -544,7 +563,7 @@ public sealed partial class GameServer
 		{ Avisar(pl, "chame o guardião escolhido para o seu lado (adjacente)."); return; }
 
 		if (nome.Length == 0)
-		{ Avisar(pl, "a quem? " + string.Join(", ", cands.Select(o => o.Name))); return; }
+		{ Avisar(pl, "a quem? " + string.Join(", ", cands.Select(o => o.NomeVisto))); return; }
 
 		// PELO `#id` QUE A JANELA MANDA, ou pelo nome -- ver `AcharNaLista`.
 		ServerPlayer? r = AcharNaLista(cands, nome);
@@ -560,20 +579,22 @@ public sealed partial class GameServer
 		// sentido -- o escolhido pode estar a um cargo de distancia de aprender.
 		ConferirALingua(r);
 		if (!r.Ficha.godtongue)
-			Avisar(pl, $"AVISO: {r.Name} também NÃO fala a língua dos deuses -- ele(a) não conseguirá "
+			Avisar(pl, $"AVISO: {r.NomeVisto} também NÃO fala a língua dos deuses -- ele(a) não conseguirá "
 					 + "invocar o dragão.");
 
 		_ofertasDeGuarda[r.Conta] = new OfertaDeGuarda
 		{
 			DeConta = pl.Conta,
 			DeNome = pl.Name,
+			DeNomeVisto = pl.NomeVisto,
 			DeAssinatura = pl.Assinatura,
 			Ate = NowMs() + PrazoDaOfertaDeGuardaMs,
 		};
 
-		Avisar(pl, $"você oferece a guarda das sete a {r.Name}. Agora é com {r.Name}.");
-		Avisar(r, $"{pl.Name} quer confiar as {SuperEsferas.Total} SUPER ESFERAS a você, para invocar o "
-				+ $"dragão EM NOME DELE(A) -- o pedido é de {pl.Name}, e você apenas pronuncia. "
+		AnotarOsNomes(pl, r);
+		Avisar(pl, $"você oferece a guarda das sete a {r.NomeVisto}. Agora é com {r.NomeVisto}.");
+		Avisar(r, $"{pl.NomeVisto} quer confiar as {SuperEsferas.Total} SUPER ESFERAS a você, para invocar o "
+				+ $"dragão EM NOME DELE(A) -- o pedido é de {pl.NomeVisto}, e você apenas pronuncia. "
 				+ $"Responda na janela que abriu, em {PrazoDaOfertaDeGuardaMs / 1000}s.");
 
 		// O `alert(R, ...)` DO DM (`:1667`) abre na cara de quem recebe a oferta. Aqui e a janela de desejos
@@ -586,7 +607,7 @@ public sealed partial class GameServer
 	/// so pra <see cref="TransferirAGuarda"/> e pra janela de desejos, que oferece exatamente estes nomes.
 	/// </summary>
 	private List<ServerPlayer> QuemPodeGuardarAsSete(ServerPlayer pl) =>
-		[.. Pessoas.Where(o => o != pl && !o.Ficha.dead
+		[.. Pessoas.Where(o => o != pl && !o.Ficha.dead && !HospedeEscondido(o)
 			&& o.Zone.Hash == pl.Zone.Hash
 			&& Math.Abs(o.Pos.X - pl.Pos.X) <= AlcanceDaProcuracao
 			&& Math.Abs(o.Pos.Y - pl.Pos.Y) <= AlcanceDaProcuracao)];
@@ -612,13 +633,13 @@ public sealed partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "você recusa a guarda das esferas.");
-			if (doador != null) Avisar(doador, $"{pl.Name} recusou a guarda das esferas.");
+			if (doador != null) Avisar(doador, $"{NomeNoConvite(doador, pl)} recusou a guarda das esferas.");   // (2026-12-24, o pedido 484)
 			return;
 		}
 
 		if (QuantasSupersTem(o.DeAssinatura) < SuperEsferas.Total)
 		{
-			Avisar(pl, $"{o.DeNome} não tem mais as sete. A guarda não muda de mãos.");
+			Avisar(pl, $"{o.DeNomeVisto} não tem mais as sete. A guarda não muda de mãos.");
 			if (doador != null) Avisar(doador, "você não tem mais as sete -- a transferência caiu.");
 			return;
 		}
@@ -637,12 +658,14 @@ public sealed partial class GameServer
 		_alvoDoPedido = "";
 		SalvarSupers();
 
-		AnunciarSupers($"{o.DeNome} confiou as {SuperEsferas.Total} Super Esferas a {pl.Name}!");
+		// (2026-12-24, o pedido 484) o nome da oferta, tambem pro mundo: quem ofereceu le as duas frases
+		string aQuem = doador != null ? NomeNoConvite(doador, pl) : pl.NomeVisto;
+		AnunciarSupers($"{o.DeNomeVisto} confiou as {SuperEsferas.Total} Super Esferas a {aQuem}!");
 		Avisar(pl, $"você carrega a guarda das sete. Invoque o SUPER SHENLONG perto de qualquer uma -- "
-				 + $"e o desejo será de {o.DeNome}, que é quem o escolhe.");
+				 + $"e o desejo será de {o.DeNomeVisto}, que é quem o escolhe.");
 		if (doador != null)
 		{
-			Avisar(doador, $"{pl.Name} aceitou a guarda. Agora DIGA o seu pedido na janela de desejos -- "
+			Avisar(doador, $"{aQuem} aceitou a guarda. Agora DIGA o seu pedido na janela de desejos -- "
 						 + "só você escolhe, e ele não pode trocá-lo.");
 			// A JANELA DE QUEM EMPRESTOU ABRE NA LISTA: e a vez dele de escolher o que o porta-voz vai dizer.
 			MandarOMenuDoDragao(doador, abrir: true, qual: QualDragao.Super);
@@ -692,7 +715,7 @@ public sealed partial class GameServer
 		_alvoDoPedido = "";
 		SalvarSupers();
 
-		AnunciarSupers($"{pl.Name} retomou a guarda das {SuperEsferas.Total} Super Esferas.");
+		AnunciarSupers($"{pl.NomeVisto} retomou a guarda das {SuperEsferas.Total} Super Esferas.");
 		foreach (ServerPlayer p in Pessoas) MandarSupers(p);
 		GD.Print($"[super] {pl.Name} revogou a procuracao (estava com {quem})");
 	}
@@ -737,19 +760,26 @@ public sealed partial class GameServer
 			Avisar(pl, motivo);
 			return;
 		}
+		string alvo = p.Length > 1 ? p[1].Trim() : "";
+		if (IdDoPedido(alvo) is { } id)   // (2026-12-24, o pedido 484) a janela manda o `#id`, que nao atravessa reinicio -- ver `AlvoRegistrado`
+		{
+			if (!_players.TryGetValue(id, out ServerPlayer? escolhido)) { Avisar(pl, "quem você escolheu não está mais no mundo."); return; }
+			// a lista do presente e a dos CONHECIDOS, com o nome da pessoa; a dos mortos e a dos alvos mostram o que se ve
+			alvo = AlvoRegistrado(escolhido, DesejosPraOutro.Contains(d2.Id) ? escolhido.Name : escolhido.NomeVisto);
+		}
 		_pedidoDoBenef = d2.Id;
-		_alvoDoPedido = p.Length > 1 ? p[1].Trim() : "";
+		_alvoDoPedido = alvo;
 		SalvarSupers();
 
 		Avisar(pl, $"pedido registrado: {d2.Nome}"
-				 + (_alvoDoPedido.Length > 0 ? $" ({_alvoDoPedido})" : "")
+				 + (_alvoDoPedido.Length > 0 ? $" ({AlvoDoPedidoNaTela})" : "")
 				 + ". Quem carrega as sete só pode pronunciá-lo -- não trocá-lo.");
 
 		ServerPlayer? falante = Pessoas.FirstOrDefault(
 			o => QuantasSupersTem(o.Assinatura) >= SuperEsferas.Total);
 		if (falante != null)
-			Avisar(falante, $"{pl.Name} registrou o pedido dele(a): {d2.Nome}"
-						  + (_alvoDoPedido.Length > 0 ? $" ({_alvoDoPedido})" : "")
+			Avisar(falante, $"{pl.NomeVisto} registrou o pedido dele(a): {d2.Nome}"
+						  + (_alvoDoPedido.Length > 0 ? $" ({AlvoDoPedidoNaTela})" : "")
 						  + ". Você pode pronunciá-lo: chame o Super Shenlong.");
 	}
 

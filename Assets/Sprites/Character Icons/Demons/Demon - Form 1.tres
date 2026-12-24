@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=207 format=3]
+[gd_resource type="SpriteFrames" load_steps=208 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Demons/Demon - Form 1.png" id="1_atlas"]
 
@@ -822,6 +822,10 @@ region = Rect2(256, 416, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(288, 416, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_205"]
+atlas = ExtResource("1_atlas")
+region = Rect2(320, 416, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -1525,7 +1529,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_187")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -1612,5 +1616,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_205")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

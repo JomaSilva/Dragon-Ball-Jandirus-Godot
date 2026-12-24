@@ -165,9 +165,10 @@ public partial class RoboDaLingua : Node
 		var sobrasDasAbas = new List<string>();
 		foreach (string aba in menu.AbasDeTeste)
 		{
-			if (Botao(menu, aba) is not { } b) { Checa($"a aba '{aba}' tem botao", false); continue; }
+			if (menu.DestinoDeTeste453(aba) is not { } b) { Checa($"a aba '{aba}' tem botao", false); continue; }
 			await Clicar(b);
 			await Segundos(0.9);   // a primeira visita de uma aba pode pedir listas ao servidor e remontar (ver as notas do robo das abas)
+			Checa("453 o destino em ingles abriu a pagina certa " + aba, menu.AbaDeTeste == aba);
 			foreach (string s in Sobras(menu)) sobrasDasAbas.Add($"{aba}: {s}");
 			await Foto("aba-" + aba.ToLowerInvariant());
 		}

@@ -80,6 +80,39 @@ public partial class RoboDoNomeDoBio : Node
 		GetViewport().PushInput(new InputEventKey { PhysicalKeycode = Key.E, Keycode = Key.E, Pressed = true });
 		bool abriu = await Ate(() => menu.NaTela, 5);
 		Checa("o E abriu o menu de interacao sobre o mainframe", abriu, string.Join(" | ", menu.BotoesDesenhados()));
+		// (2026-12-20, o pedido 467) Antes de gestar, o painel e do laboratorio. A cor ainda nao e do criador.
+		void Clique(string qual) => TelaDeCoresBio448.Instancia!.FindChild(qual, true, false).EmitSignal(BaseButton.SignalName.Pressed);
+		void Pintar(string cor) => TelaDeCoresBio448.Instancia!.FindChild("Cor0", true, false)
+			.EmitSignal(ColorPickerButton.SignalName.ColorChanged, new Color(cor));
+		async Tarefa AbrirMenu()
+		{
+			Checa("servidor confirma o salvamento antes de fechar", await Ate(() => !TelaDeCoresBio448.Aberta, 4));
+			GetViewport().PushInput(new InputEventKey { PhysicalKeycode = Key.E, Keycode = Key.E, Pressed = true });
+			await Ate(() => menu.NaTela, 4);
+			await Quadros(4);
+		}
+		async System.Threading.Tasks.Task<bool> AbrirPaleta()
+		{
+			bool botao = menu.ApertarDesenhado("Personalizar Bio-Androide");
+			bool tela = botao && await Ate(() => TelaDeCoresBio448.Aberta, 5);
+			Checa("o E da obra Bio abre a paleta", tela, string.Join(" | ", menu.BotoesDesenhados()));
+			await Quadros(5);
+			return tela;
+		}
+		await Foto("acao-do-laboratorio");
+		if (await AbrirPaleta())
+		{
+			var original = (ColorPickerButton)TelaDeCoresBio448.Instancia!.FindChild("Cor0", true, false);
+			Checa("a larva parte da arte original e o save nao tem tinta", original.Color == new Color("957000") && srv.PalcoBN_Cor467(eu, 0, 0) == null);
+			Pintar("2FC9DE");
+			Clique("Forma3");
+			Pintar("7150DE");
+			await Foto("perfeito-no-tanque");
+			Clique("Salvar");
+			bool salvou = await Ate(() => srv.PalcoBN_Cor467(eu, 3, 0) == "#7150DE", 3);
+			Checa("a obra guarda as cores antes da gestacao", salvou && srv.PalcoBN_Cor467(eu, 0, 0) == "#2FC9DE" && World.Instancia?.MeuBio448() == null);
+			await AbrirMenu();
+		}
 		bool apertou = abriu && menu.ApertarDesenhado("Gestar bio-androide");
 		bool caixa = await Ate(() => menu.CaixaDeTextoNaTela, 3);
 		Checa("\"Gestar bio-androide\" abre a CAIXA DE TEXTO do nome (`Forma.Texto`) em vez de fechar o tanque direto",
@@ -97,6 +130,23 @@ public partial class RoboDoNomeDoBio : Node
 		// ---- o parto: o mes do tanque passa, e a criatura desperta com o nome ----
 		// (2026-10-31) o que o painel do canto desenhava NO INSTANTE em que o nome novo chegou ao cliente: o painel se inscreveu no
 		// `MeuNomeMudou` antes deste robo, entao ja se redesenhou quando este ouvinte roda (sem esperar a proxima ficha)
+		await AbrirMenu();
+		if (await AbrirPaleta())
+		{
+			var reapareceu = (ColorPickerButton)TelaDeCoresBio448.Instancia!.FindChild("Cor0", true, false);
+			Checa("ao abrir de novo aparecem as cores do tanque", reapareceu.Color == new Color("2FC9DE"));
+			Pintar("EC6D39");
+			await Foto("larva-durante-gestacao");
+			Clique("Salvar");
+			Checa("o tanque ainda permite editar durante a gestacao", await Ate(() => srv.PalcoBN_Cor467(eu, 0, 0) == "#EC6D39", 3));
+			await AbrirMenu();
+			if (await AbrirPaleta())
+			{
+				Clique("Restaurar");
+				Clique("Cancelar");
+				Checa("cancelar a restauracao nao muda a gestacao", srv.PalcoBN_Cor467(eu, 0, 0) == "#EC6D39");
+			}
+		}
 		string noInstante = "";
 		void AoMeuNome() => noInstante = Hud.Instancia?.NomeDesenhadoDeTeste ?? "";
 		cli.MeuNomeMudou += AoMeuNome;
@@ -114,6 +164,13 @@ public partial class RoboDoNomeDoBio : Node
 		Checa("O PAINEL TROCA O NOME NO INSTANTE EM QUE ELE CHEGA (sem esperar a proxima ficha)", noInstante == NomeDaCriatura,
 			  $"no instante: '{noInstante}'");
 		await Foto("ela-nasce-com-ele");
+		var nasceuComCores = World.Instancia?.MeuBio448()?.Ap;
+		Checa("LAB467. a larva nasce com a ultima paleta e o Perfeito mantem a dele",
+			nasceuComCores?.CorBio448(0, 0)?.ToString() == "#EC6D39" && nasceuComCores?.CorBio448(3, 0)?.ToString() == "#7150DE");
+		TelaDeCoresBio448.Instancia!.Abrir();
+		await Quadros(8);
+		await Foto("paleta-apos-nascer");
+		if (TelaDeCoresBio448.Aberta) Clique("Cancelar");
 	}
 
 	// =====================================================================

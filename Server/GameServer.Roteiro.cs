@@ -257,37 +257,10 @@ public partial class GameServer
 		// nascimento (`anunciar: false`) tem a cena da chegada. Ver `GameServer.ChefeDeSaga.cs`.
 		if (anunciar && novo.Forma.Length == 0 && novo.Cena != Cinematicas.CenaDeChefe.Nenhuma) CenaDoChefe(npc, novo.Cena);
 
-		// O CORPO, quando o degrau troca de sprite -- o `boss2.icon = BEV_FREEZA2_ICONS[s2_form]`.
-		//
-		// ESCREVE NO SLOT 0 E NAO TROCA A LISTA: quem desenha o corpo de um Frost Demon le
-		// `FormasDeFrost[0]` (`VisualCatalog.CorpoSprite`), mas a lista inteira e a escada dele --
-		// substitui-la por um item so apagaria os outros degraus da ficha.
-		if (novo.Corpo.Length > 0)
+		// O CORPO, quando o degrau troca de sprite -- o `boss2.icon = BEV_FREEZA2_ICONS[s2_form]`. Ver `VestirODegrau`.
+		if (VestirODegrau(npc.Visual, novo))
 		{
-			if (npc.Visual.FormasDeFrost.Count > 0) npc.Visual.FormasDeFrost[0] = novo.Corpo;
-			else npc.Visual.FormasDeFrost.Add(novo.Corpo);
-			TrocarAparencias(npc);
-		}
-
-		// (v0.3.0) O CORPO DE BIO DO DEGRAU -- o Cell imperfeito, semi-perfeito e perfeito, pela mesma lista de corpos do jogador
-		// bio (`BioAndroids.IndiceDoCorpo`). So o desenho: o BP e o pinado.
-		if (novo.DegrauDoBio > 0)
-		{
-			npc.Visual.Corpo = Jandirus.Core.Races.BioAndroids.IndiceDoCorpo(novo.DegrauDoBio);
-			TrocarAparencias(npc);
-		}
-
-		// (2026-11-02, o pedido 229) O CORPO DO MAJIN BOO DO DEGRAU -- o Fat, o Super e o Kid, pelas folhas da saga do Majin jogador
-		// (`SagaDoBuu.IndiceDoCorpoDoBoo`), como o Cell veste as do bio e o Freeza as do Frost: do dado, pra QUALQUER corpo que entra no
-		// degrau. As folhas ja vem pintadas e vestidas: sem o tinto sorteado do Majin e sem roupa (a do absorvido entra por cima depois,
-		// `VestirAUltimaRefeicao`). So o desenho -- o que o degrau faz e da saga (`AjustarOBooAoDegrau`, no fim daqui).
-		int corpoDoBoo = SagaDoBuu.IndiceDoCorpoDoBoo(novo.CorpoDoBoo);
-		if (corpoDoBoo > 0)
-		{
-			npc.Visual.Corpo = corpoDoBoo;
-			npc.Visual.CorPele = null;
-			npc.Visual.Roupa.Clear();
-			npc.LookDoMajin = null;
+			if (novo.CorpoDoBoo > 0) npc.LookDoMajin = null;
 			TrocarAparencias(npc);
 		}
 
@@ -311,6 +284,40 @@ public partial class GameServer
 		GD.Print($"[server] ROTEIRO: '{npc.Name}' entrou no degrau {papel.Estagio + 1}/"
 			   + $"{papel.Molde.Estagios.Length} | BP {npc.Ficha.BP:N0}"
 			   + (novo.Forma.Length > 0 ? $" | forma {novo.Forma}" : ""));
+	}
+
+	/// <summary>
+	/// O CORPO DO DEGRAU NUMA APARENCIA -- devolve se ela mudou. (2026-12-23, o pedido 482) Separado do <see cref="EntrarNoDegrau"/> porque o retrato do
+	/// chefe na lista da mente (`FotoDoMolde`) tambem e o do primeiro degrau, e saia com o corpo sorteado do molde.
+	/// </summary>
+	private static bool VestirODegrau(Jandirus.Core.Appearance.Appearance ap, EstagioDeChefe novo)
+	{
+		// ESCREVE NO SLOT 0 E NAO TROCA A LISTA: quem desenha o corpo de um Frost Demon le
+		// `FormasDeFrost[0]` (`VisualCatalog.CorpoSprite`), mas a lista inteira e a escada dele --
+		// substitui-la por um item so apagaria os outros degraus da ficha.
+		if (novo.Corpo.Length > 0)
+		{
+			if (ap.FormasDeFrost.Count > 0) ap.FormasDeFrost[0] = novo.Corpo;
+			else ap.FormasDeFrost.Add(novo.Corpo);
+		}
+
+		// (v0.3.0) O CORPO DE BIO DO DEGRAU -- o Cell imperfeito, semi-perfeito e perfeito, pela mesma lista de corpos do jogador
+		// bio (`BioAndroids.IndiceDoCorpo`). So o desenho: o BP e o pinado.
+		if (novo.DegrauDoBio > 0) ap.Corpo = Jandirus.Core.Races.BioAndroids.IndiceDoCorpo(novo.DegrauDoBio);
+
+		// (2026-11-02, o pedido 229) O CORPO DO MAJIN BOO DO DEGRAU -- o Fat, o Super e o Kid, pelas folhas da saga do Majin jogador
+		// (`SagaDoBuu.IndiceDoCorpoDoBoo`), como o Cell veste as do bio e o Freeza as do Frost: do dado, pra QUALQUER corpo que entra no
+		// degrau. As folhas ja vem pintadas e vestidas: sem o tinto sorteado do Majin e sem roupa (a do absorvido entra por cima depois,
+		// `VestirAUltimaRefeicao`). So o desenho -- o que o degrau faz e da saga (`AjustarOBooAoDegrau`, no fim do `EntrarNoDegrau`).
+		int corpoDoBoo = SagaDoBuu.IndiceDoCorpoDoBoo(novo.CorpoDoBoo);
+		if (corpoDoBoo > 0)
+		{
+			ap.Corpo = corpoDoBoo;
+			ap.CorPele = null;
+			ap.LimparCores481();   // (2026-12-22, o pedido 481)
+			ap.Roupa.Clear();
+		}
+		return novo.Corpo.Length > 0 || novo.DegrauDoBio > 0 || corpoDoBoo > 0;
 	}
 
 	/// <summary>

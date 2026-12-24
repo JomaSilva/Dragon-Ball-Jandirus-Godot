@@ -272,7 +272,7 @@ public partial class RoboDasAbas
 			await RolarAteVer(card);
 			Image? f2 = await Foto();
 			await Guardar("forms-02-super-saiyajin", f2);
-			ChapaDoCartaoNaPaleta("a chapa do cartao da forma e a clara do tema (Tema.PainelClaro)", f2, card, Tema.PainelClaro);
+			ChapaDoCartaoNaPaleta("a chapa do cartao da forma e a clara do tema (azul do menu)", f2, card, new Color("132135"));
 
 			(bool igual, int nodes) = await RemontaIgual(menu, pg);
 			Checa("DETERMINISMO: duas montagens da mesma ficha dao a MESMA arvore de nodes", igual, $"{nodes} nodes");

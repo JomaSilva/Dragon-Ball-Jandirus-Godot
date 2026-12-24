@@ -44,9 +44,9 @@ public partial class GameServer
 
 	/// <summary>
 	/// QUEM SAIU LEVA O ESTADO DELE JUNTO -- inscrito no `EsquecerTecnicas`, porque id se reusa. So o
-	/// REGISTRO some: o bonus do escudo mora em `Tphysdef`/`Tkidef`, que nao vao pro disco -- o corpo
-	/// que relogar nasce com a defesa limpa, e e por isso que herdar a ENTRADA era o problema (o
-	/// desligar subtrairia de um corpo que nunca somou). A `--catalogoteste` (familia 7) prova.
+	/// REGISTRO some: o bonus do escudo mora em `Tphysdef`/`Tkidef`, e o save o desconta (`FichaSemOsBuffs`,
+	/// 2026-12-24, o pedido 483) -- o corpo que relogar nasce com a defesa limpa, e por isso herdar a ENTRADA
+	/// era o problema (o desligar subtrairia de um corpo que nunca somou). A `--catalogoteste` (familia 7) prova.
 	/// </summary>
 	private void EsquecerBaseDasTecnicas(int id)
 	{
@@ -95,7 +95,7 @@ public partial class GameServer
 
 			_cegoAte[outro.Id] = Math.Max(_cegoAte.GetValueOrDefault(outro.Id), agora + dura);
 			MandarEfeito(outro, "cegueira", dura);
-			Avisar(outro, $"a luz do Solar Flare de {pl.Name} apaga tudo.");
+			Avisar(outro, $"a luz do Solar Flare de {pl.NomeVisto} apaga tudo.");
 			pegos++;
 		}
 

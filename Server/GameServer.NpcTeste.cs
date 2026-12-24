@@ -654,8 +654,9 @@ public partial class GameServer
 						  + "(a folha ja traz os dela)",
 						  corpo18 == Androides.FolhaDa18 && a18.Visual.Roupa.Count == 0 && !VisualCatalog.CorpoTemRosto(a18.Visual, "Human"),
 						  $"{corpo18}; {a18.Visual.Roupa.Count} peca(s); rosto {VisualCatalog.CorpoTemRosto(a18.Visual, "Human")}");
-					Checa("...e com o cabelo `Long` LOIRO do DM (`BEV_A18_HAIR` 255,222,120: a 18 \"loira via codigo\")",
-						  a18.Visual.Cabelo == "Long" && a18.Visual.CorCabelo is { R: 255, G: 222, B: 120 },
+					// (2026-12-23, o pedido 481) o dono trocou o corte com a foto na mao: *"coloque essa cabelo q to enviando agora, nessa 18"*
+					Checa("...e com o corte `Android 18` no LOIRO do DM (`BEV_A18_HAIR` 255,222,120: a 18 \"loira via codigo\")",
+						  a18.Visual.Cabelo == "Android 18" && a18.Visual.CorCabelo is { R: 255, G: 222, B: 120 },
 						  $"cabelo {a18.Visual.Cabelo} {a18.Visual.CorCabelo}");
 				}
 				AndroideComOCorpoDoPovoDeTeste = true;

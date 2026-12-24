@@ -88,7 +88,7 @@ public partial class GameServer
 			? $"o seu NÚCLEO reergue o corpo pela última vez -- e DETONA: {MembroNaFrase(f.bio_nucleo)} se desfaz. Não há mais núcleo."
 			: $"a morte chega... e o seu NÚCLEO pulsa: o corpo se refaz a partir d{MembroNaFrase(f.bio_nucleo)}, com 5% de tudo. "
 			  + "Ele aguenta mais UMA vez.");
-		AvisarPertoG3(pl, RaioDaVista, $"o corpo de {pl.Name} se refaz a partir de um núcleo pulsante!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"o corpo de {pl.NomeVisto} se refaz a partir de um núcleo pulsante!", excetoCentro: true);
 		GD.Print($"[server] {pl.Name}: o NUCLEO negou a morte ({f.bio_nucleo_usos}/{BioAndroids.RevividasDoNucleo}{(detonou ? ", detonou" : "")})");
 		return true;
 	}

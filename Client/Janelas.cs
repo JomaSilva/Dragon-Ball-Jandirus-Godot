@@ -30,8 +30,8 @@ public static class Janelas
 	// =====================================================================
 	// OS NUMEROS (todos ajustaveis; em px da BASE DE DESENHO, a "resolucao" das opcoes)
 	// =====================================================================
-	/// <summary>O menu P de fabrica: 760 x 580, centrado. E o que as ancoras do `MenuJogo.Montar` sempre deram.</summary>
-	public static readonly Vector2 MenuDeFabrica = new(760f, 580f);
+	/// <summary>O menu P de fabrica: 950 x 620, centrado. E o que as ancoras do `MenuJogo.Montar` sempre deram.</summary>
+	public static readonly Vector2 MenuDeFabrica = new(950f, 620f);
 
 	/// <summary>O menor menu P embutido: cabem o cabecalho com a busca, a barra de abas (que rola) e umas seis linhas da aba.</summary>
 	public static readonly Vector2 MenuMinimo = new(520f, 320f);
@@ -146,7 +146,7 @@ public static class Janelas
 	// =====================================================================
 	// O MENU P EMBUTIDO
 	// =====================================================================
-	/// <summary>Onde o menu P embutido fica, em px da tela. De fabrica: centrado, 760 x 580.</summary>
+	/// <summary>Onde o menu P embutido fica, em px da tela. De fabrica: centrado, 950 x 620.</summary>
 	public static Rect2 MenuNaTela(ArranjoDaInterface a, Vector2 tela)
 	{
 		if (!a.MenuMexido) return new Rect2(((tela - MenuDeFabrica) / 2f).Round(), MenuDeFabrica);

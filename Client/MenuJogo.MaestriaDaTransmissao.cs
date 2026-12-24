@@ -24,7 +24,7 @@ public partial class MenuJogo
 	private void CartaoDaMaestriaDaTransmissao()
 	{
 		GameClient? cli = GameClient.Instance;
-		if (cli == null || cli.SentidosSaoDoScouter || cli.NivelDaTransmissao <= 0) return;
+		if (cli == null || cli.NivelDaTransmissao <= 0) return;
 		TransmissaoState it = cli.Transmissao;
 		// SERVIDOR DE ANTES DA MAESTRIA: o pacote acabou no nivel, e o cartao nao tem o que dizer
 		if (!it.TemMaestria) return;

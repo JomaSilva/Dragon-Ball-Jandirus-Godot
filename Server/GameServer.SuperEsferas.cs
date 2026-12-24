@@ -360,14 +360,14 @@ public sealed partial class GameServer
 		// So na TOMADA (`d.Tomada`), e nao no claim de esfera livre: reivindicar o que nao e de ninguem
 		// nao tem vitima, e derrubar a procuracao ali castigaria um doador que nem estava na historia.
 		// =========================================================================================
-		if (d.Tomada) QuebrarAProcuracao($"a esfera #{alvo.Numero} foi tomada à força por {quem.Name}");
+		if (d.Tomada) QuebrarAProcuracao($"a esfera #{alvo.Numero} foi tomada à força por {quem.NomeVisto}");
 
 		int quantas = QuantasSupersTem(quem.Assinatura);
-		AnunciarSupers($"{quem.Name} reivindica a Super Esfera #{alvo.Numero}! "
+		AnunciarSupers($"{quem.NomeVisto} reivindica a Super Esfera #{alvo.Numero}! "
 					 + $"({quantas}/{SuperEsferas.Total})");
 
 		if (exDono.Length > 0)
-			RecadoAoDono(exDono, $"Você PERDEU a Super Esfera #{alvo.Numero} para {quem.Name}.");
+			RecadoAoDono(exDono, $"Você PERDEU a Super Esfera #{alvo.Numero} para {quem.NomeVisto}.");
 
 		if (quantas >= SuperEsferas.Total)
 			Avisar(quem, "as SETE são suas. Chame o Super Shenlong -- se você souber falar com ele.");
@@ -438,11 +438,11 @@ public sealed partial class GameServer
 			? $"você começa a arrancar a Super Esfera #{perto.Numero} de {perto.DonoNome}. "
 			  + $"{prazo:0} s -- e {perto.DonoNome} foi avisado."
 			: $"você põe as mãos na Super Esfera #{perto.Numero}. {prazo:0} s parado, a até "
-			  + $"{SuperEsferas.AlcanceDaDisputa / ZoneCollision.TileSize:0} tiles dela.");
+			  + $"{SuperEsferas.AlcanceDaDisputa / ZoneCollision.TileSize:0.###} tiles dela.");
 
 		if (!tomada) return;
 
-		AnunciarSupers($"{pl.Name} tenta TOMAR a Super Esfera #{perto.Numero} de {perto.DonoNome}!");
+		AnunciarSupers($"{pl.NomeVisto} tenta TOMAR a Super Esfera #{perto.Numero} de {perto.DonoNome}!");
 
 		// ============================ O RECADO E O DA CONQUISTA, LITERALMENTE ============================
 		// `conq_notify_owner()` (:1547) -- a mesma funcao. Ele entrega na hora se o dono estiver

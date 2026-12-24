@@ -112,6 +112,10 @@ public partial class Hud : CanvasLayer
 	/// <summary>A ultima ficha recebida -- o painel se redesenha quando o scouter vai ou vem.</summary>
 	private SheetState _ficha;
 
+	// (2026-12-20, o pedido 476) O vidro cobre o mundo e fica sob os paineis. Nao captura o mouse.
+	private VisorScouter _visorScouter = null!;
+	internal static VisorScouter? Visor476 => Instancia?._visorScouter;
+
 	public override void _Ready()
 	{
 		Instancia = this;
@@ -123,6 +127,9 @@ public partial class Hud : CanvasLayer
 		Tema.Aplicar(raiz);
 		AddChild(raiz);
 
+		_visorScouter = new VisorScouter { Name = "VisorScouter", AnchorRight = 1, AnchorBottom = 1,
+			MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+		raiz.AddChild(_visorScouter);
 		MontarEsquerda(raiz);
 		MontarDireita(raiz);
 		// (2026-12-14, o pedido 377) O painel do corpo comanda a escala do holograma logo abaixo dele.
@@ -476,6 +483,13 @@ public partial class Hud : CanvasLayer
 		// mais uma tela abrindo por cima do quick time event. Ver `Foco.AtalhosMudos`.
 		if (Foco.AtalhosMudos) return;
 		if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+		if (Teclas.ParaOVisor476(k) && PauseMenu.Instancia?.Aberto != true &&
+			GameClient.Instance is { Connected: true } cli && cli.Atributos.Tem(Protocol.Poder.Scouter))
+		{
+			cli.AlternarScouter();
+			GetViewport().SetInputAsHandled();
+			return;
+		}
 		if (!Teclas.Bate("ui_ajuda", k)) return;
 
 		// REMONTA AO ABRIR. A lista e feita uma vez no boot; sem isto, quem trocasse uma tecla na

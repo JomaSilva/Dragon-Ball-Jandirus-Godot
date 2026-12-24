@@ -851,7 +851,7 @@ public partial class RoboDeSkills : Node
 	private async System.Threading.Tasks.Task F7_ABuscaAchaSkill(MenuJogo menu, GameClient cli, SkillCatalog cat)
 	{
 		Nota("--- F7: a busca acha skill pelo nome e abre a arvore certa ---");
-		LineEdit? busca = Achar<LineEdit>(menu, l => l.PlaceholderText.StartsWith("procurar"));
+		LineEdit? busca = Achar<LineEdit>(menu, l => l == menu.BuscaDeTeste);
 		Checa("achei o campo de busca do topo", busca != null);
 		if (busca == null) return;
 
@@ -979,7 +979,7 @@ public partial class RoboDeSkills : Node
 			  veio && menu.RemontagensDeTeste > r0 && TextoDaFaixa(menu) == (m0 + 1).ToString(), $"faixa diz {TextoDaFaixa(menu)}, cliente {cli.MarcosLivres}");
 
 		// ---- busca: digitar remonta (a pagina inteira vira os achados) ----
-		if (Achar<LineEdit>(menu, l => l.PlaceholderText.StartsWith("procurar")) is { } busca)
+		if (Achar<LineEdit>(menu, l => l == menu.BuscaDeTeste) is { } busca)
 		{
 			r0 = menu.RemontagensDeTeste;
 			Digitar(busca, "ki");
@@ -1147,6 +1147,8 @@ public partial class RoboDeSkills : Node
 	/// <summary>Um botao pelo TEXTO, exato primeiro e prefixo depois. So conta se estiver visivel.</summary>
 	private static Button? Botao(Node raiz, string texto, bool soVisivel = true)
 	{
+		// (2026-12-19, o pedido 453) Abrir o grupo antes de procurar a aba visivel pelo seu identificador.
+		if (raiz is MenuJogo menu && menu.AbasDeTeste.Contains(texto)) return menu.DestinoDeTeste453(texto);
 		List<Button> vistos = Todos(raiz).OfType<Button>().Where(b => !soVisivel || b.IsVisibleInTree()).ToList();
 		return vistos.FirstOrDefault(b => string.Equals(b.Text, texto, StringComparison.OrdinalIgnoreCase))
 			?? vistos.FirstOrDefault(b => b.Text.StartsWith(texto, StringComparison.OrdinalIgnoreCase));

@@ -125,12 +125,12 @@ public partial class GameServer
 	private static bool BwPerto(double lido, double esperado, double folga) => Math.Abs(lido - esperado) <= Math.Abs(esperado) * folga;
 
 	/// <summary>
-	/// (2026-10-23) O QUE O JOGADOR LE DELES -- pelas funcoes de producao (`SentidosDe`, a lista das abas Scan e Sense), e nao por
+	/// O QUE O JOGADOR LE DELES -- pelas funcoes de producao do visor e do Sense, e nao por
 	/// conta da bancada: um corpo de SCOUTER ligado e um de SENSE com o ki divino desperto, os dois a tres tiles do Bills. Devolve a
 	/// presenca de cada um dos dois na lista de cada leitor (nula = nao aparece) e o poder contra o qual o Sense compara
 	/// (`PoderQueSeCompara`). Os dois leitores saem do mundo antes de voltar.
 	/// </summary>
-	private (Protocol.PresencaState? BillsNoScan, Protocol.PresencaState? WhisNoScan, Protocol.PresencaState? BillsNoSense,
+	private (Protocol.LeituraScouter? BillsNoScan, Protocol.LeituraScouter? WhisNoScan, Protocol.PresencaState? BillsNoSense,
 			 Protocol.PresencaState? WhisNoSense, double PoderDeQuemSente) BwOQueSeLeDeles(ServerPlayer b, ServerPlayer? w, List<ServerPlayer> forjados)
 	{
 		const float T = ZoneCollision.TileSize;
@@ -144,7 +144,8 @@ public partial class GameServer
 			AplicarPoderes(vidente);
 			vidente.Ficha.godki = new GodKiState { awakened = true, mastery = 100 };
 			vidro.Ficha.GravMastered = vidente.Ficha.GravMastered = 500;
-			List<Protocol.PresencaState> scan = SentidosDe(vidro).Lista, sense = SentidosDe(vidente).Lista;
+			var scan = LeiturasSn(vidro);
+			var sense = SentidosDe(vidente);
 			return (Acha(scan, b), w == null ? null : Acha(scan, w), Acha(sense, b), w == null ? null : Acha(sense, w), PoderQueSeCompara(vidente));
 		}
 		finally

@@ -429,6 +429,20 @@ public partial class GameServer
 			Checa("...e a esfera continua LIVRE", _supers[0].Dono.Length == 0);
 
 			// AGORA O CLAIM COMPLETO: os dez segundos rodam no TIQUE DE PRODUCAO.
+			// (2026-12-21, o pedido 479) A borda visual tambem abre e sustenta o canal. Fora dela, nem abre.
+			pl.Pos = OndeEstaASuper(1) + new Vec2(221, 0);
+			ReivindicarSuper(pl);
+			Checa("DB479.A fora do disco nao pode iniciar a disputa", !_disputasDeSuper.ContainsKey(pl.Id));
+			_disputasDeSuper.Clear();
+			pl.Pos = OndeEstaASuper(1) + new Vec2(0, 220);
+			ReivindicarSuper(pl);
+			TickDasSuperEsferas();
+			Checa("DB479.B a disputa fica de pe na borda a 220 px", _disputasDeSuper.ContainsKey(pl.Id));
+			pl.Pos = OndeEstaASuper(1) + new Vec2(0, 221);
+			TickDasSuperEsferas();
+			Checa("DB479.C um pixel alem da borda interrompe a disputa", !_disputasDeSuper.ContainsKey(pl.Id));
+			_disputasDeSuper.Clear();
+
 			pl.Pos = OndeEstaASuper(1);
 			ReivindicarSuper(pl);
 			for (int i = 0; i < (int)SuperEsferas.SegundosDeClaim + 2; i++) TickDasSuperEsferas();

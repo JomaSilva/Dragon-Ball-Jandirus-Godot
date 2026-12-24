@@ -43,26 +43,26 @@ public partial class GameServer
 			dezessete.Papel = new PapelDeNpc(m17, 6);
 			dezessete.Conta = "";
 		}
-		bool Nenhum(List<Protocol.PresencaState> l) =>
-			Acha(l, absorcao) == null && Acha(l, infinito) == null && (dezessete == null || Acha(l, dezessete) == null);
-		bool Todos(List<Protocol.PresencaState> l) =>
+		bool Nenhum(IEnumerable<int> ids) => !ids.Any(id => id == absorcao.Id || id == infinito.Id || id == dezessete?.Id);
+		bool Todos(List<Protocol.LeituraScouter> l) =>
 			Acha(l, absorcao) != null && Acha(l, infinito) != null && (dezessete == null || Acha(l, dezessete) != null);
 
 		try
 		{
-			(bool scan, List<Protocol.PresencaState> l) = SentidosDe(olho);
+			var l = LeiturasSn(olho);
 			AfirmarSn("preparo: o Olho le pelo scouter; os dois jogadores androides tem a raca Android e o bit do tipo; o 17 NPC existe no catalogo "
 					  + "e nasce Human (a raca nao o acha)",
-					  scan && dezessete != null && absorcao.Ficha.AndroideAbsorcao && infinito.Ficha.AndroideInfinito && dezessete.Race != "Android",
-					  $"scan {scan}; 17 {dezessete?.Race ?? "sem molde"}");
+					  TemScouter(olho) && dezessete != null && absorcao.Ficha.AndroideAbsorcao && infinito.Ficha.AndroideInfinito && dezessete.Race != "Android",
+					  $"visor {TemScouter(olho)}; 17 {dezessete?.Race ?? "sem molde"}");
 			if (dezessete == null) return;
 
 			// ---------------------------------------------------------------- a. o Scan
 			AfirmarSn("**O ANDROIDE NAO APARECE NO SCAN** (*\"androides nem deveriam aparecer no sense ou scouter\"*): nem o de absorcao, nem o de "
-					  + "energia infinita, nem o 17 NPC -- e o Humano aparece, com o BP", Acha(l, humano) is { } ph && !double.IsNaN(ph.Bp) && Nenhum(l), Nomes(l));
+					  + "energia infinita, nem o 17 NPC -- e o Humano aparece, com o BP",
+					  Acha(l, humano) is { } ph && !double.IsNaN(ph.Bp) && Nenhum(l.Select(x => x.Corpo)), Nomes(l));
 			AndroideAparecerDeTeste = true;
-			List<Protocol.PresencaState> scanAntes;
-			try { scanAntes = SentidosDe(olho).Lista; }
+			List<Protocol.LeituraScouter> scanAntes;
+			try { scanAntes = LeiturasSn(olho); }
 			finally { AndroideAparecerDeTeste = false; }
 			AfirmarSn("   CONTRA-EXEMPLO (o scouter de antes): os tres aparecem no Scan, com o BP -- a regua de cima reprovaria",
 					  Todos(scanAntes) && Acha(scanAntes, absorcao) is { } pa && !double.IsNaN(pa.Bp), Nomes(scanAntes));
@@ -86,12 +86,12 @@ public partial class GameServer
 					  $"{fa.BP} / {fa.ExpressedBP}");
 
 			// ---------------------------------------------------------------- d. o Sense
-			List<Protocol.PresencaState> ls = SentidosDe(vidente).Lista;
+			List<Protocol.PresencaState> ls = SentidosDe(vidente);
 			AfirmarSn("**O SENSE NAO SENTE ANDROIDE NENHUM**: nem os dois jogadores (a raca, como no DM) nem o 17 NPC -- e o Humano e sentido",
-					  Acha(ls, humano) != null && Nenhum(ls), Nomes(ls));
+					  Acha(ls, humano) != null && Nenhum(ls.Select(x => x.Corpo)), Nomes(ls));
 			AndroideAparecerDeTeste = true;
 			List<Protocol.PresencaState> lsAntes;
-			try { lsAntes = SentidosDe(vidente).Lista; }
+			try { lsAntes = SentidosDe(vidente); }
 			finally { AndroideAparecerDeTeste = false; }
 			AfirmarSn("   CONTRA-EXEMPLO (o de antes): o 17 NPC, que nasce Human pelo molde, e sentido -- a regua de cima reprovaria",
 					  Acha(lsAntes, dezessete) != null, Nomes(lsAntes));

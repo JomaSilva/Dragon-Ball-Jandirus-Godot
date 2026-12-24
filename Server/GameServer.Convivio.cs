@@ -143,7 +143,7 @@ public partial class GameServer
 				// do "amigo" abre pra ele.
 				if (!pl.Social.ConviverPerto(o.Assinatura, out bool abriu)) continue;
 				mudou = true;
-				if (abriu) AvisarAPortaDoAmigo(pl, o.Name);
+				if (abriu) AvisarAPortaDoAmigo(pl, o);
 
 				// O PONTO QUE ACABOU DE ENTRAR PODE SER O QUE PAGA OS DETALHES: a foto de cima rodou com o
 				// convivio de antes, e sem isto quem abrisse o cartao nos 3 s seguintes leria "voce ainda nao
@@ -169,13 +169,15 @@ public partial class GameServer
 	{
 		// SEM A CLASSE, de proposito: ela nunca aparece pra ninguem (`GameServer.Sigilo.cs`, regra 2), e o que
 		// a foto nao guarda nao tem como vazar. Ver o cabecalho do `Conhecido`.
-		bool novo = eu.Social.Fotografar(outro.Assinatura, outro.Name, outro.Race, outro.Genero, outro.Idade, agora);
+		// (2026-12-23, o pedido 482) quem se lembra e a PESSOA: dentro do corpo de outro, a raca e o tamanho do Neo Tuffle continuam os dele
+		bool novo = eu.Social.Fotografar(outro.Assinatura, outro.Name, RacaDaPessoa(outro), outro.Genero, outro.Idade, agora);
 		// (2026-10-27, o pedido 124c) E O PODER E A CARA DE QUANDO EU O VI, so quando a foto foi tirada AGORA (o prazo de um minuto dela): a
 		// lembranca dele na minha mente nasce com eles -- ver `GameServer.CriarClone`.
 		if (eu.Social.Conhecidos.TryGetValue(outro.Assinatura, out Jandirus.Core.Social.Conhecido? foto) && foto.VistoEm == agora)
 		{
 			foto.PoderVisto = outro.Ficha.expressedBP;
 			foto.AparenciaVista = outro.Visual.Copiar();
+			foto.TamanhoVisto = Jandirus.Core.Races.Tamanhos.Da(outro.Porte);   // (2026-12-23, o pedido 482)
 		}
 		AprenderDetalhes(eu, outro, agora);
 		return novo;
@@ -207,9 +209,12 @@ public partial class GameServer
 	///
 	/// So esta porta e anunciada (e nao as seis): e a que muda regra quando usada -- a furia. E o texto
 	/// fala das DUAS declaracoes que os 50 pagam, porque o convivio tambem sobe apanhando.
+	///
+	/// (2026-12-24, o pedido 484) Com ele noutro corpo, fundido ou disfarcado a frase nao diz o nome: o do corpo nao e o da linha da aba, e o da linha
+	/// diria quem esta ali dentro. A linha que abriu a escolha e a que mudou.
 	/// </summary>
-	private void AvisarAPortaDoAmigo(ServerPlayer pl, string nome) =>
-		Avisar(pl, $"você já conviveu com {nome} o bastante pra dizer o que ele é pra você -- amigo, "
+	private void AvisarAPortaDoAmigo(ServerPlayer pl, ServerPlayer o) =>
+		Avisar(pl, $"você já conviveu com {(o.NomeVisto == o.Name ? o.Name : "alguém")} o bastante pra dizer o que ele é pra você -- amigo, "
 				   + "ou inimigo mortal. A escolha é sua, na aba People (tecla P).");
 
 	// =====================================================================
@@ -272,8 +277,8 @@ public partial class GameServer
 		long agora = NowMs();
 		Fotografar(a, b, agora);
 		Fotografar(b, a, agora);
-		if (a.Social.SomarFamiliaridade(b.Assinatura, quanto)) AvisarAPortaDoAmigo(a, b.Name);
-		if (b.Social.SomarFamiliaridade(a.Assinatura, quanto)) AvisarAPortaDoAmigo(b, a.Name);
+		if (a.Social.SomarFamiliaridade(b.Assinatura, quanto)) AvisarAPortaDoAmigo(a, b);
+		if (b.Social.SomarFamiliaridade(a.Assinatura, quanto)) AvisarAPortaDoAmigo(b, a);
 		// DE NOVO, DEPOIS DA SOMA: a foto de cima rodou com o convivio de ANTES, e uma queda pode ser o
 		// ponto que paga os detalhes -- os dois estao um na frente do outro agora.
 		AprenderDetalhes(a, b, agora);
@@ -401,7 +406,7 @@ public partial class GameServer
 			// Ele devolve TRUE so na ERUPCAO (ver `AmigoAbatido`): quem ja estava em luto so tem o
 			// prazo renovado, e o anuncio pra zona nao se repete. E o `wasRaging` do DM
 			// (`Murder.dm:111`), que existe pra a cena de raiva nao tocar duas vezes seguidas.
-			bool erupcao = AmigoAbatido(o, vitima.Name, grau);
+			bool erupcao = AmigoAbatido(o, vitima.NomeVisto, grau);
 
 			// (2026-10-16) A SAGA DO CORRUPTED MAJIN: o amigo MORTO por um inimigo parte a forma 1 em duas (`Death/Death.dm:82`). Fora do
 			// teste de erupcao, como no DM -- la o `Do_Anger_Stuff` e o `majin_advance_form` sao duas linhas independentes, e quem ja
@@ -429,7 +434,7 @@ public partial class GameServer
 	private void AnunciarRaiva(ServerPlayer enlutado, bool extrema)
 	{
 		float raio2 = RaioDeTestemunha * RaioDeTestemunha;
-		string frase = FraseDeQuemVeARaiva(enlutado.Name, extrema);
+		string frase = FraseDeQuemVeARaiva(enlutado.NomeVisto, extrema);
 
 		foreach (ServerPlayer o in ZoneList(enlutado.Zone.Hash).ToList())
 		{
@@ -697,12 +702,12 @@ public partial class GameServer
 		if (!EhPessoa(pl)) { Avisar(pl, "este corpo não tem identidade própria."); return; }
 		if (o.Zone.Hash != pl.Zone.Hash || (o.Pos - pl.Pos).Length > AlcanceDeAnotar)
 		{
-			Avisar(pl, $"{o.Name} está longe demais.");
+			Avisar(pl, $"{o.NomeVisto} está longe demais.");
 			return;
 		}
 
 		bool novo = Fotografar(pl, o, NowMs());
-		Avisar(pl, novo ? $"você guarda o rosto de {o.Name}." : $"você já conhecia {o.Name}.");
+		Avisar(pl, novo ? $"você guarda o rosto de {o.NomeVisto}." : $"você já conhecia {o.NomeVisto}.");
 		MandarConhecidos(pl);
 	}
 

@@ -304,6 +304,52 @@ public static class RoupaDeNpc
 		Por(pecas, cat, Escolher(semente, "roupa_comum", RoupaComum), null, faltando);   // :402
 	}
 
+	// (2026-12-20, o pedido 471) O sorteio da roupa continua independente da pintura. Cada familia recebe um tom
+	// e a mascara da peca distribui as sombras e as luzes. O molde, ao contrario do papel da saga, ja existe no nascimento.
+	public static void Colorir471(MoldeDeNpc molde, List<PecaDeRoupa> pecas, ulong semente)
+	{
+		if (pecas.Count == 0 || molde.EhChefe || !UsaPaleta471(molde)) return;
+		var sorteio = SorteioDeNpc.Sorteador(semente, "cores_das_roupas");
+		for (int i = 0; i < pecas.Count; i++)
+		{
+			string caminho = pecas[i].Caminho;
+			int n = PaletaRoupa470.Canais(caminho);
+			// A Armor 8 ja tem sua unica cor sorteada da mesma semente em CorDaArmadura.
+			if (n == 0 || (n == 1 && pecas[i].Cor != null)) continue;
+			var peca = new PecaDeRoupa(caminho);
+			for (int j = 0; j < n; j++)
+			{
+				Rgb tom = SortearTom471(peca, j, sorteio);
+				peca = peca.Pintar470(j, tom);
+			}
+			pecas[i] = peca;
+		}
+	}
+
+	// Nao deixar o friso virar a mesma cor do tecido. Comparar somente familias da propria peca.
+	private static Rgb SortearTom471(PecaDeRoupa peca, int canal, Random sorteio)
+	{
+		Rgb padrao = PaletaRoupa470.Padrao(peca.Caminho, canal);
+		var melhor = padrao;
+		int distancia = -1;
+		for (int tentativa = 0; tentativa < 8; tentativa++)
+		{
+			var tom = new Rgb(Canal(sorteio), Canal(sorteio), Canal(sorteio));
+			if (tom.Equals(padrao)) tom = new Rgb((byte)(tom.R ^ 1), tom.G, tom.B);
+			int d = int.MaxValue;
+			for (int i = 0; i < canal; i++)
+				if (peca.Cor470(i) is { } c)
+					d = Math.Min(d, Math.Abs(c.R - tom.R) + Math.Abs(c.G - tom.G) + Math.Abs(c.B - tom.B));
+			if (d >= 72) return tom;
+			if (d > distancia) (melhor, distancia) = (tom, d);
+		}
+		return melhor;
+	}
+
+	private static bool UsaPaleta471(MoldeDeNpc molde) =>
+		molde.Id is VilaoAvulso.Molde or "cidadao" or "habitante_yardrat" or "funcionario_412" or "alma" or "alma_condenada"
+		|| molde.Id.StartsWith("civ_", StringComparison.Ordinal);
+
 	/// <summary>A cor sorteada da 'Armor 8'. Ver <see cref="PisoDaCor"/> pra a faixa e o motivo dela.</summary>
 	private static Rgb CorDaArmadura(ulong semente)
 	{

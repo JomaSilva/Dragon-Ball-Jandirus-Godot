@@ -42,7 +42,7 @@ public partial class MenuJogo
 	{
 		var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		card.AddThemeStyleboxOverride("panel",
-			destaque ? Tema.Caixa(Tema.PainelClaro, Tema.BordaViva, 10) : Tema.Caixa(Tema.PainelClaro, Tema.Borda, 10));
+			destaque ? Tema.Caixa(Azul453, Dourado453, 10) : Tema.Caixa(Azul453, Linha453, 10));
 		// A IDENTIDADE VAI EM METADADO, e nao no `Name` (o Godot renomeia irmaos homonimos) -- e a
 		// bancada conta cartoes por ele, como ja conta os da Learning.
 		card.SetMeta("cartao", "secao");
@@ -53,7 +53,7 @@ public partial class MenuJogo
 		if (titulo.Length > 0)
 		{
 			Label t = Tema.Rotulo(titulo);
-			t.AddThemeColorOverride("font_color", destaque ? Tema.Destaque : Tema.TextoFraco);
+			t.AddThemeColorOverride("font_color", destaque ? Dourado453 : Gelo453);
 			corpo.AddChild(t);
 		}
 		card.AddChild(corpo);
@@ -83,7 +83,7 @@ public partial class MenuJogo
 	private PanelContainer Faixa(string rotulo, string grande, string legenda, Color? cor = null, Control? pai = null)
 	{
 		var p = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-		p.AddThemeStyleboxOverride("panel", Tema.Caixa(Tema.PainelClaro, Tema.Borda, 8));
+		p.AddThemeStyleboxOverride("panel", Tema.Caixa(Azul453, Linha453, 8));
 		p.SetMeta("faixa", rotulo);
 
 		var linha = new HBoxContainer();

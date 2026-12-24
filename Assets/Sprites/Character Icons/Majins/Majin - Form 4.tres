@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=228 format=3]
+[gd_resource type="SpriteFrames" load_steps=229 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Majins/Majin - Form 4.png" id="1_atlas"]
 
@@ -906,6 +906,10 @@ region = Rect2(0, 448, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(32, 448, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_226"]
+atlas = ExtResource("1_atlas")
+region = Rect2(64, 448, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -1754,5 +1758,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"kb",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_226")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

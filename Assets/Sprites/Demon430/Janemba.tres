@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=62 format=3]
+[gd_resource type="SpriteFrames" load_steps=63 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Demon430/Janemba.png" id="1_atlas"]
 
@@ -241,6 +241,10 @@ region = Rect2(64, 224, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_59"]
 atlas = ExtResource("1_atlas")
 region = Rect2(96, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_60"]
+atlas = ExtResource("1_atlas")
+region = Rect2(128, 224, 32, 32)
 
 [resource]
 animations = [{
@@ -542,5 +546,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"default_west",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_60")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

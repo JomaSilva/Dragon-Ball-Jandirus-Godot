@@ -911,6 +911,7 @@ public partial class GameServer
 			// O RADIO DO SCOUTER (2026-10-10): o MESMO quadro de Opus do `Voz`, por outra rota -- sequencia, tamanho
 			// e audio, sem destino e sem frequencia (quem le a frequencia da ficha e o servidor, `GameServer.Radio.cs`)
 			Protocol.C2S.VozDeRadio,
+			Protocol.C2S.VisorScouter,   // (2026-12-20, o pedido 476) interface apenas. A tecla manda ligado e a geracao da tela.
 			// A OBRA (2026-10-09): "erga / desmanche um bloco NESTA celula" -- a celula, o numero do
 			// catalogo e a senha da porta. Alcance, terreno, dono e teto quem confere e o servidor
 			// (`GameServer.RecusaDeErguer`), e bloco nao fere ninguem

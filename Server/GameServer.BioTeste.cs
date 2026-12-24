@@ -2912,6 +2912,17 @@ public partial class GameServer
 			&& lab.DonoConta == pl.Conta ? lab.Fornada!.Nome : null;
 
 	/// <summary>(o robo `--diagbionome`) o mes do tanque passa agora: o parto roda pela porta de producao (`TickDaGestacao`).</summary>
+	// (2026-12-20, o pedido 467) O mesmo JSON das obras do mundo. Conferir a paleta salva sem tocar no personagem.
+	internal string? PalcoBN_Cor467(int id, int forma, int canal)
+	{
+		if (!_players.TryGetValue(id, out var pl) || LabDeBio(pl) is not { } lab || lab.DonoConta != pl.Conta) return null;
+		var op = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+		if (!System.IO.File.Exists(CaminhoDoMundo)) return null;
+		string salvo = System.IO.File.ReadAllText(CaminhoDoMundo);
+		var tanque = System.Text.Json.JsonSerializer.Deserialize<List<Obra>>(salvo, op)?.Find(o => o.Id == lab.Id);
+		return Jandirus.Net.Protocol.LerPaletaBio448(tanque?.PaletaBio467 ?? "")?.CorBio448(forma, canal)?.ToString();
+	}
+
 	internal void PalcoBN_ParirAgora()
 	{
 		if (_noChao.Find(o => o.Id == 984_960) is { Fornada: { PrometidaEm: > 0 } g }) g.PrometidaEm = NowMs() - 1;

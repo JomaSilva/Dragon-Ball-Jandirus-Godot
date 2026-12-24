@@ -76,7 +76,7 @@ public partial class RoboDasAbas
 		await RolarAteVer(perto);
 		Image? f1 = await Foto();
 		await Guardar("people-01", f1);
-		ChapaDoCartaoNaPaleta("a chapa do cartao 'Quem está por perto' e a clara do tema (Tema.PainelClaro)", f1, perto, Tema.PainelClaro);
+		ChapaDoCartaoNaPaleta("a chapa do cartao 'Quem está por perto' e a clara do tema (azul do menu)", f1, perto, new Color("132135"));
 
 		(bool igual, int nodes) = await RemontaIgual(menu, pg);
 		Checa("DETERMINISMO: duas montagens da mesma ficha dao a MESMA arvore de nodes", igual, $"{nodes} nodes");

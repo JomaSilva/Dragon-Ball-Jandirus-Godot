@@ -236,7 +236,7 @@ public partial class GameServer
 		GD.Print($"[batismo] {pl.Name} ({direito}) batizou {pl.Zone.Name} ({chave.Texto}): '{antes}' -> '{nome}'");
 		AnunciarNoMundo(semAssinatura
 			? $"um mundo foi batizado: {antes} agora se chama {nome}!"
-			: $"{pl.Name} batizou um mundo: {antes} agora se chama {nome}!");
+			: $"{pl.NomeVisto} batizou um mundo: {antes} agora se chama {nome}!");
 	}
 
 	private string PorQueNaoBatiza(ServerPlayer pl, NomeDePlaneta? registro)

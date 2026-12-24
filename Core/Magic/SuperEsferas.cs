@@ -66,25 +66,13 @@ public static class SuperEsferas
 	/// </summary>
 	public const double SegundosDeDisputa = 300;
 
-	/// <summary>
-	/// `SDB_CONTEST_RANGE 6` (:46), em tiles: sair desse raio derruba o canal.
-	///
-	/// ============================ E ISTO E A REGRA DE DEFESA INTEIRA ============================
-	/// O defensor **nao precisa vencer o ladrao**. Basta nocautea-lo, mata-lo, ou empurra-lo pra fora
-	/// de seis tiles -- e o logout dele tambem cancela. Defender uma Super Esfera e um problema de
-	/// CONTROLE DE AREA, e nao de dano, e essa foi uma decisao do original que vale ouro no port.
-	/// ======================================================================================
-	/// </summary>
-	public const float AlcanceDaDisputa = 6 * ZoneCollision.TileSize;
+	/// <summary>(2026-12-21, o pedido 479) A Super tem o raio da Terra no espaco. O disco todo abre e sustenta a disputa.</summary>
+	public const float AlcanceDeReivindicar = 220f;
 
-	/// <summary>O `get_dist(usr, src) &lt;= 2` do `Click()` (:1510): de onde da pra ABRIR o canal.</summary>
-	public const float AlcanceDeReivindicar = 2 * ZoneCollision.TileSize;
+	/// <summary>O defensor pode interromper a disputa empurrando o adversario para fora do disco.</summary>
+	public const float AlcanceDaDisputa = AlcanceDeReivindicar;
 
-	/// <summary>
-	/// O `set src in oview(2)` do `Invocar_Super_Shenron` (:1580): o verbo e DA ESFERA, e so existe pra quem
-	/// esta a ate dois tiles de uma -- de onde da pra CHAMAR o dragao. O mesmo numero do claim, por outra linha
-	/// do DM: quem acabou de reivindicar a setima esta no lugar certo pra pedir.
-	/// </summary>
+	/// <summary>Para chamar o dragao, os dois tiles do centro do pedido original.</summary>
 	public const float AlcanceDeInvocar = 2 * ZoneCollision.TileSize;
 
 	/// <summary>
@@ -143,7 +131,7 @@ public static class SuperEsferas
 	///
 	/// ELA NUNCA CAI DENTRO DE UM SISTEMA: se o ponto sorteado ficar dentro do disco de um sistema, ele
 	/// e empurrado radialmente pra fora dele. Sem isto, uma Super Esfera podia nascer dentro do raio
-	/// LETAL de uma gigante azul -- e reivindicar exige dez segundos parado a dois tiles dela.
+	/// LETAL de uma gigante azul -- e reivindicar exige dez segundos parado no disco dela.
 	/// </summary>
 	public static Vec2 PosicaoDa(ulong seedDoUniverso, int numero, int ciclo)
 	{

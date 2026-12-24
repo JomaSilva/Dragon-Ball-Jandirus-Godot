@@ -128,7 +128,7 @@ public sealed partial class GameServer
 
 		ServerPlayer? alvo = AlvoDeTecnica(pl, RaioDaVista);
 		if (alvo == null) { Avisar(pl, "nao ha ninguem a vista pra selar."); return; }
-		if (alvo.Selo.Preso) { Avisar(pl, $"{alvo.Name} ja esta selado."); return; }
+		if (alvo.Selo.Preso) { Avisar(pl, $"{alvo.NomeVisto} ja esta selado."); return; }
 
 		// ---- a fita nasce no lancador e sai atras do alvo (`:170-184`) ----
 		_fitas.Add(new FitaDoMafuba
@@ -143,7 +143,7 @@ public sealed partial class GameServer
 
 		Falar(pl, Protocol.Fala.Diz, "MAFUBA!!");
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			Avisar(o, $"{pl.Name} lança a Onda Selante em {alvo.Name}!");
+			Avisar(o, $"{pl.NomeVisto} lança a Onda Selante em {alvo.NomeVisto}!");
 
 		// ---- o preco, `:188-190` ----
 		//
@@ -203,7 +203,7 @@ public sealed partial class GameServer
 
 		// `to_chat(view(6), "[usr] rips open reality...")` (`:247`)
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			Avisar(o, $"{pl.Name} rasga a realidade e um portal pra Dead Zone se abre!!");
+			Avisar(o, $"{pl.NomeVisto} rasga a realidade e um portal pra Dead Zone se abre!!");
 
 		GD.Print($"[server] DEAD ZONE: {pl.Name} abriu em {pl.Zone} (selo {pl.Ficha.expressedBP:N0} BP)");
 	}

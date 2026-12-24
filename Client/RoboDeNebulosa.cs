@@ -93,13 +93,16 @@ namespace Jandirus.Client;
 ///                                                 lugar: o LADO do quad tem que ficar parado -- se
 ///                                                 os dois mudam, a mascara acompanha REMEDINDO e a
 ///                                                 nuvem pulsa de tamanho a cada passo.
-///  10d. E ela tem CINTURA onde o boneco tem   -> `ANuvemTemCinturaComoOBoneco`: o perfil linha a
-///                                                 linha da nuvem contra o do personagem, os dois da
-///                                                 MESMA foto. O preenchimento (10b) reprova a elipse
-///                                                 mas passaria em qualquer mascara esburacada; esta
-///                                                 compara as duas FORMAS. Controle: a elipse da mesma
-///                                                 caixa tem proeminencia de vale ZERO por definicao,
-///                                                 e reprova na mesma funcao.
+///  10d. E ela tem cintura e SEGUE O CONTORNO  -> `ANuvemTemCinturaComoOBoneco`: a mascara da nuvem
+///                                                 contra a do personagem, as duas da MESMA foto. O
+///                                                 preenchimento (10b) reprova a elipse mas passaria
+///                                                 em qualquer mascara esburacada; esta compara as duas
+///                                                 FORMAS. Controle: a elipse, o quadrado e a propria
+///                                                 nuvem VIRADA, os tres na mesma caixa, reprovam.
+///  10e. E a mascara e O DESENHO DA POSE       -> `AMascaraEODesenho` (2026-12-23, o pedido 481):
+///                                                 parado, andando, socando e voando, contra as camadas
+///                                                 lidas dos nodes. Controle: a mascara que esquece o
+///                                                 espelho do rabo reprova na mesma funcao.
 ///  12. A CARGA MUDA A NUVEM **EM PIXEL**       -> `OParDaCarga`: tres quadros (carga off, off, on) e
 ///                                                 duas subtracoes. A terceira foto e o controle de
 ///                                                 DERIVA -- a nuvem e animada, e dois quadros dela
@@ -490,7 +493,8 @@ public partial class RoboDeNebulosa : Node
 			case 40: _ondeAPoseComecou = Corpo?.GlobalPosition ?? Vector2.Zero; Tecla("move_left", true); break;
 			case 41: OCorpoSaiuDoLugar(); ALinhaDaPose("andando", "walk"); Tecla("move_left", false); break;
 			case 42: Soco(true); break;
-			case 43: ALinhaDaPose("socando", "attack"); Soco(false); break;
+			// (2026-12-23, o pedido 481) o golpe da vez e um dos quatro: soco ou chute, de cada lado
+			case 43: ALinhaDaPose("socando", "attack", "lpunch", "kick", "lkick"); Soco(false); break;
 			case 44: Voar(true); break;
 			case 45: PoseVoando(); break;
 			case 46: Voar(false); break;
@@ -1112,7 +1116,7 @@ public partial class RoboDeNebulosa : Node
 	/// personagem anda ~2 px por quadro. Cobrar 1 px aqui seria cobrar da bancada que ela pare o
 	/// tempo. Meio tile continua reprovando qualquer descolamento que o olho veja.
 	/// </summary>
-	private void ALinhaDaPose(string pose, string prefixoEsperado)
+	private void ALinhaDaPose(string pose, params string[] prefixosEsperados)
 	{
 		if (Corpo is not { } corpo) return;
 		var neb = corpo.GetNodeOrNull<NebulosaDaForma>("Nebulosa");
@@ -1126,8 +1130,8 @@ public partial class RoboDeNebulosa : Node
 		// acompanhar.
 		// ====================================================================================
 		string agora = vis?.PoseDeTeste ?? "";
-		Conferir(agora.StartsWith(prefixoEsperado, StringComparison.Ordinal),
-				 $"[{pose}] o corpo esta MESMO nesta pose (`{agora}`, esperado `{prefixoEsperado}*`) -- "
+		Conferir(prefixosEsperados.Any(p => agora.StartsWith(p, StringComparison.Ordinal)),
+				 $"[{pose}] o corpo esta MESMO nesta pose (`{agora}`, esperado `{string.Join("*` ou `", prefixosEsperados)}*`) -- "
 			   + "senao a foto seria de alguem parado com outro nome");
 
 		// ============================ O ALVO E O SPRITE, NAO O NO DO CHAO ============================
@@ -1138,7 +1142,12 @@ public partial class RoboDeNebulosa : Node
 		// mirava o chao. Com o alvo certo o voo cobra 1 px como qualquer outra pose -- e um dia em que
 		// a nuvem parar de acompanhar a altitude, esta linha cai em vez de dar 11,9 e verde.
 		// ==========================================================================================
-		Vector2 ondeODesenhoEsta = vis?.GlobalPosition ?? corpo.GlobalPosition;
+		// (2026-12-23, o pedido 481) E O MEIO DO DESENHO E O DOS QUADROS DE TODAS AS CAMADAS, e nao o no do visual. O cabelo novo tem quadro de
+		// 32x40 encostado pelos pes: o desenho sobe ate -24 e o meio dele fica 4 px acima do no. Com as folhas de 32 os dois eram o mesmo ponto.
+		List<CamadaDesenhada> camadas = vis == null ? [] : CamadasDoBoneco(vis);
+		Vector2 ondeODesenhoEsta = vis == null
+			? corpo.GlobalPosition
+			: vis.GlobalTransform * (CaixaDosQuadros(camadas)?.GetCenter() ?? Vector2.Zero);
 		float fora = neb == null ? 999f : ondeODesenhoEsta.DistanceTo(neb.PosicaoDoQuadDeTeste);
 		Conferir(fora < 2f,
 				 $"[{pose}] a nuvem NAO descola do SPRITE ({fora:0.0} px entre o centro do quad e o "
@@ -1160,6 +1169,8 @@ public partial class RoboDeNebulosa : Node
 					 $"[{pose}] e ela nao inventa rotacao (nuvem {Mathf.RadToDeg(neb.Rotation):0}graus, "
 				   + $"corpo {Mathf.RadToDeg(vis.Rotation):0}graus -- o voo comum nao gira ninguem, "
 				   + "entao aqui os dois sao zero: e empate, nao prova)");
+
+		if (neb != null) AMascaraEODesenho(pose, neb, camadas);
 
 		Nota($"  --     [{pose}] pose do visual `{vis?.PoseDeTeste}`, chave da mascara "
 		   + $"{neb?.PoseDeTeste}, quad {neb?.LadoDeTeste:0} px");
@@ -2611,7 +2622,8 @@ public partial class RoboDeNebulosa : Node
 	///     o rabo so aumentam). Cobrar igualdade daria vermelho num efeito certo.
 	///   * `Lado` -- o quad, que agora nao mede silhueta nenhuma: e a moldura do quadro (32, ou 96 no
 	///     macaco) mais 5 px de cada lado. Estavel na animacao inteira, que e o que impede a nuvem de
-	///     pulsar de tamanho quando o boneco estica o braco.
+	///     pulsar de tamanho quando o boneco estica o braco. (2026-12-23, o pedido 481) E o lado que ESTA folha
+	///     manda; o do boneco sai dos quadros de TODAS as camadas dele -- ver a <see cref="AFolgaEDerivada"/>.
 	/// ============================================================================================================
 	/// </summary>
 	private static (int Lado, Vector2 Silhueta, float LadoDoQuadro)? RegraDaFolga(SpriteFrames? folha)
@@ -2642,17 +2654,8 @@ public partial class RoboDeNebulosa : Node
 
 		foreach (Texture2D quadro in quadros)
 		{
-			Texture2D dono = quadro is AtlasTexture at && at.Atlas != null ? at.Atlas : quadro;
-			if (!imagens.TryGetValue(dono, out Image? img))
-			{
-				if (dono.GetImage() is not { } lida) continue;
-				img = lida;
-				imagens[dono] = img;
-			}
-
-			Rect2I regiao = quadro is AtlasTexture a2 && a2.Atlas != null
-				? new Rect2I((Vector2I)a2.Region.Position, (Vector2I)a2.Region.Size)
-				: new Rect2I(0, 0, img.GetWidth(), img.GetHeight());
+			if (Pedaco(quadro, imagens) is not { } pedaco) continue;
+			(Image img, Rect2I regiao) = pedaco;
 
 			for (int y = 0; y < regiao.Size.Y; y++)
 				for (int x = 0; x < regiao.Size.X; x++)
@@ -2770,13 +2773,20 @@ public partial class RoboDeNebulosa : Node
 			return;
 		}
 
+		// (2026-12-23, o pedido 481) A MOLDURA E A UNIAO DOS QUADROS DE TODAS AS CAMADAS, lidos dos nodes, e nao o quadro da folha do corpo: o
+		// cabelo novo tem 32x40, e o quad tem de cobrir os dois. Com as folhas de 32 as duas contas davam 42; com este cabelo a certa da 50. A folha
+		// do corpo continua sendo o PISO da silhueta (o `r`).
+		List<CamadaDesenhada> camadas = CamadasDoBoneco(Corpo.GetNode<CharacterVisual>("Visual"));
+		Vector2 quadros = CaixaDosQuadros(camadas)?.Size ?? Vector2.Zero;
+		float moldura = Mathf.Max(quadros.X, quadros.Y);
+
 		// --- 1. O QUE O SHADER RECEBEU, JULGADO PELAS TRES PERGUNTAS ---
-		(bool ok, string laudo) = AFolgaCabe(neb.LadoDeTeste, neb.FolgaDeTeste, neb.SilhuetaDeTeste,
-											 r.LadoDoQuadro);
+		(bool ok, string laudo) = AFolgaCabe(neb.LadoDeTeste, neb.FolgaDeTeste, neb.SilhuetaDeTeste, moldura);
 		Conferir(ok, "a nuvem cola no boneco: " + laudo);
 
 		// --- 2. E A SILHUETA SAIU DA ARTE ---
-		Nota($"  --     a ARTE manda: lado {r.Lado} px, caixa do alfa do CORPO {r.Silhueta.X:0.##}x"
+		Nota($"  --     a ARTE manda: lado {LadoPelaRegra(moldura)} px pros quadros de {quadros.X:0}x{quadros.Y:0} das "
+		   + $"{camadas.Count} camadas, caixa do alfa do CORPO {r.Silhueta.X:0.##}x"
 		   + $"{r.Silhueta.Y:0.##} num quadro de {r.LadoDoQuadro:0}  |  o CAMPO guarda: lado "
 		   + $"{neb.LadoDeTeste:0}, silhueta viva {neb.SilhuetaDeTeste.X:0.##}x"
 		   + $"{neb.SilhuetaDeTeste.Y:0.##}, preenchimento {neb.PreenchimentoDeTeste:0.###}");
@@ -2785,12 +2795,12 @@ public partial class RoboDeNebulosa : Node
 			  && neb.SilhuetaDeTeste.Y >= r.Silhueta.Y - 0.01f,
 				 "a silhueta que o campo guarda CONTEM a caixa do alfa da folha do corpo -- ela e a uniao "
 			   + "das camadas vivas, e cabelo e rabo so podem aumentar");
-		Conferir(neb.SilhuetaDeTeste.X <= r.LadoDoQuadro * 0.5f + 0.01f
-			  && neb.SilhuetaDeTeste.Y <= r.LadoDoQuadro * 0.5f + 0.01f,
-				 "...e nao passa da MOLDURA do quadro -- se passasse, o que foi composto nao era o boneco "
+		Conferir(neb.SilhuetaDeTeste.X <= quadros.X * 0.5f + 0.01f
+			  && neb.SilhuetaDeTeste.Y <= quadros.Y * 0.5f + 0.01f,
+				 "...e nao passa da MOLDURA dos quadros -- se passasse, o que foi composto nao era o boneco "
 			   + "(a colada de aura enche o quadro inteiro, e e por isso que ela fica de fora)");
-		Conferir(Mathf.Abs(neb.LadoDeTeste - r.Lado) < 0.01f,
-				 $"e o lado do quad e DERIVADO da moldura ({neb.LadoDeTeste:0} contra os {r.Lado} que a "
+		Conferir(Mathf.Abs(neb.LadoDeTeste - LadoPelaRegra(moldura)) < 0.01f,
+				 $"e o lado do quad e DERIVADO da moldura ({neb.LadoDeTeste:0} contra os {LadoPelaRegra(moldura)} que a "
 			   + "arte manda) -- nao ha tamanho escrito em lugar nenhum");
 
 		// E A SILHUETA NAO E A CAIXA DO QUADRO. Esta linha separa "mediu o alfa" de "mediu a moldura", que
@@ -2813,6 +2823,7 @@ public partial class RoboDeNebulosa : Node
 				 $"a mascara CONTORNA o boneco em vez de o enquadrar: ela enche {cheio:0.###} da propria "
 			   + "caixa, e uma elipse encheria 0,785 por definicao -- foi esta a queixa do dono, e nenhuma "
 			   + "medida de tamanho a enxerga");
+		AMascaraEODesenho("parado", neb, camadas);
 
 		// --- 4. A MESMA REGRA NUMA FOLHA DE OUTRO TAMANHO ---
 		// ============================ POR QUE A DO OOZARU, E POR QUE DO DISCO ============================
@@ -2835,8 +2846,8 @@ public partial class RoboDeNebulosa : Node
 		{
 			Conferir(o.Lado == LadoPelaRegra(o.LadoDoQuadro) && o.LadoDoQuadro > r.LadoDoQuadro,
 					 $"a MESMA regra numa folha de {o.LadoDoQuadro:0} (a do Oozaru) da um quad de {o.Lado} px");
-			Conferir(o.Lado > r.Lado + 20,
-					 $"e ele e MUITO maior que o do corpo normal ({o.Lado} contra {r.Lado} px) -- a regra "
+			Conferir(o.Lado > LadoPelaRegra(moldura) + 20,
+					 $"e ele e MUITO maior que o do corpo normal ({o.Lado} contra {LadoPelaRegra(moldura)} px) -- a regra "
 				   + "acompanha a folha, o que um numero cravado nao faria");
 		}
 		else Conferir(false, "a folha do Oozaru carregou e deu pra remedir (a segunda folha e o que prova "
@@ -2845,19 +2856,158 @@ public partial class RoboDeNebulosa : Node
 		// --- 5. E O JULGAMENTO ENXERGA? OS TRES DEFEITOS INJETADOS ---
 		// Sem estas tres linhas, `AFolgaCabe` podia estar devolvendo `true` por qualquer motivo -- inclusive
 		// por sempre devolver `true` -- e as metades acima seriam verde vazio.
-		Nota("  --     agora os DEFEITOS INJETADOS: as tres linhas abaixo tem que dizer que reprovaram");
+		Nota("  --     agora os DEFEITOS INJETADOS: as linhas abaixo tem que dizer que reprovaram");
 		float folga = neb.FolgaDeTeste;
 		Vector2 sil = neb.SilhuetaDeTeste;
 
-		Conferir(!AFolgaCabe(96f, folga, sil, r.LadoDoQuadro).Ok,
+		Conferir(!AFolgaCabe(96f, folga, sil, moldura).Ok,
 				 "[injetado] o QUAD DE 96 px do defeito original reprova (a folga cabe, o quad SOBRA) -- "
-			   + AFolgaCabe(96f, folga, sil, r.LadoDoQuadro).Laudo);
-		Conferir(!AFolgaCabe(neb.LadoDeTeste, folga + 15f, sil, r.LadoDoQuadro).Ok,
+			   + AFolgaCabe(96f, folga, sil, moldura).Laudo);
+		Conferir(!AFolgaCabe(neb.LadoDeTeste, folga + 15f, sil, moldura).Ok,
 				 "[injetado] 20 px de folga (a nuvem VOLTANDO a crescer) reprova pelo teto");
-		Conferir(!AFolgaCabe(neb.LadoDeTeste, 0f, sil, r.LadoDoQuadro).Ok,
+		Conferir(!AFolgaCabe(neb.LadoDeTeste, 0f, sil, moldura).Ok,
 				 "[injetado] folga ZERO (a nuvem encolhida pra dentro do boneco) reprova pelo chao -- e "
 			   + "este e o defeito que um teto sozinho nunca pegaria");
+		// (2026-12-23, o pedido 481) O QUARTO so existe quando alguma camada tem quadro maior que o do corpo -- hoje, o cabelo.
+		if (moldura > r.LadoDoQuadro)
+			Conferir(!AFolgaCabe(r.Lado, folga, sil, moldura).Ok,
+					 $"[injetado] o quad de {r.Lado} px, medido so pela folha do CORPO, reprova: ele cortaria o quadro do cabelo -- "
+				   + AFolgaCabe(r.Lado, folga, sil, moldura).Laudo);
 		_espera = 0.5;
+	}
+
+	// =====================================================================
+	// O BONECO DESENHADO, CAMADA POR CAMADA (2026-12-23, o pedido 481)
+	// =====================================================================
+	/// <summary>Uma camada como ela sai na tela: o quadro, o canto dele no espaco do `Visual`, e se o desenho sai ESPELHADO.</summary>
+	private readonly record struct CamadaDesenhada(Texture2D Quadro, Vector2I Canto, bool Espelho);
+
+	/// <summary>
+	/// AS CAMADAS DO LUTADOR LIDAS DOS NODES, sem os olhos e sem as coladas (que nao sao silhueta). E leitura PROPRIA da bancada, e nao a
+	/// `CharacterVisual.SilhuetaDesenhada`: essa lista e o que a nuvem usa, ou seja, e o que esta em julgamento.
+	///
+	/// O QUE SE USA POR CIMA (os pesos, o scouter, o dreno, a aureola, o barco) entra na nuvem e NAO esta na `CamadasDeTeste`. O lutador desta bancada
+	/// nao usa nada disso; num que usasse, a <see cref="AMascaraEODesenho"/> acusaria sobra com a nuvem certa.
+	/// </summary>
+	private static List<CamadaDesenhada> CamadasDoBoneco(CharacterVisual vis)
+	{
+		var camadas = new List<CamadaDesenhada>();
+		foreach ((string nome, AnimatedSprite2D s) in vis.CamadasDeTeste())
+		{
+			if (!s.Visible || nome == "olho" || nome.StartsWith("colada", StringComparison.Ordinal)) continue;
+			if (s.SpriteFrames is not { } f || !f.HasAnimation(s.Animation) || s.Frame >= f.GetFrameCount(s.Animation)) continue;
+			if (f.GetFrameTexture(s.Animation, s.Frame) is not { } quadro) continue;
+			Vector2 canto = s.Position + s.Offset - quadro.GetSize() * 0.5f;
+			camadas.Add(new CamadaDesenhada(quadro, new Vector2I(Mathf.RoundToInt(canto.X), Mathf.RoundToInt(canto.Y)), s.FlipH));
+		}
+		return camadas;
+	}
+
+	/// <summary>A caixa dos QUADROS destas camadas, no espaco do `Visual`. Nula sem camada nenhuma.</summary>
+	private static Rect2? CaixaDosQuadros(List<CamadaDesenhada> camadas)
+	{
+		Rect2? caixa = null;
+		foreach (CamadaDesenhada c in camadas)
+		{
+			var esta = new Rect2(c.Canto, c.Quadro.GetSize());
+			caixa = caixa?.Merge(esta) ?? esta;
+		}
+		return caixa;
+	}
+
+	/// <summary>A folha de que este quadro e um pedaco, e que pedaco. <paramref name="lidas"/> guarda a folha entre um quadro e outro.</summary>
+	private static (Image Img, Rect2I Regiao)? Pedaco(Texture2D quadro, Dictionary<Texture2D, Image> lidas)
+	{
+		var atlas = quadro as AtlasTexture;
+		Texture2D dono = atlas?.Atlas ?? quadro;
+		if (!lidas.TryGetValue(dono, out Image? img))
+		{
+			if (dono.GetImage() is not { } lida) return null;
+			lidas[dono] = img = lida;
+		}
+		return (img, atlas?.Atlas != null
+			? new Rect2I((Vector2I)atlas.Region.Position, (Vector2I)atlas.Region.Size)
+			: new Rect2I(0, 0, img.GetWidth(), img.GetHeight()));
+	}
+
+	/// <summary>
+	/// A UNIAO DO ALFA das camadas, na grade de <paramref name="n"/> x <paramref name="n"/> pixels de mundo que comeca em <paramref name="origem"/>
+	/// (a do campo da nuvem). <paramref name="espelhar"/> falso e o DEFEITO: a mascara que esquece que a camada sai virada.
+	/// </summary>
+	private static bool[] Composta(List<CamadaDesenhada> camadas, Vector2I origem, int n, bool espelhar)
+	{
+		var m = new bool[n * n];
+		var lidas = new Dictionary<Texture2D, Image>();
+		foreach (CamadaDesenhada c in camadas)
+		{
+			if (Pedaco(c.Quadro, lidas) is not { } pedaco) continue;
+			(Image img, Rect2I regiao) = pedaco;
+			for (int y = 0; y < regiao.Size.Y; y++)
+				for (int x = 0; x < regiao.Size.X; x++)
+				{
+					int naFolha = c.Espelho && espelhar ? regiao.Size.X - 1 - x : x;
+					if (img.GetPixel(regiao.Position.X + naFolha, regiao.Position.Y + y).A < 0.1f) continue;
+					int gx = c.Canto.X - origem.X + x, gy = c.Canto.Y - origem.Y + y;
+					if (gx >= 0 && gy >= 0 && gx < n && gy < n) m[gy * n + gx] = true;
+				}
+		}
+		return m;
+	}
+
+	/// <summary>
+	/// O QUE E BONECO SEGUNDO O CAMPO QUE O SHADER RECEBEU (lido do material), e em que ponto do `Visual` cai o texel (0,0) dele. Meio tom pra baixo e
+	/// dentro da pele -- a convencao do `campo_do_corpo`.
+	/// </summary>
+	private static (bool[] Dentro, Vector2I Origem, int Lado)? MascaraDaNuvem(NebulosaDaForma neb)
+	{
+		if (neb.GetNodeOrNull<Sprite2D>("Quad") is not { Material: ShaderMaterial tinta } quad) return null;
+		if (tinta.GetShaderParameter("campo_do_corpo").AsGodotObject() is not Texture2D t || t.GetImage() is not { } campo) return null;
+
+		int n = campo.GetWidth();
+		var dentro = new bool[n * n];
+		for (int i = 0; i < dentro.Length; i++) dentro[i] = campo.GetPixel(i % n, i / n).R <= 0.5f;
+		return (dentro, new Vector2I(Mathf.RoundToInt(quad.Position.X), Mathf.RoundToInt(quad.Position.Y)), n);
+	}
+
+	/// <summary>A mascara e o desenho sao a MESMA figura? Sem tolerancia: as duas saem do mesmo alfa, na mesma grade de pixel de mundo.</summary>
+	private static (bool Ok, string Laudo) VesteODesenho(bool[] mascara, bool[] desenho)
+	{
+		int boneco = 0, sobra = 0, falta = 0;
+		for (int i = 0; i < desenho.Length; i++)
+		{
+			if (desenho[i]) boneco++;
+			if (mascara[i] && !desenho[i]) sobra++;
+			if (desenho[i] && !mascara[i]) falta++;
+		}
+		return (boneco > 0 && sobra == 0 && falta == 0,
+				$"{sobra} px de mascara onde nao ha boneco e {falta} px de boneco fora da mascara, de {boneco} px desenhados");
+	}
+
+	/// <summary>
+	/// ============================ A MASCARA DA NUVEM E O DESENHO DESTA POSE, PONTO A PONTO ============================
+	/// O quad no lugar e do tamanho certo NAO responde isto. Na arte nova o rabo dos quadros virados pro oeste e o mesmo quadro ESPELHADO (`FlipH`, posto
+	/// pelo `Geracoes480.EncaixeDaCauda`), e uma mascara que le o quadro sem o espelho desenha um rabo de nuvem do lado errado e deixa o de
+	/// verdade sem nada -- com o quad centrado, a folga de 5 px e todas as outras linhas verdes. Foi o que as fotos `neb-andando` e
+	/// `neb-socando` da rodada c12 mostraram, e o par de fotos so olha o corpo parado de frente, onde nada e espelhado.
+	/// ==================================================================================================================
+	/// </summary>
+	private void AMascaraEODesenho(string pose, NebulosaDaForma neb, List<CamadaDesenhada> camadas)
+	{
+		if (MascaraDaNuvem(neb) is not { } nuvem)
+		{
+			Conferir(false, $"(montagem) [{pose}] o campo do corpo esta no material da nuvem -- sem ele nao ha mascara pra comparar com o boneco");
+			return;
+		}
+
+		bool[] desenho = Composta(camadas, nuvem.Origem, nuvem.Lado, espelhar: true);
+		(bool ok, string laudo) = VesteODesenho(nuvem.Dentro, desenho);
+		Conferir(ok, $"[{pose}] a mascara da nuvem e O BONECO DESENHADO nesta pose: {laudo}");
+
+		// O DEFEITO INJETADO, e ele so existe na pose que tem camada espelhada. Ele sai das camadas, e nao do campo do jogo: assim a linha
+		// reprova o defeito mesmo numa rodada em que o jogo o tenha.
+		if (!camadas.Any(c => c.Espelho)) return;
+		(bool passa, string semEspelho) = VesteODesenho(Composta(camadas, nuvem.Origem, nuvem.Lado, espelhar: false), desenho);
+		Conferir(!passa, $"[injetado] [{pose}] a mascara que esquece o espelho da camada reprova nesta mesma linha -- {semEspelho}");
 	}
 
 	/// <summary>
@@ -3243,7 +3393,7 @@ public partial class RoboDeNebulosa : Node
 	}
 
 	// =====================================================================
-	// A NUVEM TEM CINTURA ONDE O BONECO TEM -- e uma elipse nao tem nenhuma
+	// A NUVEM SEGUE A SILHUETA DO BONECO -- e uma elipse, ou um quadrado, so a enquadra
 	// =====================================================================
 	/// <summary>
 	/// QUANTOS PIXELS DE MASCARA HA EM CADA LINHA, dentro da faixa de linhas pedida.
@@ -3298,71 +3448,102 @@ public partial class RoboDeNebulosa : Node
 		return (melhorLinha, melhorFundo);
 	}
 
-	/// <summary>Correlacao de Pearson entre dois perfis do mesmo tamanho. Quanto duas formas concordam.</summary>
-	private static double Correlacao(int[] a, int[] b)
+	/// <summary>
+	/// (2026-12-23, o pedido 481) O BONECO ENGORDADO de <paramref name="raio"/> px de tela em toda a volta: os pontos a essa distancia ou menos de
+	/// algum ponto dele. E o que uma nuvem com essa folga cobriria -- a regua da <see cref="SegueASilhueta"/>.
+	/// </summary>
+	private static bool[] Engordada(bool[] m, int largura, float raio)
 	{
-		int n = Mathf.Min(a.Length, b.Length);
-		if (n < 4) return double.NaN;
-
-		double ma = 0, mb = 0;
-		for (int i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
-		ma /= n; mb /= n;
-
-		double sab = 0, sa = 0, sb = 0;
-		for (int i = 0; i < n; i++)
+		int altura = m.Length / largura, r = Mathf.FloorToInt(raio);
+		var gorda = new bool[m.Length];
+		for (int i = 0; i < m.Length; i++)
 		{
-			double da = a[i] - ma, db = b[i] - mb;
-			sab += da * db; sa += da * da; sb += db * db;
+			if (!m[i]) continue;
+			int cx = i % largura, cy = i / largura;
+			for (int y = Mathf.Max(cy - r, 0); y <= Mathf.Min(cy + r, altura - 1); y++)
+				for (int x = Mathf.Max(cx - r, 0); x <= Mathf.Min(cx + r, largura - 1); x++)
+					if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= raio * raio) gorda[y * largura + x] = true;
 		}
-		return sa <= 0 || sb <= 0 ? double.NaN : sab / Math.Sqrt(sa * sb);
+		return gorda;
 	}
 
 	/// <summary>
-	/// O PERFIL DE UMA ELIPSE inscrita numa caixa de `altura` linhas e `largura` de cheio no meio.
+	/// AS DUAS NUVENS INJETADAS QUE SO ENQUADRAM, na caixa da nuvem de verdade: so a forma muda.
 	///
-	/// Ela e o DEFEITO INJETADO desta familia, e ela nao e uma invencao: e a geometria que este efeito
-	/// TINHA, e que o dono reprovou com todas as letras (*"ela deveria n ser um circulo e sim contornar o
-	/// corpo"*). Rodar a mesma funcao de julgamento nela e a unica forma de mostrar que a linha de cima
-	/// enxerga a diferenca -- todas as outras medidas desta bancada davam verde nos dois casos.
+	/// A elipse nao e uma invencao: e a geometria que este efeito TINHA, e que o dono reprovou com todas as letras
+	/// (*"ela deveria n ser um circulo e sim contornar o corpo"*). O quadrado e a caixa inteira cheia. Rodar a mesma
+	/// funcao de julgamento neles e a unica forma de mostrar que a linha de cima enxerga a diferenca -- todas as
+	/// outras medidas desta bancada davam verde nos dois casos.
 	/// </summary>
-	private static int[] PerfilDeElipse(int altura, int largura)
+	private static bool[] NuvemQueEnquadra(Rect2I caixa, int largura, int total, bool elipse)
 	{
-		var p = new int[altura];
-		for (int i = 0; i < altura; i++)
-		{
-			double t = (i + 0.5) / altura * 2.0 - 1.0;          // -1 no topo, +1 na base
-			p[i] = (int)Math.Round(largura * Math.Sqrt(Math.Max(1.0 - t * t, 0.0)));
-		}
-		return p;
+		var m = new bool[total];
+		Vector2 raio = (Vector2)caixa.Size * 0.5f, meio = (Vector2)caixa.Position + raio;
+		for (int y = caixa.Position.Y; y < caixa.End.Y; y++)
+			for (int x = caixa.Position.X; x < caixa.End.X; x++)
+				m[y * largura + x] = !elipse || ((new Vector2(x + 0.5f, y + 0.5f) - meio) / raio).LengthSquared() <= 1f;
+		return m;
 	}
 
 	/// <summary>
-	/// A NUVEM SEGUE A SILHUETA? Recebe os dois perfis de fora de proposito: e a MESMA funcao que julga o
-	/// efeito de verdade e a elipse injetada.
-	///
-	/// DUAS PERGUNTAS, e nenhuma delas e sobre tamanho:
-	///   * A NUVEM TEM CINTURA -- um vale de verdade no perfil dela. Elipse tem zero, por definicao.
-	///   * E ELA CAI ONDE A DO BONECO CAI -- senao "tem um vale em algum lugar" seria compativel com uma
-	///     mascara de qualquer forma, inclusive uma ampulheta de cabeca pra baixo.
-	///
-	/// A TOLERANCIA E DE 5 px DE MUNDO e ela nao e frouxidao: a nuvem tem 5 px de folga em volta, e a
-	/// folga ARREDONDA o vale -- o fundo dela escorrega uma ou duas linhas em relacao ao do boneco. Meio
-	/// corpo continua reprovando qualquer mascara que nao seja aquele boneco.
+	/// (2026-12-23, o pedido 481) A TERCEIRA NUVEM INJETADA: a de verdade VIRADA pro outro lado dentro da propria caixa. Mesma caixa, mesmas linhas e
+	/// mesma cintura -- nenhum perfil por linha a separa da certa. E o desenho do defeito do rabo (ver a <see cref="AMascaraEODesenho"/>).
 	/// </summary>
-	private static (bool Ok, string Laudo) ACinturaBate(int[] nuvem, int[] corpo, int zoom, string quem)
+	private static bool[] Virada(bool[] m, Rect2I caixa, int largura)
 	{
-		(int linhaN, int fundoN) = Cintura(nuvem);
-		(int linhaC, int fundoC) = Cintura(corpo);
+		var v = new bool[m.Length];
+		for (int y = caixa.Position.Y; y < caixa.End.Y; y++)
+			for (int x = caixa.Position.X; x < caixa.End.X; x++)
+				v[y * largura + caixa.Position.X + caixa.End.X - 1 - x] = m[y * largura + x];
+		return v;
+	}
 
-		bool temCintura = fundoN >= zoom;                                     // >= 1 px de mundo de fundo
-		bool noLugar = linhaN >= 0 && linhaC >= 0
-					&& Mathf.Abs(linhaN - linhaC) <= 5 * zoom;
-		double r = Correlacao(nuvem, corpo);
+	/// <summary>
+	/// (2026-12-23, o pedido 481) ATE ONDE TEM DE HAVER NUVEM em volta de cada ponto do boneco, em px de mundo. Nao sao os 5 porque a ponta da rampa sai
+	/// fraca demais pra subtracao ver: medido na rodada c12, ela enxerga a nuvem ate 3,3 px no ponto mais curto do contorno.
+	/// </summary>
+	private const float ChaoDaNuvem = 3f;
 
-		return (temCintura && noLugar,
-				$"[{quem}] a cintura da mascara afunda {fundoN} px de tela na linha {linhaN}, e a do "
-			  + $"personagem afunda {fundoC} na linha {linhaC} [tem cintura {temCintura}, no lugar "
-			  + $"{noLugar}]  |  correlacao dos dois perfis r={r:0.000}");
+	/// <summary>
+	/// A NUVEM SEGUE A SILHUETA? Recebe as mascaras de fora de proposito: e a MESMA funcao que julga o efeito
+	/// de verdade e as tres nuvens injetadas.
+	///
+	/// DUAS PERGUNTAS, e nenhuma delas e sobre o tamanho da caixa:
+	///   * A NUVEM TEM CINTURA -- um vale de verdade no perfil dela. Elipse e quadrado tem zero, por definicao.
+	///   * E ELA SEGUE O CONTORNO -- senao "tem um vale em algum lugar" seria compativel com uma mascara de
+	///     qualquer forma, inclusive uma ampulheta de cabeca pra baixo. Em volta de cada ponto do boneco ha nuvem
+	///     (<paramref name="perto"/>, <see cref="ChaoDaNuvem"/> px), e nenhum ponto dela esta alem da folga do dono
+	///     (<paramref name="longe"/>, <see cref="FolgaPedida"/> px).
+	///
+	/// ============================ (2026-12-23, o pedido 481) A SEGUNDA ERA "O VALE CAI NA MESMA LINHA" ============================
+	/// Ela comparava a linha do vale mais fundo da nuvem com a do boneco. O do boneco e o PESCOCO nas duas artes (linha 39, com o mesmo cabelo). O que
+	/// mudou foi o rabo: no corpo antigo ele saia na altura do calcao, e as 8 linhas finas entre o cabelo e ele deixavam a nuvem afundar 23 px ali. No
+	/// novo ele sai 4 linhas acima, logo abaixo do cabelo: sobram 4 linhas, a folga dos dois lados as tapa, e o vale que resta na nuvem e o das
+	/// pernas (linha 76). A nuvem estava certa, e a linha do vale e que nao era a forma dela.
+	///
+	/// EM AREA a frase do dono se mede sem escolher linha. Em fracao da faixa: a nuvem certa deu 0% de sobra e 0% de falta na c12 E nas 42 rodadas
+	/// guardadas da arte antiga (a pior, com outro personagem se mexendo na beirada da foto, 0,7%); a elipse da 4,8% ou mais de sobra, o
+	/// quadrado 24%, a virada 5,5%. A tolerancia e 1%.
+	/// </summary>
+	private static (bool Ok, string Laudo) SegueASilhueta(bool[] nuvem, bool[] perto, bool[] longe, Rect2I corpo, int largura,
+														  int zoom, string quem)
+	{
+		(int linha, int fundo) = Cintura(PerfilPorLinha(nuvem, largura, corpo.Position.Y, corpo.Size.Y));
+		bool temCintura = fundo >= zoom;                                      // >= 1 px de mundo de fundo
+
+		int faixa = 0, sobra = 0, falta = 0;
+		for (int i = 0; i < nuvem.Length; i++)
+		{
+			if (perto[i]) faixa++;
+			if (nuvem[i] && !longe[i]) sobra++;
+			if (perto[i] && !nuvem[i]) falta++;
+		}
+		bool noContorno = sobra * 100 <= faixa && falta * 100 <= faixa;
+
+		return (temCintura && noContorno,
+				$"[{quem}] a cintura da mascara afunda {fundo} px de tela na linha {linha} [tem cintura {temCintura}]  |  "
+			  + $"{sobra} px dela passam de {FolgaPedida:0} px do boneco e faltam {falta} px a ate {ChaoDaNuvem:0} px dele, numa faixa de "
+			  + $"{faixa} [segue o contorno {noContorno}]");
 	}
 
 	/// <summary>
@@ -3371,50 +3552,47 @@ public partial class RoboDeNebulosa : Node
 	/// Isso e um numero AGREGADO: ele reprova a elipse, mas passaria numa mascara de qualquer forma
 	/// esburacada -- um losango, um X, a silhueta de OUTRO boneco.
 	///
-	/// Esta compara as duas FORMAS linha a linha, e as duas saem da MESMA foto (as subtracoes que a
-	/// `AFolgaNaImagem` ja fez): o perfil da nuvem contra o perfil do personagem que estava embaixo dela
-	/// naquele quadro. A frase que ela permite dizer e a que o dono pediu -- **a nuvem tem cintura onde o
-	/// boneco tem** --, e nao "a nuvem nao e redonda".
+	/// Esta compara as duas FORMAS, e as duas saem da MESMA foto (as subtracoes que a `AFolgaNaImagem` ja
+	/// fez): a nuvem contra o personagem que estava embaixo dela naquele quadro. A frase que ela permite
+	/// dizer e a que o dono pediu -- **a nuvem contorna o corpo** --, e nao "a nuvem nao e redonda".
 	/// ==================================================================================
 	/// </summary>
 	private void ANuvemTemCinturaComoOBoneco(bool[] mEfeito, bool[] mCorpo, Rect2I efeito, Rect2I corpo,
 											 int largura, int zoom, string onde)
 	{
-		// AS LINHAS SAO AS DO PERSONAGEM, e nao as da nuvem: a nuvem e o boneco mais 5 px de folga em
-		// cima e embaixo, e comparar dois perfis de alturas diferentes exigiria reamostrar um deles --
-		// que e inventar dado. Nas linhas do boneco os dois existem, e a comparacao e direta.
-		int[] pNuvem = PerfilPorLinha(mEfeito, largura, corpo.Position.Y, corpo.Size.Y);
-		int[] pCorpo = PerfilPorLinha(mCorpo, largura, corpo.Position.Y, corpo.Size.Y);
-
 		// ============================ O CONTROLE VEM PRIMEIRO: O BONECO TEM CINTURA? ============================
 		// Se o personagem daquele quadro nao tivesse vale nenhum (um boneco de bracos colados e pernas
 		// juntas, ou uma pose de voo), a pergunta de baixo seria vazia e passaria verde por nao ter o que
 		// comparar. Entao ela e cobrada ANTES, e no proprio personagem.
 		// ==================================================================================================
-		(int linhaC, int fundoC) = Cintura(pCorpo);
+		(int linhaC, int fundoC) = Cintura(PerfilPorLinha(mCorpo, largura, corpo.Position.Y, corpo.Size.Y));
 		Conferir(fundoC >= zoom,
 				 $"[{onde}] o PERSONAGEM daquele quadro tem mesmo uma cintura pra comparar (afunda "
-			   + $"{fundoC} px de tela na linha {linhaC} de {pCorpo.Length}) -- sem isso a linha abaixo "
+			   + $"{fundoC} px de tela na linha {linhaC} de {corpo.Size.Y}) -- sem isso a linha abaixo "
 			   + "nao teria o que casar e passaria vazia");
 
-		(bool ok, string laudo) = ACinturaBate(pNuvem, pCorpo, zoom, "nuvem");
+		// (o pixel de tela a mais no teto e a tolerancia da `AFolgaDeUmLado`, pelo mesmo motivo)
+		bool[] perto = Engordada(mCorpo, largura, ChaoDaNuvem * zoom), longe = Engordada(mCorpo, largura, FolgaPedida * zoom + 1);
+		(bool ok, string laudo) = SegueASilhueta(mEfeito, perto, longe, corpo, largura, zoom, "nuvem");
 		Conferir(ok, "a nuvem SEGUE A SILHUETA e nao a enquadra: " + laudo);
 
-		// --- O DEFEITO INJETADO: a elipse que este efeito ERA ---
-		// Ela sai da MESMA caixa do efeito de verdade (mesma altura, mesmo cheio no meio), entao a unica
-		// coisa que muda entre as duas linhas e a FORMA. Se a de cima passasse por tamanho, esta passaria
-		// junto.
-		int cheio = 0;
-		foreach (int v in pNuvem) cheio = Mathf.Max(cheio, v);
-		int[] pElipse = PerfilDeElipse(pCorpo.Length, cheio);
-
-		Nota($"  --     [{onde}] caixa do efeito {efeito.Size.X}x{efeito.Size.Y} px de tela; perfil "
-		   + $"comparado nas {pCorpo.Length} linhas do personagem, zoom {zoom}x");
-		Nota("  --     agora o DEFEITO INJETADO: a linha abaixo tem que dizer que reprovou");
-		Conferir(!ACinturaBate(pElipse, pCorpo, zoom, "elipse").Ok,
-				 "[injetado] a ELIPSE que este efeito era -- mesma caixa, mesma largura, so a forma "
-			   + "diferente -- REPROVA nesta mesma linha: "
-			   + ACinturaBate(pElipse, pCorpo, zoom, "elipse").Laudo);
+		// --- OS DEFEITOS INJETADOS: a elipse que este efeito ERA, o quadrado, e a propria nuvem virada ---
+		// Os tres moram na MESMA caixa do efeito de verdade, entao a unica coisa que muda entre as linhas e a FORMA. Se a de cima passasse
+		// por tamanho, estas passariam junto.
+		Nota($"  --     [{onde}] caixa do efeito {efeito.Size.X}x{efeito.Size.Y} px de tela, personagem "
+		   + $"{corpo.Size.X}x{corpo.Size.Y}, zoom {zoom}x");
+		Nota("  --     agora os DEFEITOS INJETADOS: as tres linhas abaixo tem que dizer que reprovaram");
+		(string Nome, bool[] Nuvem, string Oque)[] erradas =
+		[
+			("elipse", NuvemQueEnquadra(efeito, largura, mEfeito.Length, elipse: true), "a ELIPSE que este efeito era"),
+			("quadrado", NuvemQueEnquadra(efeito, largura, mEfeito.Length, elipse: false), "o QUADRADO, a caixa inteira cheia"),
+			("virada", Virada(mEfeito, efeito, largura), "a propria nuvem VIRADA pro outro lado"),
+		];
+		foreach ((string nome, bool[] errada, string oque) in erradas)
+		{
+			(bool passa, string laudoDela) = SegueASilhueta(errada, perto, longe, corpo, largura, zoom, nome);
+			Conferir(!passa, $"[injetado] {oque} -- mesma caixa, so a forma diferente -- REPROVA nesta mesma linha: {laudoDela}");
+		}
 	}
 
 	/// <inheritdoc cref="OCenarioTapaANuvem"/>

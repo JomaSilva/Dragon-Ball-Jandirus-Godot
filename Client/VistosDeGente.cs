@@ -30,7 +30,7 @@ public static class VistosDeGente
 	public readonly record struct Visto(string Raca, string Genero, Appearance Aparencia);
 
 	private const string Arquivo = "user://vistos.dat";
-	private const int Versao = 2;
+	private const int Versao = 4;
 
 	private static readonly Dictionary<string, Visto> _vistos = [];
 	private static bool _carregado;
@@ -167,7 +167,7 @@ public static class VistosDeGente
 	{
 		var r = new NetDataReader(dados);
 		int versao = r.GetInt();
-		if (versao != 1 && versao != Versao) return;
+		if (versao is < 1 or > Versao) return;
 		int n = r.GetInt();
 		for (int i = 0; i < n; i++)
 		{
@@ -175,6 +175,12 @@ public static class VistosDeGente
 			string raca = r.GetString(24);
 			string genero = r.GetString(8);
 			Appearance ap = versao == 1 ? r.GetAppearanceAntes430() : r.GetAppearance();
+			if (versao > 2) ap.Jovem480 = r.GetBool();   // (2026-12-22, o pedido 481) o retrato de quem ainda nao e adulto
+			if (versao > 3)   // (2026-12-23, o pedido 482) o tamanho escolhido, se ele ainda era bebe e se ja tinha o cabelo branco
+			{
+				byte corpo = r.GetByte();
+				(ap.Tamanho, ap.Bebe, ap.CabeloDeVelho) = ((Jandirus.Core.Races.Tamanho)(corpo & 3), (corpo & 4) != 0, (corpo & 8) != 0);
+			}
 			destino[nome] = new Visto(raca, genero, ap);
 		}
 	}
@@ -188,6 +194,8 @@ public static class VistosDeGente
 		{
 			w.Put(nome); w.Put(v.Raca); w.Put(v.Genero);
 			w.PutAppearance(v.Aparencia);
+			w.Put(v.Aparencia.Jovem480);
+			w.Put((byte)((int)v.Aparencia.Tamanho | (v.Aparencia.Bebe ? 4 : 0) | (v.Aparencia.CabeloDeVelho ? 8 : 0)));
 		}
 		return w.CopyData();
 	}

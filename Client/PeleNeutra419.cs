@@ -6,24 +6,6 @@ namespace Jandirus.Client;
 // (2026-12-17, o pedido 419) Uma textura por folha, compartilhada por todas as cores, poses, copias e retratos.
 internal static class PeleNeutra419
 {
-	private const string Pasta = "res://Assets/Sprites/Pele419/";
-	private static readonly Dictionary<string, string> Arquivos = new(StringComparer.Ordinal)
-	{
-		["res://Assets/Sprites/Character Icons/White Male.tres"] = "White Male.png",
-		["res://Assets/Sprites/Character Icons/Whitefemale.tres"] = "Whitefemale.png",
-		["res://Assets/Sprites/Character Icons/BaseWhiteMale.tres"] = "BaseWhiteMale.png",
-		["res://Assets/Sprites/Character Icons/BaseWhiteFemale.tres"] = "BaseWhiteFemale.png",
-		["res://Assets/Sprites/Character Icons/NewPaleMale.tres"] = "NewPaleMale.png",
-		["res://Assets/Sprites/Character Icons/NewPaleFemale.tres"] = "NewPaleFemale.png",
-		["res://Assets/Sprites/Character Icons/Aliens/Konatsu.tres"] = "Konatsu.png",
-		["res://Assets/Sprites/Character Icons/Aliens/Alien 10.tres"] = "Alien 10.png",
-		["res://Assets/Sprites/Character Icons/Majins/Majin.tres"] = "Majin.png",
-		["res://Assets/Sprites/Character Icons/Majins/Majin1.tres"] = "Majin1.png",
-		["res://Assets/Sprites/Character Icons/Majins/Female Majin.tres"] = "Female Majin.png",
-		["res://Assets/Sprites/Character Icons/Majins/female majin base (small).tres"] = "female majin base (small).png",
-		["res://Assets/Sprites/DU/Mobs/Kid Buu.tres"] = "Kid Buu.png",
-		["res://Assets/Sprites/Character Icons/Majins/MajinForm5.tres"] = "MajinForm5.png",
-	};
 	internal static readonly string Janemba = Jandirus.Core.Races.EvolucaoDemonio.Corpos[0];
 	private static readonly StringName Segunda = "segunda_cor";
 	private static readonly Dictionary<string, Texture2D> Carregadas = new(StringComparer.Ordinal);
@@ -39,13 +21,17 @@ internal static class PeleNeutra419
 	internal static Vector3[]? Cores448(ShaderMaterial m) =>
 		Ler(m) != null && m.GetShaderParameter(Seletivo448).AsBool() ? m.GetShaderParameter(Tons448).AsVector3Array() : null;
 
-	internal static Texture2D? De(string folha)
+	internal static Texture2D? De(string folha, bool jovem = false) => Geracoes480.Mascara(folha, jovem) ?? Original(folha);
+
+	// (2026-12-21, o pedido 480) Os estados exclusivos conservam as coordenadas de cor do atlas que os desenha.
+	internal static Texture2D? Original(string folha)
 	{
+		folha = Presets465.FonteDoMapa(folha);
 		if (Carregadas.TryGetValue(folha, out var anterior)) return anterior;
 		string caminho;
 		if (folha == Janemba) caminho = "res://Assets/Sprites/Demon430/Janemba-cores.png";
 		else if (IndiceBio448(folha) is int i && i >= 0) caminho = "res://Assets/Sprites/Bio448/" + Mascaras448[i] + ".png";
-		else if (Arquivos.TryGetValue(folha, out var nome)) caminho = Pasta + nome;
+		else if (Presets465.Mapa(folha) is { } mapa) caminho = mapa;
 		else return null;
 		Texture2D? pele = null;
 		if (ResourceLoader.Exists(caminho)) pele = ResourceLoader.Load<Texture2D>(caminho);

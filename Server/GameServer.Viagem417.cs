@@ -133,11 +133,32 @@ public sealed partial class GameServer
 		npc = NascerNpc(guia, p.Zone, onde, Espaco.Hash64(guia));
 		if (npc == null) return null;
 		npc.Name = npc.Ficha.Name = kai ? "Kai do Céu" : "Vovó Uranai Baba";
+		if (!kai) VestirAVovo481(npc);
 		npc.Ficha.Zeni = 0;
 		TrocarAparencias(npc);
 		_mestres417[guia] = npc;
 		return npc;
 	}
+
+	// (2026-12-23, o pedido 481) A VOVO URANAI SAIA COM A ROUPA SORTEADA DE UM CIDADAO, uma em cada mundo. Ela nao tem folha propria: veste o corpo
+	// novo de mulher e pecas que o jogo ja tem -- o manto, o chapeu de bruxa e um corte de cabelo --, com a cor daqui. Fica parada e de frente: sem
+	// mente, como o Bills fora da luta. Com a de cidadao ela treinava soco no lugar.
+	private static void VestirAVovo481(ServerPlayer vovo)
+	{
+		const string roupas = "res://Assets/Sprites/Clothes/";
+		var v = vovo.Visual;
+		(v.Corpo, v.Tom, v.Cabelo, v.CorCabelo, v.CorOlho) = (0, 0, "Stylish", new Jandirus.Core.Appearance.Rgb(206, 120, 150), null);
+		v.Roupa =
+		[
+			new(roupas + "Clothes_HoodlessCloak.tres", null, "02C28341C8B478"),
+			new(roupas + "Marisa Hat.tres", null, "1B0202C"),
+		];
+		(vovo.Facing, vovo.Moving) = (Facing.South, false);
+		if (!VovoComMenteDeTeste) vovo.Cerebro = null;
+	}
+
+	/// <summary>DEFEITO INJETADO (`--telas481`): a Vovo Uranai fica com a mente de cidadao. Falso em jogo, sempre.</summary>
+	internal static bool VovoComMenteDeTeste;
 
 	private static bool BabaPode417(ZoneKey z, bool vivo, bool convite, bool ida) =>
 		vivo && GuiaDeViagem417(z) == (ida ? BabaTerra417 : BabaAlem417) && (ida || convite);

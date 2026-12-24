@@ -164,6 +164,7 @@ public sealed partial class GameServer
 		if (d.Combate is { Desfeito: true } && !DesfeitoVoaDeTeste) return;
 		tiques = Math.Clamp(tiques, 1, Empurrao.TiquesMax);
 		_arremessosFeitos++;
+		d.GolpeCortado = d.AtaqueAte;   // (2026-12-23, o pedido 481) o golpe dele acaba aqui
 
 		// O ARREMESSO GANHA DO ARRASTO, e a precedencia e escrita e nao emergente.
 		//
@@ -446,7 +447,7 @@ public sealed partial class GameServer
 						if (CorpoNaMinhaZona(pl, quem) is { } batido)
 						{
 							Espalhar(batido, pl.TiquesDeVoo, letal: false);
-							AvisarSePessoa(batido, $"{pl.Name} colide com você!");
+							AvisarSePessoa(batido, $"{pl.NomeVisto} colide com você!");
 						}
 						Espalhar(pl, pl.TiquesDeVoo, letal: false);
 						parou = true;

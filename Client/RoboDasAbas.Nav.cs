@@ -70,6 +70,7 @@ public partial class RoboDasAbas
 			await Quadros(2);
 			Image? foto = await Foto();
 			await Guardar("nav-01-com-o-item", foto);
+			await LarguraDaCarta454(menu);
 			ChapaDoCartaoNaPaleta("a chapa do cartao da carta e a clara do tema (Tema.PainelClaro)", foto, CartaoComTitulo(pg, "Carta estelar (em terra: só leitura)"), Tema.PainelClaro);
 		}
 
@@ -79,5 +80,55 @@ public partial class RoboDasAbas
 		await Quadros(3);
 		Checa("tirado o item, a aba Nav some de novo (o estado volta ao que a bancada nasceu)",
 			  apagou && Array.IndexOf(menu.AbasDeTeste, "Nav") < 0);
+	}
+
+	// (2026-12-19, o pedido 454) A primeira foto vem antes de qualquer comando de camera.
+	// Os sete mundos fixos continuam visiveis ate quando a varredura guardou uma unica coluna.
+	private async System.Threading.Tasks.Task LarguraDaCarta454(MenuJogo menu)
+	{
+		void Conferir(string etapa)
+		{
+			if (menu.MapaDeTeste is not { } carta || !carta.IsVisibleInTree()) { Checa(etapa, false, "sem carta"); return; }
+			var sistemas = carta.SistemasDeTeste();
+			Rect2 area = carta.GetGlobalRect();
+			int esquerda = 0, direita = 0;
+			foreach (var s in sistemas)
+			{
+				if (s.Ancorado) continue;
+				Vector2 ponto = carta.TelaDeTeste(new Vector2(s.Estrela.Pos.X, s.Estrela.Pos.Y));
+				if (!area.HasPoint(ponto)) continue;
+				if (ponto.X < area.Position.X + 30) esquerda++;
+				if (ponto.X > area.End.X - 30) direita++;
+			}
+			Checa(etapa, sistemas.Count > 100 && esquerda > 0 && direita > 0,
+				$"{area.Size}, {sistemas.Count} sistemas, faixas de 30 px: {esquerda} e {direita}");
+		}
+
+		Conferir("454 estrelas nas duas bordas ao abrir");
+		if (menu.MapaDeTeste is not { } inicial || Botao(menu, "Recolher") is not { } botao)
+		{
+			Checa("454 carta e controle da lateral", false);
+			return;
+		}
+		float largura = inicial.Size.X;
+		inicial.Zoom(1.25f);
+		await Quadros(3);
+		float zoom = inicial.EscalaDeTeste;
+		Vector2 centro = inicial.CentroDeTeste;
+		await Clicar(botao);
+		await Quadros(4);
+		await Guardar("nav-02-lateral-recolhida", await Foto());
+		Checa("454 lateral alarga a carta sem mover a camera",
+			menu.MapaDeTeste == inicial && inicial.Size.X > largura + 60 && inicial.EscalaDeTeste == zoom && inicial.CentroDeTeste == centro);
+		Conferir("454 estrelas nas duas bordas depois de alargar");
+		await Clicar(botao);
+		await Quadros(4);
+		Conferir("454 estrelas nas duas bordas depois de estreitar");
+		menu.IrPara("Stats");
+		await Quadros(3);
+		menu.IrPara("Nav");
+		await Quadros(5);
+		await Guardar("nav-03-reaberta", await Foto());
+		Conferir("454 estrelas nas duas bordas ao reabrir");
 	}
 }

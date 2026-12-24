@@ -119,6 +119,8 @@ public partial class GameServer
 	private void TickDoEspaco(ServerPlayer pl)
 	{
 		if (!Espaco.EhEspaco(pl.Zone)) return;
+		// (2026-12-19, o pedido 452) A ronda orbital sobrevoa os planetas. Nao carrega a vizinhanca nem pousa ao cruzar um disco.
+		if (NaveDaRonda452(pl.Id)) return;
 
 		ChunkId agora = ChunkId.De(pl.Pos);
 		if (agora != pl.ChunkAtual)

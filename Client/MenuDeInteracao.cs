@@ -867,6 +867,14 @@ public partial class MenuDeInteracao : CanvasLayer
 			if (!Jandirus.Core.Verbos.RequisitosDosVerbos.DoVerbo(a.Verbo, a.Arg).Atende(PosseDoCliente.Atual)) continue;
 			if (Interacoes.SaiDoMenu(tipo, a, feitas)) continue;
 
+			// (2026-12-20, o pedido 467) A instalacao de Bio habilita o editor. O servidor confere de novo o tanque e o dono.
+			if (a.Verbo == "gestar" && MaisPerto() is { Lab: 2, Aparafusada: true } lab)
+			{
+				var cores = new Button { Text = "Personalizar Bio-Androide", TooltipText = "Escolha as cores das seis formas até o nascimento." };
+				cores.Pressed += () => { GameClient.Instance?.SendVerbo("lab_cores", lab.Id.ToString()); Fechar(); };
+				_lista.AddChild(cores);
+			}
+
 			Interacoes.Acao acao = a;
 			var b = new Button { Text = a.Rotulo, TooltipText = a.Dica };
 			b.Pressed += () => Escolher(tipo, acao);

@@ -387,6 +387,16 @@ public partial class GameServer
 		// Split Form, a simulacao, o guardiao do Majin, o companheiro, o espirito do cargo e o NPC sorteado: a idade que cada um leva e o
 		// peso do lifespan contado uma vez so. O jogador entra pela porta. Ver `GameServer.IdadeDasCopiasTeste.cs`.
 		if (Array.IndexOf(args, "--idadecopiasteste") >= 0) RodarBancadaDasCopiasDaIdade(porta);
+		// `--tamanhoteste`: (2026-12-23, o pedido 482) O TAMANHO DO CORPO -- a idade de adulto de cada raca, o pequeno da crianca, o grande da forma
+		// inchada, a volta, as copias, o save de antes. Um jogador entra pela porta. Ver `GameServer.TamanhoTeste.cs`.
+		if (Array.IndexOf(args, "--tamanhoteste") >= 0) RodarBancadaDoTamanho(porta);
+		// `--corpoeposseteste`: (2026-12-24, o pedido 483) O CORPO QUE SE LARGA, SE TROCA E SE GRAVA -- o Ki Shield e o save, a fusao que acaba com quem
+		// controla em transe ou no leme, a posse do Neo Tuffle na mente, na fusao Namekuseijin, invisivel, no karma e na volta do disco. Dois jogadores
+		// entram pela porta. Ver `GameServer.CorpoEPosseTeste.cs`.
+		if (Array.IndexOf(args, "--corpoeposseteste") >= 0) RodarBancadaDoCorpoEPosse(porta);
+		// `--nomevistoteste`: (2026-12-24, o pedido 484) A ESPIA -- todo verbo e toda tecnica com um dos dois num corpo tomado, fundido ou disfarcado, e um
+		// cliente de verdade procurando o nome dele em cada pacote. Ver `GameServer.NomeVistoTeste.cs`.
+		if (Array.IndexOf(args, "--nomevistoteste") >= 0) RodarBancadaDoNomeVisto(porta);
 		// `--formasteclasteste`: (2026-10-23) o C duplo de quem tem ki divino (o botao das formas mortais/divinas, gravado) e a tecla de forma
 		// que vai direto (a divina ja usada; a com 50% de maestria nela). O jogador entra pela porta. Ver `GameServer.FormasTeclasTeste.cs`.
 		if (Array.IndexOf(args, "--formasteclasteste") >= 0) RodarBancadaDasTeclasDeForma(porta);

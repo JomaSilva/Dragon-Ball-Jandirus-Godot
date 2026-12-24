@@ -3,6 +3,7 @@ using Godot;
 using Jandirus.Core.Appearance;
 using Jandirus.Core.World;
 using Jandirus.Net;
+using FormasDeFrost = Jandirus.Core.Races.FormasDeFrost;
 
 namespace Jandirus.Client;
 
@@ -27,14 +28,31 @@ namespace Jandirus.Client;
 ///   (4) a lista do `CorposDeFrente` bate com o pixel de toda folha que vira corpo (a mesma conta do `pedido/286/mede_socos_286.py`).
 ///   (5) fotos pro dono em `Trailer/bruto/pedido286/roupa/`.
 /// CONTRA-EXEMPLO: `CharacterVisual.SocoEmprestaDePerfilDeTeste` (a escada de antes) -- as reguas (1) e (2) tem que reprovar com ele.
+///
+/// (2026-12-23, o pedido 481) AGORA HA DUAS ARTES. O corpo novo soca de PERFIL, tem quatro golpes, e toda peca do catalogo traz os mesmos quadros
+/// dele: nao ha o que emprestar. As reguas (1) a (3) continuam num corpo que conserva a arte antiga (o Frost do jogador, `CorpoAntigo`), com os
+/// limites de sempre. A (4) mede a folha que o jogo veste, nova ou antiga. E entrou a do corpo novo, no adulto e no jovem:
+///   (6) cada peca do catalogo, nos quatro golpes e no tiro, nas quatro direcoes: a MESMA pose e o mesmo quadro do corpo, com o tronco (e as pernas,
+///       na calca) cobertos como no parado. CONTRA-EXEMPLOS: a peca que fica parada enquanto o corpo bate, e a peca da outra idade.
 /// </summary>
 public partial class RoboDoSocoDeLado : Node
 {
 	private const string Tag = "[dsoco]";
 
-	/// <summary>O corpo do Saiyajin da foto: `NewTanMale` (o `Corpo = 1` do Saiyajin no `visual.json`), que soca e atira de frente.</summary>
+	/// <summary>
+	/// O corpo do Saiyajin da foto: `NewTanMale` (o `Corpo = 1` do Saiyajin no `visual.json`). (2026-12-23, o pedido 481) Ele veste a folha nova, que
+	/// soca e atira de perfil: e o corpo da regua (6).
+	/// </summary>
 	private const int CorpoMoreno = 1;
 	private const string FolhaDoCorpoMoreno = "res://Assets/Sprites/Character Icons/NewTanMale.tres";
+
+	/// <summary>
+	/// (2026-12-23, o pedido 481) O CORPO DAS REGUAS (1) A (3): o Frost do jogador conserva a arte antiga, que soca e atira de frente. O tronco do
+	/// `Changeling Frieza Form 4` cai nas mesmas linhas do `NewTanMale` de antes, e os limites do pedido 286 valem sem mexer. O `Changeling 5 Kold`
+	/// soca de perfil e fica fora da lista; o `GoldIcer` e a unica forma de Frost com folha nova.
+	/// </summary>
+	private const string CorpoAntigo = "Changeling Frieza Form 4", FormaDePerfil = "Changeling 5 Kold", FormaNova = "GoldIcer";
+	private static readonly string FolhaDoCorpoAntigo = FormasDeFrost.Caminho(CorpoAntigo);
 
 	/// <summary>A armadura da foto do dono (achada pela mascara de pixel, `pedido/286/leitor_a/acha_peca.py`).</summary>
 	private const string ArmaduraDaFoto = "res://Assets/Sprites/Clothes/Armor/RedArmor.tres";
@@ -48,17 +66,17 @@ public partial class RoboDoSocoDeLado : Node
 	private const string CascoSemVoo = "res://Assets/Sprites/Clothes/Turtle Shell.tres";
 
 	/// <summary>
-	/// O TRONCO do `NewTanMale` no quadro 0 do `attack_east`/`attack_west`: as linhas 18 a 24 (85 px opacos dos dois lados) -- abaixo do
-	/// braco do soco e acima do calcao. Medido fora do jogo (2026-12-05) nas 19 pecas de <see cref="PecasDeTronco"/>: HOJE a cobertura vai
-	/// de 0,16 (`Armor_Elite`) a 0,58 (os trajes); com o parado de frente, de 0,52 (`Armor_Elite`) a 0,89 (os trajes). A `RedArmor` da
-	/// foto: 0,26 -> 0,79.
+	/// O TRONCO do corpo de arte antiga no quadro 0 do `attack_east`/`attack_west`: as linhas 18 a 24, abaixo do braco do soco e acima do calcao
+	/// (85 px opacos dos dois lados no `NewTanMale` de 2026-12-05). (2026-12-23, o pedido 481) No `Changeling Frieza Form 4` sao 89. Medido fora do
+	/// jogo nas 19 pecas de <see cref="PecasDeTronco"/>: com a escada de antes a cobertura vai de 0,17 (`Armor_Elite`) a 0,56 (os trajes); com o parado
+	/// de frente, de 0,51 (`Armor_Elite`) a 0,90 (os trajes). A `RedArmor` da foto: 0,26 -> 0,78.
 	/// </summary>
 	private const int TroncoDe = 18, TroncoAte = 24;
 
-	/// <summary>A cobertura minima do tronco com o conserto: abaixo do menor medido (0,52) e acima de toda armadura Saiyajin de hoje (ate 0,44).</summary>
+	/// <summary>A cobertura minima do tronco com o conserto: abaixo do menor medido (0,51) e acima de toda armadura Saiyajin sem ele (ate 0,44).</summary>
 	private const double PisoDoTronco = 0.50;
 
-	/// <summary>O ganho minimo de cobertura sobre a escada de antes, peca a peca: o menor medido foi 0,31 (os trajes, 0,58 -> 0,89).</summary>
+	/// <summary>O ganho minimo de cobertura sobre a escada de antes, peca a peca: o menor medido foi 0,34 (os trajes, 0,56 -> 0,90).</summary>
 	private const double GanhoMinimoDoTronco = 0.25;
 
 	/// <summary>O deslize horizontal do criterio de "pose de frente", em px por 32 de largura (o mesmo do `mede_socos_286.py`).</summary>
@@ -94,6 +112,10 @@ public partial class RoboDoSocoDeLado : Node
 	private static readonly (string Fam, Facing Lado)[] PosesDeLado =
 		[("attack", Facing.East), ("attack", Facing.West), ("blast", Facing.East), ("blast", Facing.West)];
 
+	/// <summary>As poses que nao sao soco nem tiro, das reguas (3f) e (6d).</summary>
+	private static readonly Protocol.Pose[] OutrasPoses =
+		[Protocol.Pose.Nocauteado, Protocol.Pose.Meditando, Protocol.Pose.Voando, Protocol.Pose.Treinando, Protocol.Pose.Normal];
+
 	private VisualCatalog _cat = null!;
 	private Node2D _bancada = null!;
 	private int _ok, _falhou;
@@ -121,14 +143,17 @@ public partial class RoboDoSocoDeLado : Node
 			_cat = cat;
 			_bancada = new Node2D { Name = "Bancada", Visible = false };
 			AddChild(_bancada);
-			Regua(_cat.SocoDeFrente.Contains(FolhaDoCorpoMoreno) && _cat.TiroDeFrente.Contains(FolhaDoCorpoMoreno) && _cat.SocoDeFrente.Count >= 50,
-				  "(montagem) a lista `CorposDeFrente` tem o corpo da foto no soco e no tiro",
+			// (2026-12-23, o pedido 481) as reguas (1) a (3) pedem um corpo de arte antiga que esteja na lista, e a (6) um corpo de folha nova
+			bool antigo = DeFrente(FolhaDoCorpoAntigo), novo = Geracoes480.CorpoDe(FolhaDoCorpoMoreno, false) != null;
+			Regua(antigo && novo && _cat.SocoDeFrente.Count >= 50,
+				  "(montagem) a lista `CorposDeFrente` tem o corpo antigo das reguas (1) a (3), e o corpo da foto veste a folha nova",
 				  $"soco {_cat.SocoDeFrente.Count} folhas, tiro {_cat.TiroDeFrente.Count}; "
-				  + $"NewTanMale soco {_cat.SocoDeFrente.Contains(FolhaDoCorpoMoreno)} tiro {_cat.TiroDeFrente.Contains(FolhaDoCorpoMoreno)}");
+				  + $"{CorpoAntigo} de arte antiga e nas duas listas {antigo}, NewTanMale de folha nova {novo}");
 
 			OsNomes();
 			ACoberturaDoTronco();
 			AsGuardas();
+			OCorpoNovo();
 			AListaBateComOPixel();
 			await AsFotos();
 		}
@@ -152,14 +177,28 @@ public partial class RoboDoSocoDeLado : Node
 	/// <summary>Um boneco vestido pelo `Vestir` de producao, parado (o relogio dele so anda quando a regua chama o `_Process`).</summary>
 	private CharacterVisual Boneco(Node pai, string raca, int corpo, string cabelo, bool rabo, bool scouter, params string[] pecas)
 	{
-		var vis = new CharacterVisual { Name = "Boneco" };
-		pai.AddChild(vis);
-		vis.SetProcess(false);
-		vis.Vestir(_cat, new Appearance { Cabelo = cabelo, Corpo = corpo, ScouterNoRosto = scouter, Roupa = [.. pecas.Select(p => new PecaDeRoupa(p))] },
-				   raca, "Male");
+		CharacterVisual vis = Vestido(pai, raca, new Appearance { Cabelo = cabelo, Corpo = corpo, ScouterNoRosto = scouter }, pecas);
 		if (rabo) vis.MostrarRabo(true);
 		return vis;
 	}
+
+	/// <summary>(2026-12-23, o pedido 481) O corpo de arte antiga das reguas (1) a (3): um Frost com as tres formas (base, 1a e 2a Evolucao).</summary>
+	private CharacterVisual Antigo(Node pai, params string[] pecas) =>
+		Vestido(pai, FormasDeFrost.Raca, new Appearance { FormasDeFrost = [CorpoAntigo, FormaDePerfil, FormaNova] }, pecas);
+
+	private CharacterVisual Vestido(Node pai, string raca, Appearance ficha, string[] pecas)
+	{
+		var vis = new CharacterVisual { Name = "Boneco" };
+		pai.AddChild(vis);
+		vis.SetProcess(false);
+		ficha.Roupa = [.. pecas.Select(p => new PecaDeRoupa(p))];
+		vis.Vestir(_cat, ficha, raca, "Male");
+		return vis;
+	}
+
+	/// <summary>(2026-12-23, o pedido 481) Este corpo conserva a arte antiga e esta nas duas listas: soca e atira de frente?</summary>
+	private bool DeFrente(string folha) =>
+		Geracoes480.CorpoDe(folha, false) == null && _cat.SocoDeFrente.Contains(folha) && _cat.TiroDeFrente.Contains(folha);
 
 	private static AnimatedSprite2D? Roupa(CharacterVisual vis, int i = 0)
 	{
@@ -208,7 +247,7 @@ public partial class RoboDoSocoDeLado : Node
 		int familiaDeAntes = 0;   // o contra-exemplo: a mesma regua com a escada de antes
 		foreach (string peca in todas)
 		{
-			CharacterVisual vis = Boneco(_bancada, "Saiyan", CorpoMoreno, "Goku", rabo: true, scouter: false, peca);
+			CharacterVisual vis = Antigo(_bancada, peca);
 			try
 			{
 				SpriteFrames? f = Roupa(vis)?.SpriteFrames;
@@ -260,7 +299,7 @@ public partial class RoboDoSocoDeLado : Node
 				Regua(false, $"(2) COBERTURA DO TRONCO {Curto(peca)}", "a peca saiu do catalogo");
 				continue;
 			}
-			CharacterVisual vis = Boneco(_bancada, "Saiyan", CorpoMoreno, "Bald", rabo: false, scouter: false, peca);
+			CharacterVisual vis = Antigo(_bancada, peca);
 			try
 			{
 				double menorDepois = 1, menorGanho = 1, menorAntes = 1;
@@ -317,18 +356,27 @@ public partial class RoboDoSocoDeLado : Node
 	// =====================================================================
 	private void AsGuardas()
 	{
-		// (3a) o corpo que soca de perfil: o Yardrat (nenhuma das duas listas)
-		const string FolhaDoYardrat = "res://Assets/Sprites/Character Icons/Yardrat.tres";
-		CharacterVisual yard = Boneco(_bancada, "Yardrat", 0, "Bald", rabo: false, scouter: false, ArmaduraDaFoto);
-		try
+		// (3a) o corpo que soca de perfil. (2026-12-23, o pedido 481) O Yardrat ganhou folha nova; aqui ficam os dois que o dono mandou manter, o
+		// `DemonForm1` e o Fat Boo, nenhum deles nas listas
+		foreach ((string raca, int indice, string folha) in new[]
+				 {
+					 ("Demon", Jandirus.Core.Races.EvolucaoDemonio.CorpoInicial, Jandirus.Core.Races.EvolucaoDemonio.FolhaInicial),
+					 ("Majin", Jandirus.Core.Races.SagaDoMajin.PrimeiroCorpo, Jandirus.Core.Races.SagaDoMajin.Corpos[0]),
+				 })
 		{
-			var lidas = PosesDeLado.Select(p => (Hoje: NaPose(yard, p.Fam, p.Lado), Antes: NaPoseDeAntes(yard, p.Fam, p.Lado))).ToList();
-			Regua(yard.FolhaDoCorpoDeTeste == FolhaDoYardrat && !_cat.SocoDeFrente.Contains(FolhaDoYardrat) && !_cat.TiroDeFrente.Contains(FolhaDoYardrat)
-				  && lidas.All(l => l.Hoje == l.Antes && (l.Hoje.EndsWith("_east", StringComparison.Ordinal) || l.Hoje.EndsWith("_west", StringComparison.Ordinal))),
-				  "(3a) NUM CORPO QUE SOCA DE PERFIL (Yardrat, fora da lista) A ARMADURA FICA NO PARADO DE LADO",
-				  $"corpo {Curto(yard.FolhaDoCorpoDeTeste)}; medido {string.Join(", ", lidas.Select(l => l.Hoje))}");
+			CharacterVisual perfil = Boneco(_bancada, raca, indice, "Bald", rabo: false, scouter: false, ArmaduraDaFoto);
+			try
+			{
+				var lidas = PosesDeLado.Select(p => (Hoje: NaPose(perfil, p.Fam, p.Lado), Antes: NaPoseDeAntes(perfil, p.Fam, p.Lado))).ToList();
+				string vistas = string.Join(", ", lidas.Select(l => l.Hoje));
+				Regua(perfil.FolhaDoCorpoDeTeste == folha && Geracoes480.CorpoDe(folha, false) == null
+					  && !_cat.SocoDeFrente.Contains(folha) && !_cat.TiroDeFrente.Contains(folha)
+					  && lidas.All(l => l.Hoje == l.Antes) && vistas == "walk_east, walk_west, walk_east, walk_west",
+					  $"(3a) NUM CORPO QUE SOCA DE PERFIL ({Curto(folha)}, fora da lista) A ARMADURA FICA NO PARADO DE LADO",
+					  $"corpo {Curto(perfil.FolhaDoCorpoDeTeste)}; medido {vistas}");
+			}
+			finally { perfil.QueueFree(); }
 		}
-		finally { yard.QueueFree(); }
 
 		// (3b) soco e tiro sao duas listas: o androide (`GochekAndroid`) soca de frente e atira de lado
 		const string FolhaDoAndroide = "res://Assets/Sprites/NPCs/GochekAndroid.tres";
@@ -343,25 +391,43 @@ public partial class RoboDoSocoDeLado : Node
 		}
 		finally { andr.QueueFree(); }
 
-		// (3c) o corpo A VISTA decide: o `Majin` soca de frente; a Forma Pura (`MajinForm5`, por cima dele) soca de lado
-		CharacterVisual majin = Boneco(_bancada, "Majin", 0, "Bald", rabo: false, scouter: false, ArmaduraDaFoto);
+		// (3c) o corpo A VISTA decide. (2026-12-23, o pedido 481) O Majin e a Forma Pura ganharam folha nova: quem ainda vai do soco de frente pro de
+		// lado na arte antiga e o Frost, da base pra 1a Evolucao
+		string folhaDePerfil = FormasDeFrost.Caminho(FormaDePerfil);
+		CharacterVisual frost = Antigo(_bancada, ArmaduraDaFoto);
 		try
 		{
-			string base0 = NaPose(majin, "attack", Facing.East);
-			majin.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.MajinPuro);
-			string naForma = NaPose(majin, "attack", Facing.East);
-			bool formaVestida = majin.AnimacaoDaFormaDeTeste.Length > 0;
-			majin.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Nenhum);
-			string deVolta = NaPose(majin, "attack", Facing.East);
-			Regua(formaVestida && !_cat.SocoDeFrente.Contains(Jandirus.Core.Races.SagaDoMajin.FolhaDaFormaPura)
+			string base0 = NaPose(frost, "attack", Facing.East);
+			frost.CorpoDaForma(Jandirus.Core.Forms.Catalogo.Def("frost6"));
+			string naForma = NaPose(frost, "attack", Facing.East);
+			bool formaVestida = frost.AnimacaoDaFormaDeTeste.StartsWith("attack", StringComparison.Ordinal);
+			frost.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Nenhum);
+			string deVolta = NaPose(frost, "attack", Facing.East);
+			Regua(formaVestida && !_cat.SocoDeFrente.Contains(folhaDePerfil) && Geracoes480.CorpoDe(folhaDePerfil, false) == null
 				  && base0 == "walk_south" && naForma == "walk_east" && deVolta == "walk_south",
-				  "(3c) QUEM DECIDE E O CORPO A VISTA: no Majin a armadura vai de frente, na Forma Pura (soco de lado) fica de lado, e volta",
+				  "(3c) QUEM DECIDE E O CORPO A VISTA: na base do Frost a armadura vai de frente, na forma que soca de lado fica de lado, e volta",
 				  $"medido base '{base0}', forma '{naForma}' (forma vestida {formaVestida}), sem a forma '{deVolta}'");
+		}
+		finally { frost.QueueFree(); }
+
+		// ...e a forma de folha NOVA por cima de um corpo antigo troca tambem a folha da peca: no Fat Boo a armadura e a antiga, na Forma Pura e a nova
+		CharacterVisual majin = Boneco(_bancada, "Majin", Jandirus.Core.Races.SagaDoMajin.PrimeiroCorpo, "Bald", rabo: false, scouter: false, ArmaduraDaFoto);
+		try
+		{
+			string Lida() => (Roupa(majin)?.SpriteFrames?.HasMeta("g480") == true ? "nova " : "antiga ") + NaPose(majin, "attack", Facing.East);
+			string gordo = Lida();
+			majin.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.MajinPuro);
+			string puro = Lida();
+			majin.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Nenhum);
+			string outraVez = Lida();
+			Regua(gordo == "antiga walk_east" && puro == "nova attack_east" && outraVez == "antiga walk_east",
+				  "(3c) A FOLHA DA ARMADURA TAMBEM SEGUE O CORPO A VISTA: antiga no Fat Boo, nova na Forma Pura, e volta",
+				  $"medido Fat Boo '{gordo}', Forma Pura '{puro}', de volta '{outraVez}'");
 		}
 		finally { majin.QueueFree(); }
 
 		// (3d) norte e sul nao mudam; (3e) cabelo sem soco (Raphtalia), rabo, olhos e o scouter nao mudam; (3f) as outras poses nao mudam
-		CharacterVisual sai = Boneco(_bancada, "Saiyan", CorpoMoreno, "Raphtalia", rabo: true, scouter: true, ArmaduraDaFoto);
+		CharacterVisual sai = Antigo(_bancada, ArmaduraDaFoto);
 		try
 		{
 			var norteSul = new List<string>();
@@ -373,31 +439,12 @@ public partial class RoboDoSocoDeLado : Node
 				}
 			Regua(norteSul.Count == 0, "(3d) NORTE E SUL NAO MUDAM (soco e tiro)", $"medido {norteSul.Count} diferenca(s) {string.Join("; ", norteSul)}");
 
-			var outrasCamadas = new List<string>();
-			string lidas = "";
-			foreach ((string fam, Facing lado) in PosesDeLado)
-			{
-				NaPose(sai, fam, lado);
-				string hoje = ForaDaRoupa(sai);
-				CharacterVisual.SocoEmprestaDePerfilDeTeste = true;
-				string antes;
-				try { sai.RestartState(fam); antes = ForaDaRoupa(sai); }
-				finally { CharacterVisual.SocoEmprestaDePerfilDeTeste = false; sai.RestartState(fam); }
-				if (hoje != antes) outrasCamadas.Add($"{fam}_{lado}: [{hoje}] x [{antes}]");
-				lidas = hoje;
-			}
-			// as tres que nao tem soco nem tiro desenhados -- as que o filtro `_roupa` da regra protege -- tem que estar entre as lidas
-			bool vestidas = lidas.Contains("Hair_Raphtalia:") && lidas.Contains("Tail:") && lidas.Contains("Scouter:");
-			Regua(outrasCamadas.Count == 0 && vestidas,
-				  "(3e) CORPO, CABELO SEM SOCO (Raphtalia), RABO, OLHOS E SCOUTER NAO MUDAM NO SOCO/TIRO DE LADO",
-				  $"medido {outrasCamadas.Count} diferenca(s) em 4 poses (Raphtalia, rabo e scouter vestidos: {vestidas}); "
-				  + $"{string.Join("; ", outrasCamadas.Take(3))} [{lidas}]");
+			AsOutrasCamadas();
 
 			var poses = new List<string>();
-			Protocol.Pose[] outras = [Protocol.Pose.Nocauteado, Protocol.Pose.Meditando, Protocol.Pose.Voando, Protocol.Pose.Treinando, Protocol.Pose.Normal];
 			void AsOutrasPoses(CharacterVisual vis, string quem)
 			{
-				foreach (Protocol.Pose pose in outras)
+				foreach (Protocol.Pose pose in OutrasPoses)
 					foreach (Facing lado in new[] { Facing.East, Facing.West })
 					{
 						vis.SetMotion(lado, false);
@@ -413,7 +460,7 @@ public partial class RoboDoSocoDeLado : Node
 			}
 			AsOutrasPoses(sai, "RedArmor");
 			// (2026-12-06, a rodada at1) ...e numa peca SEM VOO desenhado, a que chega ao degrau do pedido 286 fora do soco -- ver `CascoSemVoo`
-			CharacterVisual casco = Boneco(_bancada, "Saiyan", CorpoMoreno, "Bald", rabo: false, scouter: false, CascoSemVoo);
+			CharacterVisual casco = Antigo(_bancada, CascoSemVoo);
 			string vooDoCasco;
 			try
 			{
@@ -430,7 +477,7 @@ public partial class RoboDoSocoDeLado : Node
 		finally { sai.QueueFree(); }
 
 		// (3g) a peca emprestada fica CONGELADA no quadro 0 enquanto o corpo soca; (3h) acabado o soco, volta ao parado de lado
-		CharacterVisual giro = Boneco(_bancada, "Saiyan", CorpoMoreno, "Goku", rabo: true, scouter: false, ArmaduraDaFoto);
+		CharacterVisual giro = Antigo(_bancada, ArmaduraDaFoto);
 		try
 		{
 			giro.SetMotion(Facing.East, false);
@@ -455,8 +502,61 @@ public partial class RoboDoSocoDeLado : Node
 			Regua(giro.FlickAcabouDeTeste && paradoDepois == paradoAntes && paradoDepois == "walk_east",
 				  "(3h) ACABADO O SOCO A PECA VOLTA AO PARADO DE LADO",
 				  $"medido antes do soco '{paradoAntes}', depois '{paradoDepois}' (soco acabou {giro.FlickAcabouDeTeste})");
+
+			// (3i) (2026-12-23, o pedido 481) o jogo sorteia um de quatro golpes, e a folha antiga so tem o soco: os quatro caem nele
+			var golpes = new List<string>();
+			for (int g = 0; g < Tiro; g++)
+			{
+				Golpear(giro, g);
+				golpes.Add($"{giro.AnimacaoDeTeste}/{Roupa(giro)?.Animation}");
+			}
+			Regua(golpes.Count == 4 && golpes.All(g => g == "attack_east/walk_south"),
+				  "(3i) NO CORPO ANTIGO OS QUATRO GOLPES SAO O MESMO SOCO, com a armadura no parado de frente",
+				  $"medido corpo/armadura {string.Join(", ", golpes)}");
 		}
 		finally { giro.QueueFree(); }
+	}
+
+	/// <summary>
+	/// (3e) SO A ROUPA EMPRESTA O PARADO DE FRENTE. (2026-12-23, o pedido 481) O Frost nao tem cabelo: esta regua pede o primeiro corpo de raca com
+	/// cabelo que conserva a arte antiga e esta nas duas listas (hoje o `Demon4`).
+	/// </summary>
+	private void AsOutrasCamadas()
+	{
+		const string rotulo = "(3e) CORPO, CABELO SEM SOCO (Raphtalia), RABO, OLHOS E SCOUTER NAO MUDAM NO SOCO/TIRO DE LADO";
+		var comCabelo = _cat.Corpos.Where(r => VisualCatalog.TemCabelo(r.Key))
+			.SelectMany(r => r.Value.Masculino.Select((folha, i) => (Raca: r.Key, Corpo: i, Folha: folha)))
+			.Where(c => DeFrente(c.Folha)).ToList();
+		if (comCabelo.Count == 0)
+		{
+			Regua(false, rotulo, "nenhum corpo de raca com cabelo conserva a arte antiga e soca de frente");
+			return;
+		}
+		CharacterVisual gente = Boneco(_bancada, comCabelo[0].Raca, comCabelo[0].Corpo, "Raphtalia", rabo: true, scouter: true, ArmaduraDaFoto);
+		try
+		{
+			var outrasCamadas = new List<string>();
+			string lidas = "";
+			foreach ((string fam, Facing lado) in PosesDeLado)
+			{
+				NaPose(gente, fam, lado);
+				string hoje = ForaDaRoupa(gente);
+				CharacterVisual.SocoEmprestaDePerfilDeTeste = true;
+				string antes;
+				try { gente.RestartState(fam); antes = ForaDaRoupa(gente); }
+				finally { CharacterVisual.SocoEmprestaDePerfilDeTeste = false; gente.RestartState(fam); }
+				if (hoje != antes) outrasCamadas.Add($"{fam}_{lado}: [{hoje}] x [{antes}]");
+				lidas = hoje;
+			}
+			// as tres que nao tem soco nem tiro desenhados -- as que o filtro `_roupa` da regra protege -- tem que estar entre as lidas
+			bool vestidas = lidas.Contains("Hair_Raphtalia:") && lidas.Contains("Tail:") && lidas.Contains("Scouter:");
+			// ...e a armadura do mesmo boneco tem que ter ido de frente: sem isso a regra nem rodou neste corpo
+			string daArmadura = NaPose(gente, "attack", Facing.East);
+			Regua(outrasCamadas.Count == 0 && vestidas && daArmadura == "walk_south", rotulo,
+				  $"medido {outrasCamadas.Count} diferenca(s) em 4 poses (Raphtalia, rabo e scouter vestidos: {vestidas}; armadura '{daArmadura}'); "
+				  + $"{string.Join("; ", outrasCamadas.Take(3))} [{lidas}]");
+		}
+		finally { gente.QueueFree(); }
 	}
 
 	/// <summary>Toda camada do boneco que NAO e roupa (corpo, forma, rabo, cabelo, olhos, o que se usa), como `folha:animacao`.</summary>
@@ -468,6 +568,285 @@ public partial class RoboDoSocoDeLado : Node
 			if (n is AnimatedSprite2D s && !roupas.Contains(s))
 				fora.Add($"{Curto(s.SpriteFrames?.ResourcePath ?? "?")}:{s.Animation}:{s.Visible}");
 		return string.Join(" ", fora);
+	}
+
+	// =====================================================================
+	// (6) O CORPO NOVO: A PECA NA POSE DO CORPO, COBRINDO O QUE COBRIA PARADA (2026-12-23, o pedido 481)
+	// =====================================================================
+	/// <summary>Os quatro golpes na ordem do `RestartState(..., golpe)` -- soco, soco de esquerda, chute, chute de esquerda -- e o tiro por ultimo.</summary>
+	private static readonly string[] Golpes = ["attack", "lpunch", "kick", "lkick", "blast"];
+	private const int Tiro = 4, Parado = 5;
+	private static readonly Facing[] QuatroLados = [Facing.South, Facing.North, Facing.East, Facing.West];
+
+	/// <summary>As regioes do corpo no mapa `Generations/Membros`: o tronco (torso e abdomen) e as duas pernas.</summary>
+	private const int Tronco = 0, Pernas = 1;
+
+	/// <summary>Uma peca VESTE a regiao quando cobre 90% dela com o corpo parado, somadas as quatro direcoes.</summary>
+	private const double Veste = 0.90;
+
+	/// <summary>O manto aberto na frente: a perna que chuta sai dele, desenhada assim nas duas idades (-0,107 no chute).</summary>
+	private static readonly string[] Mantos = ["Clothes_HoodedCloak", "Clothes_HoodlessCloak", "DragonAkatsukiOutfit", "Clothes Guardian"];
+
+	/// <summary>
+	/// QUANTO A COBERTURA PODE CAIR DO PARADO PRO GOLPE, somadas as direcoes e os quadros dele. Medido fora do jogo (2026-12-23), a pior peca de cada
+	/// conta: no adulto, tronco -0,047 no golpe (`Armadura Bardock 3`) e -0,116 no tiro (as armaduras Saiyajin), pernas -0,022 e -0,010; no jovem,
+	/// tronco -0,105 (`Armor Bardock`) e -0,133, pernas -0,056 e -0,008. A folga e de 0,02 a 0,03.
+	/// </summary>
+	private static double Folga(bool jovem, int regiao, int golpe, string peca) => (regiao, golpe) switch
+	{
+		(Tronco, Tiro) => jovem ? 0.16 : 0.14,
+		(Tronco, _) => jovem ? 0.13 : 0.07,
+		(_, Tiro) => 0.04,
+		_ => Mantos.Contains(Curto(peca)) ? 0.13 : jovem ? 0.08 : 0.05,
+	};
+
+	/// <summary>Quantas pecas tem que vestir a regiao: medidas 75 no tronco e 49 nas pernas do adulto, 62 e 49 no jovem.</summary>
+	private static int Minimo(bool jovem, int regiao) => regiao == Pernas ? 46 : jovem ? 59 : 72;
+
+	private enum Defeito { Nenhum, PecaParada, OutraIdade }
+
+	/// <summary>O que uma peca fez no corpo novo: as olhadas em que ela nao estava na pose do corpo, e os pontos dele que cobriu.</summary>
+	private sealed class Medida481
+	{
+		public readonly List<string> Erradas = [];
+		public int Olhadas, Quadros;
+		/// <summary>[regiao, golpe], com o <see cref="Parado"/> na ultima coluna.</summary>
+		public readonly int[,] Cobertos = new int[2, 6], Pontos = new int[2, 6];
+		public double Cobre(int regiao, int golpe) => Pontos[regiao, golpe] == 0 ? 0 : (double)Cobertos[regiao, golpe] / Pontos[regiao, golpe];
+	}
+
+	/// <summary>O corpo da foto na folha nova, adulto ou jovem, com a peca.</summary>
+	private CharacterVisual Novo(bool jovem, string peca) =>
+		Vestido(_bancada, "Saiyan", new Appearance { Cabelo = "Bald", Corpo = CorpoMoreno, Jovem480 = jovem }, [peca]);
+
+	/// <summary>Um golpe pelo caminho do `World.AoGolpe`: `RestartState("attack")` com o golpe da vez. O ultimo e o tiro.</summary>
+	private static void Golpear(CharacterVisual vis, int golpe)
+	{
+		if (golpe == Tiro) vis.RestartState("blast");
+		else vis.RestartState("attack", 0, golpe);
+	}
+
+	/// <summary>O canto do quadro que a camada mostra AGORA, na folha dela. Toda folha nova de corpo e de roupa tem a mesma grade.</summary>
+	private static Vector2I? Canto(AnimatedSprite2D s) =>
+		s.SpriteFrames?.GetFrameTexture(s.Animation, s.Frame) is AtlasTexture t ? (Vector2I)t.Region.Position : null;
+
+	private const int LarguraDaFolha = 512;
+
+	/// <summary>A folha nova inteira em RGBA, lida uma vez: quadro a quadro, cada leitura traria 1 MB da placa. Nula = nao e a grade de 16 colunas.</summary>
+	private static byte[]? Folha(SpriteFrames f)
+	{
+		if ((f.GetFrameTexture("default_south", 0) as AtlasTexture)?.Atlas?.GetImage() is not { } img || img.GetWidth() != LarguraDaFolha) return null;
+		if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
+		return img.GetData();
+	}
+
+	/// <summary>
+	/// UMA PECA NO CORPO NOVO: parada, nos quatro golpes e no tiro, nas quatro direcoes. O relogio anda de 0,05 em 0,05 s ate o golpe acabar, e a cada
+	/// passo a peca tem que estar na animacao, no quadro e na celula do corpo; acabado o golpe, os dois voltam ao parado. Cada quadro soma uma vez na
+	/// conta da cobertura. Nula = o corpo ou a peca nao vestiu folha nova.
+	/// </summary>
+	private Medida481? Medir481(string peca, bool jovem, Defeito defeito = Defeito.Nenhum)
+	{
+		CharacterVisual vis = Novo(jovem, peca);
+		try
+		{
+			AnimatedSprite2D corpo = vis.CamadasDeTeste().First(c => c.Nome == "corpo").Sprite;
+			if (Roupa(vis) is not { } roupa) return null;
+			if (defeito == Defeito.OutraIdade) roupa.SpriteFrames = Geracoes480.Obter(peca, !jovem);
+			if (corpo.SpriteFrames?.HasMeta("g480") != true || roupa.SpriteFrames?.HasMeta("g480") != true) return null;
+			if (Folha(corpo.SpriteFrames) is not { } pxDoCorpo || Folha(roupa.SpriteFrames) is not { } pxDaPeca) return null;
+			byte[] membros = Geracoes480.Membros(jovem).Pontos;
+			var m = new Medida481();
+
+			void Olhar(string pose, int conta)
+			{
+				Vector2I? doCorpo = Canto(corpo), daPeca = Canto(roupa);
+				string noCorpo = corpo.Animation.ToString(), naPeca = roupa.Animation.ToString();
+				m.Olhadas++;
+				if (noCorpo != pose || naPeca != pose || !roupa.Visible || roupa.Frame != corpo.Frame || doCorpo == null || doCorpo != daPeca)
+					m.Erradas.Add($"{Curto(peca)} {pose}: corpo '{noCorpo}' quadro {corpo.Frame}, peca '{naPeca}' quadro {roupa.Frame}");
+				if (conta < 0 || doCorpo is not { } c || daPeca is not { } p) return;
+				if (conta != Parado) m.Quadros++;
+				for (int i = 0; i < 32 * 32; i++)
+				{
+					int ponto = (c.Y + i / 32) * LarguraDaFolha + c.X + i % 32;
+					if (pxDoCorpo[ponto * 4 + 3] == 0) continue;
+					int regiao = (membros[ponto * 3] / 40) switch { 1 or 2 => Tronco, 5 or 6 => Pernas, _ => -1 };
+					if (regiao < 0) continue;
+					m.Pontos[regiao, conta]++;
+					if (pxDaPeca[((p.Y + i / 32) * LarguraDaFolha + p.X + i % 32) * 4 + 3] != 0) m.Cobertos[regiao, conta]++;
+				}
+			}
+
+			foreach (Facing lado in QuatroLados)
+			{
+				string dir = MoveRules.FacingSuffix(lado);
+				vis.SetMotion(lado, false);
+				vis.SetPose(Protocol.Pose.Normal);
+				Olhar($"default_{dir}", Parado);
+				for (int g = 0; g < Golpes.Length; g++)
+				{
+					string pose = $"{Golpes[g]}_{dir}";
+					int visto = -1, quadros = 0;
+					Golpear(vis, g);
+					for (int passo = 0; passo < 100; passo++)
+					{
+						if (defeito == Defeito.PecaParada) { roupa.Animation = $"default_{dir}"; roupa.Frame = 0; }
+						bool outro = corpo.Frame != visto;
+						Olhar(pose, outro ? g : -1);
+						if (outro) quadros++;
+						visto = corpo.Frame;
+						if (g == Tiro) break;
+						vis._Process(0.05);
+						if (vis.FlickAcabouDeTeste) break;
+					}
+					int desenhados = Geracoes480.Poses[pose].Length;
+					if (quadros != desenhados) m.Erradas.Add($"{Curto(peca)} {pose}: passou por {quadros} de {desenhados} quadros");
+					if (g != Tiro) Olhar($"default_{dir}", -1);
+				}
+			}
+			return m;
+		}
+		// na hora, e nao no fim do quadro: a prateleira das folhas novas so solta a que nenhum boneco veste, e aqui passam mais de quatrocentas
+		finally { vis.Free(); }
+	}
+
+	/// <summary>A regua da cobertura: passa com o minimo de pecas vestindo a regiao e nenhuma perdendo mais que a folga num golpe.</summary>
+	private static (bool Passa, int Vestem, List<string> Caem, double Maior) Cobrem(Dictionary<string, Medida481> medidas, bool jovem, int regiao)
+	{
+		int vestem = 0;
+		double maior = 0;
+		var caem = new List<string>();
+		foreach ((string peca, Medida481 m) in medidas)
+		{
+			double parada = m.Cobre(regiao, Parado);
+			if (parada < Veste) continue;
+			vestem++;
+			string? queda = null;
+			for (int g = 0; g < Golpes.Length; g++)
+			{
+				double perde = parada - m.Cobre(regiao, g);
+				maior = Math.Max(maior, perde);
+				if (perde > Folga(jovem, regiao, g, peca)) queda ??= $"{Curto(peca)} {Golpes[g]} ({parada:0.00} -> {m.Cobre(regiao, g):0.00})";
+			}
+			if (queda != null) caem.Add(queda);
+		}
+		return (vestem >= Minimo(jovem, regiao) && caem.Count == 0, vestem, caem, maior);
+	}
+
+	private void OCorpoNovo()
+	{
+		var pecas = _cat.Roupas.Concat(_cat.Armaduras).Distinct().ToList();
+		int porPeca = QuatroLados.Sum(l => Golpes.Sum(g => Geracoes480.Poses[$"{g}_{MoveRules.FacingSuffix(l)}"].Length));
+		foreach (bool jovem in new[] { false, true })
+		{
+			string idade = jovem ? "JOVEM" : "ADULTO";
+			var medidas = new Dictionary<string, Medida481>(StringComparer.Ordinal);
+			var semFolha = new List<string>();
+			foreach (string peca in pecas)
+			{
+				if (Medir481(peca, jovem) is { } medida) medidas[peca] = medida;
+				else semFolha.Add(Curto(peca));
+			}
+			var erradas = medidas.Values.SelectMany(v => v.Erradas).ToList();
+			int quadros = medidas.Values.Sum(v => v.Quadros);
+			Regua(semFolha.Count == 0 && erradas.Count == 0 && pecas.Count > 0 && quadros == pecas.Count * porPeca,
+				  $"(6a) NO CORPO NOVO {idade} CADA PECA VESTE A POSE E O QUADRO DO CORPO, nos quatro golpes e no tiro, nas quatro direcoes",
+				  $"medido {erradas.Count} erro(s) em {medidas.Values.Sum(v => v.Olhadas)} olhadas, {quadros} quadros em {medidas.Count} de {pecas.Count} pecas "
+				  + $"({porPeca} por peca); sem folha nova: {string.Join(", ", semFolha.Take(6))}; erros: {string.Join("; ", erradas.Take(4))}");
+			foreach ((int regiao, string nome) in new[] { (Tronco, "(6b) O TRONCO"), (Pernas, "(6c) AS PERNAS") })
+			{
+				(bool passa, int vestem, List<string> caem, double maior) = Cobrem(medidas, jovem, regiao);
+				Regua(passa, $"{nome} DO CORPO NOVO {idade}: NO GOLPE E NO TIRO A PECA COBRE O QUE COBRIA PARADA",
+					  $"medido {vestem} pecas que vestem a regiao (minimo {Minimo(jovem, regiao)}), maior perda {maior:0.000}, "
+					  + $"{caem.Count} alem da folga: {string.Join("; ", caem.Take(4))}");
+			}
+			if (medidas.TryGetValue(ArmaduraDaFoto, out Medida481? foto))
+				Nota($"a RedArmor no tronco do {idade}: parada {foto.Cobre(Tronco, Parado):0.00}, "
+					 + string.Join(", ", Golpes.Select((nome, g) => $"{nome} {foto.Cobre(Tronco, g):0.00}")));
+			if (jovem) continue;
+
+			// os defeitos injetados, nas pecas que vestem o tronco ou as pernas
+			var vestidas = medidas.Where(v => v.Value.Cobre(Tronco, Parado) >= Veste || v.Value.Cobre(Pernas, Parado) >= Veste).Select(v => v.Key).ToList();
+			foreach (Defeito defeito in new[] { Defeito.PecaParada, Defeito.OutraIdade })
+			{
+				var ruins = new Dictionary<string, Medida481>(StringComparer.Ordinal);
+				foreach (string peca in vestidas)
+					if (Medir481(peca, jovem, defeito) is { } medida) ruins[peca] = medida;
+				int foraDaPose = ruins.Values.Count(v => v.Erradas.Count > 0);
+				var tronco = Cobrem(ruins, jovem, Tronco);
+				var pernas = Cobrem(ruins, jovem, Pernas);
+				string medido = $"medido {foraDaPose} de {ruins.Count} pecas fora da pose; tronco: {tronco.Vestem} vestem, {tronco.Caem.Count} caem; "
+								+ $"pernas: {pernas.Vestem} vestem, {pernas.Caem.Count} caem";
+				// medido fora do jogo: a peca parada derruba 68 de 75 no tronco e 48 de 49 nas pernas (as outras cobrem o boneco inteiro)
+				if (defeito == Defeito.PecaParada)
+					Regua(ruins.Count > 0 && ruins.Count == vestidas.Count && foraDaPose == ruins.Count && tronco.Caem.Count >= 60 && pernas.Caem.Count >= 44,
+						  "(defeito injetado: a peca fica parada enquanto o corpo bate) as reguas (6a), (6b) e (6c) REPROVAM", medido);
+				// a pose esta certa, e so a cobertura enxerga a folha trocada
+				else
+					Regua(ruins.Count > 0 && ruins.Count == vestidas.Count && foraDaPose == 0 && !tronco.Passa && !pernas.Passa,
+						  "(defeito injetado: a peca da outra idade) as reguas (6b) e (6c) REPROVAM, com a pose certa", medido);
+			}
+		}
+
+		// (6d) as outras poses, na armadura da foto e na `Turtle Shell`, que na arte antiga nao tinha voo
+		var fora = new List<string>();
+		string vooDoCasco = "";
+		foreach (string peca in new[] { ArmaduraDaFoto, CascoSemVoo })
+		{
+			CharacterVisual vis = Novo(false, peca);
+			try
+			{
+				foreach (Protocol.Pose pose in OutrasPoses)
+					foreach (Facing lado in QuatroLados)
+					{
+						vis.SetMotion(lado, false);
+						vis.SetPose(Protocol.Pose.Normal);
+						vis.SetPose(pose);
+						string noCorpo = vis.AnimacaoDeTeste, naPeca = Roupa(vis)?.Animation.ToString() ?? "";
+						if (noCorpo != naPeca || Roupa(vis) is not { Visible: true }) fora.Add($"{Curto(peca)} {pose}/{lado}: corpo '{noCorpo}', peca '{naPeca}'");
+						if (peca == CascoSemVoo && pose == Protocol.Pose.Voando && lado == Facing.East) vooDoCasco = naPeca;
+					}
+			}
+			finally { vis.QueueFree(); }
+		}
+		Regua(fora.Count == 0 && vooDoCasco == "flight_east", "(6d) NO CORPO NOVO, KO, MEDITAR, VOO, TREINO E PARADO TAMBEM SAO OS DO CORPO",
+			  $"medido {fora.Count} diferenca(s) {string.Join("; ", fora.Take(4))}; a `Turtle Shell` voando pro leste veste '{vooDoCasco}'");
+
+		// (6e) A FORMA DE FOLHA NOVA POR CIMA DE UM CORPO ANTIGO: quem aparece e o `GoldIcer`, e a pose tem que ser a dele. A base escondida so tem o
+		// passo, o soco e o tiro: se for ela que escolhe, o Frost dourado para no meio do passo e nao se mexe em tres dos quatro golpes
+		CharacterVisual ouro = Antigo(_bancada, ArmaduraDaFoto);
+		try
+		{
+			ouro.CorpoDaForma(Jandirus.Core.Forms.Catalogo.Def("frost7"));
+			AnimatedSprite2D? forma = ouro.CamadasDeTeste().FirstOrDefault(c => c.Nome == "corpodaforma").Sprite;
+			int total = QuatroLados.Length * (Golpes.Length + 1);
+			(int Certas, List<string> Erradas) Contar()
+			{
+				int certas = 0;
+				var erradas = new List<string>();
+				foreach (Facing lado in QuatroLados)
+					for (int g = 0; g <= Parado; g++)
+					{
+						string pose = $"{(g == Parado ? "default" : Golpes[g])}_{MoveRules.FacingSuffix(lado)}";
+						ouro.SetMotion(lado, false);
+						if (g == Parado) ouro.SetPose(Protocol.Pose.Normal);
+						else Golpear(ouro, g);
+						string naForma = forma?.Animation.ToString() ?? "(sem a forma)", naPeca = Roupa(ouro)?.Animation.ToString() ?? "(sem camada)";
+						if (naForma == pose && naPeca == pose) certas++;
+						else erradas.Add($"{pose}: forma '{naForma}', armadura '{naPeca}'");
+					}
+				return (certas, erradas);
+			}
+			var (certas, paradas) = Contar();
+			CharacterVisual.BaseEscondidaMandaDeTeste = true;
+			var (comDefeito, _) = Contar();
+			CharacterVisual.BaseEscondidaMandaDeTeste = false;
+			Regua(forma?.SpriteFrames?.HasMeta("g480") == true && certas == total && comDefeito < total,
+				  "(6e) O FROST DOURADO (folha nova sobre base antiga) TEM O PARADO, OS QUATRO GOLPES E O TIRO, com a armadura na mesma pose",
+				  $"medido {certas} de {total} poses certas; com a base escondida mandando, {comDefeito}; erradas: {string.Join("; ", paradas.Take(6))}");
+		}
+		finally { CharacterVisual.BaseEscondidaMandaDeTeste = false; ouro.QueueFree(); }
 	}
 
 	// =====================================================================
@@ -498,7 +877,8 @@ public partial class RoboDoSocoDeLado : Node
 			var naListaDeLado = new List<string>();
 			foreach (string p in folhas)
 			{
-				SpriteFrames? f = FolhasPresas.Carregar(p);
+				// (2026-12-23, o pedido 481) a folha que o jogo VESTE: a nova quando ha uma (a pelagem e os musculosos tambem), senao a antiga
+				SpriteFrames? f = Geracoes480.Obter(p, false) ?? FolhasPresas.Carregar(p);
 				if (f == null)
 				{
 					if (lista.Contains(p)) naListaDeLado.Add($"{Curto(p)} (nao carrega)");
@@ -516,6 +896,7 @@ public partial class RoboDoSocoDeLado : Node
 				  $"{rotulo} (`CorposDeFrente`) BATE COM O PIXEL DE TODA FOLHA QUE VIRA CORPO",
 				  $"medido {deFrente} de frente em {medidas} folhas com a pose de lado ({folhas.Count} folhas), {lista.Count} na lista; "
 				  + $"de frente e fora da lista: {string.Join(", ", foraDaLista.Take(6))}; na lista e de lado: {string.Join(", ", naListaDeLado.Take(6))}");
+			if (naListaDeLado.Count > 6) Nota($"na lista e de lado, as {naListaDeLado.Count}: {string.Join(", ", naListaDeLado)}");
 		}
 	}
 
@@ -622,18 +1003,15 @@ public partial class RoboDoSocoDeLado : Node
 		DirAccess.MakeDirRecursiveAbsolute(pasta);
 		int gravadas = 0;
 
-		// 01-04: o Saiyajin de cabelo e rabo com a RedArmor, ANTES (o botao) | DEPOIS
+		// 01-04: a RedArmor no soco e no tiro de lado, ANTES (o botao) | DEPOIS. (2026-12-23, o pedido 481) No corpo antigo; o Saiyajin da foto veste a
+		// folha nova e esta na prancha 06
 		int n = 0;
 		foreach ((string fam, Facing lado) in PosesDeLado)
 		{
 			n++;
 			var corpo = new Node2D { Name = "Corpo", Position = Centro };
 			palco.AddChild(corpo);
-			var vis = new CharacterVisual { Name = "Visual" };
-			corpo.AddChild(vis);
-			vis.SetProcess(false);
-			vis.Vestir(_cat, new Appearance { Cabelo = "Goku", Corpo = CorpoMoreno, Roupa = [new PecaDeRoupa(ArmaduraDaFoto)] }, "Saiyan", "Male");
-			vis.MostrarRabo(true);
+			CharacterVisual vis = Antigo(corpo, ArmaduraDaFoto);
 			NaPose(vis, fam, lado);
 			Image depois = await Foto(tela);
 			CharacterVisual.SocoEmprestaDePerfilDeTeste = true;
@@ -656,11 +1034,7 @@ public partial class RoboDoSocoDeLado : Node
 		{
 			var corpo = new Node2D { Name = "Corpo", Position = Centro };
 			palco.AddChild(corpo);
-			var vis = new CharacterVisual { Name = "Visual" };
-			corpo.AddChild(vis);
-			vis.SetProcess(false);
-			vis.Vestir(_cat, new Appearance { Cabelo = "Goku", Corpo = CorpoMoreno, Roupa = [new PecaDeRoupa(familia[i])] }, "Saiyan", "Male");
-			vis.MostrarRabo(true);
+			CharacterVisual vis = Antigo(corpo, familia[i]);
 			NaPose(vis, "attack", Facing.East);
 			Image depois = await Foto(tela);
 			CharacterVisual.SocoEmprestaDePerfilDeTeste = true;
@@ -677,7 +1051,35 @@ public partial class RoboDoSocoDeLado : Node
 		prancha.Resize(prancha.GetWidth() * Amplia, prancha.GetHeight() * Amplia, Image.Interpolation.Nearest);
 		if (Gravar(prancha, pasta, "05_prancha_familia_sem_soco_soco_leste_antes_e_depois.png")) gravadas++;
 
-		Regua(gravadas == 5, "(5) AS FOTOS PRO DONO", $"medido {gravadas} de 5 gravadas em {pasta}");
+		// 06: (2026-12-23, o pedido 481) o corpo novo com a RedArmor e com um gi: uma linha por direcao; parado, os quatro golpes e o tiro nas colunas
+		if (Gravar(await PranchaDoCorpoNovo(tela, palco), pasta, "06_prancha_corpo_novo_quatro_golpes_e_tiro.png")) gravadas++;
+
+		Regua(gravadas == 6, "(5) AS FOTOS PRO DONO", $"medido {gravadas} de 6 gravadas em {pasta}");
+	}
+
+	private async Task<Image> PranchaDoCorpoNovo(SubViewport tela, Node2D palco)
+	{
+		string[] pecas = [ArmaduraDaFoto, "res://Assets/Sprites/Clothes/Clothes_KaioSuit.tres"];
+		Image prancha = Image.CreateEmpty((Golpes.Length + 1) * Lado, pecas.Length * QuatroLados.Length * Lado, false, Image.Format.Rgba8);
+		for (int p = 0; p < pecas.Length; p++)
+		{
+			var corpo = new Node2D { Name = "Corpo", Position = Centro };
+			palco.AddChild(corpo);
+			CharacterVisual vis = Boneco(corpo, "Saiyan", CorpoMoreno, "Goku", rabo: true, scouter: false, pecas[p]);
+			for (int l = 0; l < QuatroLados.Length; l++)
+				for (int coluna = 0; coluna <= Golpes.Length; coluna++)
+				{
+					vis.SetMotion(QuatroLados[l], false);
+					if (coluna == 0) vis.SetPose(Protocol.Pose.Normal);
+					else Golpear(vis, coluna - 1);
+					// o golpe tem dois quadros, e o segundo e o do impacto
+					for (int i = 0; coluna > 0 && coluna <= Tiro && i < 100 && vis.QuadroDeTeste481 == 0; i++) vis._Process(0.05);
+					prancha.BlitRect(await Foto(tela), new Rect2I(0, 0, Lado, Lado), new Vector2I(coluna * Lado, (p * QuatroLados.Length + l) * Lado));
+				}
+			corpo.QueueFree();
+			await Quadros(2);
+		}
+		return prancha;
 	}
 
 	private async Task Quadros(int n)

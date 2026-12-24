@@ -175,9 +175,9 @@ public partial class GameServer
 
 		GD.Print($"[server] discipulado: {aluno.Name} agora e aluno de {mestre.Name} "
 				 + $"({ContarAlunos(mestre.Assinatura)}/{Discipulado.MaxAlunos})");
-		Avisar(mestre, $"{aluno.Name} aceita ser seu aluno "
+		Avisar(mestre, $"{NomeNoConvite(mestre, aluno)} aceita ser seu aluno "   // (2026-12-24, o pedido 484) os nomes da oferta
 					 + $"({ContarAlunos(mestre.Assinatura)}/{Discipulado.MaxAlunos}).");
-		Avisar(aluno, $"{mestre.Name} agora e seu mestre. Treinar contra ele rende de "
+		Avisar(aluno, $"{NomeNoConvite(aluno, mestre)} agora e seu mestre. Treinar contra ele rende de "
 					+ $"{Jandirus.Core.Stats.GainKnobs.MasterGainMin:0.#}x a {Jandirus.Core.Stats.GainKnobs.MasterGainCap:0.#}x mais "
 					+ "enquanto ele for mais forte que voce "
 					+ $"(e contra outro aluno dele, {Jandirus.Core.Stats.GainKnobs.ColegaDeMestreGain:0.#}x), "
@@ -341,10 +341,11 @@ public partial class GameServer
 
 		if (r != Discipulado.RecusaDeVinculo.Pode) { Avisar(mestre, PorQueNaoVincula(r, aluno)); return; }
 
-		aluno.PedidoDoMestre = new PedidoDeMestre(false, mestre.Assinatura, mestre.Name, "",
+		AnotarOsNomes(mestre, aluno);
+		aluno.PedidoDoMestre = new PedidoDeMestre(false, mestre.Assinatura, mestre.NomeVisto, "",
 			NowMs() + (long)(Discipulado.PrazoDoConviteSegundos * 1000));
-		Avisar(mestre, $"voce oferece a {aluno.Name} um lugar como seu aluno.");
-		Avisar(aluno, $"{mestre.Name} se oferece pra ser seu mestre. Aceite ou recuse na aba Learning "
+		Avisar(mestre, $"voce oferece a {aluno.NomeVisto} um lugar como seu aluno.");
+		Avisar(aluno, $"{mestre.NomeVisto} se oferece pra ser seu mestre. Aceite ou recuse na aba Learning "
 					+ $"(voce tem {Discipulado.PrazoDoConviteSegundos:0} s).");
 	}
 
@@ -352,18 +353,18 @@ public partial class GameServer
 	/// A MENSAGEM DIZ O QUE FALTA -- mesmo criterio do `PorQueNaoAprende` das disciplinas: "nao
 	/// pode" manda a pessoa procurar um requisito que ela nunca vai achar.
 	/// </summary>
-	private static string PorQueNaoVincula(Discipulado.RecusaDeVinculo r, ServerPlayer aluno) => r switch
+	private static string PorQueNaoVincula(Discipulado.RecusaDeVinculo r, ServerPlayer aluno, string? nome = null) => r switch
 	{
 		Discipulado.RecusaDeVinculo.SemAssinatura => "essa criatura nao tem identidade propria.",
 		Discipulado.RecusaDeVinculo.EleMesmo => "ninguem e aluno de si mesmo.",
-		Discipulado.RecusaDeVinculo.JaTemMestre => $"{aluno.Name} ja tem um mestre.",
+		Discipulado.RecusaDeVinculo.JaTemMestre => $"{nome ?? aluno.NomeVisto} ja tem um mestre.",
 		Discipulado.RecusaDeVinculo.Lotado =>
 			$"voce ja guia {Discipulado.MaxAlunos} alunos -- dispense um antes de tomar outro.",
 		Discipulado.RecusaDeVinculo.MestreFraco =>
-			$"voce precisa ser pelo menos {Discipulado.RazaoDeBp:0}x mais forte que {aluno.Name} "
+			$"voce precisa ser pelo menos {Discipulado.RazaoDeBp:0}x mais forte que {nome ?? aluno.NomeVisto} "
 			+ "pra ter o que ensinar.",
 		Discipulado.RecusaDeVinculo.Caido => "nao da, com alguem caido.",
-		Discipulado.RecusaDeVinculo.Longe => $"{aluno.Name} esta longe demais.",
+		Discipulado.RecusaDeVinculo.Longe => $"{nome ?? aluno.NomeVisto} esta longe demais.",
 		_ => "agora nao.",
 	};
 
@@ -394,7 +395,7 @@ public partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(aluno, $"voce recusa a oferta de {p.NomeDoMestre}.");
-			Avisar(mestre, $"{aluno.Name} recusou.");
+			Avisar(mestre, $"{NomeNoConvite(mestre, aluno)} recusou.");   // (2026-12-24, o pedido 484) o nome da oferta
 			return;
 		}
 
@@ -415,8 +416,9 @@ public partial class GameServer
 
 		if (r != Discipulado.RecusaDeVinculo.Pode)
 		{
-			Avisar(aluno, PorQueNaoVincula(r, aluno));
-			Avisar(mestre, $"o vinculo com {aluno.Name} nao se fechou: {PorQueNaoVincula(r, aluno)}");
+			string dele = NomeNoConvite(mestre, aluno), porque = PorQueNaoVincula(r, aluno, dele);   // (2026-12-24, o pedido 484) o nome da oferta
+			Avisar(aluno, porque);
+			Avisar(mestre, $"o vinculo com {dele} nao se fechou: {porque}");
 			return;
 		}
 
@@ -488,7 +490,8 @@ public partial class GameServer
 		// quem recusa e o "sim" dele (`DespertarAssistido`, o `mst_form_blocked` do DM).
 		ServerPlayer? aluno = PessoaNaFrente(mestre, soMeusAlunos: true);
 		if (aluno == null) { Avisar(mestre, "fique de frente para um aluno seu."); return; }
-		if (aluno.Ficha.KO || CaidoPelaMorte(aluno)) { Avisar(mestre, $"{aluno.Name} esta caido."); return; }
+		string dele = _nomeNoCartao ?? aluno.NomeVisto;   // (2026-12-24, o pedido 484) pelo cartao, o nome do cartao
+		if (aluno.Ficha.KO || CaidoPelaMorte(aluno)) { Avisar(mestre, $"{dele} esta caido."); return; }
 
 		FormaDef? alvo = idPedido.Length > 0 ? Catalogo.Def(idPedido) : null;
 		if (idPedido.Length > 0 && (alvo == null || !Discipulado.EhEnsinavel(alvo.Id)))
@@ -499,13 +502,13 @@ public partial class GameServer
 
 		if (alvo == null)
 		{
-			Avisar(mestre, $"nao ha nada que voce possa despertar em {aluno.Name} agora -- "
+			Avisar(mestre, $"nao ha nada que voce possa despertar em {dele} agora -- "
 						 + "ou ele nunca viu a forma, ou o caminho dele ainda nao chegou la.");
 			return;
 		}
 		if (!PodeSerEnsinada(mestre, aluno, alvo))
 		{
-			Avisar(mestre, $"{aluno.Name} nunca viu essa forma, e voce nao a possui pra mostrar.");
+			Avisar(mestre, $"{dele} nunca viu essa forma, e voce nao a possui pra mostrar.");
 			return;
 		}
 
@@ -514,17 +517,18 @@ public partial class GameServer
 		AnotarTentativaDeForma(mestre, aluno, alvo);   // a tentativa entra no diario do vinculo -- ver GameServer.Alunos.cs
 
 		bool porRaiva = Catalogo.RaivaExigida(alvo) != NivelDeRaiva.Nenhuma;
-		aluno.PedidoDoMestre = new PedidoDeMestre(true, mestre.Assinatura, mestre.Name, alvo.Id,
+		AnotarOsNomes(mestre, aluno, dele);
+		aluno.PedidoDoMestre = new PedidoDeMestre(true, mestre.Assinatura, mestre.NomeVisto, alvo.Id,
 			agora + (long)(Discipulado.PrazoDoConviteSegundos * 1000));
 
 		// PROVOCACAO OU ENSINAMENTO, conforme a forma nasca da raiva ou nao (`:510` do DM manda a
 		// frase como FALA, e aqui ela e o aviso dos dois lados).
 		Avisar(mestre, porRaiva
-			? $"voce provoca {aluno.Name}, procurando a ferida que acorda {Catalogo.NomeDe(alvo, false)}."
-			: $"voce guia {aluno.Name} pelo caminho de {Catalogo.NomeDe(alvo, false)}.");
+			? $"voce provoca {dele}, procurando a ferida que acorda {Catalogo.NomeDe(alvo, false)}."
+			: $"voce guia {dele} pelo caminho de {Catalogo.NomeDe(alvo, false)}.");
 		Avisar(aluno, porRaiva
-			? $"{mestre.Name} te provoca sem piedade. Aceite (aba Learning) e deixe a raiva subir."
-			: $"{mestre.Name} se oferece pra te guiar ate {Catalogo.NomeDe(alvo, false)}. "
+			? $"{mestre.NomeVisto} te provoca sem piedade. Aceite (aba Learning) e deixe a raiva subir."
+			: $"{mestre.NomeVisto} se oferece pra te guiar ate {Catalogo.NomeDe(alvo, false)}. "
 			+ "Aceite na aba Learning.");
 	}
 
@@ -565,16 +569,17 @@ public partial class GameServer
 	{
 		if (Catalogo.Def(idDaForma) is not { } d || !Discipulado.EhEnsinavel(d.Id)) return;
 
+		string nomeDele = NomeNoConvite(mestre, aluno), doMestre = NomeNoConvite(aluno, mestre);   // (2026-12-24, o pedido 484) os nomes da oferta
 		// 1. O VINCULO E A DISTANCIA, de novo. Ver `ResponderAoMestre`.
 		if (MestreDe(aluno.Assinatura) != mestre.Assinatura)
 		{
-			Avisar(aluno, $"{mestre.Name} nao e mais seu mestre."); return;
+			Avisar(aluno, $"{doMestre} nao e mais seu mestre."); return;
 		}
 		if (mestre.Zone.Hash != aluno.Zone.Hash
 			|| Vec2.Distance(mestre.Pos, aluno.Pos) > TilesDoDespertar * ZoneCollision.TileSize)
 		{
-			Avisar(aluno, $"{mestre.Name} esta longe demais pra te guiar.");
-			Avisar(mestre, $"{aluno.Name} se afastou.");
+			Avisar(aluno, $"{doMestre} esta longe demais pra te guiar.");
+			Avisar(mestre, $"{nomeDele} se afastou.");
 			return;
 		}
 		if (!PodeSerEnsinada(mestre, aluno, d)) { Avisar(aluno, "voce nao faz ideia do que ele quer de voce."); return; }
@@ -595,7 +600,7 @@ public partial class GameServer
 		if (EmCena(aluno) || aluno.Oozaru != FormaOozaru.Nao)
 		{
 			Avisar(aluno, "voce tenta, e nao vem -- o seu corpo ja esta preso noutra transformacao.");
-			Avisar(mestre, $"{aluno.Name} tenta, e nao vem -- ainda nao e a hora dele.");
+			Avisar(mestre, $"{nomeDele} tenta, e nao vem -- ainda nao e a hora dele.");
 			GD.Print($"[server] despertar assistido falhou: {mestre.Name} -> {aluno.Name} ({d.Id}, corpo ocupado"
 					 + $"{(EmCena(aluno) ? ", em cena" : "")}{(aluno.Oozaru != FormaOozaru.Nao ? ", em Oozaru" : "")})");
 			return;
@@ -613,7 +618,7 @@ public partial class GameServer
 		{
 			NivelDeRaiva pede = Catalogo.RaivaExigida(d);
 			AcenderJanelaDeRaiva(aluno, pede, NowMs() + (long)(SegundosDeRaiva * 1000));
-			Avisar(aluno, $"as palavras de {mestre.Name} acertam onde doi. Alguma coisa em voce SE PARTE.");
+			Avisar(aluno, $"as palavras de {doMestre} acertam onde doi. Alguma coisa em voce SE PARTE.");
 
 			// ============================ O PERFIL E UMA FOTO, E ELA ENVELHECEU ============================
 			// `PerfilDeFormas` e um record IMUTAVEL tirado do corpo -- e a raiva e um dos campos dele.
@@ -632,7 +637,7 @@ public partial class GameServer
 		if (r != RecusaForma.Pode)
 		{
 			Avisar(aluno, $"voce tenta, e nao vem. ({r})");
-			Avisar(mestre, $"{aluno.Name} tenta, e nao vem -- ainda nao e a hora dele.");
+			Avisar(mestre, $"{nomeDele} tenta, e nao vem -- ainda nao e a hora dele.");
 			GD.Print($"[server] despertar assistido falhou: {mestre.Name} -> {aluno.Name} ({d.Id}, {r})");
 			return;
 		}
@@ -648,7 +653,7 @@ public partial class GameServer
 		//    cinematica, clima, aviso na zona, cabelo nos outros clientes.
 		EntrarNaForma(aluno, d);
 		AnotarDespertarAssistido(mestre, aluno, d);   // o diario do vinculo guarda que foi COM o mestre -- ver GameServer.Alunos.cs
-		Avisar(mestre, $"{aluno.Name} DESPERTA {Catalogo.NomeDe(d, false)} na sua frente.");
+		Avisar(mestre, $"{nomeDele} DESPERTA {Catalogo.NomeDe(d, false)} na sua frente.");
 		GD.Print($"[server] despertar assistido: {mestre.Name} guiou {aluno.Name} ate {d.Id}");
 	}
 

@@ -35,9 +35,54 @@ public sealed partial class Fighter
         anosDesdeACriacao += anosVividos;
     }
 
+    /// <summary>
+    /// (2026-12-23, o pedido 482) O TAMANHO QUE JA MORA NOS `*Mod`: o ajuste da criacao (`CharacterDraft.PorteDoCorpo`) entra neles uma vez, no
+    /// nascimento, e vai pro save com eles. Medio em quem ninguem ajustou (o NPC). Quem copia os mods de um corpo pra outro copia este junto.
+    /// </summary>
+    public Races.Tamanho tamanhoNosMods;
+
+    /// <summary>
+    /// (2026-12-23, o pedido 482) O TAMANHO DE AGORA (`Races.Tamanhos.DeAgora`), escrito pelo servidor. Nulo = o dos mods. Diferente dele, a conta
+    /// tira um ajuste e poe o outro SEM TOCAR nos mods: sair da forma, ou crescer, devolve os numeros de antes, ponto por ponto.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Races.Tamanho? tamanhoDeAgora;
+
+    /// <summary>
+    /// O tamanho de uma ficha gravada antes do 482, lido nos proprios mods: a defesa fisica dividida pela velocidade da 0,5 no Small, 1 no Medium e
+    /// 1,86 no Large, e nenhuma skill que mexe nas duas chega perto dos cortes. So onde o save nao guarda a escolha (a copia do Neo Tuffle).
+    /// </summary>
+    public void ReconhecerOTamanho()
+    {
+        if (tamanhoNosMods != Races.Tamanho.Medio || !(speedMod > 0)) return;
+        tamanhoNosMods = (physdefMod / speedMod) switch { < 0.75 => Races.Tamanho.Pequeno, > 1.4 => Races.Tamanho.Grande, _ => Races.Tamanho.Medio };
+    }
+
+    private (double Speed, double KiOff, double PhysOff, double PhysDef, double KiDef, double KiRegen) ModsDoTamanho()
+    {
+        if (tamanhoDeAgora is not { } agora || agora == tamanhoNosMods) return (speedMod, kioffMod, physoffMod, physdefMod, kidefMod, kiregenMod);
+        var tira = Races.CharacterDraft.PorteDoCorpo(Races.Tamanhos.Porte(tamanhoNosMods));
+        var poe = Races.CharacterDraft.PorteDoCorpo(Races.Tamanhos.Porte(agora));
+        return (speedMod / tira.Speed * poe.Speed, kioffMod / tira.KiOff * poe.KiOff, physoffMod / tira.PhysOff * poe.PhysOff,
+                physdefMod / tira.PhysDef * poe.PhysDef,
+                // os `*Mod` nascem em 1: o -0,2 do Large vale como fator, e a skill que multiplica depois (o Tsujin) continua inteira
+                kidefMod / (tira.KiDef + tira.KiDefSoma) * (poe.KiDef + poe.KiDefSoma),
+                kiregenMod - tira.KiRegenSoma + poe.KiRegenSoma);
+    }
+
+    /// <summary>
+    /// O corpo que nasce com os `*Mod` de outro copiados (o reflexo, o Split Form, a outra metade do Majin, a simulacao) leva o tamanho que mora
+    /// neles. A regeneracao de Ki eles nao copiam: ela nasce em 1, com a parte do tamanho.
+    /// </summary>
+    public void NascerNoTamanho(Races.Tamanho tamanho)
+    {
+        tamanhoNosMods = tamanho;
+        kiregenMod = 1 + Races.CharacterDraft.PorteDoCorpo(Races.Tamanhos.Porte(tamanho)).KiRegenSoma;
+    }
+
     public void Statify()
     {
         if (BP == 0) return;
+        var mods = ModsDoTamanho();
 
         staminapercent = Math.Max(stamina, 1) / maxstamina;
 
@@ -67,7 +112,7 @@ public sealed partial class Fighter
         // --- velocidade -------------------------------------------------
         // `formaSpeed` entra AQUI e nao no `Tspeed` porque o `Tspeed` esta morto nesta linha: ele
         // multiplica `speedBuff`, que nasce em zero. Ver o cabecalho do canal em `Fighter.cs`.
-        Rspeed = (Math.Max(speed, 0.1) * Math.Max(speedMod, 0.1) + Math.Max(speedBuff * Tspeed, 0.1))
+        Rspeed = (Math.Max(speed, 0.1) * Math.Max(mods.Speed, 0.1) + Math.Max(speedBuff * Tspeed, 0.1))
                  * speedStyle * formaSpeed * racialSpeed * DmMath.Clamp(staminapercent * Ewillpower, 0.75, 1);
         Rspeed *= Atributos417;
         Espeed = StatCurves.StatCap(Rspeed);
@@ -92,19 +137,19 @@ public sealed partial class Fighter
 
         // Os `forma*` sao o canal da FORMA ATIVA (ver `Fighter.cs`): entram como fator do R inteiro,
         // no mesmo posto do `*Style`, e ficam de fora do `powerlevel()` de proposito.
-        Rphysoff = (Math.Max(physoff, 0.1) * Math.Max(physoffMod, 0.1) + Math.Max(physoffBuff + Tphysoff, 0.1))
+        Rphysoff = (Math.Max(physoff, 0.1) * Math.Max(mods.PhysOff, 0.1) + Math.Max(physoffBuff + Tphysoff, 0.1))
                    * physoffStyle * formaPhysoff * racialPhysoff * fadiga * Math.Max(0.01, phys_remove);
         // A ARMADURA DE TECH soma aqui, junto do `physdefBuff` -- que e onde o `Equip()` do DM a poe
         // (`usr.physdefBuff+=armorincrease`, `Armor.dm:29`). Ela nao e escrita NO `physdefBuff` porque o quanto ela
         // rende cai com o poder (regra do dono): ver `Items.ArmaduraDeTech.Bonus`.
-        Rphysdef = (Math.Max(physdef, 0.1) * Math.Max(physdefMod, 0.1)
+        Rphysdef = (Math.Max(physdef, 0.1) * Math.Max(mods.PhysDef, 0.1)
                     + Math.Max(physdefBuff + Tphysdef + Items.ArmaduraDeTech.Bonus(this), 0.1))
                    * physdefStyle * formaPhysdef * racialPhysdef * fadiga;
         Rtechnique = (Math.Max(technique, 0.1) * Math.Max(techniqueMod, 0.1) + Math.Max(techniqueBuff + Ttechnique, 0.1))
                    * techniqueStyle * formaTecnica * racialTecnica;
-        Rkioff = (Math.Max(kioff, 0.1) * Math.Max(kioffMod, 0.1) + Math.Max(kioffBuff + Tkioff, 0.1))
+        Rkioff = (Math.Max(kioff, 0.1) * Math.Max(mods.KiOff, 0.1) + Math.Max(kioffBuff + Tkioff, 0.1))
                    * kioffStyle * formaKioff * racialKioff * fadiga;
-        Rkidef = (Math.Max(kidef, 0.1) * Math.Max(kidefMod, 0.1) + Math.Max(kidefBuff + Tkidef, 0.1))
+        Rkidef = (Math.Max(kidef, 0.1) * Math.Max(mods.KiDef, 0.1) + Math.Max(kidefBuff + Tkidef, 0.1))
                    * kidefStyle * formaKidef * racialKidef * fadiga;
         Rkiskill = (Math.Max(kiskill, 0.1) * Math.Max(kiskillMod, 0.1) + Math.Max(kiskillBuff + Tkiskill, 0.1))
                    * kiskillStyle * racialKiskill;
@@ -194,7 +239,7 @@ public sealed partial class Fighter
 
         // Regeneracao de Ki: sempre passa por Ki Skill e pela MAIOR entre tecnica e esoterico. SEM O POTENCIAL (2026-10-22): no DM o
         // `hdnptlmod` entrava aqui direto e de novo pelo `MaxKi` (`master.dm:184`). DIVERGENCIA DECLARADA.
-        KIregen = Ki417 * kiregenMod * basekiregen * kiregenStyle * trueKiMod * Tkiregen
+        KIregen = Ki417 * mods.KiRegen * basekiregen * kiregenStyle * trueKiMod * Tkiregen
                   * Ekiskill * Math.Max(Emagiskill, Etechnique)
                   * (MaxKi / 100) * (statstamina * 5) * concealeddeBuff
                   * DmMath.Log(10, Math.Max(kigatheringskill, 10)) / 900;
@@ -216,15 +261,16 @@ public sealed partial class Fighter
     {
         Statify();
         double fadiga = DmMath.Clamp(statstamina * Ewillpower, 0.6, 1);
-        physoff = CruPara(physoffR, physoffMod, Math.Max(physoffBuff + Tphysoff, 0.1),
+        var mods = ModsDoTamanho();
+        physoff = CruPara(physoffR, mods.PhysOff, Math.Max(physoffBuff + Tphysoff, 0.1),
                           physoffStyle * formaPhysoff * racialPhysoff * fadiga * Math.Max(0.01, phys_remove));
-        physdef = CruPara(physdefR, physdefMod, Math.Max(physdefBuff + Tphysdef + Items.ArmaduraDeTech.Bonus(this), 0.1),
+        physdef = CruPara(physdefR, mods.PhysDef, Math.Max(physdefBuff + Tphysdef + Items.ArmaduraDeTech.Bonus(this), 0.1),
                           physdefStyle * formaPhysdef * racialPhysdef * fadiga);
         technique = CruPara(techniqueR, techniqueMod, Math.Max(techniqueBuff + Ttechnique, 0.1), techniqueStyle * formaTecnica * racialTecnica);
-        kioff = CruPara(kioffR, kioffMod, Math.Max(kioffBuff + Tkioff, 0.1), kioffStyle * formaKioff * racialKioff * fadiga);
-        kidef = CruPara(kidefR, kidefMod, Math.Max(kidefBuff + Tkidef, 0.1), kidefStyle * formaKidef * racialKidef * fadiga);
+        kioff = CruPara(kioffR, mods.KiOff, Math.Max(kioffBuff + Tkioff, 0.1), kioffStyle * formaKioff * racialKioff * fadiga);
+        kidef = CruPara(kidefR, mods.KiDef, Math.Max(kidefBuff + Tkidef, 0.1), kidefStyle * formaKidef * racialKidef * fadiga);
         kiskill = CruPara(kiskillR, kiskillMod, Math.Max(kiskillBuff + Tkiskill, 0.1), kiskillStyle * racialKiskill);
-        speed = CruPara(speedR, speedMod, Math.Max(speedBuff * Tspeed, 0.1),
+        speed = CruPara(speedR, mods.Speed, Math.Max(speedBuff * Tspeed, 0.1),
                         speedStyle * formaSpeed * racialSpeed * DmMath.Clamp(staminapercent * Ewillpower, 0.75, 1));
         magiskill = CruPara(magiR, magiMod, Math.Max(magiBuff + Tmagi, 0.1), Tmagimon * magiStyle);
         Statify();

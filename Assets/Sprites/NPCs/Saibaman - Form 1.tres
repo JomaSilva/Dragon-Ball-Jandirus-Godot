@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=116 format=3]
+[gd_resource type="SpriteFrames" load_steps=117 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/NPCs/Saibaman - Form 1.png" id="1_atlas"]
 
@@ -457,6 +457,10 @@ region = Rect2(64, 320, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_113"]
 atlas = ExtResource("1_atlas")
 region = Rect2(96, 320, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_114"]
+atlas = ExtResource("1_atlas")
+region = Rect2(128, 320, 32, 32)
 
 [resource]
 animations = [{
@@ -960,5 +964,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"run",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_114")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

@@ -49,42 +49,45 @@ public partial class GameServer
 			kaioh.Papel = new PapelDeNpc(mk, 3);
 			kaioh.Conta = "";
 		}
-		bool Divinos(List<Protocol.PresencaState> l, bool presentes) =>
-			presentes
-				? Acha(l, emForma) != null && Acha(l, dourado) != null && Acha(l, anjo) != null && (kaioh == null || Acha(l, kaioh) != null)
-				: Acha(l, emForma) == null && Acha(l, dourado) == null && Acha(l, anjo) == null && (kaioh == null || Acha(l, kaioh) == null);
+		bool Divinos(IEnumerable<int> ids, bool presentes)
+		{
+			var lidos = ids.ToHashSet();
+			return lidos.Contains(emForma.Id) == presentes && lidos.Contains(dourado.Id) == presentes
+				&& lidos.Contains(anjo.Id) == presentes && (kaioh == null || lidos.Contains(kaioh.Id) == presentes);
+		}
 
 		try
 		{
 			// ---------------------------------------------------------------- a. o teto
-			(bool scan, List<Protocol.PresencaState> l) = SentidosDe(eu);
+			var l = LeiturasSn(eu);
 			AfirmarSn("preparo: o Abaixo expressa ate 100 milhoes e o Acima passa disso; o Kaioh NPC existe no catalogo",
 					  abaixo.Ficha.expressedBP <= Scouter.TetoDeLeitura && acima.Ficha.expressedBP > Scouter.TetoDeLeitura && kaioh != null,
 					  $"{abaixo.Ficha.expressedBP:N0} / {acima.Ficha.expressedBP:N0}; kaioh {kaioh != null}");
 			AfirmarSn("**O SCAN LE EXATO ATE 100 MILHOES**: o Abaixo vem com o BP inteiro",
-					  scan && Acha(l, abaixo) is { } pa && pa.Bp == Math.Round(abaixo.Ficha.expressedBP, MidpointRounding.AwayFromZero), Nomes(l));
-			AfirmarSn("**...E ACIMA DISSO O SCOUTER MARCA ???** (*\"acima disso o scouter marca com ???\"*): o Acima aparece, com o BP NaN -- a aba "
-					  + "Scan escreve ???", Acha(l, acima) is { } pc && double.IsNaN(pc.Bp), Nomes(l));
+					  Acha(l, abaixo) is { } pa && pa.Bp == Math.Round(abaixo.Ficha.expressedBP, MidpointRounding.AwayFromZero), Nomes(l));
+			AfirmarSn("**...E ACIMA DISSO O SCOUTER MARCA ???** (*\"acima disso o scouter marca com ???\"*): o Acima aparece, com o BP NaN -- o "
+					  + "visor escreve ???", Acha(l, acima) is { } pc && double.IsNaN(pc.Bp), Nomes(l));
 			Scouter.SemTetoDeTeste = true;
-			List<Protocol.PresencaState> semTeto;
-			try { semTeto = SentidosDe(eu).Lista; }
+			List<Protocol.LeituraScouter> semTeto;
+			try { semTeto = LeiturasSn(eu); }
 			finally { Scouter.SemTetoDeTeste = false; }
 			AfirmarSn("   CONTRA-EXEMPLO (o scouter sem teto, o de antes): o Acima vem com o numero -- a regua de cima reprovaria",
 					  Acha(semTeto, acima) is { } ps && !double.IsNaN(ps.Bp), Nomes(semTeto));
 
 			// ---------------------------------------------------------------- b. o ki divino fora do Scan
 			AfirmarSn("**O KI DIVINO NAO APARECE NO SCAN** (*\"scouter NUNCA consegue detectar ou sentir ki divino\"*): nem quem esta em SSG, nem o "
-					  + "Golden Apple, nem o Anjo de cargo, nem o Supremo Kaioh NPC", Divinos(l, presentes: false), Nomes(l));
+					  + "Golden Apple, nem o Anjo de cargo, nem o Supremo Kaioh NPC", Divinos(l.Select(x => x.Corpo), presentes: false), Nomes(l));
 			Jandirus.Core.Forms.DespertarDivino.Despertar(eu.Ficha);
-			List<Protocol.PresencaState> deDeus = SentidosDe(eu).Lista;
-			AfirmarSn("...nem no aparelho de quem TEM ki divino (*\"o usuario n influencia no q o scouter sente\"*)", Divinos(deDeus, presentes: false),
+			List<Protocol.LeituraScouter> deDeus = LeiturasSn(eu);
+			AfirmarSn("...nem no aparelho de quem TEM ki divino (*\"o usuario n influencia no q o scouter sente\"*)",
+					  Divinos(deDeus.Select(x => x.Corpo), presentes: false),
 					  Nomes(deDeus));
 			KiDivinoAparecerDeTeste = true;
-			List<Protocol.PresencaState> comDivino;
-			try { comDivino = SentidosDe(eu).Lista; }
+			List<Protocol.LeituraScouter> comDivino;
+			try { comDivino = LeiturasSn(eu); }
 			finally { KiDivinoAparecerDeTeste = false; }
 			AfirmarSn("   CONTRA-EXEMPLO (o ki divino visivel, o de antes): os quatro aparecem no Scan -- a regua de cima reprovaria",
-					  Divinos(comDivino, presentes: true), Nomes(comDivino));
+					  Divinos(comDivino.Select(x => x.Corpo), presentes: true), Nomes(comDivino));
 
 			// ---------------------------------------------------------------- c. a ficha de quem tem o scouter
 			SheetState fEu = FichaVisivel(eu);
@@ -111,16 +114,17 @@ public partial class GameServer
 			ServerPlayer mortal = StCorpo("Mortal", Em(c, 0, 3), 20_000, sense: true);
 			ServerPlayer divino = StCorpo("Divino", Em(c, 0, 4), 20_000, sense: true);
 			Jandirus.Core.Forms.DespertarDivino.Despertar(divino.Ficha);
-			List<Protocol.PresencaState> lm = SentidosDe(mortal).Lista;
+			List<Protocol.PresencaState> lm = SentidosDe(mortal);
 			AfirmarSn("**O SENSE DE UM MORTAL NAO SENTE O KI DIVINO** (*\"somente pessoas q tb tem ki divino podem dar sense em outras pessoas com "
-					  + "ki divino\"*): o Abaixo aparece, os quatro divinos nao", Acha(lm, abaixo) != null && Divinos(lm, presentes: false), Nomes(lm));
-			List<Protocol.PresencaState> ld = SentidosDe(divino).Lista;
-			AfirmarSn("**...e o de quem TEM ki divino (despertado) sente os quatro**", Divinos(ld, presentes: true), Nomes(ld));
+					  + "ki divino\"*): o Abaixo aparece, os quatro divinos nao",
+					  Acha(lm, abaixo) != null && Divinos(lm.Select(x => x.Corpo), presentes: false), Nomes(lm));
+			List<Protocol.PresencaState> ld = SentidosDe(divino);
+			AfirmarSn("**...e o de quem TEM ki divino (despertado) sente os quatro**", Divinos(ld.Select(x => x.Corpo), presentes: true), Nomes(ld));
 			KiDivinoAparecerDeTeste = true;
 			List<Protocol.PresencaState> lmAntes;
-			try { lmAntes = SentidosDe(mortal).Lista; }
+			try { lmAntes = SentidosDe(mortal); }
 			finally { KiDivinoAparecerDeTeste = false; }
-			AfirmarSn("   CONTRA-EXEMPLO (o de antes): o mortal sente os divinos -- a regua de cima reprovaria", Divinos(lmAntes, presentes: true),
+			AfirmarSn("   CONTRA-EXEMPLO (o de antes): o mortal sente os divinos -- a regua de cima reprovaria", Divinos(lmAntes.Select(x => x.Corpo), presentes: true),
 					  Nomes(lmAntes));
 			AfirmarSn("a TELEPATIA e o Observe procuram a mesma energia (`AchoAEnergia`): o mortal nao acha o Dourado, o divino acha, e o Abaixo e "
 					  + "achado pelos dois", !AchoAEnergia(mortal, dourado) && AchoAEnergia(divino, dourado) && AchoAEnergia(mortal, abaixo)
@@ -146,7 +150,7 @@ public partial class GameServer
 			AfirmarSn("preparo: o Desperto despertou e esta na forma base, sem ki divino EM USO (o scouter o le); o Mortal nao tem ki divino, o "
 					  + "Divino tem", Jandirus.Core.Forms.DespertarDivino.JaDespertou(desperto.Ficha) && desperto.Forma.NaBase
 										 && !KiDivinoEscondido(desperto) && !SenteKiDivino(mortal) && SenteKiDivino(divino), "");
-			List<Protocol.PresencaState> lmf = SentidosDe(mortal).Lista, ldf = SentidosDe(divino).Lista;
+			List<Protocol.PresencaState> lmf = SentidosDe(mortal), ldf = SentidosDe(divino);
 			AfirmarSn("SNA1. **O SENSE DE UM MORTAL NAO SENTE QUEM SO DESPERTOU** (dono, 2026-10-23: *\"quem tem god ki despertado (...) n deve ter o "
 					  + "ki sentido por ki sense\"*): o Desperto, na forma base, nao aparece pro Mortal -- e o Abaixo, sim",
 					  Acha(lmf, desperto) == null && Acha(lmf, abaixo) != null, Nomes(lmf));
@@ -158,14 +162,14 @@ public partial class GameServer
 			bool itDivinoF = ListaDeAssinaturasG11(divino).Any(x => x.Quem == desperto);
 			AfirmarSn("SNA3. o INSTANT TRANSMISSION tambem (`TravaNaEnergia`): o Desperto some da lista do Mortal e fica na do Divino",
 					  !itMortalF && itDivinoF, $"mortal {itMortalF}; divino {itDivinoF}");
-			List<Protocol.PresencaState> scanF = SentidosDe(eu).Lista;
+			List<Protocol.LeituraScouter> scanF = LeiturasSn(eu);
 			AfirmarSn("**O SCOUTER NAO MUDA** (o pedido e do \"ki sense\"): o Desperto na forma base continua no Scan, com o numero",
 					  Acha(scanF, desperto) is { } pdf && !double.IsNaN(pdf.Bp), Nomes(scanF));
 			DespertoAparecerNoSenseDeTeste = true;
 			bool senteNoDefeito, achaNoDefeito, itNoDefeito;
 			try
 			{
-				senteNoDefeito = Acha(SentidosDe(mortal).Lista, desperto) != null;
+				senteNoDefeito = Acha(SentidosDe(mortal), desperto) != null;
 				achaNoDefeito = AchoAEnergia(mortal, desperto);
 				itNoDefeito = ListaDeAssinaturasG11(mortal).Any(x => x.Quem == desperto);
 			}
@@ -187,7 +191,7 @@ public partial class GameServer
 			finally { AndroideAparecerDeTeste = false; }
 			AfirmarSn("o ANDROIDE desperto continua fora: o Divino nao o sente, nao o acha pela telepatia e nao trava nele pelo Instant Transmission "
 					  + "(com o defeito do androide ele volta a lista do teleporte -- a regua reprovaria)",
-					  Acha(SentidosDe(divino).Lista, androide) == null && !AchoAEnergia(divino, androide) && !itAndroide && itAndroideNoDefeito,
+					  Acha(SentidosDe(divino), androide) == null && !AchoAEnergia(divino, androide) && !itAndroide && itAndroideNoDefeito,
 					  $"IT {itAndroide}; com o defeito {itAndroideNoDefeito}");
 		}
 		finally

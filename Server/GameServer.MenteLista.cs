@@ -29,7 +29,8 @@ namespace Jandirus.Server;
 public sealed partial class GameServer
 {
 	/// <summary>Uma linha da lista: a categoria, o id do pedido, o nome, e a foto quando o servidor a manda.</summary>
-	internal readonly record struct OponenteDaMente(MenteOponentes.Tipo Tipo, string Id, string Nome, string Raca, string Genero, Appearance? Foto);
+	internal readonly record struct OponenteDaMente(MenteOponentes.Tipo Tipo, string Id, string Nome, string Raca, string Genero, Appearance? Foto, bool Jovem = false,
+		Jandirus.Core.Races.Tamanho Tamanho = default, bool Grisalho = false);
 
 	/// <summary>A ESCUTA DA BANCADA: cada lista que sairia (quem, abrir, as linhas). Nula em jogo.</summary>
 	internal static List<(int Quem, bool Abrir, List<OponenteDaMente> Linhas)>? EscutaDaListaDaMente;
@@ -72,12 +73,15 @@ public sealed partial class GameServer
 	/// A foto de um molde: um corpo dele sorteado com semente FIXA (o mesmo molde no mesmo planeta da sempre a mesma cara na lista). O
 	/// `planeta` da a raca de quem nao a declara (o cidadao); o chefe passa vazio.
 	/// </summary>
-	private (string Raca, string Genero, Appearance Foto) FotoDoMolde(MoldeDeNpc molde, string planeta)
+	private (string Raca, string Genero, Appearance Foto) FotoDoMolde(MoldeDeNpc molde, string planeta, int etapa = 0)
 	{
 		if (_racas == null) return ("", "", new Appearance());   // sem catalogo de racas (nunca em jogo): sem foto de verdade
 		ulong semente = SorteioDeNpc.SementeDe(SeedDoUniverso, planeta.Length > 0 ? MenteOponentes.ChaveDeHabitante(molde.Id, planeta) : molde.Id, 0);
 		FichaSorteada s = SorteioDeNpc.Sortear(molde, semente, _racas, _skills, planeta, MediaDoServidor());
-		return (s.Raca, s.Genero, AparenciaDeNpc(molde, s.Raca, s.Genero, semente));
+		Appearance foto = AparenciaDeNpc(molde, s.Raca, s.Genero, semente);
+		// (2026-12-23, o pedido 482) o chefe no corpo em que a lembranca dele nasce (`ChamarChefe`): o Fat Boo, o Cell, o Freeza da etapa mais baixa ja vista
+		if (molde.EhChefe) VestirODegrau(foto, molde.Estagios[Math.Clamp(etapa, 0, molde.Estagios.Length - 1)]);
+		return (s.Raca, s.Genero, foto);
 	}
 
 	/// <summary>Este habitante lembrado ainda se monta: o molde existe, e habitante, e tem raca naquele planeta. A chave velha de um molde
@@ -109,7 +113,9 @@ public sealed partial class GameServer
 		foreach (Conhecido c in pl.Social.EmOrdem())
 			// com a cara de quando eu o vi (`Conhecido.AparenciaVista`, a mesma que veste a lembranca dele); ficha de antes da lista vai sem
 			// ela, e o cliente usa a memoria dele (`VistosDeGente`)
-			l.Add(new(MenteOponentes.Tipo.Jogador, c.Assinatura, c.Nome, c.Raca, c.Genero, c.AparenciaVista));
+			l.Add(new(MenteOponentes.Tipo.Jogador, c.Assinatura, c.Nome, c.Raca, c.Genero, c.AparenciaVista,
+				c.IdadeVista is { } anos && Jandirus.Core.Races.Envelhecimento.CorpoJovem(c.Raca, anos), c.TamanhoVisto,
+				Jandirus.Core.Races.Envelhecimento.PassouDoAuge(c.Raca, c.Idade)));
 		if (_moldes != null)
 		{
 			var chefes = new List<MoldeDeNpc>();
@@ -118,7 +124,8 @@ public sealed partial class GameServer
 			chefes.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
 			foreach (MoldeDeNpc m in chefes)
 			{
-				(string raca, string genero, Appearance foto) = FotoDoMolde(m, "");
+				int etapa = pl.EtapasDeChefe.TryGetValue(m.Id, out HashSet<int>? vistas) && vistas is { Count: > 0 } ? vistas.Min() : 0;
+				(string raca, string genero, Appearance foto) = FotoDoMolde(m, "", etapa);
 				l.Add(new(MenteOponentes.Tipo.Chefe, m.Id, RotuloDoChefeNaMente(m, chefes), raca, genero, foto));
 			}
 		}
@@ -144,7 +151,10 @@ public sealed partial class GameServer
 			w.Put(Curto(o.Nome, 90));
 			w.Put(Curto(o.Raca, 30));
 			w.Put(Curto(o.Genero, 14));
-			w.Put(o.Foto != null);
+			// (2026-12-22, o pedido 481) 2 = a foto e de um corpo jovem; 3 = o Freeza de saga, na folha nova
+			// (2026-12-23, o pedido 482) e o tamanho dele nos bits de sempre; o bit 4 e o cabelo branco, como no `PacoteDeAparencia`
+			w.Put((byte)((o.Foto == null ? 0 : o.Foto.Freeza480 ? 3 : o.Jovem ? 2 : 1) | (int)o.Tamanho << Protocol.BitDoTamanhoNoLook
+				| (o.Grisalho ? 16 : 0)));
 			if (o.Foto != null) w.PutAppearance(o.Foto);
 		}
 		peer.Send(w, Protocol.ChannelReliable, LiteNetLib.DeliveryMethod.ReliableOrdered);
@@ -165,7 +175,8 @@ public sealed partial class GameServer
 		if (!NaMente(pl)) { Avisar(pl, "isso so acontece dentro da sua mente."); return; }
 		if (DimensaoMental.Anfitriao(pl.Zone) != pl.Id) { Avisar(pl, "esta mente nao e a sua -- aqui quem chama as lembrancas e o dono dela."); return; }
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o != pl && EhPessoa(o)) { Avisar(pl, $"{o.Name} esta na sua mente -- as lembrancas nao se erguem com visita."); return; }
+			if (o != pl && EhPessoa(o) && !HospedeEscondido(o))   // (2026-12-24, o pedido 483) o hospede do Neo Tuffle nao e visita
+			{ Avisar(pl, $"{o.NomeVisto} esta na sua mente -- as lembrancas nao se erguem com visita."); return; }
 		if (LutandoNaMente(pl)) { Avisar(pl, "a luta de agora ainda nao acabou -- uma lembranca por vez."); return; }
 		DesfazerOOponente(pl, "");   // o corpo caido de antes, se ficou
 

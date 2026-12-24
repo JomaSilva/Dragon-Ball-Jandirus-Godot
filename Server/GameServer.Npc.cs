@@ -500,7 +500,7 @@ public partial class GameServer
 			// (v0.3.0) O CABELO CRAVADO NO MOLDE vence o sorteio (o Rei e o Principe de Vegeta: "Vegeta") -- se o catalogo o tem.
 			ap.Cabelo = molde.Cabelo.Length > 0 && _visual.Cabelos.Any(c => c.Nome == molde.Cabelo)
 				? molde.Cabelo
-				: _visual.Cabelos[SorteioDeNpc.Sorteador(semente, "cabelo").Next(_visual.Cabelos.Count)].Nome;
+				: _visual.Cabelos[SorteioDeNpc.Sorteador(semente, "cabelo").Next(_visual.CortesDoSorteio)].Nome;
 		// (2026-10-24) E A COR CRAVADA NO MOLDE (`MoldeDeNpc.CorDoCabelo`) -- o 17 preto e a 18 loira do `npc_apply_hair` do DM.
 		if (molde.CorDoCabelo is { } corDoCabelo) ap.CorCabelo = corDoCabelo;
 
@@ -565,7 +565,8 @@ public partial class GameServer
 		// da folha de alien, e o cabelo (a cor comum, a segunda ou uma exotica) num dos penteados do povo -- tudo da raca, e ANTES do
 		// `Sanear`, que confere o cabelo contra o catalogo. O corpo ja e a folha unica da raca (`VisualCatalog.CorposDe`).
 		if (Jandirus.Core.Races.RacaProcedural.EhProcedural(raca))
-			Jandirus.Core.Races.RacaProcedural.Vestir(ap, raca, genero, semente, [.. _visual.Cabelos.Select(c => c.Nome)]);
+			Jandirus.Core.Races.RacaProcedural.Vestir(ap, raca, genero, semente,
+				[.. _visual.Cabelos.Take(_visual.CortesDoSorteio).Select(c => c.Nome)]);
 
 		string queixa = _visual.Sanear(ap, raca, genero);
 		if (queixa.Length > 0)
@@ -600,6 +601,10 @@ public partial class GameServer
 		// (2026-11-13, o pedido 232) E O PUI PUI, O DABURA E O BABIDI, pelo mesmo caminho -- ver `Npc.CapangasDoBabidi`.
 		if (CapangasDoBabidi.IndiceReservado(molde.Corpo) is int doBabidi) ap.Corpo = doBabidi;
 
+		// (2026-12-23, o pedido 482) E O CELL JR, pelo mesmo caminho -- o dono: *"n tem forma crianca somente os cell jr"*. So o torneio do Cell lhe dava o
+		// corpo dele, depois de nascer: o da mente e o retrato da lista saiam com o corpo do bio imperfeito.
+		if (molde.Id == TorneioDoCell.MoldeDoCellJr) ap.Corpo = TorneioDoCell.CorpoDoCellJr;
+
 		// (2026-11-05, o pedido 230h) E A PELE CRAVADA (o Jeice vermelho), DEPOIS do saneamento -- que a zera fora das racas de cor livre. Ver
 		// `MoldeDeNpc.CorDaPele` e `VisualCatalog.PeleEmMatiz`.
 		if (molde.CorDaPele is { } pele) ap.CorPele = pele;
@@ -612,6 +617,11 @@ public partial class GameServer
 		// cliente. A funcao ja existia (`CorDoTiro.DeSemente`, com o sal proprio pra nao andar junto da aura) --
 		// faltava esta linha.
 		if (!NpcSemCorDeKiDeTeste) ap.CorKi = Jandirus.Core.Appearance.CorDoTiro.DeSemente(semente);
+		// (2026-12-20, o pedido 471) Depois da escolha e da limpeza das pecas. A cor acompanha o NPC desde o primeiro envio.
+		RoupaDeNpc.Colorir471(molde, ap.Roupa, semente);
+		// (2026-12-23, o pedido 481) O Freeza e o King Cold da saga usam a folha do Generations, e a marca mora na aparencia: o cadaver, a foto da
+		// lista da mente e o retrato da chegada a recebem junto. Antes o corpo mudava de desenho ao cair.
+		ap.Freeza480 = molde.Id is "freeza_namek" or "freeza_vegeta" or "mecha_freeza" or "king_cold" && !FreezaSemMarcaDeTeste;
 		return ap;
 	}
 
@@ -660,4 +670,15 @@ public partial class GameServer
 		}
 		return pl.Papel?.AscendePorDecisao ?? true;
 	}
+
+#if DEBUG
+	// (2026-12-20, o pedido 471) O ensaio isolado roda sem iniciar o servidor e sem carregar contas.
+	internal Appearance VisualDeTeste471(VisualCatalog cat, MoldeDeNpc molde, string raca, string genero, ulong semente)
+	{
+		var anterior = _visual;
+		_visual = cat;
+		try { return AparenciaDeNpc(molde, raca, genero, semente); }
+		finally { _visual = anterior; }
+	}
+#endif
 }

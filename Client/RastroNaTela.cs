@@ -13,7 +13,7 @@ namespace Jandirus.Client;
 ///     planetas nao ha "pra que lado").
 ///
 /// DE ONDE SAI O LADO, do mais fino pro mais grosso: a posicao do corpo no meu snapshot (so de quem a lista trouxe com nome e e o
-/// unico com aquele nome -- `World.PosicaoDoUnicoComONome`); a celula exata que o SCOUTER manda; e o rumo de oito pontos da lista (o
+/// unico com aquele nome -- `World.PosicaoDoUnicoComONome`); a celula exata, quando disponivel; e o rumo de oito pontos da lista (o
 /// `get_dir` do DM: ele sempre aponta pra um lado que encurta a distancia, entao segui-lo chega).
 ///
 /// SEM SHADER, como o disco do radar (`RadarNaTela`): `_Draw` com poligono e linha, o material padrao do canvas.
@@ -50,7 +50,7 @@ public partial class RastroNaTela : Control
 	internal string TextoDeTeste => _selo.Visible ? _texto.Text : "";
 	internal bool SetaNaTelaDeTeste { get; private set; }
 	internal Vector2 DirecaoDaSetaDeTeste { get; private set; }
-	/// <summary>De onde saiu o lado da ultima seta: "corpo" (o snapshot), "celula" (o scouter) ou "rumo" (os oito pontos).</summary>
+	/// <summary>De onde saiu o lado da ultima seta: "corpo" (o snapshot), "celula" (a posicao) ou "rumo" (os oito pontos).</summary>
 	internal string FonteDaSetaDeTeste { get; private set; } = "";
 
 	public override void _Ready()
@@ -135,11 +135,10 @@ public partial class RastroNaTela : Control
 	public override void _Process(double delta)
 	{
 		if (!RastroDoSense.Ativo) return;
-		// SEM SENSE NEM SCOUTER A LISTA PARA DE CHEGAR, e a ultima ficaria na memoria apontando pra onde a pessoa ESTAVA. O rastro
-		// para junto, dizendo por que.
-		if (GameClient.Instance is { } cli && !cli.Atributos.Tem(Protocol.Poder.Sense) && !cli.Atributos.Tem(Protocol.Poder.Scouter))
+		// (2026-12-20, o pedido 476) Sem a skill, a lista que alimentava o rastro deixa de chegar mesmo com o visor ligado.
+		if (GameClient.Instance is { } cli && !cli.Atributos.Tem(Protocol.Poder.Sense))
 		{
-			Chat.Sistema("sem o Sense (nem scouter) o rastro se perdeu.");
+			Chat.Sistema("Você perdeu o rastro porque não tem mais Sense.");
 			RastroDoSense.Parar();
 			return;
 		}
@@ -166,7 +165,7 @@ public partial class RastroNaTela : Control
 		}
 		else if (p.X >= 0 && p.Y >= 0)
 		{
-			// O SCOUTER MANDA A CELULA: o centro dela, no mundo
+			// O centro da celula, no mundo
 			var celula = new Vector2((p.X + 0.5f) * ZoneCollision.TileSize, (p.Y + 0.5f) * ZoneCollision.TileSize);
 			lado = tela * celula - centro;
 			pxAteEle = lado.Length();

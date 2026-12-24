@@ -159,6 +159,9 @@ public sealed class EstadoDaMorte
 	/// <summary>O id de rede de quem causou -- PISTA, nao identidade. Ver `GameServer.Destruicao`.</summary>
 	public int IdDoAlgoz;
 
+	/// <summary>(2026-12-24, o pedido 484) Com que nome ele o fez: o jornal sai minutos depois, e ate la ele pode ter saido do corpo que tomou.</summary>
+	public string NomeDoAlgoz = "";
+
 	/// <summary>Quem/o que causou, pro log e pro anuncio ("saga freeza_vegeta", "Planet Destroy de X").</summary>
 	public string Motivo = "";
 

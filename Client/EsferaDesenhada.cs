@@ -45,8 +45,8 @@ public partial class EsferaDesenhada : Node2D
 
 	/// <summary>
 	/// ============================ O SIMBOLO VIRA CAMINHO **AQUI**, E SO AQUI ============================
-	/// As quatro folhas ja existem no repo e foram conferidas na Fase 0:
-	///   * `Misc/Dragonballs.tres` -- oito animacoes, "1".."7" e "inactive", 32x32 (o set da Terra);
+	/// (2026-12-21, o pedido 479) As esferas usam recortes de EsferasGenerations.png. A mochila usa os mesmos quadros.
+	///   * `Misc/Dragonballs.tres` -- oito animacoes, "1".."7" e "inactive", 28x28 (o set da Terra);
 	///   * `Misc/dragonball.tres` -- as mesmas oito (o set de Namek, `dragonball.dmi` no DM);
 	///   * Dragon.tres para o Shenron, Saga429/porunga.tres para o Porunga;
 	///   * `Misc/DragonStatue.tres` -- a estatua, 32x32.
@@ -130,7 +130,13 @@ public partial class EsferaDesenhada : Node2D
 		// sete esferas no mesmo tile sao um sprite so -- e quem reuniu as sete nao ve as sete.
 		// ================================================================================================
 		float dx, dy;
-		float escala = Tipo == Protocol.CoisaDeEsfera.Dragao ? EscalaDoDragao(Folha) : 1f;
+		// (2026-12-21, o pedido 479) Mesma arte de 28 px, metade do tamanho na Terra e nas Black Star.
+		float escala = Tipo switch
+		{
+			Protocol.CoisaDeEsfera.Dragao => EscalaDoDragao(Folha),
+			Protocol.CoisaDeEsfera.Esfera when Folha != "namek" => 0.5f,
+			_ => 1f
+		};
 		float largura = tam.X * escala, altura = tam.Y * escala;
 		if (Tipo == Protocol.CoisaDeEsfera.Dragao)
 		{
@@ -142,8 +148,9 @@ public partial class EsferaDesenhada : Node2D
 			(float lx, float ly) = Tipo == Protocol.CoisaDeEsfera.Esfera
 				? Esferas.LequeDe(Numero)
 				: (0f, 0f);
-			dx = lx;
-			dy = -tam.Y + ly;
+			// A escala muda o canto do recorte, nunca o centro da celula nem o leque das sete.
+			dx = lx + (ZoneCollision.TileSize - largura) / 2f;
+			dy = ly - (ZoneCollision.TileSize + altura) / 2f;
 		}
 
 		_sprite = new AnimatedSprite2D

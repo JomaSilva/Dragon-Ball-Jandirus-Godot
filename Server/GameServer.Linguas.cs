@@ -109,12 +109,13 @@ public sealed partial class GameServer
 			l => Linguas.Maestria(aluno.Ficha, l) < 1 && !aluno.Ficha.LinguasEnsinadas.Contains(l));
 		if (lingua == null)
 		{
-			Avisar(mestre, $"{aluno.Name} já sabe a sua língua, ou já foi ensinado nela.");
+			Avisar(mestre, $"{aluno.NomeVisto} já sabe a sua língua, ou já foi ensinado nela.");
 			return;
 		}
 		_licaoDeLingua[aluno.Id] = (mestre.Id, lingua, NowMs() + MsDaOfertaDeLingua);
-		Avisar(mestre, $"você se oferece pra ensinar a língua {Linguas.NomeDe(lingua)} a {aluno.Name}.");
-		Avisar(aluno, $"{mestre.Name} se oferece pra te ensinar a língua {Linguas.NomeDe(lingua)}: +10% na hora e você passa a aprendê-la "
+		AnotarOsNomes(mestre, aluno);
+		Avisar(mestre, $"você se oferece pra ensinar a língua {Linguas.NomeDe(lingua)} a {aluno.NomeVisto}.");
+		Avisar(aluno, $"{mestre.NomeVisto} se oferece pra te ensinar a língua {Linguas.NomeDe(lingua)}: +10% na hora e você passa a aprendê-la "
 					  + "2x mais rápido, pra sempre. Use \"Aceitar a língua ensinada\" (aba Other) em 60 s.");
 	}
 
@@ -130,7 +131,8 @@ public sealed partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(aluno, $"você decide não aprender a língua {Linguas.NomeDe(oferta.Lingua)} agora.");
-			if (mestre != null) Avisar(mestre, $"{aluno.Name} não quis aprender a língua {Linguas.NomeDe(oferta.Lingua)}.");
+			// (2026-12-24, o pedido 484) o nome da oferta
+			if (mestre != null) Avisar(mestre, $"{NomeNoConvite(mestre, aluno)} não quis aprender a língua {Linguas.NomeDe(oferta.Lingua)}.");
 			return;
 		}
 		if (mestre == null || mestre.Zone.Hash != aluno.Zone.Hash
@@ -144,9 +146,9 @@ public sealed partial class GameServer
 			Avisar(aluno, $"você já sabe a língua {Linguas.NomeDe(oferta.Lingua)}, ou já foi ensinado nela.");
 			return;
 		}
-		Avisar(aluno, $"{mestre.Name} te ensina a língua {Linguas.NomeDe(oferta.Lingua)}: agora você a entende "
+		Avisar(aluno, $"{mestre.NomeVisto} te ensina a língua {Linguas.NomeDe(oferta.Lingua)}: agora você a entende "
 					  + $"{Linguas.Maestria(aluno.Ficha, oferta.Lingua) * 100:0.#}%, e a aprende 2x mais rápido.");
-		Avisar(mestre, $"você ensinou a língua {Linguas.NomeDe(oferta.Lingua)} a {aluno.Name}.");
+		Avisar(mestre, $"você ensinou a língua {Linguas.NomeDe(oferta.Lingua)} a {aluno.NomeVisto}.");
 		MandarLinguas(aluno);
 	}
 

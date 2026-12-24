@@ -131,7 +131,7 @@ public partial class GameServer
 
 		if (AlvoDoPedido(pl, arg, lista) is not { } alvo) return;
 		// (2026-10-29, o pedido 158) QUEM LIGOU O BLOQUEIO DE TELEPORTE nao recebe ninguem -- ver `BloqueiaTeleporte`
-		if (BloqueiaTeleporte(alvo)) { Avisar(pl, FraseDoBloqueio(alvo)); return; }
+		if (BloqueiaTeleporte(alvo)) { Avisar(pl, FraseDoBloqueio(pl, alvo)); return; }
 		if (alvo.Zone.Hash != pl.Zone.Hash && ZonaFechadaAoTeleporte(alvo.Zone))
 		{
 			Avisar(pl, "a assinatura que voce seguia entrou num lugar onde nao se chega assim.");
@@ -149,7 +149,7 @@ public partial class GameServer
 		{
 			Alvo = alvo.Id, QuandoMs = NowMs() + espera, Ancora = pl.Pos, Kireq = kireq,
 		};
-		string frase = $"{pl.Name} toca a própria testa e se concentra.";
+		string frase = $"{pl.NomeVisto} toca a própria testa e se concentra.";
 		Avisar(pl, frase);
 		AvisarPertoG3(pl, RaioDaVista, frase, excetoCentro: true);
 		GD.Print($"[G11] {pl.Name} se concentra em {alvo.Name} ({espera} ms, nivel {nivel}, teleskill {f.teleskill:0.#}, maestria {f.MaestriaDaTransmissao:0.#}%)");
@@ -287,7 +287,9 @@ public partial class GameServer
 	/// <summary>DEFEITO INJETADO (`--teleporteteste`): o selo nao barra ninguem -- o jogo de antes. Falso em jogo, sempre.</summary>
 	internal static bool BloqueioIgnoradoDeTeste;
 
-	private static string FraseDoBloqueio(ServerPlayer alvo) => $"a energia de {alvo.Name} está selada: não dá pra se teleportar até lá.";
+	/// <summary>(2026-12-24, o pedido 484) Com o nome por que a lista do teleporte o mostrou a quem pede: o desconhecido la e so a assinatura.</summary>
+	private static string FraseDoBloqueio(ServerPlayer eu, ServerPlayer alvo) =>
+		$"a energia de {RotuloDaTransmissao(eu, alvo).Rotulo} está selada: não dá pra se teleportar até lá.";
 
 	private void ChegarPelaTransmissaoG11(ServerPlayer pl, TransmissaoG11 t)
 	{
@@ -306,7 +308,7 @@ public partial class GameServer
 	{
 		if (!_players.TryGetValue(t.Alvo, out alvo) || alvo.ECadaver || EhCadaver(alvo)) return "a assinatura que voce seguia se apagou.";
 		// (2026-10-29, o pedido 158) ...e quem o ligou no meio da concentracao de alguem tambem nao
-		if (BloqueiaTeleporte(alvo)) return FraseDoBloqueio(alvo);
+		if (BloqueiaTeleporte(alvo)) return FraseDoBloqueio(pl, alvo);
 		if (PorQueNaoSaiDaqui(pl) is { Length: > 0 } preso) return preso;
 		if (alvo.Zone.Hash != pl.Zone.Hash && ZonaFechadaAoTeleporte(alvo.Zone))
 			return "a assinatura que voce seguia entrou num lugar onde nao se chega assim.";
@@ -342,7 +344,7 @@ public partial class GameServer
 		List<ServerPlayer> caronas = [.. colhidas.Where(c => _players.ContainsKey(c.Id) && !c.ECadaver && !EhCadaver(c)
 			&& !c.Ficha.dead && PorQueNaoSaiDaqui(c).Length == 0)];
 
-		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} desaparece num clarao!", excetoCentro: true);
+		AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} desaparece num clarao!", excetoCentro: true);
 
 		Vec2 ponto = PontoAoLadoG11(alvo);
 		Saltar(pl, alvo.Zone, ponto, caronas, "te leva junto no Teletransporte.");
@@ -355,7 +357,7 @@ public partial class GameServer
 		}
 
 		Avisar(pl, "voce localiza a assinatura e aparece num instante!");
-		Avisar(alvo, $"{pl.Name} aparece num instante ao seu lado!");
+		Avisar(alvo, $"{pl.NomeVisto} aparece num instante ao seu lado!");
 		SubirAMaestriaDaTransmissao(pl);   // (2026-10-23) a viagem que CHEGA ensina -- ver GameServer.MaestriaDaTransmissao.cs
 		GD.Print($"[G11] {pl.Name} se teletransportou ate {alvo.Name} (teleskill {f.teleskill:0.#}, maestria {f.MaestriaDaTransmissao:0.#}%, +{caronas.Count} carona)");
 		return caronas;

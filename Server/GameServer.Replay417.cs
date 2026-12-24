@@ -199,6 +199,6 @@ public partial class GameServer
 		}
 		_replays417.Add(p.Zone.Hash, novo);
 		if (outros.Count == 0) ProximoChefe417(p, novo);
-		else Avisar(outros[0], $"{p.Name} convidou você para repetir {elo.Nome}. Abra o painel Mundo para aceitar em um minuto.");
+		else Avisar(outros[0], $"{p.NomeVisto} convidou você para repetir {elo.Nome}. Abra o painel Mundo para aceitar em um minuto.");
 	}
 }

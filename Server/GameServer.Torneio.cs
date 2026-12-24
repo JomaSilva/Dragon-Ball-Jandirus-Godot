@@ -589,11 +589,11 @@ public sealed partial class GameServer
 			return;
 		}
 		if (t.Inscritos.Count >= _torneioCfg.Vagas) { Avisar(pl, $"as {_torneioCfg.Vagas} vagas do torneio ja foram preenchidas!"); return; }
-		t.Inscritos[chave] = pl.Name;
+		t.Inscritos[chave] = pl.NomeVisto;
 		t.Convites.Remove(chave);
 		MandarAvisoDoTorneio(pl, 2, t.Tipo, 0, "");
 		Avisar(pl, "Inscricao confirmada! Voce sera levado a arena quando o torneio comecar.");
-		AnunciarTorneio(t, $"{pl.Name} se inscreveu! ({t.Inscritos.Count}/{_torneioCfg.Vagas})");
+		AnunciarTorneio(t, $"{pl.NomeVisto} se inscreveu! ({t.Inscritos.Count}/{_torneioCfg.Vagas})");
 	}
 
 	/// <summary>
@@ -611,7 +611,7 @@ public sealed partial class GameServer
 			return;
 		}
 		string chave = pl.Assinatura;
-		if (t.Inscritos.Remove(chave)) AnunciarTorneio(t, $"{pl.Name} desistiu da inscricao. ({t.Inscritos.Count}/{_torneioCfg.Vagas})");
+		if (t.Inscritos.Remove(chave, out string? inscrito)) AnunciarTorneio(t, $"{inscrito} desistiu da inscricao. ({t.Inscritos.Count}/{_torneioCfg.Vagas})");
 		t.Convites.Remove(chave);
 		t.Recusaram.Add(chave);
 		MandarAvisoDoTorneio(pl, 2, t.Tipo, 0, "");
@@ -632,7 +632,7 @@ public sealed partial class GameServer
 		if (chave.Length == 0 || t.Chave.Quem(chave) == null) { Avisar(pl, "voce nao esta neste torneio."); return; }
 		if (t.Sairam.Contains(chave)) { Avisar(pl, "voce ja saiu deste torneio."); return; }
 		bool naDisputa = !t.Chave.Eliminado(chave);
-		TirarDoTorneio(t, chave, naDisputa ? $"{pl.Name} saiu do torneio: a vez dele e W.O." : null);
+		TirarDoTorneio(t, chave, naDisputa ? $"{t.Chave.NomeDe(chave)} saiu do torneio: a vez dele e W.O." : null);
 		Soltar(t, pl);
 		Avisar(pl, naDisputa ? "voce saiu do torneio: esta livre, e a sua vez conta como W.O." : "voce saiu do torneio: esta livre.");
 	}
@@ -739,8 +739,12 @@ public sealed partial class GameServer
 		double media = Math.Max(validos.Average(p => Finito(p.Ficha.expressedBP)), _torneioCfg.NpcBpPiso);
 		t.AlguemVoa = validos.Any(PodeVoar);
 
+		// (2026-12-24, o pedido 484) QUEM SE INSCREVEU E VAI DE CARONA numa fusao sai do bolso pra cadeira, e ela se desfaz ("um dos dois foi levado").
+		// Desfeita ANTES da chave, cada um entra com o nome do corpo com que luta: os dois entravam com o da fusao, "Gogeta VS Gogeta".
+		foreach (ServerPlayer p in validos)
+			if (p.NomeDaCarona.Length > 0 && FusaoDe(p.Id) is { } f) Separar(f, "um dos dois foi levado");
 		var competidores = new List<Competidor>();
-		foreach (ServerPlayer p in validos) competidores.Add(new Competidor { Chave = p.Assinatura, Nome = p.Name, Npc = false });
+		foreach (ServerPlayer p in validos) competidores.Add(new Competidor { Chave = p.Assinatura, Nome = p.NomeVisto, Npc = false });
 		while (competidores.Count < _torneioCfg.Vagas)
 		{
 			ServerPlayer? npc = NascerLutador(t, media);
@@ -1172,7 +1176,8 @@ public sealed partial class GameServer
 		if (ArenaAbertaDeTeste) return;
 		List<ServerPlayer>? fora = null;
 		foreach (ServerPlayer p in ZoneList(t.Zona.Hash))
-			if (p.Id != _lutadorDaVezA && p.Id != _lutadorDaVezB && EhJogador(p) && !EhCadaver(p) && !t.Presos.Contains(p.Id) && t.Arena.ContemEm(p.Pos))
+			if (p.Id != _lutadorDaVezA && p.Id != _lutadorDaVezB && EhJogador(p) && !EhCadaver(p) && !t.Presos.Contains(p.Id) && t.Arena.ContemEm(p.Pos)
+				&& !HospedeEscondido(p))   // (2026-12-24, o pedido 483) o hospede anda com o Neo Tuffle que luta
 				(fora ??= []).Add(p);
 		if (fora == null) return;
 		foreach (ServerPlayer p in fora)
@@ -1348,8 +1353,10 @@ public sealed partial class GameServer
 		if (b.Ficha.KO) { TerminarLuta(t, t.ChaveA, "nocaute"); return; }
 
 		// RING-OUT: fora do retangulo SEM voar = derrota na hora (`!A.flight && !in_arena(A)`).
-		if (t.Arena.PisouFora(a.Pos, a.Voando)) { DizerAosPresentes(t, $"{a.Name} pisou fora da arena! RING-OUT!"); TerminarLuta(t, t.ChaveB, "ring-out"); return; }
-		if (t.Arena.PisouFora(b.Pos, b.Voando)) { DizerAosPresentes(t, $"{b.Name} pisou fora da arena! RING-OUT!"); TerminarLuta(t, t.ChaveA, "ring-out"); return; }
+		// (2026-12-24, o pedido 484) com o nome da chave, que e o da frase do fim da luta
+		void RingOut(string quem, string vence) { DizerAosPresentes(t, $"{t.Chave.NomeDe(quem)} pisou fora da arena! RING-OUT!"); TerminarLuta(t, vence, "ring-out"); }
+		if (t.Arena.PisouFora(a.Pos, a.Voando)) { RingOut(t.ChaveA, t.ChaveB); return; }
+		if (t.Arena.PisouFora(b.Pos, b.Voando)) { RingOut(t.ChaveB, t.ChaveA); return; }
 
 		if (t.LutaSegundos >= _torneioCfg.LutaSegundosMax)
 		{
@@ -1438,7 +1445,7 @@ public sealed partial class GameServer
 			AnunciarTorneio(t, $"{k.NomeDe(chave)} ({titulo}) leva {premio:N0} zeni!");
 			ServerPlayer? p = CorpoDaAssinatura(chave);
 			if (p == null) continue;   // NPC, ou jogador que sumiu: o `if (M.client)` do `award`
-			if (lugar == 1) CampeaoClassico412(p, t.Rotulo);
+			if (lugar == 1) CampeaoClassico412(p, t.Rotulo, k.NomeDe(chave));
 			p.Ficha.Zeni += premio;
 			Avisar(p, $"Voce recebeu {premio:N0} zeni de premio do torneio!");
 			if (lugar == 1 && t.Tipo == TipoDeTorneio.Alem && _torneioCfg.CampeaoDoAlemRevive && p.Ficha.dead)
@@ -1464,7 +1471,8 @@ public sealed partial class GameServer
 			if (_players.TryGetValue(id, out ServerPlayer? npc)) { Desengajar(npc); RemoverNpc(npc); }
 		foreach (ServerPlayer p in Jogadores.ToList())
 			if (t.Convites.ContainsKey(p.Assinatura)) MandarAvisoDoTorneio(p, 2, t.Tipo, 0, "");
-		GD.Print($"[server] torneio: {t.Rotulo} encerrado ({t.LutasDisputadas} luta(s); campeao '{t.Chave.NomeDe(t.Chave.Campeao)}')");
+		GD.Print($"[server] torneio: {t.Rotulo} encerrado ({t.LutasDisputadas} luta(s); campeao "
+			+ $"'{CorpoDaAssinatura(t.Chave.Campeao)?.Name ?? t.Chave.NomeDe(t.Chave.Campeao)}')");
 		_torneio = null;
 	}
 

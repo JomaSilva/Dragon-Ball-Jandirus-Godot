@@ -300,7 +300,7 @@ public partial class RoboDosServicos : Node
 	{
 		if (!menu.Visible) menu.Abrir();
 		await Quadros(3);
-		Button? b = Todos(menu).OfType<Button>().FirstOrDefault(x => x.IsVisibleInTree() && string.Equals(x.Text, aba, StringComparison.OrdinalIgnoreCase));
+		Button? b = menu.DestinoDeTeste453(aba);
 		b?.EmitSignal(BaseButton.SignalName.Pressed);
 		await Quadros(6);
 	}

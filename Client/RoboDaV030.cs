@@ -969,7 +969,7 @@ public partial class RoboDaV030 : Node
 			// ---- A CHEGADA, de um chefe que nem esta neste planeta ----
 			int antes = CenaDaChegada.CenasDeTeste;
 			(int chefe, string nome, string planeta) = srv.PalcoV30_ChegadaDoChefe(cli.LocalId);
-			bool apareceu = chefe != 0 && await Ate(() => CenaDaChegada.NaTelaDeTeste is { } c && c.NomeDeTeste == nome.ToUpperInvariant(), 4);
+			bool apareceu = chefe != 0 && await Ate(() => CenaDaChegada.NaTelaDeTeste is { RetratoDeTeste: true } c && c.NomeDeTeste == nome.ToUpperInvariant(), 4);
 			CenaDaChegada? cena = CenaDaChegada.NaTelaDeTeste;
 			Checa("**A CHEGADA NA TELA DE TODOS** (*\"uma cutscene q aparece pra todos quando um boss de saga aparece\"*): o Freeza chegou em OUTRO planeta e a cena apareceu na minha tela -- o retrato dele, o nome, o planeta e a frase da chegada",
 				  apareceu && cena != null && cena.RetratoDeTeste && cena.OndeDeTeste.Contains(planeta, StringComparison.Ordinal)

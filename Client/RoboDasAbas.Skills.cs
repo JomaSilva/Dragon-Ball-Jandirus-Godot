@@ -42,11 +42,20 @@ public partial class RoboDasAbas
 		List<Verbo> acoes = Verbos.Da(Verbos.Skills).ToList();
 		if (acoes.Count > 0)
 		{
-			Checa($"o cartao 'Ações ({acoes.Count})' lista cada verb de Skills como Button com o texto exato",
-				  acoes.All(v => BotaoDeTextoExato(pg, v.Nome) != null) && Rotulos(pg).Any(l => l.Text.StartsWith("AÇÕES") && l.Text.Contains($"({acoes.Count})")),
+			Checa($"o cartao 'Técnicas ({acoes.Count})' lista cada verb de Skills como Button com o texto exato",
+				  acoes.All(v => BotaoDeTextoExato(pg, v.Nome) != null) && Rotulos(pg).Any(l => l.Text.StartsWith("Técnicas  (") && l.Text.Contains($"({acoes.Count})")),
 				  string.Join(", ", acoes.Select(v => v.Nome)));
-			Checa("...cada um com a frase do que faz visivel", acoes.All(v => v.Descricao.Length == 0 || Rotulo(pg, v.Descricao) != null));
+			// A descricao integral fica na ficha de cada tecnica selecionada.
+			foreach (var v in acoes)
+			{
+				var escolha = BotaoDeTextoExato(pg, v.Nome);
+				if (escolha != null) await Clicar(escolha);
+				Checa($"...{v.Nome} com a frase do que faz visivel na ficha",
+					escolha != null && (v.Descricao.Length == 0 || Rotulo(pg, v.Descricao)?.IsVisibleInTree() == true));
+			}
 		}
+		// (2026-12-19, o pedido 453) As teclas da bancada sao temporarias, sem escrita nas preferencias.
+		await Teclas.ComTeclasDeTesteDoGuia(() => Selecao453(menu, pg, acoes));
 		Control? pgP = await AbaPassivas(menu);
 		if (pgP == null) return;
 		if (nadaAinda && cli.SkillsAprendidas.Count == 0)
@@ -86,7 +95,7 @@ public partial class RoboDasAbas
 			  !Todos(pg).OfType<PanelContainer>().Any(c => c.HasMeta("titulo") && c.GetMeta("titulo").AsString().StartsWith("Avulsas")));
 		Checa("...e o cartao 'APRENDIDAS (0)' sumiu", !Rotulos(pg).Any(l => l.Text.StartsWith("APRENDIDAS")));
 
-		Checa("...e a aba Passivas NAO tem o cartao das acoes (elas moram na Skills)", !Rotulos(pg).Any(l => l.Text.StartsWith("AÇÕES")));
+		Checa("...e a aba Passivas NAO tem o cartao das acoes (elas moram na Skills)", !Rotulos(pg).Any(l => l.Text.StartsWith("Técnicas  (")));
 
 		// ---- (2026-10-24) A SEPARACAO: a aba Skills so com as acoes, sem nenhuma arvore -- e o contra-exemplo, o jogo de antes
 		bool SkillsSoComAcoes(Control p) =>
@@ -94,7 +103,7 @@ public partial class RoboDasAbas
 			&& !Rotulos(p).Any(l => l.Text.StartsWith("APRENDIDAS"));
 		Control? pgS = await AbaSkills(menu);
 		Checa("A SEPARACAO (*\"separar skills ativas de passivas nas abas\"*): a aba Skills so tem as ACOES -- nenhuma arvore, nenhum 'Aprendidas'",
-			  pgS != null && SkillsSoComAcoes(pgS) && (acoes.Count == 0 || Rotulos(pgS).Any(l => l.Text.StartsWith("AÇÕES"))));
+			  pgS != null && SkillsSoComAcoes(pgS) && (acoes.Count == 0 || Rotulos(pgS).Any(l => l.Text.StartsWith("Técnicas  ("))));
 		MenuJogo.PassivasNaAbaDeSkillsDeTeste = true;
 		try
 		{
@@ -123,6 +132,71 @@ public partial class RoboDasAbas
 			(Color cor, float frac) = Moda(foto, Caixa(cartao.GetGlobalRect(), 4));
 			ChecaNoPixel("o cartao da arvore e pintado com a paleta do tema (moda de pixel)", foto != null, NaPaleta(cor), $"moda {Hex(cor)} ({frac * 100:0}%)");
 		}
+		// (2026-12-19, o pedido 453) O caminho da loja usa os requisitos do catalogo e so a ficha permite comprar.
+		menu.IrPara("Learning");
+		await Quadros(3);
+		var aprender = menu.PaginaDeTeste("Learning");
+		if (aprender != null && BotaoDeTextoExato(aprender, "Ver em lista") is { } lista)
+		{
+			int saldo = cli.MarcosLivres;
+			await Clicar(lista);
+			var speed = cat.Todas.FirstOrDefault(s => s.Nome == "Speed Drills");
+			Button? passo = Todos(aprender).OfType<PanelContainer>()
+				.FirstOrDefault(p => p.HasMeta("folha453") && p.GetMeta("folha453").AsString() == speed?.Path)?.GetChild<Button>(0);
+			Checa("453 a lista de aprendizado mostra Speed Drills", passo != null);
+			if (passo != null)
+			{
+				await Clicar(passo);
+				await Quadros(2);
+				await Guardar("menu453-aprender", await Foto());
+				var ativo = Todos(aprender).OfType<PanelContainer>()
+					.FirstOrDefault(p => p.HasMeta("folha453") && p.GetMeta("folha453").AsString() == speed?.Path);
+				Checa("453 Speed Drills inteiro na area da lista apos o layout", ativo != null
+					&& Ancestral<ScrollContainer>(ativo) is { } rolar && rolar.GetGlobalRect().Encloses(ativo.GetGlobalRect().Grow(-1)));
+				Checa("453 nenhuma quebra literal na descricao", !Rotulos(aprender).Any(l => l.Text.Contains("\\n")));
+				var requisito = BotaoDeTextoExato(aprender, "Evasion Training");
+				Checa("453 o requisito fica sempre ao alcance", requisito != null
+					&& Ancestral<ScrollContainer>(requisito) is { } externo && !aprender.IsAncestorOf(externo));
+				Checa("453 o requisito pendente tem um caminho clicavel", requisito != null);
+				if (requisito != null) await Clicar(requisito);
+				Checa("453 abrir requisito destaca Evasion Training sem descontar marcos",
+					Rotulos(aprender).Any(l => l.Text == "Evasion Training" && l.GetThemeFontSize("font_size") == 19) && cli.MarcosLivres == saldo);
+			}
+		}
+		else Checa("453 existe o modo de lista", false);
+		menu.IrPara("Passivas");
+		await Quadros(3);
+	}
+
+	// (2026-12-19, o pedido 453) A selecao de uma tecnica nao a dispara, e a barra nao ocupa as teclas de mira.
+	private async System.Threading.Tasks.Task Selecao453(MenuJogo menu, Control pg, List<Verbo> acoes)
+	{
+		var nadar = acoes.Find(v => v.Chave == "hab:nadar");
+		if (nadar == null) { Checa("453 existe a acao de nadar", false); return; }
+		menu.ForcarRedesenho();
+		await Quadros(3);
+		Button? Achar(string nome) => Todos(pg).OfType<Button>().FirstOrDefault(b => b.Name == nome);
+		bool Destacada(Verbo v) => Rotulos(pg).Any(l => l.Text == v.Nome && l.GetThemeFontSize("font_size") == 19);
+		var outra = acoes.Find(v => v != nadar);
+		if (outra != null && BotaoDeTextoExato(pg, outra.Nome) is { } primeiro)
+		{
+			await Clicar(primeiro);
+			Checa("453 selecionar outra acao muda o destaque e preserva a disponibilidade",
+				Destacada(outra) && Achar("UsarTecnica453")?.Disabled == (!outra.PodeAgora || outra.Acionar == null));
+		}
+		if (BotaoDeTextoExato(pg, nadar.Nome) is not { } escolher) { Checa("453 seletor de Nadar", false); return; }
+		await Clicar(escolher);
+		Checa("453 Nadar selecionado tem botao de uso separado", Destacada(nadar) && Achar("UsarTecnica453") is { Disabled: false });
+		var antes = Teclas.DonoDe(Key.Key1);
+		if (Achar("FixarTecnica453") is not { } fixar) { Checa("453 existe o botao da barra", false); return; }
+		await Clicar(fixar);
+		Checa("453 a barra tem dez destinos", Enumerable.Range(1, 10).All(i => Achar("Atalho453_" + i) is { Disabled: false }));
+		if (Achar("Atalho453_1") is not { } lugar) return;
+		await Clicar(lugar);
+		Checa("453 a barra guarda a chave sem substituir a mira", Teclas.Barra417(1)?.Chave == nadar.Chave && Teclas.DonoDe(Key.Key1) == antes);
+		await Guardar("menu453-tecnicas", await Foto());
+		if (BotaoDeTextoExato(pg, "Desvincular") is { } soltar) await Clicar(soltar);
+		Checa("453 desvincular limpa a posicao sem alterar a mira", Teclas.Barra417(1) == null && Teclas.DonoDe(Key.Key1) == antes);
 	}
 
 	/// <summary>Clica no botao da aba e devolve a pagina dela, ja na tela (nula, com a falha dita, quando nao achou o botao).</summary>

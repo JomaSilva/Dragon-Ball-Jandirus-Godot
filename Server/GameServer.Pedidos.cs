@@ -56,9 +56,9 @@ public sealed partial class GameServer
 		// A FUSAO -- Fusao.cs:619, :756
 		if (_pedidosDeFusao.TryGetValue(pl.Id, out PedidoDeFusao? fusao) && agora <= fusao.Ate)
 			saida.Add(fusao.Tipo == TipoDeFusao.Namek
-				? new(Fatos.ConviteDeAbsorcao, $"{fusao.Nome} quer te ABSORVER (fusão Namekuseijin): você se entrega a ele.", SegundosAte(fusao.Ate, agora))
+				? new(Fatos.ConviteDeAbsorcao, $"{fusao.Visto} quer te ABSORVER (fusão Namekuseijin): você se entrega a ele.", SegundosAte(fusao.Ate, agora))
 				: new(Fatos.ConviteDeFusao,
-					  $"{fusao.Nome} quer se FUNDIR com você ({(fusao.Tipo == TipoDeFusao.Potara ? "os brincos Potara" : "a dança da fusão")}).",
+					  $"{fusao.Visto} quer se FUNDIR com você ({(fusao.Tipo == TipoDeFusao.Potara ? "os brincos Potara" : "a dança da fusão")}).",
 					  SegundosAte(fusao.Ate, agora)));
 
 		// A GENKIDAMA: o pedido so vale enquanto a bomba de quem pediu CRESCE -- Tecnicas.G12.cs:981
@@ -75,12 +75,13 @@ public sealed partial class GameServer
 		{
 			if (_ofertasDeJuventudeG8.TryGetValue(pl.Conta, out (string Quem, int Idade, long Ate) juventude) && agora <= juventude.Ate)
 				saida.Add(new(Fatos.OfertaDeJuventude,
-							  $"{OnlinePorConta(juventude.Quem)?.Name ?? "Alguém"} oferece devolver o seu corpo aos {juventude.Idade} anos.",
+							  $"{QuemOferece(pl, juventude.Quem)} oferece devolver o seu corpo "
+							  + $"{Jandirus.Core.Races.Envelhecimento.AosAnos(juventude.Idade)}.",
 							  SegundosAte(juventude.Ate, agora)));                                           // Tecnicas.G8.cs:360
 
 			if (_ofertasDePotencialG11.TryGetValue(pl.Conta, out (string Quem, long Ate) potencial) && agora <= potencial.Ate)
 				saida.Add(new(Fatos.OfertaDePotencial,
-							  $"{OnlinePorConta(potencial.Quem)?.Name ?? "Alguém"} oferece despertar o seu potencial.",
+							  $"{QuemOferece(pl, potencial.Quem)} oferece despertar o seu potencial.",
 							  SegundosAte(potencial.Ate, agora)));                                           // Tecnicas.G11.cs:1083
 
 			// (2026-10-23) O CONVITE DO RITUAL MISTICO usa o MESMO cartao (e os mesmos botoes) do despertar -- RitualDoKaioshin.cs
@@ -88,7 +89,7 @@ public sealed partial class GameServer
 
 			if (_convitesDeAnciao.TryGetValue(pl.Conta, out (string Assento, string Nomeador) assento))
 				saida.Add(new(Fatos.OfertaDeAssento,
-							  $"{OnlinePorConta(assento.Nomeador)?.Name ?? "Alguém"} te oferece um assento de Ancião.", 0));   // CargoPortas.cs:413
+							  $"{QuemOferece(pl, assento.Nomeador)} te oferece um assento de Ancião.", 0));   // CargoPortas.cs:413
 
 			if (_ofertasDeAprendiz.TryGetValue(pl.Conta, out (string ContaDoMestre, string NomeDoMestre, long Ate) aprendizado)
 				&& agora <= aprendizado.Ate)
@@ -97,10 +98,13 @@ public sealed partial class GameServer
 
 			if (_desafianteEsperando.Length > 0 && string.Equals(ContaDoDeus, pl.Conta, StringComparison.OrdinalIgnoreCase))
 				saida.Add(new(Fatos.DesafioAoTitulo,
-							  $"{OnlinePorConta(_desafianteEsperando)?.Name ?? "Alguém"} DESAFIA o seu título.",
+							  $"{(OnlinePorConta(_desafianteEsperando) is { } quem ? NomeDoDesafiante(quem) : "Alguém")} DESAFIA o seu título.",
 							  _prazoDaResposta > agora ? SegundosAte(_prazoDaResposta, agora) : 0));            // CargoDuelo.cs:241
 		}
 	}
+
+	/// <summary>(2026-12-24, o pedido 484) Quem oferece, com o nome da oferta -- "Alguem" quando ele ja saiu do jogo.</summary>
+	private string QuemOferece(ServerPlayer pl, string conta) => OnlinePorConta(conta) is { } o ? NomeNoConvite(pl, o) : "Alguém";
 
 	/// <summary>
 	/// O que o cartao de uma licao diz: a skill (e, na licao de MESTRE, que ela custa marcos -- o "sim" gasta), ou a

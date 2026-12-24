@@ -494,7 +494,7 @@ public sealed partial class GameServer
 					e.Escolhas.Add(new EscolhaDoDragao
 					{
 						Pedido = $"{d.Id} #{o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}", Rotulo = o.Name, Pode = dele == null,
-						Nota = dele ?? Jandirus.Core.Races.NomeDaRaca.Bonito(o.Race),
+						Nota = dele ?? Jandirus.Core.Races.NomeDaRaca.Bonito(RacaDaPessoa(o)),   // (484) o conhecido e a pessoa, e a raca tambem
 					});
 				}
 				if (!e.Escolhas.Exists(c => c.Pode)) { e.Pode = false; e.Motivo = meu ?? "Ninguém pode receber este desejo agora."; }
@@ -571,7 +571,7 @@ public sealed partial class GameServer
 			e.Escolhas.Add(new EscolhaDoDragao
 			{
 				Pedido = "juventude extremo", Rotulo = $"{ParaMim}, extremamente jovem",
-				Nota = $"{Desejos.IdadeDaJuventudeExtrema} anos -- e um corpo de criança carrega 9% menos poder",
+				Nota = $"{Desejos.IdadeDaJuventudeExtrema} anos -- e um corpo tão novo carrega 9% menos poder",
 			});
 
 			if (juntas)
@@ -641,23 +641,22 @@ public sealed partial class GameServer
 	/// PoE AS PESSOAS DE UMA LISTA como respostas da segunda etapa: o alvo MARCADO de quem pede na frente (o
 	/// duplo clique que ele ja usa pra tudo), o resto por nome.
 	/// </summary>
-	/// <param name="porNome">
-	/// O argumento leva o NOME em vez do `#id`. So o pedido REGISTRADO do Super Shenron pede isso: ele vai pro
-	/// disco (`superesferas.json`) e e pronunciado depois, e id de sessao nao atravessa reinicio.
-	/// </param>
-	private void PorPessoas(EntradaDoDragao e, ServerPlayer pl, string idDoDesejo, List<ServerPlayer> lista,
-							bool porNome = false)
+	/// <remarks>
+	/// (2026-12-24, o pedido 484) SEMPRE o `#id`. O pedido REGISTRADO do Super Shenron levava aqui o nome (ele vai pro disco, e id de sessao nao
+	/// atravessa reinicio), e o nome de verdade de quem esta disfarcado viajava escondido no botao: quem guarda a pessoa e o `RegistrarPedido`.
+	/// </remarks>
+	private void PorPessoas(EntradaDoDragao e, ServerPlayer pl, string idDoDesejo, List<ServerPlayer> lista)
 	{
 		foreach (ServerPlayer o in lista.OrderByDescending(o => o.Id == pl.AlvoId)
-										.ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase))
+										.ThenBy(o => o.NomeVisto, StringComparer.OrdinalIgnoreCase))
 		{
 			if (e.Escolhas.Count >= FioDoMenuDoDragao.MaxEscolhas) break;
 			bool marcado = o.Id == pl.AlvoId;
 			e.Escolhas.Add(new EscolhaDoDragao
 			{
-				Pedido = $"{idDoDesejo} {(porNome ? o.Name : "#" + o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))}".Trim(),
-				Rotulo = o.Name,
-				Nota = Jandirus.Core.Races.NomeDaRaca.Bonito(o.Race) + (marcado ? " · seu alvo marcado" : ""),
+				Pedido = $"{idDoDesejo} #{o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}".Trim(),
+				Rotulo = o.NomeVisto,
+				Nota = Jandirus.Core.Races.NomeDaRaca.Bonito(DisfarceDe(o)?.Raca ?? o.Race) + (marcado ? " · seu alvo marcado" : ""),
 				Marcado = marcado,
 			});
 		}
@@ -755,7 +754,7 @@ public sealed partial class GameServer
 						  : pedinte == null ? $"{_benefNome} precisa estar no mundo para receber o desejo."
 						  : _pedidoDoBenef.Length == 0 ? $"{_benefNome} ainda não disse o que pedir. Só ele(a) escolhe."
 						  : registrado == null ? $"O pedido registrado não é dos que o Super Shenlong atende agora: {_benefNome} precisa escolher outro."
-						  : registrado.Id == "tecnologia" ? RecusaDaTecnologiaDoSuper(pedinte, _alvoDoPedido) ?? ""
+						  : registrado.Id == "tecnologia" ? RecusaDaTecnologiaDoSuper(pedinte, AlvoDoRegistro) ?? ""
 						  : "";
 
 			m.DePe = motivo.Length == 0;
@@ -764,7 +763,7 @@ public sealed partial class GameServer
 			{
 				Id = AcoesDoDragao.Pronunciar, Acao = true, Verbo = "sdb_invocar", Pedido = "",
 				Nome = registrado != null
-					? $"PRONUNCIAR: {registrado.Nome}" + (_alvoDoPedido.Length > 0 ? $" ({_alvoDoPedido})" : "")
+					? $"PRONUNCIAR: {registrado.Nome}" + (_alvoDoPedido.Length > 0 ? $" ({AlvoDoPedidoNaTela})" : "")
 					: $"PRONUNCIAR o pedido de {_benefNome}",
 				Desc = $"O que {_benefNome} escolheu. Dito, as sete se espalham de novo pela galáxia.",
 				Pode = motivo.Length == 0,
@@ -841,15 +840,15 @@ public sealed partial class GameServer
 			m.Entradas.Add(new EntradaDoDragao
 			{
 				Id = AcoesDoDragao.AceitarGuarda, Acao = true, Verbo = "sdb_guarda_aceitar",
-				Nome = $"Aceitar a guarda das sete de {oferta.DeNome}",
-				Desc = $"Você passa a carregar as sete e a falar com o dragão EM NOME de {oferta.DeNome}: o desejo "
+				Nome = $"Aceitar a guarda das sete de {oferta.DeNomeVisto}",
+				Desc = $"Você passa a carregar as sete e a falar com o dragão EM NOME de {oferta.DeNomeVisto}: o desejo "
 					 + "é de quem emprestou, e você só pronuncia.",
 			});
 			m.Entradas.Add(new EntradaDoDragao
 			{
 				Id = AcoesDoDragao.RecusarGuarda, Acao = true, Direto = true, Verbo = "sdb_guarda_recusar",
 				Nome = "Recusar a guarda",
-				Desc = $"As sete ficam com {oferta.DeNome}.",
+				Desc = $"As sete ficam com {oferta.DeNomeVisto}.",
 			});
 		}
 		EntradasDaOfertaDeDoacao(pl, m);   // (2026-12-08, o pedido 324) a oferta de doacao de pe pra ele
@@ -878,7 +877,7 @@ public sealed partial class GameServer
 
 	/// <summary>UMA LINHA DE DESEJO do Super Shenron.</summary>
 	/// <param name="verbo">`sdb_invocar` (quem fala pede) ou `sdb_pedido` (quem emprestou registra).</param>
-	/// <param name="registrando">O pedido vai ser GUARDADO e dito depois: o alvo viaja pelo nome.</param>
+	/// <param name="registrando">O pedido vai ser GUARDADO e dito depois (ver `AlvoRegistrado`).</param>
 	private EntradaDoDragao EntradaDoSuper(ServerPlayer pl, DesejoDef d, string verbo, bool posso, bool registrando)
 	{
 		var e = new EntradaDoDragao
@@ -889,7 +888,7 @@ public sealed partial class GameServer
 		if (!posso) { e.Pode = false; return e; }
 
 		if (registrando && d.Id == _pedidoDoBenef)
-			e.Motivo = "É o pedido registrado agora" + (_alvoDoPedido.Length > 0 ? $": {_alvoDoPedido}." : ".");
+			e.Motivo = "É o pedido registrado agora" + (_alvoDoPedido.Length > 0 ? $": {AlvoDoPedidoNaTela}." : ".");
 
 		// (2026-10-31, o pedido 197) QUAL SALA DO TEMPO O SUPER REVELA -- *"o jogador escolhe"*: uma resposta por linha da tabela de dilatacao,
 		// de 3 meses a 5 anos, com a parte das salas que cada uma e (as melhores sao as mais raras: a de 5 anos pode ficar longe). Aqui, e nao no
@@ -911,7 +910,7 @@ public sealed partial class GameServer
 		{
 			case AlvoDoDesejo.Morto:
 				e.Pergunta = "Trazer quem de volta?";
-				PorPessoas(e, pl, d.Id, MortosQueVoltam(), porNome: registrando);
+				PorPessoas(e, pl, d.Id, MortosQueVoltam());
 				if (e.Escolhas.Count == 0)
 				{
 					e.Pode = false;
@@ -921,7 +920,7 @@ public sealed partial class GameServer
 
 			case AlvoDoDesejo.Saiyajin:
 				e.Pergunta = "O corpo de qual Saiyajin?";
-				PorPessoas(e, pl, d.Id, SaiyajinsDeMolde(pl), porNome: registrando);
+				PorPessoas(e, pl, d.Id, SaiyajinsDeMolde(pl));
 				if (e.Escolhas.Count == 0)
 				{
 					e.Pode = false;
@@ -950,7 +949,7 @@ public sealed partial class GameServer
 		if (pl.Ficha.dead) { e.Pode = false; e.Motivo = "Um morto não confia esferas a ninguém."; return e; }
 
 		foreach (ServerPlayer o in QuemPodeGuardarAsSete(pl).OrderByDescending(o => o.Id == pl.AlvoId)
-															.ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+															.ThenBy(o => o.NomeVisto, StringComparer.OrdinalIgnoreCase)
 															.Take(FioDoMenuDoDragao.MaxEscolhas))
 		{
 			// SEM ENSINAR A LINGUA A NINGUEM so por aparecer numa lista: a pergunta e a do `godtongue_check`
@@ -960,7 +959,7 @@ public sealed partial class GameServer
 			e.Escolhas.Add(new EscolhaDoDragao
 			{
 				Pedido = "#" + o.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-				Rotulo = o.Name,
+				Rotulo = o.NomeVisto,
 				Nota = fala ? "fala a Língua dos Deuses" : "NÃO fala a Língua dos Deuses: não conseguirá invocar",
 				Marcado = o.Id == pl.AlvoId,
 			});

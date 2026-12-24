@@ -174,6 +174,25 @@ public sealed class VisualCatalog
 
     public bool TemCabeloChamado(string nome) => Cabelos.Any(c => c.Nome == nome);
 
+    /// <summary>(2026-12-22, o pedido 481) Quantos cortes, do comeco da lista, entram nos sorteios de habitante. Ver `Cortes480.Acrescentar`.</summary>
+    public int CortesDoSorteio { get; internal set; }
+
+    /// <summary>
+    /// (2026-12-22, o pedido 481) A folha do corpo da ficha, sem o bebe e sem o Neo Tuffle por cima: os dois sao marcas de um momento, e a cor
+    /// que o jogador escolheu e do corpo dele.
+    /// </summary>
+    public string FolhaDeRepouso481(Appearance ap, string raca, string genero)
+    {
+        (bool bebe, bool tuffle) = (ap.Bebe, ap.CorpoDoTuffle);
+        ap.Bebe = ap.CorpoDoTuffle = false;
+        string folha = CorpoSprite(ap, raca, genero);
+        (ap.Bebe, ap.CorpoDoTuffle) = (bebe, tuffle);
+        return folha;
+    }
+
+    /// <summary>(2026-12-22, o pedido 481) Algum corpo desta raca tem familia que o jogador pinta?</summary>
+    public bool TemFamilias481(string raca, string genero) => CorposDe(raca).Para(genero).Any(PaletaCorpo481.Pintavel);
+
     public string? SpriteDoCabelo(string nome) =>
         Cabelos.FirstOrDefault(c => c.Nome == nome).Sprite;
 
@@ -276,6 +295,9 @@ public sealed class VisualCatalog
                 cat.Cabelos.Add((nome, sp.ValueKind == JsonValueKind.Null ? null : sp.GetString()));
             }
 
+        // (2026-12-21, o pedido 480) A mesma lista no servidor, na criacao e no guarda-roupa.
+        if (cat.Cabelos.Count > 0) Cortes480.Acrescentar(cat);
+
         if (raiz.TryGetProperty("corpos", out JsonElement corp))
             foreach (JsonProperty p in corp.EnumerateObject())
             {
@@ -347,6 +369,7 @@ public sealed class VisualCatalog
         if (!evoluido && (raca != "Demon" || ap.Corpo != Races.EvolucaoDemonio.CorpoInicial))
             ap.CorJanemba = ap.CorJanemba2 = null;
         ap.SanearCoresBio448(raca);
+        ap.SanearCoresFrost466(raca);
         if (!daSaga && !evoluido && (ap.Corpo < 0 || ap.Corpo >= quantos))
         {
             if (ap.Corpo != 0) erros.Add("corpo fora da lista da raca");
@@ -370,7 +393,10 @@ public sealed class VisualCatalog
         }
 
         if (CabeloNatural(raca)) ap.CorCabelo = null;
-        if (!CorposDe(raca).CorLivre) ap.CorPele = null;   // so Majin/Kai escolhem cor de corpo
+        // Majin e Kai escolhem a cor do corpo. (2026-12-22, o pedido 481) E toda folha nova de familias abertas (`PaletaCorpo481`). As outras
+        // familias ficam na ficha mesmo quando o corpo do momento nao as tem: o Majin que passa pela forma gorda volta com a calca que escolheu.
+        if (!CorposDe(raca).CorLivre && !evoluido && PaletaCorpo481.Da(FolhaDeRepouso481(ap, raca, genero))?.Pinta(0) != true) ap.CorPele = null;
+        if (!TemFamilias481(raca, genero)) ap.LimparCores481();
 
         // roupa: so o que esta no catalogo, e no maximo o teto do guarda-roupa
         //
@@ -388,7 +414,9 @@ public sealed class VisualCatalog
             // catalogo nenhum, ou seja o cliente inventando arquivo.
             if (!Roupas.Contains(peca.Caminho) && !Armaduras.Contains(peca.Caminho))
             { erros.Add($"roupa fora do catalogo: {peca.Caminho}"); continue; }
-            if (!limpo.Any(p => p.Caminho == peca.Caminho)) limpo.Add(peca);
+            // (2026-12-20, o pedido 470) Tinta invalida nao remove uma peca legitima.
+            if (!limpo.Any(p => p.Caminho == peca.Caminho))
+                limpo.Add(peca.Valida470() ? peca : new PecaDeRoupa(peca.Caminho, peca.Cor));
         }
         // ESCREVE NO LUGAR, e nao troca a instancia: a tela de criacao guarda widgets ligados a
         // ESTA lista, e trocar o objeto por baixo deles deixava os botoes da grade afirmando que
@@ -616,7 +644,6 @@ public sealed class VisualCatalog
         // (2026-10-19) A FOLHA DO GRANDE PATRIARCA SAI COMO FOI DESENHADA: os tons clareiam e escurecem o corpo do povo, e a folha dele
         // ja tem a cor dela (`Npc.Patriarca`). O tom sorteado na aparencia do NPC continua na ficha, sem efeito.
         if (Npc.Patriarca.FolhaDoCorpo(ap.Corpo) != null) return (null, 1f);
-
         return ap.Tom switch
         {
             0 => (null, 1.18f),   // verde claro

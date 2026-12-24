@@ -127,33 +127,134 @@ public partial class PlanetaPreFeito : Planeta
 	internal readonly Dictionary<(int X, int Y), Perfil446> Perfis446 = [];
 	internal ShaderMaterial? Corte446 => CasaRevelada is { } c && EmCorte445(c) ? _corte445 : null;
 
-	private void MedirCupulas446(Texture2D folha)
+	// (2026-12-20, o pedido 459) As divisas podem cortar uma casa em ate quatro partes.
+	// A fachada e o perfil pertencem ao lote. A porta pertence apenas ao pedaco da entrada.
+	private readonly Dictionary<(int X, int Y), List<Rect2I>> _trechos459 = [];
+	private readonly HashSet<(int X, int Y)> _derrubadas459 = [];
+	internal readonly Dictionary<(int X, int Y), PortaDoMapa> PortasVivas459 = [];
+	internal event Action<PortaDoMapa, bool>? Porta459;
+	internal event Action? PerfisMudaram459;
+	internal void CentrarParaTeste459(Vector2? centro) => Centrar459(centro);
+	internal bool TemCopiaDeTeste459 => _imagem459 != null;
+
+	// (2026-12-20, o pedido 459) A copia em RAM so serve para extrair o contorno de modelos ineditos nesta carga.
+	private void Centrar459(Vector2? centro)
 	{
-		using var imagem = folha.GetImage();
-		if (imagem == null) return;
-		if (imagem.IsCompressed() && imagem.Decompress() != Error.Ok) return;
-		var desenhos = new Dictionary<int, Vector2[]>();
-		using var mascara = new Godot.Bitmap();
-		foreach (var (porta, casa) in _cupulas445)
+		_pintor?.Urgente(centro);
+		SoltarImagem459();
+	}
+	private readonly Dictionary<int, Vector2[]> _contornos459 = [];
+	private Texture2D? _folha459;
+	private Image? _imagem459;
+	private int? _rua459;
+
+	private void MedirCupula446(Texture2D folha, CidadeProcedural.Casa c, Sprite2D casa)
+	{
+		if (!_contornos459.TryGetValue(c.Cupula445, out var linha))
 		{
-			if (Bairros.CasaEm(_zonaDosBairros, porta.X, porta.Y) is not { } c) continue;
-			if (!desenhos.TryGetValue(c.Cupula445, out var linha))
+			_imagem459 ??= folha.GetImage();
+			if (_imagem459 == null || (_imagem459.IsCompressed() && _imagem459.Decompress() != Error.Ok)) return;
+			using var mascara = new Godot.Bitmap();
+			using var quadro = _imagem459.GetRegion((Rect2I)casa.RegionRect);
+			mascara.CreateFromImageAlpha(quadro, 0.9f);
+			var contornos = mascara.OpaqueToPolygons(new Rect2I(Vector2I.Zero, quadro.GetSize()), 0.85f);
+			if (contornos.Count == 0) return;
+			linha = contornos.MaxBy(p => p.Length)!;
+			_contornos459.Add(c.Cupula445, linha);
+		}
+		var pontos = new Vector2[linha.Length];
+		Rect2 area = new(casa.Position, Vector2.Zero);
+		for (int i = 0; i < linha.Length; i++)
+		{
+			pontos[i] = casa.Position + (linha[i] + casa.Offset) * casa.Scale;
+			area = area.Expand(pontos[i]);
+		}
+		Perfis446.Add(c.Porta, new(c, pontos, area));
+		PerfisMudaram459?.Invoke();
+	}
+
+	internal void SoltarImagem459()
+	{
+		_imagem459?.Dispose();
+		_imagem459 = null;
+	}
+
+	private void Rua459(CidadeProcedural b, Vector2I xy, bool montar)
+	{
+		if (_bairros == null) return;
+		if (!montar) { _bairros.EraseCell(xy); return; }
+		_rua459 ??= _zonaDosBairros.Equals("Earth", StringComparison.OrdinalIgnoreCase)
+			? RuasDaTerra455(_bairros, Bairros.De(_zonaDosBairros)) : -1;
+		if (_rua459.Value >= 0) _bairros.SetCell(xy, _rua459.Value, PisoDaRua455(b, xy.X, xy.Y));
+		else PintarNoBairro(_bairros, xy, b.Desenho.Estrada);
+	}
+
+	private bool Ativo459(CidadeProcedural.Casa c, int x, int y)
+	{
+		if (_trechos459.TryGetValue(c.Porta, out var partes))
+			foreach (var area in partes)
+				if (area.HasPoint(new Vector2I(x, y))) return true;
+		return false;
+	}
+
+	private void Lote459(CidadeProcedural b, CidadeProcedural.Casa c, Rect2I area, bool montar)
+	{
+		if (_bairros == null || _moveisDosBairros == null) return;
+		var parte = area.Intersection(new Rect2I(c.X, c.Y, c.Largura, c.Altura));
+		bool entrada = parte.HasPoint(new Vector2I(c.Porta.X, c.Porta.Y));
+		if (montar)
+		{
+			if (!_trechos459.TryGetValue(c.Porta, out var partes))
 			{
-				using var quadro = imagem.GetRegion((Rect2I)casa.RegionRect);
-				mascara.CreateFromImageAlpha(quadro, 0.9f);
-				var contornos = mascara.OpaqueToPolygons(new Rect2I(Vector2I.Zero, quadro.GetSize()), 0.85f);
-				if (contornos.Count == 0) continue;
-				linha = contornos.MaxBy(p => p.Length)!;
-				desenhos.Add(c.Cupula445, linha);
+				_trechos459.Add(c.Porta, partes = new List<Rect2I>(1));
+				if (c.Cupula445 > 0 && !_derrubadas459.Contains(c.Porta))
+				{
+					_folha459 ??= GD.Load<Texture2D>("res://Assets/Sprites/Casas445.png");
+					if (_folha459 != null) ErguerCupula445(c, _folha459);
+				}
 			}
-			var pontos = new Vector2[linha.Length];
-			Rect2 area = new(casa.Position, Vector2.Zero);
-			for (int i = 0; i < linha.Length; i++)
+			partes.Add(parte);
+			if (Cupula445(c) == null)
+				for (int y = parte.Position.Y; y < parte.End.Y; y++)
+					for (int x = parte.Position.X; x < parte.End.X; x++)
+						if (c.Contem(x, y) && b.TileEm(x, y) is { } tile)
+							PintarNoBairro(_bairros, new Vector2I(x, y), c.Porta == (x, y) ? Bairros.Piso(c) : tile);
+			if (CasaRevelada == c) DesenharCasa(c, true);
+			if (entrada)
 			{
-				pontos[i] = casa.Position + (linha[i] + casa.Offset) * casa.Scale;
-				area = area.Expand(pontos[i]);
+				var d = Bairros.Porta(b, c);
+				PortasVivas459.Add(c.Porta, d);
+				Porta459?.Invoke(d, true);
 			}
-			Perfis446.Add(porta, new(c, pontos, area));
+			return;
+		}
+
+		if (entrada && PortasVivas459.Remove(c.Porta, out var porta)) Porta459?.Invoke(porta, false);
+		// (2026-12-20, o pedido 459) A camera pode sair antes do jogador. Manter o corte na metade que ainda esta viva.
+		var restantes = _trechos459[c.Porta];
+		if (CasaRevelada == c && restantes.Count == 1) VisitarCasa(null);
+		for (int y = parte.Position.Y; y < parte.End.Y; y++)
+			for (int x = parte.Position.X; x < parte.End.X; x++)
+			{
+				var xy = new Vector2I(x, y);
+				_bairros.EraseCell(xy);
+				_moveisDosBairros.EraseCell(xy);
+			}
+		restantes.Remove(parte);
+		if (restantes.Count > 0) return;
+		_trechos459.Remove(c.Porta);
+		if (_cupulas445.Remove(c.Porta, out var casa)) SoltarCupula459(c, casa);
+	}
+
+	private void SoltarCupula459(CidadeProcedural.Casa c, Sprite2D casa)
+	{
+		casa.Visible = false;
+		casa.QueueFree();
+		if (Perfis446.Remove(c.Porta)) PerfisMudaram459?.Invoke();
+		if (_cupulas445.Count == 0)
+		{
+			SoltarImagem459();
+			_folha459 = null;
 		}
 	}
 
@@ -174,6 +275,7 @@ public partial class PlanetaPreFeito : Planeta
 		};
 		_cupulas445.Add(c.Porta, casa);
 		AddChild(casa);
+		MedirCupula446(folha, c, casa);
 	}
 
 	// (2026-12-18, o pedido 445) Recorte so durante a visita. Os dois raios seguem as fileiras andaveis da planta.
@@ -249,6 +351,7 @@ public partial class PlanetaPreFeito : Planeta
 		for (int y = c.Y; y < c.Y + c.Altura; y++)
 			for (int x = c.X; x < c.X + c.Largura; x++)
 			{
+				if (!Ativo459(c, x, y)) continue;
 				var xy = new Vector2I(x, y);
 				if (!dentro)
 				{
@@ -266,20 +369,74 @@ public partial class PlanetaPreFeito : Planeta
 	// A partir daqui AplicarEstrago apaga cada peca. Sair da casa ou repintar o mapa nao reconstroi o telhado.
 	internal CidadeProcedural.Casa? DerrubarCupula445(int x, int y)
 	{
-		if (_bairros == null || _cupulas445.Count == 0 || Bairros.CasaEm(_zonaDosBairros, x, y) is not { } c
-			|| !_cupulas445.Remove(c.Porta, out var casa)) return null;
-		// (2026-12-18, o pedido 446) A mesma queda que remove o sprite devolve a sombra aos pedacos restantes.
-		Perfis446.Remove(c.Porta);
+		if (_bairros == null || Bairros.CasaEm(_zonaDosBairros, x, y) is not { Cupula445: > 0 } c) return null;
+		// (2026-12-20, o pedido 459) Dano recebido de longe impede a volta da cupula inteira, mesmo do outro lado da divisa.
+		_derrubadas459.Add(c.Porta);
+		if (!_cupulas445.Remove(c.Porta, out var casa)) return null;
 		var bairro = Bairros.De(_zonaDosBairros).First(b => b.Casas.Contains(c));
 		if (CasaRevelada == c) AbrirCupula445(c, casa, Bairros.Piso(c), bairro.Fachadas![c.Material].Parede, false);
-		casa.Visible = false;
-		casa.QueueFree();
+		SoltarCupula459(c, casa);
 		for (int j = c.Y; j < c.Y + c.Altura; j++)
 			for (int i = c.X; i < c.X + c.Largura; i++)
-				if (c.Contem(i, j) && bairro.TileEm(i, j) is { } parte)
+				if (Ativo459(c, i, j) && c.Contem(i, j) && bairro.TileEm(i, j) is { } parte)
 					PintarNoBairro(_bairros, new Vector2I(i, j), c.Porta == (i, j) ? Bairros.Piso(c) : parte);
 		if (CasaRevelada == c) DesenharCasa(c, true);
 		return c;
+	}
+
+	// (2026-12-19, o pedido 455) A Terra usa a folha de ruas em uma camada propria. O conjunto do mapa
+	// tambem serve aos demais planetas. Conservar os IDs dos atlas usados ao entrar ou derrubar uma casa,
+	// sem transferir suas fontes para outro TileSet nem duplicar as texturas.
+	private static int RuasDaTerra455(TileMapLayer camada, IReadOnlyList<CidadeProcedural> bairros)
+	{
+		if (camada.TileSet is not { } mapa || GD.Load<Texture2D>("res://Assets/Sprites/Turfs/CityTurfs.png") is not { } folha) return -1;
+		var local = new TileSet { TileSize = mapa.TileSize };
+		void Trazer(TileVisual tile)
+		{
+			if (!PlanetaProcedural.Resolver(tile, out int id, out _) || local.HasSource(id)) return;
+			local.AddSource((TileSetSource)mapa.GetSource(id).Duplicate(), id);
+		}
+		foreach (var bairro in bairros)
+		{
+			foreach (var estilo in bairro.Fachadas!)
+			{
+				Trazer(estilo.Telhado);
+				Trazer(estilo.Parede);
+				Trazer(estilo.Janela);
+			}
+			foreach (var casa in bairro.Casas) Trazer(Bairros.Piso(casa));
+		}
+
+		var atlas = new TileSetAtlasSource { Texture = folha, TextureRegionSize = mapa.TileSize };
+		foreach (int i in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 16, 17, 19, 21 })
+			atlas.CreateTile(new Vector2I(i % 6, i / 6));
+		int fonte = local.AddSource(atlas, mapa.GetNextSourceId());
+		camada.TileSet = local;
+		return fonte;
+	}
+
+	// (2026-12-19, o pedido 455) A fileira junto as portas e a calcada. A segunda e a pista.
+	// So a praca no centro do bairro tem duas fileiras de ladrilhos. As ligacoes estreitas sao a pe.
+	private static Vector2I PisoDaRua455(CidadeProcedural bairro, int x, int y)
+	{
+		bool Rua(int i, int j) => bairro.EhEstrada(i, j);
+		bool Dupla(int i, int j) => Rua(i, j) && Rua(i, j - 1);
+		// Bairros.Quadra repete a avenida a cada dez linhas, quatro acima do centro da praca.
+		bool Pista(int j) => (j - bairro.CentroY + 4) % 10 == 0 && Dupla(x, j) && (Dupla(x - 1, j) || Dupla(x + 1, j));
+		bool esq = Rua(x - 1, y), dir = Rua(x + 1, y);
+		bool norte = Rua(x, y - 1), sul = Rua(x, y + 1);
+		int quadro;
+		if (Pista(y))
+		{
+			// CrossWalkV liga a calcada ao caminho do outro lado. Intervalo sem tracejado junto a faixa.
+			if (sul) quadro = 21;
+			else if (!esq || !dir) quadro = !esq ? 16 : 17;
+			else quadro = Rua(x - 1, y + 1) || Rua(x + 1, y + 1) ? 13 : 19;
+		}
+		else if (Pista(y + 1) || !sul) quadro = !esq && dir ? 5 : !dir && esq ? 6 : 3;
+		else if (!norte || Pista(y - 1)) quadro = !esq && dir ? 7 : !dir && esq ? 8 : 2;
+		else quadro = esq == dir ? 0 : esq ? 4 : 1;
+		return new Vector2I(quadro % 6, quadro / 6);
 	}
 
 	private static void PintarNoBairro(TileMapLayer camada, Vector2I celula, TileVisual tile)
@@ -294,7 +451,10 @@ public partial class PlanetaPreFeito : Planeta
 		_celulaVisitada = pes;
 		CidadeProcedural.Casa? nova = null;
 		if (pes is { } p && Bairros.CasaEm(_zonaDosBairros, p.X, p.Y) is { } c && (c.Porta == (p.X, p.Y) || c.Interior(p.X, p.Y)))
-			nova = c;
+		{
+			if (Ativo459(c, p.X, p.Y)) nova = c;
+			else _celulaVisitada = null;
+		}
 		if (nova == CasaRevelada) return false;
 		if (CasaRevelada is { } anterior) DesenharCasa(anterior, dentro: false);
 		CasaRevelada = nova;
@@ -382,30 +542,6 @@ public partial class PlanetaPreFeito : Planeta
 
 			Pedacos = dados;
 
-			// (2026-12-15, o pedido 393) Uma camada pequena fora da paginacao. O estrago da zona apaga a casa para quem chegar depois tambem.
-			if (Bairros.De(zona) is { Count: > 0 } bairros && GetNodeOrNull<TileMapLayer>("Chao")?.TileSet is { } conjunto)
-			{
-				_zonaDosBairros = zona;
-				_bairros = new TileMapLayer { Name = "Bairros", TileSet = conjunto, ZIndex = -1, CollisionEnabled = false };
-				_moveisDosBairros = new TileMapLayer { Name = "MoveisDosBairros", TileSet = conjunto, ZIndex = -1, CollisionEnabled = false };
-				// (2026-12-18, o pedido 445) Uma textura compartilhada, com uma regiao por lote. As ruas continuam no mapa.
-				var folha445 = bairros.Any(b => b.Casas.Any(c => c.Cupula445 > 0)) ? GD.Load<Texture2D>("res://Assets/Sprites/Casas445.png") : null;
-				foreach (var bairro in bairros)
-				{
-					// (2026-12-15, o pedido 393) A porta animada fica por cima do piso, sem uma porta fechada pintada por baixo.
-					var vaos = bairro.Casas.ToDictionary(c => c.Porta, c => Bairros.Piso(c));
-					if (folha445 != null)
-						foreach (var c in bairro.Casas)
-							if (c.Cupula445 > 0) ErguerCupula445(c, folha445);
-					foreach (var (x, y, tile) in bairro.Celulas())
-						if (folha445 == null || Bairros.CasaEm(zona, x, y) is not { Cupula445: > 0 })
-							PintarNoBairro(_bairros, new Vector2I(x, y), vaos.GetValueOrDefault((x, y), tile));
-				}
-				// (2026-12-18, o pedido 446) A sombra pertence a cena em cache, assim como a folha.
-				if (folha445 != null) MedirCupulas446(folha445);
-				AddChild(_bairros);
-				AddChild(_moveisDosBairros);
-			}
 			var doArquivo = new FonteDoArquivo(dados, this, zona == Alem.ZonaDoOutroMundo);
 
 			// O VAZIO SO EXISTE ONDE ALGUEM PEDIU. Toda outra zona continua com a fonte de sempre,
@@ -414,13 +550,23 @@ public partial class PlanetaPreFeito : Planeta
 				? FonteComVazio.Montar(doArquivo, dados, this, tam)
 				: doArquivo;
 
+			// (2026-12-20, o pedido 459) As camadas ficam com a cena, o conteudo acompanha o terreno.
+			if (Bairros.De(zona) is { Count: > 0 } bairros && GetNodeOrNull<TileMapLayer>("Chao")?.TileSet is { } conjunto)
+			{
+				_zonaDosBairros = zona;
+				_bairros = new TileMapLayer { Name = "Bairros", TileSet = conjunto, ZIndex = -1, CollisionEnabled = false };
+				_moveisDosBairros = new TileMapLayer { Name = "MoveisDosBairros", TileSet = conjunto, ZIndex = -1, CollisionEnabled = false };
+				AddChild(_bairros);
+				AddChild(_moveisDosBairros);
+				fonte = new CidadesPorPedaco(fonte, bairros, Rua459, Lote459);
+			}
 			_pintor = new PintorDePedacos(this, fonte, volta447);
 			if (volta447 != default && GetNodeOrNull<TileMapLayer>("Chao") is { } base447) InstalarEmenda447(base447, volta447);
 			int lado = fonte.Lado;
 			_pintor.Pintou += p => AvisarPedaco(p, lado);
 		}
 
-		_pintor.Urgente(centro);
+		Centrar459(centro);
 		SetProcess(true);
 	}
 
@@ -435,6 +581,7 @@ public partial class PlanetaPreFeito : Planeta
 		// noutro mundo.
 		if (!Visible) return;
 		_pintor?.Passo();
+		if (_imagem459 != null && _pintor is { Ocupado: false }) SoltarImagem459();
 	}
 
 	// =====================================================================

@@ -82,6 +82,9 @@ public sealed class Conhecido
 	public string Genero = "?";
 	public int Idade;
 
+	/// <summary>(2026-12-23, o pedido 482) A idade de quando eu o vi; nulo = nunca fotografado com a cara. O filho recem-nascido tem 0 anos de verdade.</summary>
+	[System.Text.Json.Serialization.JsonIgnore] public int? IdadeVista => Idade > 0 || AparenciaVista != null ? Idade : null;
+
 	/// <summary>
 	/// O CONVIVIO -- quanto eu ja vivi com esta pessoa. E o `familiarity` do Contact, e e a UNICA medida
 	/// que o JOGO escreve sobre nos dois: ele nao conclui nada dela, so conta. Sobe por ficar perto, por
@@ -119,6 +122,9 @@ public sealed class Conhecido
 	/// </summary>
 	public double PoderVisto;
 	public Jandirus.Core.Appearance.Appearance? AparenciaVista;
+
+	/// <summary>(2026-12-23, o pedido 482) O tamanho que ele escolheu. Medio em ficha de antes.</summary>
+	public Jandirus.Core.Races.Tamanho TamanhoVisto;
 
 	// =====================================================================
 	// OS DETALHES -- o que se aprende de alguem CONVIVENDO com ele. So sao escritos depois que o

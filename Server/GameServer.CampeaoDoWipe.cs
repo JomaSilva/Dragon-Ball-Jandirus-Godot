@@ -202,7 +202,13 @@ public sealed partial class GameServer
 		long agora = NowMs();
 		var vivos = new Dictionary<(string, int), (string Conta, CharacterSave Save)>();
 		foreach (ServerPlayer p in Jogadores)
-			if (p.Conta.Length > 0 && p.Slot >= 0) vivos[(p.Conta.ToLowerInvariant(), p.Slot)] = (p.Conta, AccountStore.DeJogador(p, agora));
+			// (2026-12-23, o pedido 482) fundido, ou dentro de outro corpo, a ficha de agora nao e a dele: vale o save do disco, que guarda o corpo dele
+			if (p.Conta.Length > 0 && p.Slot >= 0 && p.CorpoDaPosse == null && !EstaFundido(p.Id))
+			{
+				CharacterSave deAgora = AccountStore.DeJogador(p, agora);
+				deAgora.Ficha = FichaSemOsBuffs(p);   // (2026-12-24, o pedido 483) como no `Persistir`: o campeao nascia com o escudo e os buffs dele
+				vivos[(p.Conta.ToLowerInvariant(), p.Slot)] = (p.Conta, deAgora);
+			}
 
 		(CharacterSave Save, string Conta, int Slot)? melhor = null;
 		void Pesar(CharacterSave? s, string conta, int slot)

@@ -151,7 +151,7 @@ public partial class MenuJogo
 	/// <summary>A aba Other: os cartoes por tema da categoria. E daqui que a aba se redesenha.</summary>
 	private void AbaOutros()
 	{
-		ListaDeVerbos(Verbos.Outros);
+		MontarAcoes453();   // (2026-12-19, o pedido 453) Indice e ficha da acao selecionada.
 		CartaoDasEscolhasDoAprendiz();   // (2026-10-19) a lista que o "Name/Dismiss Apprentice" pediu -- ver `MenuJogo.Aprendiz.cs`
 	}
 

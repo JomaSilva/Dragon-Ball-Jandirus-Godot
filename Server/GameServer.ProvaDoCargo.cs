@@ -51,6 +51,7 @@ public partial class GameServer
 	/// </summary>
 	private void PedirAProvaDoCargo(ServerPlayer pl, string chave)
 	{
+		if (RecusarOHospede(pl)) return;   // (2026-12-24, o pedido 483)
 		if (ProvaDoCargo.ProvaPuladaDeTeste)
 		{
 			ReivindicarCargo(pl, chave);
@@ -84,7 +85,7 @@ public partial class GameServer
 		};
 		_provasDoCargo[r.Chave] = prova;
 		_espiritosDoCargo[espirito.Id] = prova;
-		AvisarPertoG3(pl, RaioDaVista, $"O ESPÍRITO DE {r.Nome.ToUpperInvariant()} se materializa diante de {pl.Name}! \"Prove que merece o manto.\"");
+		AvisarPertoG3(pl, RaioDaVista, $"O ESPÍRITO DE {r.Nome.ToUpperInvariant()} se materializa diante de {pl.NomeVisto}! \"Prove que merece o manto.\"");
 		GD.Print($"[server] {pl.Name} ({pl.Conta}) enfrenta o Espirito do Cargo '{r.Chave}' (expresso {expresso:0})");
 	}
 

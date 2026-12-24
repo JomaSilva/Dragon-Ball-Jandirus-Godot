@@ -176,18 +176,18 @@ public partial class RoboDasAbas
 				  && doAntigo.Textos.Any(t => t.StartsWith("O diário deste vínculo começa agora", StringComparison.Ordinal))
 				  && !doAntigo.Textos.Any(t => t.Contains("ainda não ensinou nada")),
 				  doAntigo.Datas);
-			// (o motivo de quem esta no mundo depende do que a bancada carrega AGORA: sem a skill Sense, ou com o scouter ligado)
-			bool temSense = cli.Atributos.Tem(Protocol.Poder.Sense), comScouter = cli.Atributos.Tem(Protocol.Poder.Scouter) || cli.SentidosSaoDoScouter;
-			string semLeitura = MenuJogo.CasoSemLeitura(true, temSense, comScouter);
+			bool temSense = cli.Atributos.Tem(Protocol.Poder.Sense);
+			string semLeitura = MenuJogo.CasoSemLeitura(true, temSense);
 			Checa($"a FORCA sem leitura do sentido de Ki (os plantados nao estao em lista nenhuma): quem esta no mundo fica no caso '{semLeitura}', "
 				  + "quem esta fora no 'offline' -- e ninguem tem a linha 'poder relativo'",
 				  daRetratada.Forca == semLeitura && doNovato.Forca == semLeitura && doAusente.Forca == "offline"
 				  && daRetratada.PoderRelativo.Length == 0 && menu.ValorDesenhado(alunos, MenuJogo.RotuloDoPoderRelativo) == null,
 				  $"{daRetratada.Forca},{doAusente.Forca},{doNovato.Forca}");
 			List<string> noAlto = RoboDeAlunos.ForcaNoAltoDaPagina(pg);
-			List<string> ruimNoAlto = RoboDeAlunos.ProblemasDaForcaNoAlto(noAlto, temSense, comScouter);
-			Checa("...e o motivo que e do JOGADOR (falta a skill Sense, ou o scouter esta ligado) esta escrito UMA vez, no alto da pagina -- nao em cada cartao",
-				  ruimNoAlto.Count == 0 && (noAlto.Count == 1 || (temSense && !comScouter)), string.Join("; ", ruimNoAlto) + $" [{string.Join(",", noAlto)}]");
+			List<string> ruimNoAlto = RoboDeAlunos.ProblemasDaForcaNoAlto(noAlto, temSense);
+			Checa("...e o aviso de que falta Sense aparece apenas uma vez no alto da pagina e so para quem nao aprendeu a skill",
+				  ruimNoAlto.Count == 0 && noAlto.Count == (temSense ? 0 : 1),
+				  string.Join("; ", ruimNoAlto) + $" [{string.Join(",", noAlto)}]");
 
 			List<(string Chave, List<RoboDeAlunos.LinhaLida> Linhas)> conjunto = RoboDeAlunos.LerConjunto(pg);
 			List<string> ruimDoConjunto = RoboDeAlunos.ProblemasDoConjunto(conjunto, deQuemGuia.Alunos);
@@ -204,7 +204,8 @@ public partial class RoboDasAbas
 			await Quadros(2);
 			Image? f1 = await Foto();
 			await Guardar("alunos-01-quem-guia", f1);
-			ChapaDoCartaoNaPaleta("a chapa do cartao de um aluno e a clara do tema (Tema.PainelClaro)", f1, RoboDeAlunos.Cartao(pg, "aluno", "Retratada"), Tema.PainelClaro);
+			ChapaDoCartaoNaPaleta("a chapa do cartao de um aluno e a clara do tema (azul do menu)", f1,
+				RoboDeAlunos.Cartao(pg, "aluno", "Retratada"), new Color("132135"));
 
 			(bool igual, int nodes) = await RemontaIgual(menu, pg);
 			Checa("DETERMINISMO: duas montagens do mesmo painel dao a MESMA arvore de nodes", igual, $"{nodes} nodes");

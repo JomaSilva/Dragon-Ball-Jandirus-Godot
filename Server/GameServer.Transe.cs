@@ -79,6 +79,7 @@ public partial class GameServer
 			JsonSerializer.Serialize(dono.Ficha, CopiaDeFicha), CopiaDeFicha)!;
 		copia.med = true;
 		copia.train = false;
+		copia.tamanhoDeAgora = dono.Ficha.tamanhoDeAgora;   // (2026-12-23, o pedido 482) nao vai no JSON, e ninguem o afirma neste corpo parado
 
 		var corpo = new CombatState(copia, TemRabo(dono.Race), EixoDeRegen(dono.Race, copia));
 		foreach (BodyPart p in corpo.Corpo.Partes)
@@ -87,6 +88,7 @@ public partial class GameServer
 			p.Decepado = real.Decepado;
 			p.Vida = Math.Clamp(real.Vida, 0, p.VidaMax);
 		}
+		corpo.RaboProtegido = boneco.RaboProtegidoPorSsj4;
 		corpo.AoDecepar = (_, caiu) => SoltarPecas(boneco, caiu);
 		corpo.SendoArremessado = () => boneco.TiquesDeVoo > 0;
 		corpo.SincronizarVida();
@@ -194,6 +196,8 @@ public partial class GameServer
 	///     o que sobrou (era o estado em que a meditacao profunda parava de funcionar em silencio);
 	///   * NENHUM DOS DOIS: diz que nao ha de onde sair.
 	///
+	/// (2026-12-24, o pedido 483) So nao atende o hospede do Neo Tuffle, que assiste a mente de quem o leva: ver `RecusarDeQuemSoAssiste`.
+	///
 	/// PELO CANAL DE VERBOS, e nao pelo de habilidades: aquele e barrado pra corpo possuido e pra quem esta
 	/// na espera do torneio, e a porta de saida de um lugar "onde nada e real" nao pode depender de o corpo
 	/// estar em condicao de usar tecnica.
@@ -249,7 +253,7 @@ public partial class GameServer
 
 		Avisar(pl, "voce e arrancado do transe.");
 		foreach (ServerPlayer o in ZoneList(mente.Hash))
-			if (o != pl && o.Peer != null) Avisar(o, $"a presenca de {pl.Name} se desfaz da sua mente...");
+			if (o != pl && o.Peer != null && !HospedeEscondido(o)) Avisar(o, $"a presenca de {pl.NomeVisto} se desfaz da sua mente...");
 		GD.Print($"[server] {pl.Name} foi tirado da mente por fora: o transe fechou antes da viagem");
 	}
 

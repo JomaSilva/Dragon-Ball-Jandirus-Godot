@@ -65,6 +65,8 @@ public partial class LargadoDesenhado : Node2D
 			AddChild(new Sprite2D
 			{
 				Texture = retrato,
+				// (2026-12-20, o pedido 470) A roupa largada conserva as cores do inventario.
+				Material = CharacterVisual.MaterialDaPeca470(RoupaGuardada.Ler(Item)?.Peca(CatalogoDeItens.Visual), retrato),
 				Centered = false,
 				Position = new Vector2((t - tam.X) / 2f, -tam.Y),
 				TextureFilter = TextureFilterEnum.Nearest,

@@ -559,6 +559,7 @@ public sealed partial class GameServer
 
 		foreach (bool _ in AEntrada()) yield return true;
 		if (_cgNoMundo == 0) yield break;
+		ConferirRecepcao451();
 		foreach (bool _ in OPeso()) yield return true;
 		foreach (bool _ in AGravacao(loja)) yield return true;
 
@@ -621,6 +622,37 @@ public sealed partial class GameServer
 	}
 
 	// ------------------------------------------------------------------------------------------------------------ 2. o peso
+	// (2026-12-19, o pedido 451) Antes da medicao, segurar o quadro e deixar seis comandos reais chegarem pela rede.
+	// Usar o primeiro cliente da bancada. Nenhum relogio do remetente participa do teste.
+	private void ConferirRecepcao451()
+	{
+		ClienteDeCarga c = _cgClientes.First(j => j.NoMundo && j.Corpo != null);
+		ServerPlayer corpo = c.Corpo!;
+		for (int i = 0; i < 6; i++)
+		{
+			Thread.Sleep(36);
+			c.Andar(this, CgAgora);
+		}
+		Thread.Sleep(48);
+		int n = 0;
+		long inicio = 0, fim = 0;
+		lock (_trancaDeEntregas)
+		{
+			foreach (Entrega e in _entradas)
+			{
+				if (e.Par != corpo.Peer || e.Leitor == null || e.Leitor.PeekByte() != (byte)Protocol.C2S.InputState) continue;
+				if (n++ == 0) inicio = e.Recebido;
+				fim = e.Recebido;
+			}
+		}
+		long dif = (long)Stopwatch.GetElapsedTime(inicio, fim).TotalMilliseconds;
+		long espera = (long)Stopwatch.GetElapsedTime(fim).TotalMilliseconds;
+		LerARede();
+		long idade = NowMs() - corpo.LastInputMs;
+		ConferirCg(n >= 5 && dif >= 100 && espera >= 15 && idade >= espera - 3,
+			$"S451.REDE. {n} passos reais no mesmo quadro, {dif} ms entre chegadas, ultimo na fila {espera} ms, idade validada {idade} ms");
+	}
+
 	private IEnumerable<bool> OPeso()
 	{
 		foreach (bool _ in CgEsperarTiques(90)) yield return true;
@@ -1273,7 +1305,7 @@ public sealed partial class GameServer
 		PerfPiorRedeDeTeste = default;
 		foreach (ClienteDeCarga c in _cgClientes) c.Sair();
 		foreach (bool _ in CgEsperar(() => _cgClientes.All(c => !c.Conectado && CgCorpoDe(c.Conta) == null && ContaViva(c.Conta) == null), 10)) yield return true;
-		(double saidaMs, string saidaEvento) = PerfPiorRedeDeTeste;
+		(double saidaMs, string? saidaEvento) = PerfPiorRedeDeTeste;
 		ResumoDeTiques naSaida = CgResumo(tique0, _tickCount);
 		NotaCg($"a RAJADA, {_cgNoMundo} saindo de uma vez: a pior leitura da rede {saidaMs:0.0} ms ({saidaEvento}); o pior tique {naSaida.Pior:0.0} ms ({naSaida.BlocoDoPior})");
 
@@ -1300,7 +1332,7 @@ public sealed partial class GameServer
 			c.Corpo = CgCorpoDe(c.Conta);
 			if (c.Corpo != null) c.Pos = c.Corpo.Pos;
 		}
-		(double voltaMs, string voltaEvento) = PerfPiorRedeDeTeste;
+		(double voltaMs, string? voltaEvento) = PerfPiorRedeDeTeste;
 		ResumoDeTiques naVolta = CgResumo(tique0, _tickCount);
 		int voltaram = _cgClientes.Count(c => c.NoMundo && c.Corpo != null);
 		NotaCg($"...e {_cgNoMundo} voltando de uma vez: o ultimo recebeu a lista de vagas {comAsVagas:0.00} s depois do pedido e o ultimo entrou no mundo aos {todosNoMundo:0.00} s; "

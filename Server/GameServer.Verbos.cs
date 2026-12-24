@@ -113,13 +113,19 @@ public sealed partial class GameServer
 	/// SO GENTE: `_players` guarda tambem os corpos sem dono (o clone da mente, os NPCs). Listar o
 	/// clone de alguem aqui nao seria so um numero errado -- seria contar a quem estiver lendo que
 	/// aquela pessoa esta dentro da propria mente agora.
+	/// (2026-12-24, o pedido 484) Cada um com o nome e a raca que MOSTRA, e o hospede do Neo Tuffle e o passageiro da fusao ficam de fora: estao dentro
+	/// do corpo que ja esta na lista. O nome de verdade ao lado da raca do corpo e do lugar dele dizia quem estava la. O <paramref name="admin"/> le todos,
+	/// como sao.
 	/// </summary>
-	private void VerboQuem(ServerPlayer pl)
+	private void VerboQuem(ServerPlayer pl, bool admin = false)
 	{
-		var gente = Jogadores.ToList();
+		var gente = Jogadores.Where(o => admin || !HospedeEscondido(o) && FusaoDe(o.Id)?.Passageiro != o).ToList();
 		Avisar(pl, $"-- {gente.Count} no mundo --");
 		foreach (ServerPlayer o in gente)
-			Avisar(pl, LinhaDoQuem(o.Name, Jandirus.Core.Races.NomeDaRaca.Bonito(o.Race), o.Zone.Name));
+		{
+			string raca = Jandirus.Core.Races.NomeDaRaca.Bonito(admin ? o.Race : DisfarceDe(o)?.Raca ?? o.Race);
+			Avisar(pl, LinhaDoQuem(admin ? o.Name : o.NomeVisto, raca, o.Zone.Name));
+		}
 	}
 
 	/// <summary>
@@ -127,6 +133,85 @@ public sealed partial class GameServer
 	/// molde (`Tradutor.PesoMinimo`) e saia em portugues pra quem joga em ingles; o "esta em" e a ancora. A bancada `--traducaoteste` le.
 	/// </summary>
 	internal static string LinhaDoQuem(string nome, string raca, string zona) => $"  {nome} ({raca}) está em {zona}";
+
+	// (2026-12-20, o pedido 470) Mudar apenas a cor, na propria peca. Nem o caminho nem o inventario vem da tela.
+	private void TrocarCoresRoupa470(ServerPlayer pl, string arg)
+	{
+		if (!EhJogador(pl) || !PodeMexerNaRoupa(pl, out _) || CorpoEmprestado417(pl) || DisfarceDe(pl) != null
+			|| pl.LookDoMajin != null || EmCena(pl) || RecusaOComandoDeCorpo(pl))
+		{
+			Avisar(pl, "Só é possível pintar as peças que você veste no seu próprio corpo.");
+			return;
+		}
+		var vestidas = pl.Visual.Roupa;
+		if (Protocol.LerRoupa470(arg, vestidas, out int slot) is not { } nova)
+		{
+			Avisar(pl, "A peça ou as cores mudaram. Reabra o painel de roupas.");
+			MandarMochila(pl, forcar: true);
+			return;
+		}
+		if (vestidas[slot] != nova)
+		{
+			vestidas[slot] = nova;
+			Persistir(pl);
+			ReapresentarAparencia(pl);
+		}
+		Avisar(pl, "Cores da peça salvas.");
+	}
+
+	// (2026-12-20, o pedido 466) Pintar mantem a forma em uso. A lista da mensagem so confere os desenhos do proprio jogador.
+	private void TrocarCoresFrost466(ServerPlayer pl, string arg)
+	{
+		if (!EhJogador(pl) || !Jandirus.Core.Races.FormasDeFrost.EhFrost(pl.Race) || !Jandirus.Core.Races.FormasDeFrost.EhFrost(pl.Ficha.Race)
+			|| CorpoEmprestado417(pl) || pl.LookDeFusao != null || DisfarceDe(pl) != null || EmCena(pl) || RecusaOComandoDeCorpo(pl))
+		{
+			Avisar(pl, "As cores só podem ser alteradas no seu próprio corpo de Frost Demon.");
+			return;
+		}
+		if (pl.Visual.FormasDeFrost.Count != Jandirus.Core.Races.FormasDeFrost.DegrausDe(pl.Ficha.Class).Length
+			|| Protocol.LerPaletaFrost466(arg, pl.Visual) is not { } novas)
+		{
+			Avisar(pl, "Paleta de Frost Demon inválida. Reabra o painel de cores.");
+			return;
+		}
+		if (Protocol.PaletaFrost466(pl.Visual) != arg)
+		{
+			pl.Visual.CopiarCoresFrost466(novas);
+			pl.LookDoMajin?.CopiarCoresFrost466(novas);
+			Persistir(pl);
+			ReapresentarAparencia(pl);
+		}
+		Avisar(pl, "Cores do Frost Demon salvas.");
+	}
+
+	// (2026-12-22, o pedido 481) As familias do corpo novo, com os mesmos portoes do Frost. A folha conferida e a da ficha, e nao a que a tela diz.
+	private void TrocarCoresDoCorpo481(ServerPlayer pl, string arg)
+	{
+		if (!EhJogador(pl) || _visual == null || CorpoEmprestado417(pl) || pl.LookDeFusao != null || DisfarceDe(pl) != null || EmCena(pl)
+			|| RecusaOComandoDeCorpo(pl)
+			|| Jandirus.Core.Appearance.PaletaCorpo481.Da(_visual.FolhaDeRepouso481(pl.Visual, pl.Race, pl.Genero)) is not { } folha)
+		{
+			Avisar(pl, "As cores só podem ser alteradas no seu próprio corpo.");
+			return;
+		}
+		if (Protocol.LerCoresDoCorpo481(arg, folha) is not { } novas)
+		{
+			Avisar(pl, "O corpo mudou. Reabra o painel de cores.");
+			return;
+		}
+		if (Protocol.CoresDoCorpo481(pl.Visual, folha) != arg)
+		{
+			for (int casa = 0; casa < novas.Length; casa++)
+			{
+				if (!folha.Pinta(casa)) continue;   // a familia que este corpo nao tem continua guardada pra forma que a tem
+				pl.Visual.PintarCorpo481(casa, novas[casa]);
+				pl.LookDoMajin?.PintarCorpo481(casa, novas[casa]);
+			}
+			Persistir(pl);
+			ReapresentarAparencia(pl);
+		}
+		Avisar(pl, "Cores do corpo salvas.");
+	}
 
 	// (2026-12-18, o pedido 448) A mensagem nao escolhe corpo, identidade, forma ativa nem roupa. Aplica todas as cores ou nenhuma.
 	private void TrocarCoresBio448(ServerPlayer pl, string arg)
@@ -159,6 +244,7 @@ public sealed partial class GameServer
 	{
 		// (2026-12-17, o pedido 422) A plateia nao participa do duelo.
 		if (Assiste422(pl) && cmd != Jandirus.Core.Tech.Interacoes.VerboDaSaida422) return;
+		if (RecusarDeQuemSoAssiste(pl, cmd, arg)) return;   // (2026-12-24, o pedido 483) o hospede do Neo Tuffle -- ver `GameServer.NeoTuffle.cs`
 		// (2026-10-19) AO LEME NAO SE USA PODER, e alguns poderes viajam por este canal (a tecla de uma forma, o gatilho da arma, o
 		// Materializar, a Genkidama, as ordens das copias): a lista e o portao moram em `GameServer.Leme.cs`.
 		if (NaLiga412(pl) && cmd != "mundo412" && (ContagemLiga412(pl) || Artes412(pl) || cmd != "forma")) return;
@@ -168,7 +254,11 @@ public sealed partial class GameServer
 		// perto de um caixa), entao eles moram num arquivo separado -- ver GameServer.Banco.cs.
 		if (cmd == "mundo412") { Mundo412(pl, arg); return; }
 		if (cmd == "rota417") { RumoDaCarta417(pl, arg); return; }
+		if (cmd == "lab_cores") { CoresDoLaboratorio467(pl, arg); return; }
 		if (cmd == "bio_cores") { TrocarCoresBio448(pl, arg); return; }
+		if (cmd == "frost_cores") { TrocarCoresFrost466(pl, arg); return; }
+		if (cmd == "corpo_cores") { TrocarCoresDoCorpo481(pl, arg); return; }
+		if (cmd == "roupa_cores") { TrocarCoresRoupa470(pl, arg); return; }
 		if (ComandoDeBanco(pl, cmd, arg)) return;
 		// (2026-11-26, o pedido 257) O COMANDO DE ADMIN QUE MORA FORA DO FUNIL (os `trn_*` de admin, o `sdb_reset`) deixa o rastro dos
 		// outros -- o `admin.log` e o aviso que so os outros admins leem --, DEPOIS de rodar, como no funil. Quais sao, diz a tabela

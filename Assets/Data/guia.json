@@ -167,7 +167,7 @@
           ],
           "textos": [
             "O aluno vê a aba Mestre e quem ensina vê Alunos. Allies aparece se você tem um aliado, um rival ou uma amizade em andamento.",
-            "Aprenda Sense pra abrir a aba de mesmo nome. Ligar o scouter dá acesso a Scan, que toma o lugar de Sense.",
+            "Aprenda Sense para abrir a aba. Ela continua disponível com o visor do scouter ligado.",
             "Nav aparece com o Nav System. Só administradores veem a aba Admin."
           ]
         },
@@ -547,18 +547,22 @@
           ]
         },
         {
-          "titulo": "O porte e o corpo",
+          "titulo": "O tamanho e o corpo",
           "fontes": [
             "Client/CreationScreen.cs",
             "Core/Races/CharacterDraft.cs",
+            "Core/Races/Tamanho.cs",
+            "Core/Races/Envelhecimento.cs",
             "Server/GameServer.cs",
             "Server/GameServer.Fusao.cs",
             "Server/GameServer.Absorcao.cs",
             "Server/GameServer.AbsorcaoMajin.cs"
           ],
           "textos": [
-            "O porte é permanente. Ágil favorece Velocidade, Ofensiva de Ki e recuperação de Ki, mas sacrifica força física e defesas.",
-            "Gigante reforça o ataque físico e de Ki e a Defesa Física, mas reduz Velocidade e Defesa de Ki. Padrão preserva o perfil da raça.",
+            "O tamanho escolhido é permanente. Small favorece Velocidade, Ofensiva de Ki e recuperação de Ki, mas sacrifica força física e defesas.",
+            "Large reforça o ataque físico e de Ki e a Defesa Física, mas reduz Velocidade e Defesa de Ki. Medium preserva o perfil da raça.",
+            "A escolha vale no corpo de adulto. Crianças e adolescentes são sempre Small, e cada raça vira adulta numa idade.",
+            "O Makyo é sempre Small. Algumas formas deixam o corpo Large enquanto duram.",
             "A fusão preserva o maior valor base de cada atributo. Absorver como Majin dá poder. A absorção do Bio ajuda a evoluir e repõe Ki e vigor."
           ]
         },
@@ -898,7 +902,7 @@
           ]
         },
         {
-          "titulo": "O scouter e a aba Scan",
+          "titulo": "O visor do scouter",
           "fontes": [
             "Client/MenuJogo.cs",
             "Client/MenuJogo.Equip.cs",
@@ -908,8 +912,8 @@
             "Core/Stats/Scouter.cs"
           ],
           "textos": [
-            "Ligue o scouter na aba Equip. Scan aparece mesmo pra quem nunca aprendeu Sense. Se você já tinha a aba Sense, Scan toma o lugar dela.",
-            "Busque pelo nome em Scan pra seguir alguém. Acima do limite do scouter, a leitura exata dá lugar a “???”. O aparelho não detecta Ki divino.",
+            "Ligue o scouter em Equip. O cartão do aparelho mostra os controles do visor e da descida durante o voo.",
+            "No mapa atual, o visor mostra o BP efetivo sobre cada alvo. As setas na borda agrupam alvos por direção e indicam a quantidade e a soma dos BPs. Se algum BP passar do limite, o total vira “???”. O scouter não detecta Ki divino.",
             {
               "texto": "O scouter também tem rádio. Segure {0} pra falar nele.",
               "teclas": [

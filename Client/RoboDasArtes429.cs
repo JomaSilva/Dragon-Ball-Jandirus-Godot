@@ -68,7 +68,12 @@ public partial class RoboDasArtes429 : Node
 		await Ate(() => Aquecimento.Terminou && Aquecimento.Ensaiou, 45);
 		await Ate(() => NaTela(cli, ZoneKey.Premade("Earth")), 30);
 		srv.EmbateDeFoto_CeuLimpo(eu);
-		ObraDesenhada? Obra(string fim) => Achar<ObraDesenhada>(World.Instancia!, o => o.Arte.EndsWith(fim) && o.IsVisibleInTree());
+		// (2026-12-21, o pedido 480) --diagartes429 --enma480 vai direto ao balcao e fotografa um ciclo completo.
+		if (OS.GetCmdlineArgs().Contains("--enma480"))
+		{
+			await Enma(cli, srv, eu, ciclo: true);
+			return;
+		}
 		string Corpo(int id) => World.Instancia?.CorpoDeTeste(id)?.GetNodeOrNull<CharacterVisual>("Visual")?.FolhaDoCorpoDeTeste ?? "";
 		NinePatchRect? Arena() => Achar<NinePatchRect>(World.Instancia!, n => n.Name == "ArenaDoCell429" && n.IsVisibleInTree());
 		Prova(Arena() == null, "A429.1. antes dos Jogos o terreno esta livre");
@@ -121,6 +126,13 @@ public partial class RoboDasArtes429 : Node
 			await Foto("03-porunga", dragao.Position + new Vector2(32, -156), 1.5f);
 			dragao.QueueFree();
 		}
+		await Enma(cli, srv, eu, ciclo: false);
+	}
+
+	private static ObraDesenhada? Obra(string fim) => Achar<ObraDesenhada>(World.Instancia!, o => o.Arte.EndsWith(fim) && o.IsVisibleInTree());
+
+	private async Tarefa Enma(GameClient cli, Jandirus.Server.GameServer srv, int eu, bool ciclo)
+	{
 		srv.PalcoV30_MortoAoLadoDoEnma(eu, 0);
 		await Ate(() => NaTela(cli, ZoneKey.Premade(Alem.ZonaDoOutroMundo)) && Obra("/enma.tres") != null, 30);
 		var juiz = Obra("/enma.tres");
@@ -135,6 +147,7 @@ public partial class RoboDasArtes429 : Node
 		Prova(juiz.ZIndex == 0 && juiz.GetParent() is Node2D { YSortEnabled: true }
 			&& World.Instancia!.PosicaoLocal is { } frente && frente.Y > base429.Y && frente.Y - base429.Y <= 32,
 			"A429.10. jogador na frente da mesa, ao alcance do E e acima do tampo");
+		if (ciclo) await Ciclo480(juiz, cli);
 		srv.PalcoV30_MortoAoLadoDoEnma(eu, 0, atras429: true);
 		bool atras = await Ate(() => NaTela(cli, ZoneKey.Premade(Alem.ZonaDoOutroMundo)) && Obra("/enma.tres") != null
 			&& World.Instancia!.PosicaoLocal is { } pos && pos.Y < base429.Y - 64, 10);
@@ -142,6 +155,89 @@ public partial class RoboDasArtes429 : Node
 		await Foto("06-enma-porta", centro429, 2f);
 	}
 
+	// (2026-12-21, o pedido 480) Os quadros 1 e 3 sao iguais. Conferir a piscada na tela e o retorno pelo indice do sprite vivo.
+	private async Tarefa Ciclo480(ObraDesenhada juiz, GameClient cli)
+	{
+		var sprite = Achar<AnimatedSprite2D>(juiz, n => n.Animation == "default");
+		if (sprite == null) { Prova(false, "E480.1. Enma sem sprite"); return; }
+		var folha = sprite.SpriteFrames;
+		int[] decimos = [10, 2, 25];
+		Prova(!sprite.Centered && sprite.Position + sprite.Offset == new Vector2(-50, -150) && sprite.Scale == Vector2.One,
+			"E480.1. margens do novo DMI compensadas, mesma base visivel da mesa");
+		Prova(sprite.IsPlaying() && sprite.SpeedScale == 1 && folha.GetAnimationSpeed("default") == 10
+			&& folha.GetAnimationLoopMode("default") == SpriteFrames.LoopMode.Linear && folha.GetFrameCount("default") == 3
+			&& Enumerable.Range(0, 3).All(i => folha.GetFrameDuration("default", i) == decimos[i]
+				&& folha.GetFrameTexture("default", i) is AtlasTexture quadro && quadro.Atlas.GetSize() == new Vector2(326, 290)
+				&& quadro.Region == new Rect2(i % 2 * 163, i / 2 * 145, 163, 145)),
+			"E480.2. tres quadros 163x145 do King Yemma, 10/2/25 decimos em ciclo");
+
+		var anterior = GetViewport().GetCamera2D();
+		var foto = new Camera2D { Position = juiz.GlobalPosition + new Vector2(32, -64), Zoom = Vector2.One * 3 };
+		World.Instancia!.AddChild(foto);
+		foto.MakeCurrent();
+		var menu = MenuDeInteracao.Instancia;
+		bool visivel = menu?.Visible == true;
+		try
+		{
+			if (menu != null) menu.Visible = false;
+			await Quadros(3);
+			// Observar a troca real depois do desenho. O teste nao altera o relogio, o quadro ou a velocidade.
+			int indice = 0, anteriorQuadro = sprite.Frame;
+			float[] luz = new float[4];
+			ulong limite = Time.GetTicksMsec() + 15000, inicio = 0;
+			while (indice < 4 && Time.GetTicksMsec() < limite)
+			{
+				await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+				int atual = sprite.Frame, antes = anteriorQuadro;
+				anteriorQuadro = atual;
+				if (atual == antes || atual != indice % 3 || (indice == 0 && antes != 2)) continue;
+				ulong agora = Time.GetTicksMsec();
+				if (indice == 0) inicio = agora;
+				using var img = GetViewport().GetTexture().GetImage();
+				Vector2 olho = sprite.GetGlobalTransformWithCanvas() * (sprite.Offset + new Vector2(78.5f, 21.5f));
+				olho *= new Vector2(img.GetWidth(), img.GetHeight()) / GetViewport().GetVisibleRect().Size;
+				luz[indice] = img.GetPixel((int)olho.X, (int)olho.Y).G;
+				Prova(img.SavePng($"user://enma480-{indice + 1}.png") == Error.Ok,
+					$"E480.3. foto {indice + 1}, quadro {atual}, {agora - inicio} ms, verde do olho {luz[indice]:F2}");
+				indice++;
+			}
+			Prova(indice == 4 && luz[0] > luz[1] + .1f && luz[2] > luz[1] + .1f && luz[3] > luz[1] + .1f,
+				"E480.4. Enma pisca, reabre os olhos e volta ao primeiro quadro");
+			if (menu == null) { Prova(false, "E480.5. sem menu de interacao"); return; }
+			menu.Visible = visivel;
+			foto.Position = juiz.GlobalPosition + new Vector2(220, -64);
+			foto.Zoom = Vector2.One * 2;
+			await Interacao480(cli, menu);
+		}
+		finally
+		{
+			if (menu != null) menu.Visible = visivel;
+			anterior?.MakeCurrent();
+			foto.QueueFree();
+		}
+	}
+
+	private async Tarefa Interacao480(GameClient cli, MenuDeInteracao menu)
+	{
+		const string botao = "Ouvir o Enma";
+		await Quadros(3);
+		await Ate(() => menu.DicaNaTela.Contains("Enma"), 10);
+		menu.TocarE422DeTeste();
+		bool abriu = await Ate(() => menu.NaTela && menu.BotoesDesenhados().Contains(botao), 4);
+		Prova(abriu, "E480.5. tecla E na frente do balcao abre o menu do Enma");
+		if (!abriu) return;
+		await Quadros(3);
+		using var img = GetViewport().GetTexture().GetImage();
+		Prova(img.SavePng("user://enma480-menu.png") == Error.Ok, "E480.6. foto da interacao");
+		bool ouvi = false;
+		void Ouvir(Protocol.Fala canal, string quem, string texto)
+		{
+			if (canal == Protocol.Fala.Sistema && texto.Contains("15 minutos")) ouvi = true;
+		}
+		cli.Falou += Ouvir;
+		try { Prova(menu.ApertarDesenhado(botao) && await Ate(() => ouvi, 5), "E480.7. Enma responde ao jogador"); }
+		finally { cli.Falou -= Ouvir; }
+	}
 
 	private static bool NaTela(GameClient cli, ZoneKey z) =>
 		cli.Zone.Equals(z) && World.Instancia?.ZonaMontadaDeTeste == z.Hash && TelaDeCarregamento.Instancia?.NoAr != true;

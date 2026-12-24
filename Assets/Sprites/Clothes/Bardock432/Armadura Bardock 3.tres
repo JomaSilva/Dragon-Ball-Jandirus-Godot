@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=99 format=3]
+[gd_resource type="SpriteFrames" load_steps=100 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Clothes/Bardock432/Armadura Bardock 3.png" id="1_atlas"]
 
@@ -390,6 +390,10 @@ region = Rect2(160, 288, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(192, 288, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_97"]
+atlas = ExtResource("1_atlas")
+region = Rect2(224, 288, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -746,7 +750,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_78")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -856,5 +860,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_97")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

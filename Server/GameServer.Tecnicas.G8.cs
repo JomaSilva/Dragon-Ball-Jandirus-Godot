@@ -100,7 +100,7 @@ public sealed partial class GameServer
 	{
 		var mortos = new List<string>();
 		foreach (ServerPlayer o in _players.Values)
-			if (EhJogador(o) && o.Ficha.dead) mortos.Add($"{o.Name} ({o.Zone.Name})");
+			if (EhJogador(o) && o.Ficha.dead) mortos.Add($"{o.NomeVisto} ({o.Zone.Name})");
 
 		if (mortos.Count == 0) { Avisar(pl, "ninguem esta morto no mundo agora."); return; }
 
@@ -311,12 +311,12 @@ public sealed partial class GameServer
 		Persistir(alvo);
 
 		Avisar(pl, ligado
-			? $"voce concede a {alvo.Name} o direito de ficar com o proprio corpo depois de morto."
-			: $"voce revoga o direito de {alvo.Name} de ficar com o corpo depois de morto.");
+			? $"voce concede a {alvo.NomeVisto} o direito de ficar com o proprio corpo depois de morto."
+			: $"voce revoga o direito de {alvo.NomeVisto} de ficar com o corpo depois de morto.");
 		Avisar(alvo, ligado
-			? $"{pl.Name} te concede o direito de manter o seu corpo depois da morte -- voce nao sera "
+			? $"{pl.NomeVisto} te concede o direito de manter o seu corpo depois da morte -- voce nao sera "
 			  + "mais arrancado do mundo dos vivos, so chamado de volta quando a energia acabar."
-			: $"{pl.Name} revoga o seu direito de manter o corpo depois da morte.");
+			: $"{pl.NomeVisto} revoga o seu direito de manter o corpo depois da morte.");
 		GD.Print($"[server] {pl.Name} pos KeepsBody={ligado} em {alvo.Name}");
 	}
 
@@ -392,8 +392,9 @@ public sealed partial class GameServer
 		idade = Math.Clamp(idade, 0, IdadeMaximaDoDomG8);   // `if(age<0) age=0` / `if(age>25) age=25`
 
 		_ofertasDeJuventudeG8[alvo.Conta] = (pl.Conta, idade, NowMs() + PrazoDaOfertaDeJuventudeMsG8);
-		Avisar(pl, $"voce oferece a {alvo.Name} voltar aos {idade} anos. Agora e com {alvo.Name}.");
-		Avisar(alvo, $"{pl.Name} oferece devolver voce aos {idade} anos de idade. "
+		AnotarOsNomes(pl, alvo);
+		Avisar(pl, $"voce oferece a {alvo.NomeVisto} voltar {Jandirus.Core.Races.Envelhecimento.AosAnos(idade)}. Agora e com {alvo.NomeVisto}.");
+		Avisar(alvo, $"{pl.NomeVisto} oferece devolver voce {Jandirus.Core.Races.Envelhecimento.AosAnos(idade)} de idade. "
 				   + $"(aceite ou recuse na aba Other, em {PrazoDaOfertaDeJuventudeMsG8 / 1000}s)");
 	}
 
@@ -420,7 +421,7 @@ public sealed partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "voce recusa a oferta.");
-			if (ofertante != null) Avisar(ofertante, $"{pl.Name} recusou a sua oferta.");
+			if (ofertante != null) Avisar(ofertante, $"{NomeNoConvite(ofertante, pl)} recusou a sua oferta.");   // (2026-12-24, o pedido 484)
 			return;
 		}
 
@@ -429,9 +430,9 @@ public sealed partial class GameServer
 		int ficou = PorIdade(pl, o.Idade);
 
 		foreach (ServerPlayer v in ZoneList(pl.Zone.Hash))
-			Avisar(v, $"os anos escorrem de {pl.Name}: o corpo dele volta a ter {ficou}.");
+			Avisar(v, $"os anos escorrem de {(v == ofertante ? NomeNoConvite(v, pl) : pl.NomeVisto)}: o corpo dele volta a ter {ficou}.");
 		if (ofertante != null && ofertante.Zone.Hash != pl.Zone.Hash)
-			Avisar(ofertante, $"{pl.Name} aceitou, e voltou aos {ficou} anos.");
+			Avisar(ofertante, $"{NomeNoConvite(ofertante, pl)} aceitou, e voltou {Jandirus.Core.Races.Envelhecimento.AosAnos(ficou)}.");
 		GD.Print($"[server] {pl.Name} rejuvenesceu pra {ficou} anos (oferta de {o.Quem})");
 	}
 

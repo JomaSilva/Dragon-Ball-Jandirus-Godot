@@ -54,6 +54,7 @@ public sealed partial class GameServer
 		public required ServerPlayer Kaioshin, Alvo;
 		public required ZoneKey Zona;
 		public Vec2 AncoraDoKaioshin, AncoraDoAlvo;
+		public string NomeDoKaioshin = "", NomeDoAlvo = "";   // (2026-12-24, o pedido 484) os do comeco: quem quebra o ritual ja pode ser outro
 		public long ComecouEm, AcabaEm;
 
 		/// <summary>Quantos minutos o chat ja contou (o aviso de cada minuto sai uma vez so).</summary>
@@ -99,7 +100,7 @@ public sealed partial class GameServer
 		// NO MEIO DE UM RITUAL O BOTAO O INTERROMPE -- dos dois lados: e a saida de quem esta travado.
 		if (RitualDe(pl) is { } emCurso)
 		{
-			InterromperORitual(emCurso, $"{pl.Name} interrompeu o ritual");
+			InterromperORitual(emCurso, $"{(pl == emCurso.Kaioshin ? emCurso.NomeDoKaioshin : emCurso.NomeDoAlvo)} interrompeu o ritual");
 			return true;
 		}
 		OferecerORitual(pl);
@@ -132,20 +133,21 @@ public sealed partial class GameServer
 		}
 		if (RitualDe(alvo) != null)
 		{
-			Avisar(pl, $"{alvo.Name} já está no meio de um ritual.");
+			Avisar(pl, $"{alvo.NomeVisto} já está no meio de um ritual.");
 			return;
 		}
 		if (!PodeReceberORitual(alvo))
 		{
-			Avisar(pl, $"{alvo.Name} já recebeu o {RitualDoKaioshin.Nome}: ele se faz uma vez só por personagem.");
+			Avisar(pl, $"{alvo.NomeVisto} já recebeu o {RitualDoKaioshin.Nome}: ele se faz uma vez só por personagem.");
 			return;
 		}
 
 		// UM CONVITE POR ALVO: o do Unlock Potential usa o mesmo cartao, e o mais novo fica.
 		_ofertasDePotencialG11.Remove(alvo.Conta);
-		_ofertasDeRitual[alvo.Conta] = (pl.Conta, pl.Name, agora + RitualDoKaioshin.PrazoDaOfertaMs);
-		Avisar(pl, $"você oferece a {alvo.Name} o {RitualDoKaioshin.Nome}. Agora é com {alvo.Name}.");
-		Avisar(alvo, $"{pl.Name}, o Kaioshin, quer fazer em você o {RitualDoKaioshin.Nome}: {MinutosDoRitual} minutos parados, frente a "
+		_ofertasDeRitual[alvo.Conta] = (pl.Conta, pl.NomeVisto, agora + RitualDoKaioshin.PrazoDaOfertaMs);
+		AnotarOsNomes(pl, alvo);
+		Avisar(pl, $"você oferece a {alvo.NomeVisto} o {RitualDoKaioshin.Nome}. Agora é com {alvo.NomeVisto}.");
+		Avisar(alvo, $"{pl.NomeVisto}, o Kaioshin, quer fazer em você o {RitualDoKaioshin.Nome}: {MinutosDoRitual} minutos parados, frente a "
 					 + $"frente -- e o seu potencial desperta. (aceite ou recuse no cartão, em {RitualDoKaioshin.PrazoDaOfertaMs / 1000}s)");
 		GD.Print($"[server] ritual: {pl.Name} ofereceu o Ritual Mistico a {alvo.Name}");
 	}
@@ -177,7 +179,7 @@ public sealed partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "você recusa o ritual.");
-			if (kaioshin != null) Avisar(kaioshin, $"{pl.Name} recusou o ritual.");
+			if (kaioshin != null) Avisar(kaioshin, $"{NomeNoConvite(kaioshin, pl)} recusou o ritual.");   // (2026-12-24, o pedido 484) o nome da oferta
 			return true;
 		}
 		if (kaioshin == null)
@@ -194,16 +196,17 @@ public sealed partial class GameServer
 	/// </summary>
 	private bool ComecarORitual(ServerPlayer kaioshin, ServerPlayer alvo)
 	{
+		string dele = NomeNoConvite(alvo, kaioshin), doAlvo = NomeNoConvite(kaioshin, alvo);   // (2026-12-24, o pedido 484) os nomes da oferta
 		string? porque =
-			!EhKaioshinNoTrono(kaioshin) ? $"{kaioshin.Name} não é mais o Kaioshin"
+			!EhKaioshinNoTrono(kaioshin) ? $"{dele} não é mais o Kaioshin"
 			: RitualDe(kaioshin) != null || RitualDe(alvo) != null ? "um dos dois já está no meio de um ritual"
 			: RitualDoKaioshin.FaltaPraOProximo(kaioshin.Ficha.RitualDoKaioshinEm, NowMs()) > 0 && !RitualSemDiaDeTeste
-				? $"{kaioshin.Name} já fez o ritual hoje"
+				? $"{dele} já fez o ritual hoje"
 			: Caido(kaioshin) || Caido(alvo) ? "um dos dois está caído"
 			: !kaioshin.Zone.Equals(alvo.Zone)
 			  || Vec2.Distance(kaioshin.Pos, alvo.Pos) > RitualDoKaioshin.TilesDoAceite * Jandirus.Core.World.ZoneCollision.TileSize
-				? $"{alvo.Name} precisa estar ao lado de {kaioshin.Name}"
-			: !PodeReceberORitual(alvo) ? $"{alvo.Name} já recebeu o ritual (uma vez só por personagem)"
+				? $"{doAlvo} precisa estar ao lado de {dele}"
+			: !PodeReceberORitual(alvo) ? $"{doAlvo} já recebeu o ritual (uma vez só por personagem)"
 			: null;
 		if (porque != null)
 		{
@@ -218,6 +221,7 @@ public sealed partial class GameServer
 		{
 			Kaioshin = kaioshin, Alvo = alvo, Zona = kaioshin.Zone,
 			AncoraDoKaioshin = kaioshin.Pos, AncoraDoAlvo = alvo.Pos,
+			NomeDoKaioshin = kaioshin.NomeVisto, NomeDoAlvo = alvo.NomeVisto,
 			ComecouEm = agora, AcabaEm = agora + RitualDoKaioshin.DuracaoMs,
 			BrigaDoKaioshin = kaioshin.Combate?.BrigandoComAlguem ?? 0, BrigaDoAlvo = alvo.Combate?.BrigandoComAlguem ?? 0,
 		};
@@ -226,7 +230,7 @@ public sealed partial class GameServer
 
 		MandarEfeito(kaioshin, RitualDoKaioshin.EfeitoDaTrava, -1);
 		MandarEfeito(alvo, RitualDoKaioshin.EfeitoDaTrava, -1);
-		AvisarPertoG3(kaioshin, RaioDaVista, $"{kaioshin.Name} começa o {RitualDoKaioshin.Nome} em {alvo.Name}.");
+		AvisarPertoG3(kaioshin, RaioDaVista, $"{kaioshin.NomeVisto} começa o {RitualDoKaioshin.Nome} em {alvo.NomeVisto}.");
 		string comecou = $"o ritual começou: {MinutosDoRitual} minutos frente a frente, e nenhum dos dois se move. O botão do ritual o "
 						 + "interrompe (o dia do Kaioshin só se gasta no fim).";
 		Avisar(kaioshin, comecou);
@@ -269,14 +273,15 @@ public sealed partial class GameServer
 	private string? PorQueORitualQuebra(RitualEmCurso r)
 	{
 		if (RitualNaoQuebraDeTeste) return null;
-		if (!EhKaioshinNoTrono(r.Kaioshin)) return $"{r.Kaioshin.Name} não é mais o Kaioshin";
+		if (!EhKaioshinNoTrono(r.Kaioshin)) return $"{r.NomeDoKaioshin} não é mais o Kaioshin";
 		foreach (ServerPlayer p in new[] { r.Kaioshin, r.Alvo })
 		{
-			if (!_players.TryGetValue(p.Id, out ServerPlayer? noMundo) || noMundo != p) return $"{p.Name} saiu do mundo";
-			if (!p.Zone.Equals(r.Zona)) return $"{p.Name} foi pra outro lugar";
-			if (Caido(p)) return $"{p.Name} caiu";
+			string nome = p == r.Kaioshin ? r.NomeDoKaioshin : r.NomeDoAlvo;
+			if (!_players.TryGetValue(p.Id, out ServerPlayer? noMundo) || noMundo != p) return $"{nome} saiu do mundo";
+			if (!p.Zone.Equals(r.Zona)) return $"{nome} foi pra outro lugar";
+			if (Caido(p)) return $"{nome} caiu";
 			Vec2 ancora = p == r.Kaioshin ? r.AncoraDoKaioshin : r.AncoraDoAlvo;
-			if (Vec2.Distance(p.Pos, ancora) > RitualDoKaioshin.FolgaDaAncoraPx) return $"{p.Name} saiu do lugar";
+			if (Vec2.Distance(p.Pos, ancora) > RitualDoKaioshin.FolgaDaAncoraPx) return $"{nome} saiu do lugar";
 		}
 
 		// UM GOLPE DADO OU LEVADO: a briga com alguem so CRESCE num golpe trocado com outro corpo -- no resto do tempo ela escorre.
@@ -284,8 +289,8 @@ public sealed partial class GameServer
 		bool lutouK = brigaK > r.BrigaDoKaioshin + 1e-6, lutouA = brigaA > r.BrigaDoAlvo + 1e-6;
 		r.BrigaDoKaioshin = brigaK;
 		r.BrigaDoAlvo = brigaA;
-		if (lutouK) return $"{r.Kaioshin.Name} entrou numa luta";
-		if (lutouA) return $"{r.Alvo.Name} entrou numa luta";
+		if (lutouK) return $"{r.NomeDoKaioshin} entrou numa luta";
+		if (lutouA) return $"{r.NomeDoAlvo} entrou numa luta";
 		return null;
 	}
 
@@ -314,20 +319,20 @@ public sealed partial class GameServer
 		// O DIA SE GASTA NO FIM -- o interrompido nao gasta (o dono).
 		if (!DiaDoRitualNoComecoDeTeste) kaioshin.Ficha.RitualDoKaioshinEm = NowMs();
 
-		AvisarPertoG3(kaioshin, RaioDaVista, $"{kaioshin.Name} termina o {RitualDoKaioshin.Nome} em {alvo.Name}.");
+		AvisarPertoG3(kaioshin, RaioDaVista, $"{r.NomeDoKaioshin} termina o {RitualDoKaioshin.Nome} em {r.NomeDoAlvo}.");
 		if (!RitualSemDomDeTeste)
 		{
 			// (2026-10-26) O BANCO DO POTENCIAL SE SOLTA 2x -- pela mesma porta do Unlock, da Agua, do desejo e do Guru (`LiberarOPotencial`),
 			// sem a recarga deles: o ritual e uma vez por PERSONAGEM (o dono), e e aqui que ele se gasta.
 			alvo.Ficha.ritualDoKaioshinRecebido = true;
-			LiberarOPotencial(alvo, kaioshin, Jandirus.Core.Stats.GainKnobs.LiberaORitual, autor: kaioshin.Name, comRecarga: false, exigeBanco: false);
+			LiberarOPotencial(alvo, kaioshin, Jandirus.Core.Stats.GainKnobs.LiberaORitual, comRecarga: false, exigeBanco: false);
 			// ...E A FORMA ABRE: e um direito gravado (`Forma.Liberadas`), que ninguem tira por tique (`ReconciliarODomDoMistico`).
 			ConcederMistico(alvo, $"o Ritual Mistico de {kaioshin.Name}");
 		}
 		HabilidadesMudaram(alvo);
 		if (EhJogador(alvo)) Persistir(alvo);
 		if (EhJogador(kaioshin)) Persistir(kaioshin);
-		Avisar(kaioshin, $"o ritual terminou: o potencial de {alvo.Name} despertou. O seu próximo ritual em "
+		Avisar(kaioshin, $"o ritual terminou: o potencial de {r.NomeDoAlvo} despertou. O seu próximo ritual em "
 						 + $"{RitualDoKaioshin.HorasEMinutos(RitualDoKaioshin.RecargaMs)} (tempo real).");
 		GD.Print($"[server] ritual: {kaioshin.Name} terminou o Ritual Mistico em {alvo.Name}");
 	}

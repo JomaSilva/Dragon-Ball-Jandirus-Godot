@@ -37,6 +37,7 @@ public partial class RoboCabelos449 : Node
 			_cat = VistosDeGente.Catalogo ?? throw new InvalidOperationException("Falta visual.json.");
 			ConferirFolhas();
 			Conferir450();
+			Conferir480();
 			await ConferirPersonagens();
 			await Fotos();
 			await Fotos450();
@@ -58,10 +59,82 @@ public partial class RoboCabelos449 : Node
 		return img;
 	}
 
+	// (2026-12-21, o pedido 480) Os recortes novos tem 40 de altura. Os pares do 449 exercitam os 58 cortes de 32x32 de antes.
+	// (2026-12-22, o pedido 481) Todo corte da ficha, nas duas idades e em toda forma que troca o cabelo: no corpo novo a folha e sempre da cabeca
+	// nova, com as poses dele, e o corte (o que a ficha e a maestria leem) nao muda com a idade. No corpo antigo os cortes novos tem folha propria.
+	private void Conferir480()
+	{
+		var novos = _cat.Cabelos.Where(c => Cabelos480.Novo(c.Sprite)).ToArray();
+		Provar(novos.Length == 24 && _cat.CortesDoSorteio == _cat.Cabelos.Count - 24 && _cat.Cabelos.Select(c => c.Nome).Distinct().Count() == _cat.Cabelos.Count,
+			$"C480.CATALOGO. {novos.Length} cortes novos, no fim da lista");
+		var palco = new Node2D { Position = new Vector2(-512, -512) };
+		AddChild(palco);
+		var vistas = new HashSet<string>();
+		foreach (var (nome, sprite) in _cat.Cabelos)
+		{
+			if (string.IsNullOrEmpty(sprite)) continue;
+			foreach (bool jovem in new[] { false, true })
+			{
+				var v = Vestir(palco, nome, Escolha, "Halfbreed", jovem: jovem);
+				var cabelo = v.CamadasDeTeste().First(c => c.Nome == "cabelo").Sprite;
+				string pasta = Cortes480.Pasta + (jovem ? "Jovem/" : "Adulto/");
+				string primeira = "";
+				var erros = new List<string>();
+				foreach (var (id, plena) in new[] { ("", false), ("ssj1", false), ("ssj1", true), ("ssj2", false), ("ssj3", false), ("legendary", false), ("", false) })
+				{
+					var forma = id.Length == 0 ? null : Formas.Def(id);
+					v.VestirCabeloComDominio(forma, plena);
+					string rota = cabelo.GetMeta("src", "").AsString(), plano = id.Length == 0 || id == "legendary" ? "" : plena ? "pleno" : "ouro";
+					if (id.Length == 0 && primeira.Length == 0) primeira = rota;
+					var folha = cabelo.SpriteFrames;
+					var q = folha.GetFrameTexture("superform_south", 0) as AtlasTexture;
+					bool ok = v.TemCabeloVisivelDeTeste && rota.StartsWith(pasta, StringComparison.Ordinal) && q?.Region.Size == new Vector2(32, 40)
+						&& folha.GetAnimationNames().Length == Geracoes480.Poses.Count && Sobrancelhas.CorDaArte(rota) != null && vistas.Add(rota) | true;
+					string arte = q?.Atlas.ResourcePath ?? "";
+					ok &= plano switch { "ouro" => arte == rota + "|Ouro", "pleno" => arte == rota || arte == rota + "|Dominio", _ => arte == rota };
+					if (id.Length == 0) ok &= rota == primeira && v.CabeloDeTeste == sprite && cabelo.Material is ShaderMaterial m
+						&& Cabelos480.Mascara(rota) != null && PeleNeutra419.Ler(m) == Cabelos480.Mascara(rota);
+					if (!ok) erros.Add($"{id}{(plena ? " pleno" : "")} {rota.GetFile()} {arte.GetFile()}");
+				}
+				Provar(erros.Count == 0, $"C480.CORTE. {nome}, jovem={jovem} [{string.Join(", ", erros)}]");
+				v.Free();
+			}
+			var antigo = Vestir(palco, nome, Escolha, "Halfbreed", moldeAntigo: true);
+			var fio = antigo.CamadasDeTeste().First(c => c.Nome == "cabelo").Sprite;
+			var ruins = new List<string>();
+			foreach (string id in new[] { "", "ssj1", "ssj2", "ssj3", "" })
+			{
+				antigo.VestirCabeloDaForma(id.Length == 0 ? null : Formas.Def(id));
+				string rota = fio.GetMeta("src", "").AsString();
+				bool ok = antigo.TemCabeloVisivelDeTeste && fio.SpriteFrames.HasAnimation("walk_south") && (Cabelos480.Novo(rota)
+					? Cabelos480.Novo(sprite) && rota.StartsWith(Cortes480.Pasta + "Corpo antigo/", StringComparison.Ordinal) : !Cabelos480.Novo(sprite) || id == "ssj3");
+				if (!ok) ruins.Add(id + " " + rota.GetFile());
+			}
+			Provar(ruins.Count == 0, $"C480.CORPOANTIGO. {nome} [{string.Join(", ", ruins)}]");
+			antigo.Free();
+		}
+		foreach (bool jovem in new[] { false, true })
+		{
+			var v = Vestir(palco, "Vegito", null, "Halfbreed", jovem: jovem);
+			v.MarcarFusao(TipoDeFusao.Potara);
+			var cabelo = v.CamadasDeTeste().First(c => c.Nome == "cabelo").Sprite;
+			foreach (string id in new[] { "blue", "rose" })
+			{
+				v.VestirCabeloDaForma(Formas.Def(id));
+				string arte = ((AtlasTexture)cabelo.SpriteFrames.GetFrameTexture("superform_south", 0)).Atlas.ResourcePath;
+				Provar(arte.Contains("/Vegito_SSj", StringComparison.Ordinal) && arte.EndsWith("|Luz", StringComparison.Ordinal),
+					$"C480.FUSAO. {id}, jovem={jovem}: {arte.GetFile()}");
+			}
+			v.Free();
+		}
+		GD.Print($"[cabelos449] {vistas.Count} folhas da cabeca nova vestidas");
+		palco.Free();
+	}
+
 	private void ConferirFolhas()
 	{
 		var caminhos = Cabelos449.Caminhos.Where(c => c.EndsWith(".tres", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
-		var fichas = _cat.Cabelos.Where(c => !string.IsNullOrEmpty(c.Sprite)).ToArray();
+		var fichas = _cat.Cabelos.Where(c => !string.IsNullOrEmpty(c.Sprite) && !Cabelos480.Novo(c.Sprite)).ToArray();
 		Provar(caminhos.Count == 119 && fichas.Length == 58 && fichas.All(c => caminhos.Contains(c.Sprite!)),
 			$"C449.CATALOGO. {caminhos.Count} folhas, {fichas.Length} cortes e Bald");
 		long visiveis = 0;
@@ -131,13 +204,16 @@ public partial class RoboCabelos449 : Node
 		return Ler(tela.GetTexture());
 	}
 
-	private CharacterVisual Vestir(Node pai, string nome, Rgb? cor = null, string raca = "Saiyan", bool mulher = false)
+	private CharacterVisual Vestir(Node pai, string nome, Rgb? cor = null, string raca = "Saiyan", bool mulher = false, bool jovem = false, bool moldeAntigo = false)
 	{
 		var v = new CharacterVisual { ProcessMode = ProcessModeEnum.Disabled };
 		pai.AddChild(v);
-		var ficha = new Appearance { Cabelo = nome, CorCabelo = cor };
+		var ficha = new Appearance { Cabelo = nome, CorCabelo = cor, Jovem480 = jovem };
 		ficha.Roupa.Add(new PecaDeRoupa("res://Assets/Sprites/Clothes/Clothes_TankTopandPants.tres"));
-		v.Vestir(_cat, ficha, raca, mulher ? "Female" : "Male");
+		// (2026-12-21, o pedido 480) Exercitar as folhas originais de 32 no corpo de antes. Os cortes na cabeca nova se medem em `Conferir480`.
+		Geracoes480.OriginaisDaBancada = moldeAntigo;
+		try { v.Vestir(_cat, ficha, raca, mulher ? "Female" : "Male"); }
+		finally { Geracoes480.OriginaisDaBancada = false; }
 		v.SetMotion(Facing.South, false);
 		return v;
 	}
@@ -165,7 +241,7 @@ public partial class RoboCabelos449 : Node
 		return (new Vector3(c.R, c.G, c.B), modo);
 	}
 
-	private sealed record Par(string Nome, string Caminho, Rect2 Regiao, Rgb? Escolhida, bool MaterialCerto, bool Faixa);
+	private sealed record Par(string Nome, string Caminho, Rect2 Regiao, Rgb? Escolhida, bool MaterialCerto, bool Faixa, bool Ouro);
 
 	private static Vector2I Posicao(int i) => new(i % PorLinha * 64, i / PorLinha * 32);
 
@@ -177,17 +253,17 @@ public partial class RoboCabelos449 : Node
 		string? novo = _esperados450.GetValueOrDefault((corte, d?.Id ?? ""));
 		string? variante = novo ?? CabelosDeForma.De(caminho, sufixo, mulher, fusao != null);
 		caminho = variante ?? caminho;
+		// (2026-12-20, o pedido 477) O pleno precisa do estado real, inclusive quando nao troca de folha.
+		bool ouro = (d?.Id == "ssj1" && !dominada) || d?.Id is "grade2" or "grade3" or "ssj2" or "ssj3";
 		v.MarcarFusao(fusao);
-		v.VestirCabeloDaForma(d);
-		// (2026-12-18, o pedido 449) So o mundo escreve a maestria. Para a foto do grau 4 pedir a folha avulsa do SSJ dominado.
-		if (dominada) v.CabeloDaForma(sufixo);
+		v.VestirCabeloComDominio(d, dominada);
 
 		var cabelo = v.CamadasDeTeste().First(c => c.Nome == "cabelo").Sprite;
 		var quadro = (AtlasTexture)cabelo.SpriteFrames.GetFrameTexture(cabelo.Animation, cabelo.Frame);
 		var atual = (ShaderMaterial)cabelo.Material;
 		var anterior = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("res://Assets/Shaders/Personagem.gdshader") };
 		Rgb? escolhida = d == null ? ficha : null;
-		var (tinta, modo) = Antes(d, variante != null, fusao, escolhida.HasValue || novo != null ? null : ficha);
+		var (tinta, modo) = ouro ? (Vector3.Zero, 0) : Antes(d, variante != null, fusao, escolhida.HasValue || novo != null ? null : ficha);
 		anterior.SetShaderParameter("tinta", tinta);
 		anterior.SetShaderParameter("tinta_modo", modo);
 
@@ -208,7 +284,7 @@ public partial class RoboCabelos449 : Node
 			Position = pos + new Vector2(32, 0), Centered = false, Material = anterior,
 			Texture = new AtlasTexture { Atlas = _originais[caminho], Region = quadro.Region },
 		});
-		_pares.Add(new Par(nome, caminho, quadro.Region, escolhida, certo, corte == "Headband"));
+		_pares.Add(new Par(nome, caminho, quadro.Region, escolhida, certo, corte == "Headband", ouro));
 	}
 
 	private async Task ConferirPersonagens()
@@ -221,14 +297,18 @@ public partial class RoboCabelos449 : Node
 
 		foreach (var (corte, sprite) in _cat.Cabelos)
 		{
-			if (string.IsNullOrEmpty(sprite)) continue;
-			var v = Vestir(banco, corte);
+			if (string.IsNullOrEmpty(sprite) || Cabelos480.Novo(sprite)) continue;   // 32x40 em Conferir480
+			var v = Vestir(banco, corte, moldeAntigo: true);
 			MontarPar(tela, v, $"C449.NATURAL. {corte}", corte);
 			foreach (var d in formas) MontarPar(tela, v, $"C449.FORMA. {corte} {d.Id}", corte, d);
+			foreach (string id in new[] { "grade2", "grade3", "ssj2", "ssj3" })
+				MontarPar(tela, v, $"C477.DOMINADA. {corte} {id}", corte, Formas.Def(id), dominada: true);
+			MontarPar(tela, v, $"C477.ANTES. {corte}", corte, Formas.Def("ssj1"));
 			MontarPar(tela, v, $"C449.FP. {corte}", corte, Formas.Def("ssj1"), dominada: true);
+			MontarPar(tela, v, $"C477.DEPOIS. {corte}", corte, Formas.Def("ssj1"));
 			v.Free();
 
-			v = Vestir(banco, corte, Escolha, "Human");
+			v = Vestir(banco, corte, Escolha, "Human", moldeAntigo: true);
 			MontarPar(tela, v, $"C449.COR. {corte}", corte, ficha: Escolha);
 			v.Free();
 		}
@@ -249,18 +329,18 @@ public partial class RoboCabelos449 : Node
 		var careca = Vestir(banco, "Bald");
 		careca.VestirCabeloDaForma(Formas.Def("ssj3"));
 		Provar(!careca.TemCabeloDeTeste, "C449.BALD. careca sem folha");
-		var feminino = Vestir(banco, "Female Long", mulher: true);
+		var feminino = Vestir(banco, "Female Long", mulher: true, moldeAntigo: true);
 		MontarPar(tela, feminino, "C449.SSJ4. feminino", "Female Long", Formas.Def("ssj4"), mulher: true);
-		var fusao = Vestir(banco, "Goku");
+		var fusao = Vestir(banco, "Goku", moldeAntigo: true);
 		foreach (var tipo in new[] { TipoDeFusao.Danca, TipoDeFusao.Potara })
 			MontarPar(tela, fusao, $"C449.SSJ4. {tipo}", "Goku", Formas.Def("ssj4"), fusao: tipo);
 
-		var mestico = Vestir(banco, "Goku", Escolha, "Halfbreed");
+		var mestico = Vestir(banco, "Goku", Escolha, "Halfbreed", moldeAntigo: true);
 		foreach (var d in formas) MontarPar(tela, mestico, $"C449.MESTICO. {d.Id}", "Goku", d, Escolha);
 		MontarPar(tela, mestico, "C449.VOLTA. mestico", "Goku", ficha: Escolha);
 		foreach (var cor in new[] { Rgb.Branco, Rgb.Preto })
 		{
-			var v = Vestir(banco, "Goku", cor, "Human");
+			var v = Vestir(banco, "Goku", cor, "Human", moldeAntigo: true);
 			string prova = cor.R == 255 ? "BRANCO" : "PRETO";
 			MontarPar(tela, v, $"C449.{prova}. Goku inicio", "Goku", ficha: cor);
 			MontarPar(tela, v, $"C449.BLUE. sobre {prova}", "Goku", Formas.Def("blue"), cor);
@@ -268,7 +348,7 @@ public partial class RoboCabelos449 : Node
 		}
 		foreach (string corte in new[] { "Zelos", "Super", "Shaggy", "Headband", "Cell Gohan" })
 		{
-			var v = Vestir(banco, corte, Escolha, "Halfbreed");
+			var v = Vestir(banco, corte, Escolha, "Halfbreed", moldeAntigo: true);
 			foreach (string id in new[] { "ssj1", "blue", "ssj2", "rose", "ssj1", "beast", "ssj2" })
 			{
 				var def = Formas.Def(id);
@@ -291,7 +371,7 @@ public partial class RoboCabelos449 : Node
 			Vector2I pos = Posicao(i);
 			using var a = img.GetRegion(new Rect2I(pos, new Vector2I(32, 32)));
 			using var b = img.GetRegion(new Rect2I(pos.X + 32, pos.Y, 32, 32));
-			bool pixels = par.Escolhida is { } c ? ProvarTons(par, c, a, b) : a.GetData().AsSpan().SequenceEqual(b.GetData());
+			bool pixels = par.Ouro ? ConferirOuro477(par, a, b) : par.Escolhida is { } c ? ProvarTons(par, c, a, b) : a.GetData().AsSpan().SequenceEqual(b.GetData());
 			bool passou = par.MaterialCerto && pixels && a.GetUsedRect().HasArea();
 			if (!passou || par.Nome.Contains("Goku") || par.Escolhida.HasValue || par.Nome.StartsWith("C449.SSJ4."))
 				Provar(passou, $"{par.Nome} | material {par.MaterialCerto}, pixels {pixels}");
@@ -302,6 +382,39 @@ public partial class RoboCabelos449 : Node
 
 	// (2026-12-18, o pedido 449) Na base o teste e numerico. Amostrar o mapa no atlas, nunca no pixel da tela.
 	// O nivel 192 recebe a cor escolhida. As sombras sobrevivem no branco e os reflexos sobrevivem no preto.
+	// (2026-12-20, o pedido 477) Confrontar cada recorte renderizado com o antigo e o cinza.
+	// Os quatro tons classicos tem correspondencia exata mesmo onde o indice de luz muda.
+	private static bool ConferirOuro477(Par par, Image atual, Image antes)
+	{
+		using var mapa = Ler(Cabelos449.Cinza(par.Caminho)!);
+		int fios = 0;
+		for (int y = 0; y < 32; y++)
+		for (int x = 0; x < 32; x++)
+		{
+			var cor = antes.GetPixel(x, y);
+			var nova = atual.GetPixel(x, y);
+			if (nova.A8 != cor.A8) return false;
+			if (cor.A8 != 255) continue;
+			var m = mapa.GetPixel((int)par.Regiao.Position.X + x, (int)par.Regiao.Position.Y + y);
+			if (m.A8 == 0 || cor.G8 > cor.R8 + 30)
+			{
+				if (nova != cor) return false;
+				continue;
+			}
+			uint esperada = (cor.ToRgba32() >> 8) switch
+			{
+				0x948c08 => 0xad5b29u,
+				0xc6b508 => 0xff9342u,
+				0xf7de29 => 0xffde24u,
+				0xf7ef94 => 0xffef95u,
+				_ => m.R8 < 111 ? 0xad5b29u : m.R8 < 174 ? 0xff9342u : m.R8 < 227 ? 0xffde24u : 0xffef95u
+			};
+			if (nova.ToRgba32() >> 8 != esperada) return false;
+			fios++;
+		}
+		return fios > 0;
+	}
+
 	private static bool ProvarTons(Par par, Rgb cor, Image atual, Image antigo)
 	{
 		if (Cabelos449.Cinza(par.Caminho) is not { } mapa) return false;
@@ -353,7 +466,7 @@ public partial class RoboCabelos449 : Node
 		pai.AddChild(l);
 	}
 
-	private sealed record Foto(string Nome, string Corte = "Goku", string? Id = null, Rgb? Cor = null, bool Danca = false);
+	private sealed record Foto(string Nome, string Corte = "Goku", string? Id = null, Rgb? Cor = null, bool Danca = false, bool Dominada = false, bool Perfil = false);
 
 	private async Task Grade(string nome, string titulo, List<Foto> fotos)
 	{
@@ -371,9 +484,10 @@ public partial class RoboCabelos449 : Node
 			v.Position = new Vector2(x + 120, y + 88);
 			v.Scale = new Vector2(5, 5);
 			if (f.Danca) v.MarcarFusao(TipoDeFusao.Danca);
+			if (f.Perfil) v.SetMotion(Facing.East, false);
 			var d = Formas.Def(f.Id);
 			if (f.Id != null && d == null) throw new InvalidOperationException(f.Id);
-			v.VestirCabeloDaForma(d);
+			v.VestirCabeloComDominio(d, f.Dominada);
 		}
 		using var img = await Fotografar(tela);
 		string arquivo = $"user://cabelos449-{nome}.png";
@@ -532,6 +646,17 @@ public partial class RoboCabelos449 : Node
 			bases.Add(new("Turquesa", corte, Cor: new Rgb(19, 205, 183)));
 		}
 		await Grade("bases", "Cabelos de base   /   Original e quatro cores escolhidas", bases);
+		// (2026-12-20, o pedido 477) Mesma direcao e escala para comparar a troca e o pleno.
+		foreach (string corte in new[] { "Goku", "Vegeta", "Headband", "Zelos", "Female Long" })
+		{
+			var amostras = new List<Foto>();
+			foreach (bool plena in new[] { false, true })
+			foreach (var (id, rotulo) in new[] { ("ssj1", "SSJ1"), ("grade2", "Grade 2"), ("grade3", "Grade 3"), ("ssj2", "SSJ2"), ("ssj3", "SSJ3") })
+				amostras.Add(new Foto(plena ? rotulo + " dominado" : rotulo, corte, id, Dominada: plena));
+			foreach (var (id, rotulo) in new[] { ("", "Base"), ("ssj1", "SSJ1"), ("ssj1", "SSJ1 pleno"), ("ssj2", "SSJ2"), ("ssj3", "SSJ3") })
+				amostras.Add(new Foto(rotulo + " de perfil", corte, id == "" ? null : id, Dominada: rotulo == "SSJ1 pleno", Perfil: true));
+			await Grade("477-" + corte.Replace(" ", "-"), "Super Saiyajin   /   " + corte, amostras);
+		}
 		await Grade("formas-1", "Cabelos nas formas   /   1 de 2",
 		[
 			new("SSJ", Id: "ssj1"), new("Grade 2", Id: "grade2"), new("Grade 3", Id: "grade3"), new("SSJ2", Id: "ssj2"), new("SSJ3", Id: "ssj3"),

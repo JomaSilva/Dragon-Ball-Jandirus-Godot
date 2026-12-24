@@ -350,6 +350,7 @@ public partial class GameServer
 		// Ver `GameServer.Pecas.cs` e `CombatState.AoDecepar`.
 		// (e a frase do chat no instante da perda: `AnunciarMembroPerdido`, `GameServer.Membros.cs`)
 		// (e a marca do RABO QUE NAO VOLTA, antes de tudo: `MarcarORaboPerdido`, logo abaixo do `AjustarGanhoDoRabo`)
+		pl.Combate.RaboProtegido = pl.RaboProtegidoPorSsj4;
 		pl.Combate.AoDecepar = (_, caiu) => { MarcarORaboPerdido(pl, caiu); SoltarPecas(pl, caiu); AnunciarMembroPerdido(pl, caiu); };
 
 		// E QUEM RESPONDE "COM QUE RITMO A RECARGA DO SOCO ESCORRE?" -- sem os dois bracos, a meio ritmo
@@ -475,11 +476,19 @@ public partial class GameServer
 		// agenda o `Un_KO` em `10*KOtimer` decisegundos). Esta linha nasceu quando o teto do nocaute era 12 s e o herdou ao
 		// virar os 225 s do coma -- quem saia do jogo caido voltava quase quatro minutos no chao com a vida cheia. O dono
 		// escolheu os 10 s, pro vivo e pro fantasma. O coma por nucleo continua no teto: quem o ergue e a cura.
-		if (pl.Ficha.KO || pl.Combate.Corpo.DeveNocautear())
-		{
-			bool porVital = pl.Combate.Corpo.DeveNocautear();
+		RearmarONocaute(pl);
+	}
+
+	/// <summary>
+	/// QUEM SAI DO DISCO CAIDO RECOMECA A CONTAGEM -- o fim do <see cref="PrepararCombate"/>, com o porque de cada prazo la. (2026-12-24, o pedido
+	/// 483) Tambem na copia do hospedeiro permanente (<see cref="RetomarOHospedeiro"/>), que tem ficha e corpo de luta dela: quem saia do jogo
+	/// nocauteado dentro dela voltava caido e nunca mais levantava.
+	/// </summary>
+	private void RearmarONocaute(ServerPlayer pl)
+	{
+		bool porVital = pl.Combate.Corpo.DeveNocautear();
+		if (pl.Ficha.KO || porVital)
 			pl.Combate.Nocautear(porVital || NocauteDoLoginNoTetoDeTeste ? MeleeResolver.TetoDoNocaute : SegundosDoNocauteDoLogin, porVital);
-		}
 	}
 
 	/// <summary>
@@ -725,7 +734,7 @@ public partial class GameServer
 			// pequeno e um pesado soa grande, igual a bater num corpo. Sem combo -- nao ha combo
 			// contra cenario.
 			// (2026-10-27) O SACO DE PANCADA DO DU (o pedido 111): o soco no saco da frente rende o ganho de luta -- ver `GameServer.SacoDoDu.cs`
-			if (SocarOSaco(a)) return;
+			if (SocarOSaco(a)) { AnunciarGolpeDesenhado481(a); return; }
 
 			if (SocarCenario(a, (int)Math.Min(3, tipo)))
 			{
@@ -1299,7 +1308,7 @@ public partial class GameServer
 			if (!MeleeArea.NoAlcance(a.Pos, a.Facing, o.Pos)) continue;
 
 			a.AvisoDeCenaMs = agora + MsEntreAvisosDeCena;
-			Avisar(a, $"seu golpe atravessa {o.Name}: a transformação o envolve, e nada o alcança.");
+			Avisar(a, $"seu golpe atravessa {o.NomeVisto}: a transformação o envolve, e nada o alcança.");
 			return;
 		}
 	}
@@ -1462,7 +1471,7 @@ public partial class GameServer
 		var e = new Protocol.HitEvent
 		{
 			Atacante = a.Id, Alvo = 0, Desfecho = (byte)Desfecho.Errou,
-			Nivel = 1, Membro = "", Investiu = investiu,
+			Nivel = 1, Golpe = GolpeDesenhadoDe(a), Membro = "", Investiu = investiu,
 		};
 		var w = Protocol.Begin(Protocol.S2C.Hit);
 		e.Write(w);
@@ -1492,7 +1501,7 @@ public partial class GameServer
 		var cheio = new Protocol.HitEvent
 		{
 			Atacante = a.Id, Alvo = d.Id, Desfecho = (byte)r.Desfecho,
-			Nivel = (byte)Math.Clamp(nivel, 1, 3),
+			Nivel = (byte)Math.Clamp(nivel, 1, 3), Golpe = GolpeDesenhadoDe(a),
 			// DE ONDE O SOCO SAIU. `a.Pos` aqui ja e o destino do arranque -- e essa a coordenada
 			// com que o golpe FOI resolvido, e e ela que o desenho precisa. Ver `HitEvent.PosAtacante`.
 			PosAtacante = a.Pos,
@@ -1870,7 +1879,8 @@ public partial class GameServer
 			Technique = (float)f.Rtechnique, KiSkill = (float)f.Rkiskill,
 			Speed = (float)f.Rspeed, Esoteric = (float)f.Rmagiskill,
 			Willpower = (float)f.Ewillpower, Stamina = (float)f.staminapercent,
-			Idade = pl.Idade,
+			Idade = IdadeDoCorpo(pl),
+			Tamanho = f.tamanhoDeAgora ?? f.tamanhoNosMods, TamanhoEscolhido = TamanhoEscolhido(pl),   // (2026-12-23, o pedido 482)
 			MesesDaIdade = (byte)Math.Clamp(pl.MesesDaIdade, 0, 9),   // (2026-12-02, o pedido 281) o relogio da idade -- ver `GameServer.Calendario.cs`
 			Raca = pl.Race,
 			Classe = pl.Class,
@@ -1980,6 +1990,7 @@ public partial class GameServer
 				   // resolucao fina este pacote lento sairia 30x por segundo pra quem estivesse atirando.
 				   + "|" + string.Join(',', a.Pericias.Select(p => p.ToString("0.#")))
 				   + $"|{a.PesoAlvo}|{a.PesoAlvoMax}"   // (2026-12-11, o pedido 361) o ganho automatico dos pesos (decimos: inteiros, como a %)
+				   + $"|{a.Tamanho}|{a.TamanhoEscolhido}"
 				   + $"|{a.Karma}|{a.TemReputacao}|{a.Reputacao:0}";   // (2026-10-26) o karma e a reputacao: inteiros na tela, inteiros aqui
 		if (sig == pl.SigAtributos) return;
 		pl.SigAtributos = sig;

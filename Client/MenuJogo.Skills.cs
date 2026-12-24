@@ -265,6 +265,10 @@ public partial class MenuJogo
 		// outra coisa remontasse a pagina.
 		string categoria = aba == "Learning" ? Verbos.Aprendizado : Verbos.Skills;
 		pecas.Add(("verbos", string.Join(',', Verbos.Da(categoria).Select(v => v.Nome + (v.PodeAgora ? '+' : '-')))));
+		// (2026-12-19, o pedido 453) Ao voltar da tela de teclas ou trocar a vista, a pagina guardada precisa corresponder.
+		if (c != null) pecas.Add(("icones", AssinaturaDoKi453(c)));
+		if (aba == "Skills") pecas.Add(("barra", AssinaturaBarraTec453()));
+		if (aba == "Learning") pecas.Add(("vista", _listaDeFolhas453 + _folha453));
 		return pecas;
 	}
 
@@ -320,11 +324,12 @@ public partial class MenuJogo
 
 		// A ARVORE ABERTA PODE TER SUMIDO no meio do caminho (a ficha lenta trouxe outra raca, um
 		// cargo caiu). Cair de volta na lista e melhor que uma pagina vazia sem explicacao -- e o
-		// mesmo cuidado que o `Redesenhar()` toma com a aba Scan quando o scouter sai.
+		// mesmo cuidado que o `Redesenhar()` toma com a aba Sense quando o personagem perde a skill.
 		Skill? aberta = _arvoreAberta.Length > 0 ? cat.Get(_arvoreAberta) : null;
 		if (aberta != null && !arvores.Contains(aberta)) aberta = null;
 
 		if (aberta == null) { _arvoreAberta = ""; ListaDeArvores(cat, arvores, raca, classe); }
+		else if (_listaDeFolhas453) FolhasEmLista453(cat, arvores, aberta, raca, classe);
 		else SkillsDaArvore(cat, aberta, raca, classe);
 	}
 
@@ -332,6 +337,8 @@ public partial class MenuJogo
 	private void FecharArvore()
 	{
 		FecharFicha();
+		_listaDeFolhas453 = false;
+		_folha453 = "";
 		_arvoreAberta = "";
 	}
 
@@ -437,7 +444,21 @@ public partial class MenuJogo
 	/// </summary>
 	private void ListaDeArvores(SkillCatalog cat, List<Skill> arvores, string raca, string classe)
 	{
-		Secao("Suas árvores");
+		// (2026-12-19, o pedido 453) Alterna a visualizacao sem perder o indice nem o caminho de aprendizado.
+		var faixa = new HBoxContainer();
+		var titulo = Tema.Rotulo("Suas árvores");
+		titulo.VerticalAlignment = VerticalAlignment.Center;
+		titulo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		faixa.AddChild(titulo);
+		var primeira = arvores.FirstOrDefault(a => Folhas(cat, a).Any());
+		if (primeira != null)
+		{
+			var lista = BotaoTec453("Ver em lista", () => MudarVista453(true, primeira.Path));
+			lista.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+			lista.Name = "ListaAprender453";
+			faixa.AddChild(lista);
+		}
+		_conteudo.AddChild(faixa);
 
 		var grade = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		grade.AddThemeConstantOverride("h_separation", 8);
@@ -648,7 +669,11 @@ public partial class MenuJogo
 		var titulo = new Label { Text = arv.Nome, VerticalAlignment = VerticalAlignment.Center };
 		titulo.AddThemeFontSizeOverride("font_size", 18);
 		titulo.AddThemeColorOverride("font_color", Tema.Destaque);
+		titulo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
 		topo.AddChild(titulo);
+		var lista453 = BotaoTec453("Ver em lista", () => MudarVista453(true, arv.Path));
+		lista453.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+		topo.AddChild(lista453);
 		_conteudo.AddChild(topo);
 
 		if (arv.Desc.Length > 0) Aviso(arv.Desc);
@@ -757,18 +782,9 @@ public partial class MenuJogo
 		var corpo = new VBoxContainer { CustomMinimumSize = new Vector2(LarguraDoCartao - 12, 0) };
 		corpo.AddThemeConstantOverride("separation", 3);
 
-		var icone = new TextureRect
-		{
-			Texture = ArteDaSkill(s),
-			CustomMinimumSize = new Vector2(LadoDoIcone, LadoDoIcone),
-			ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-			StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-			SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
-			Name = "Icone",
-		};
-		// APAGADO NO PIXEL, nao so na borda: o icone trancado sai a 35% -- e a bancada mede a
-		// luminancia dele contra a de um card compravel na mesma foto
-		if (cara == Cara.Trancada) icone.SelfModulate = new Color(1, 1, 1, 0.35f);
+		var icone = MiniDaSkill453(s, LadoDoIcone);
+		icone.Name = "Icone";
+		if (cara == Cara.Trancada) icone.Modulate = new Color(1, 1, 1, 0.35f);
 		corpo.AddChild(icone);
 
 		var nome = new Label
@@ -944,25 +960,9 @@ public partial class MenuJogo
 	// =====================================================================
 	// A ARTE DO CARD
 	// =====================================================================
-	/// <summary>
-	/// ARTE DA TECNICA POR VERB -- um vinculo NOVO, que o catalogo nao tem.
-	///
-	/// A `Tecnica` do Core nao sabe de sprite (e nem deve: o Core nao abre arquivo de imagem). O que
-	/// existe sao as folhas em `Assets/Sprites/Techniques`, com o nome que o DM deu ao `.dmi`. A
-	/// tabela liga o verb que a skill concede a folha e ao estado cujo primeiro quadro E a tecnica
-	/// (o "origin"/"head" de um raio, e nao o rastro) -- conferido quadro a quadro: so entram as que
-	/// tem mais de 40% de pixel pintado no quadro escolhido. As outras caem no icone da categoria,
-	/// que e o que o BYOND fazia com TODAS (um `ability.jpg` unico).
-	/// </summary>
+	// (2026-12-19, o pedido 453) So as tecnicas sem projetil usam folha. Os tiros usam MiniDoGolpe453.
 	private static readonly Dictionary<string, (string Folha, string Estado)> ArtePorVerbo = new(StringComparer.OrdinalIgnoreCase)
 	{
-		["Kamehameha"] = ("Beam - Kamehameha", "origin_south"),
-		["SpiritBomb"] = ("Ball - Spirit Bomb", "default"),
-		["Final_Flash"] = ("Final Flash", "head_east"),
-		["GalicGun"] = ("galacticgun", "origin_south"),
-		["Death_Ball"] = ("deathball", "default"),
-		["Death_Beam"] = ("Beam Laser", "head_east"),
-		["Kikoho"] = ("Kikoho", "default_south"),
 		["Energy_Shield"] = ("Electro Shield", "default"),
 	};
 
@@ -1090,13 +1090,7 @@ public partial class MenuJogo
 		// ---- cabecalho: icone, nome, onde pende ----
 		var cabeca = new HBoxContainer();
 		cabeca.AddThemeConstantOverride("separation", 10);
-		cabeca.AddChild(new TextureRect
-		{
-			Texture = ArteDaSkill(s),
-			CustomMinimumSize = new Vector2(LadoDoIcone, LadoDoIcone),
-			ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-			StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-		});
+		cabeca.AddChild(MiniDaSkill453(s, LadoDoIcone));
 		var nomes = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 		var titulo = new Label { Text = s.Nome, AutowrapMode = TextServer.AutowrapMode.WordSmart };
 		titulo.AddThemeFontSizeOverride("font_size", 18);
@@ -1349,14 +1343,10 @@ public partial class MenuJogo
 		var acoes = Verbos.Da(Verbos.Skills).ToList();
 		if (acoes.Count == 0)
 		{
-			Nota("Nenhuma ação ainda. O que você já aprendeu está na aba Passivas.", Cartao("Ações  (0)"));
+			Nota("Nenhuma ação ainda. O que você já aprendeu está na aba Passivas.", Cartao("Técnicas  (0)"));
 			return;
 		}
-		VBoxContainer cartaoDeAcoes = Cartao($"Ações  ({acoes.Count})");
-		// EM DUAS COLUNAS quando ha mais de um, como os verbs da aba Other: cada botao continua um
-		// `Button` com o nome do verb (contrato das bancadas), com a frase do que faz embaixo.
-		Control pai = acoes.Count >= 2 ? Colunas(cartaoDeAcoes) : cartaoDeAcoes;
-		foreach (Verbo v in acoes) pai.AddChild(BotaoComDescricao(BotaoDe(v), v.Descricao));
+		ListaTecnicas453(acoes);   // (2026-12-19, o pedido 453) Lista, ficha e barra de atalhos do personagem.
 	}
 
 	/// <summary>
@@ -1392,7 +1382,7 @@ public partial class MenuJogo
 
 		if (_livro.Aprendidas.Count == 0)
 		{
-			Nota("Você ainda não aprendeu nada. Abra a aba Learning.", Cartao("Aprendidas  (0)"));
+			Nota("Você ainda não aprendeu nada. Abra a aba Aprender.", Cartao("Aprendidas  (0)"));
 		}
 		else
 		{
@@ -1402,14 +1392,37 @@ public partial class MenuJogo
 			// Vai esvaziando conforme cada arvore reclama as suas. O que sobrar no fim veio de fora.
 			var sobrou = new HashSet<string>(_livro.Aprendidas, StringComparer.OrdinalIgnoreCase);
 
+			// (2026-12-19, o pedido 453) Um seletor de origem para reduzir listas longas sem esconder as avulsas.
+			var fontes = ArvoresDoPersonagem(cat, raca, classe);
+			var titulos = new List<string> { "Todas" };
+			foreach (Skill a in fontes)
+				if (Folhas(cat, a).Any(f => sobrou.Contains(f.Path))) titulos.Add(a.Nome);
+			if (sobrou.Any(p => !fontes.Any(a => Folhas(cat, a).Any(f => f.Path.Equals(p, StringComparison.OrdinalIgnoreCase)))))
+				titulos.Add("Avulsas");
+			int indice = titulos.IndexOf(_filtroPassivas453);
+			if (indice < 0) { _filtroPassivas453 = "Todas"; indice = 0; }
+			if (titulos.Count > 2)
+			{
+				var filtro = new OptionButton { Name = "FiltroPassivas453" };
+				foreach (string t in titulos) filtro.AddItem(Idioma.T(t));
+				filtro.Select(indice);
+				filtro.ItemSelected += i => { _filtroPassivas453 = titulos[(int)i]; ForcarRedesenho(); };
+				_conteudo.AddChild(filtro);
+			}
+
 			// UM CARTAO POR ARVORE, na mesma lingua da Learning (ver MenuJogo.Pecas.cs). O titulo
 			// continua "{arvore}  ({n})": a `--diagskills` F8 procura um rotulo que COMECA com
 			// "STRENGTH OF BODY" e traz "(10)", e o `Cartao` passa o titulo pelo `Tema.Rotulo`, que e
 			// quem o poe em caixa alta.
-			foreach (Skill arv in ArvoresDoPersonagem(cat, raca, classe))
+			foreach (Skill arv in fontes)
 			{
 				var minhas = Folhas(cat, arv).Where(s => sobrou.Contains(s.Path)).ToList();
 				if (minhas.Count == 0) continue;
+				if (indice > 0 && _filtroPassivas453 != arv.Nome)
+				{
+					foreach (Skill sabida in minhas) sobrou.Remove(sabida.Path);
+					continue;
+				}
 
 				VBoxContainer corpo = Cartao($"{arv.Nome}  ({minhas.Count})");
 				foreach (Skill s in minhas.OrderBy(x => x.Tier))
@@ -1419,7 +1432,7 @@ public partial class MenuJogo
 				}
 			}
 
-			if (sobrou.Count > 0)
+			if (sobrou.Count > 0 && (indice == 0 || _filtroPassivas453 == "Avulsas"))
 			{
 				VBoxContainer corpo = Cartao($"Avulsas  ({sobrou.Count})");
 				foreach (string p in sobrou.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))

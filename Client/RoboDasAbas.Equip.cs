@@ -74,6 +74,9 @@ public partial class RoboDasAbas
 		Checa("o icone do scouter carregou (o mesmo sprite da mochila: um TextureRect 'Icone' com textura)",
 			  cScouter != null && Todos(cScouter).OfType<TextureRect>().Any(t => t.Name == "Icone" && t.Texture != null));
 
+		Checa("EQ476. o cartao ensina a abrir o visor com G",
+			  cScouter != null && Rotulos(cScouter).Any(l => l.Text.Contains("aperte G") && l.Text.Contains("BP efetivo")));
+
 		// ---- o radio do scouter: mora no MESMO cartao (ver `MenuJogo.Radio.cs`) ----
 		string freq = $"freq. {cli.FrequenciaDoRadio}";
 		Checa($"o cartao do scouter traz o RADIO: a pilula '{freq}' e a frequencia que o servidor mandou",
@@ -191,8 +194,8 @@ public partial class RoboDasAbas
 		{
 			(Color cor, float frac) = Moda(foto, cScouter == null ? new Rect2I() : Caixa(cScouter.GetGlobalRect(), 4));
 			ChecaNoPixel("a chapa do cartao 'Scouter' na FOTO e a chapa clara do tema (a moda do retangulo esta na paleta)",
-						 foto != null, NaPaleta(cor) && Perto(cor, Tema.PainelClaro),
-						 $"moda {Hex(cor)} em {frac * 100:0}% do retangulo (paleta {Hex(Tema.PainelClaro)})");
+						 foto != null, NaPaleta(cor) && Perto(cor, new Color("132135")),
+						 $"moda {Hex(cor)} em {frac * 100:0}% do retangulo (paleta {Hex(new Color("132135"))})");
 		}
 
 		// ---- injecao 1: a pilula do scouter trocada na arvore -- a prova sabe reprovar ----
@@ -226,7 +229,7 @@ public partial class RoboDasAbas
 		Checa("QUIETUDE: em 1,5 s parado a pagina de Equip nao e remontada a cada pacote de ficha (no maximo 1 remontagem)",
 			  menu.RemontagensDeTeste - r0 <= 1, $"remontagens {r0} -> {menu.RemontagensDeTeste}");
 
-		await F3b_AFileiraEquipado(cli);
+		await F3b_AFileiraEquipado(menu, cli);
 	}
 
 	/// <summary>
@@ -235,7 +238,7 @@ public partial class RoboDasAbas
 	/// roupa espacial, o respirador e os brincos (`EquiparTudoDeTeste`); a mochila aberta traz os cinco na fileira, na ordem, e nenhum na
 	/// grade; e a vaga do scouter abre o painel de acoes dele. Contra-exemplo: `TelaDeInventario.EquipadoNaGradeDeTeste`.
 	/// </summary>
-	private async System.Threading.Tasks.Task F3b_AFileiraEquipado(GameClient cli)
+	private async System.Threading.Tasks.Task F3b_AFileiraEquipado(MenuJogo menu, GameClient cli)
 	{
 		Nota("--- F3b: a mochila: a fileira EQUIPADO (o peso vestido, o scouter ligado, a roupa espacial, o respirador e os brincos) ---");
 		bool hospedando = Array.IndexOf(OS.GetCmdlineArgs(), "--host") >= 0;
@@ -253,6 +256,11 @@ public partial class RoboDasAbas
 		{
 			bool chegou = await Ate(() => cli.Atributos.Tem(Protocol.Poder.Scouter) && cli.Atributos.PesoVestido == CatalogoDeItens.Pesos
 										  && esperados.All(i => cli.Mochila.Quantos(i) > 0), 8);
+			// (2026-12-20, o pedido 476) Antes de ganhar a skill da F6, o equipamento sozinho nao cria aba.
+			string[] abas = menu.AbasDeTeste;
+			Checa("EQ476b. scouter equipado sem a skill nao cria Scan nem Sense no menu P",
+				  chegou && !cli.Atributos.Tem(Protocol.Poder.Sense) && !abas.Contains("Scan") && !abas.Contains("Sense"),
+				  string.Join(",", abas));
 			tela.Abrir();
 			await Quadros(3);
 			List<string> vagas = tela.VagasDoEquipadoDeTeste();

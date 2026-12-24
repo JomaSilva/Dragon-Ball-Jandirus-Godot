@@ -85,8 +85,8 @@ public partial class MenuJogo
 		// sistema pela carta escrevendo `Visible` direto (sem passar pelo `PediuVoltar`). Com o cartao
 		// inteiro escondido, o mapa subia ate o topo e a familia ficava sem ponto pra medir.
 		VBoxContainer cartaoDaCarta = Cartao(noEspaco ? "Carta estelar" : "Carta estelar (em terra: só leitura)");
-		var barra = new HBoxContainer();
-		barra.AddThemeConstantOverride("separation", 4);
+		var barra = new HFlowContainer();
+		barra.AddThemeConstantOverride("h_separation", 5);
 		foreach ((string rotulo, Action acao, string dica) in new (string, Action, string)[]
 		{
 			("+", () => _mapa.Zoom(1.6f), "aproximar (roda do mouse pra cima)"),
@@ -96,6 +96,8 @@ public partial class MenuJogo
 		})
 		{
 			var b = new Button { Text = rotulo, TooltipText = dica };
+			Holograma452.Botao(b);
+			if (rotulo == "+" || rotulo == "-") b.CustomMinimumSize = new Vector2(32, 0);
 			Action fazer = acao;
 			b.Pressed += () => fazer();
 			barra.AddChild(b);
@@ -110,6 +112,7 @@ public partial class MenuJogo
 				Text = "casa de Bills",
 				TooltipText = "leva a carta até o mundo que o Bills contou, e o seleciona",
 			};
+			Holograma452.Botao(irACasa);
 			irACasa.AddThemeColorOverride("font_color", RoxoDeBills);
 			irACasa.Pressed += () => { if (MundoDaCasaDeBills() is { } casa) _mapa.VerOMundo(casa); };
 			barra.AddChild(irACasa);
@@ -124,6 +127,7 @@ public partial class MenuJogo
 				Text = "missão da Patrulha",
 				TooltipText = "leva a carta até o planeta da missão da Patrulha, e o seleciona",
 			};
+			Holograma452.Botao(irAMissao);
 			irAMissao.AddThemeColorOverride("font_color", JornalGalactico.Ciano);
 			irAMissao.Pressed += () => { if (MundoDaMissaoDaPatrulha() is { } alvo) _mapa.VerOMundo(alvo); };
 			barra.AddChild(irAMissao);
@@ -144,6 +148,7 @@ public partial class MenuJogo
 		_sistema = new TelaDoSistema { Name = "TelaDoSistema", Visible = false };
 		_conteudo.AddChild(_sistema);
 		OpcoesViagem417(cartaoDaCarta, cli, _mapa, _sistema);
+		CabecalhoNav452(cartaoDaCarta, cli, _mapa, _sistema);
 
 		// O PAINEL DO DESTINO fica FORA da remontagem da pagina: ele muda a cada clique no mapa, e
 		// remontar a aba inteira a cada clique jogaria fora o zoom e o arrasto que o jogador acabou
@@ -188,6 +193,7 @@ public partial class MenuJogo
 		// e o que transforma comprar velocidade numa decisao.
 		// ================================================================================
 		VBoxContainer legenda = Cartao("Legenda");
+		legenda.GetChild<Label>(0).AddThemeColorOverride("font_color", Holograma452.Ciano);
 		Nota("Cada pontinho e um SISTEMA. Clique pra selecionar, DUPLO CLIQUE pra abrir o mapa do "
 			 + "sistema -- estrela no centro, os mundos nos aneis de orbita. Arraste pra mover, roda pra zoom.", legenda);
 		// (2026-10-19) DE PERTO O MUNDO E A ARTE DELE, a mesma do espaco (`ArteDePlaneta`): a cor laranja/azul so sobra no
@@ -217,6 +223,73 @@ public partial class MenuJogo
 			 + $"({Jandirus.Core.World.Espaco.DiasInGame(dTN):0.#} dias in-game). "
 			 + $"Numa Spacepod no limite ({Jandirus.Core.Tech.Naves.VelocidadeMaxima}x), "
 			 + $"{Jandirus.Core.Tech.Naves.SegundosDeViagem(dTN, Jandirus.Core.Tech.Naves.VelocidadeMaxima) / 60:0.#} min.", legenda);
+	}
+
+	// (2026-12-19, o pedido 452) A legenda fica visivel nos dois mapas, sem reconstruir a aba
+	// quando muda o nivel da busca ou seu centro. O botao retorna a vista completa da regiao.
+	private static void CabecalhoNav452(VBoxContainer cartao, GameClient cli, MapaEstelar mapa, TelaDoSistema sistema)
+	{
+		var filtros = cartao.GetChild(cartao.GetChildCount() - 1);
+		foreach (OptionButton filtro in filtros.GetChildren().OfType<OptionButton>()) Holograma452.Botao(filtro);
+		var moldura = Tema.Caixa(Tema.PainelClaro, new Color("36738a"), 7);
+		moldura.SetCornerRadiusAll(3);
+		cartao.GetParent<PanelContainer>().AddThemeStyleboxOverride("panel", moldura);
+		var topo = new HBoxContainer();
+		var titulo = cartao.GetChild<Label>(0);
+		cartao.RemoveChild(titulo);
+		cartao.AddChild(topo);
+		cartao.MoveChild(topo, 0);
+		titulo.AddThemeColorOverride("font_color", Holograma452.Ciano);
+		titulo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+		titulo.VerticalAlignment = VerticalAlignment.Center;
+		titulo.ClipText = true;
+		topo.AddChild(titulo);
+		var legenda = new HBoxContainer { Name = "LegendaBusca452" };
+		legenda.AddThemeConstantOverride("separation", 11);
+		topo.AddChild(legenda);
+		var nivel = new Label { VerticalAlignment = VerticalAlignment.Center };
+		nivel.AddThemeColorOverride("font_color", Holograma452.Busca);
+		nivel.AddThemeFontSizeOverride("font_size", 13);
+		legenda.AddChild(nivel);
+
+		void Cor(string texto, Color tinta)
+		{
+			var grupo = new HBoxContainer();
+			grupo.AddChild(new ColorRect
+			{
+				Color = tinta, CustomMinimumSize = new Vector2(11, 11),
+				SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+			});
+			var nome = new Label { Text = texto, VerticalAlignment = VerticalAlignment.Center };
+			nome.AddThemeFontSizeOverride("font_size", 12);
+			grupo.AddChild(nome);
+			legenda.AddChild(grupo);
+		}
+		Cor("Foco da Patrulha", Holograma452.Foco);
+		Cor("Busca ativa", Holograma452.Busca);
+		var ir = new Button { Name = "VerBusca452", Text = "Ver busca", TooltipText = "Enquadra a área de busca atual da Patrulha." };
+		Holograma452.Botao(ir, true);
+		ir.Pressed += () =>
+		{
+			sistema.VoltarParaCarta417();
+			mapa.VerBusca452();
+		};
+		legenda.AddChild(ir);
+
+		void Atualizar()
+		{
+			var busca = cli.BuscaAtual;
+			legenda.Visible = busca != null;
+			nivel.Text = busca == null ? "" : Idioma.T("Nível") + " " + busca.Nivel;
+		}
+		cli.BuscaMudou += Atualizar;
+		Idioma.Mudou += Atualizar;
+		legenda.TreeExiting += () =>
+		{
+			cli.BuscaMudou -= Atualizar;
+			Idioma.Mudou -= Atualizar;
+		};
+		Atualizar();
 	}
 
 	// ============================ O BLOCO DE BOTOES DA NAVE FOI DELETADO DAQUI ============================
@@ -288,7 +361,7 @@ public partial class MenuJogo
 		// O NOME E O QUE SE MOSTRA: o batizado, se alguem batizou (ver `GameClient.NomeDoPlaneta`).
 		string nomeVisto = GameClient.Instance?.NomeDoPlaneta(p) ?? p.Nome;
 		var titulo = new Label { Text = nomeVisto };
-		titulo.AddThemeColorOverride("font_color", Tema.Destaque);
+		titulo.AddThemeColorOverride("font_color", Holograma452.Ciano);
 		painel.AddChild(titulo);
 
 		var info = new Label
@@ -322,12 +395,14 @@ public partial class MenuJogo
 					: "só no espaço. Pra subir, voe pra cima até romper a atmosfera -- ou embarque numa nave.",
 		};
 		Jandirus.Core.World.PlanetaNoEspaco destino = p;
+		Holograma452.Botao(viajar);
 		viajar.Pressed += () => Viajar(destino, noEspaco);
 		linha.AddChild(viajar);
 
 		if (World.Instancia?.DestinoDoPiloto != null)
 		{
 			var parar = new Button { Text = "Parar", TooltipText = "desliga o piloto automatico" };
+			Holograma452.Botao(parar, true);
 			parar.Pressed += () =>
 			{
 				World.Instancia?.SoltarPiloto();
@@ -455,10 +530,8 @@ public partial class MenuJogo
 	/// desenha e que a assinatura basica (em MenuJogo.cs) nao cobre entra aqui, nos mesmos
 	/// arredondamentos em que e desenhado.
 	///
-	/// VAZIO DE PROPOSITO: a assinatura da Nav e a mais cara de errar do menu (remontar joga fora o
-	/// zoom e o arrasto do mapa), e o redesenho desta rodada foi so de moldura -- nenhum dado novo
-	/// entrou na pagina. A legenda da nave observada (`NaveVista`) ja ficava de fora antes, e
-	/// continua: ela muda quando se observa ou se desembarca, e a zona (que esta na basica) muda junto.
+	/// (2026-12-19, o pedido 452) A busca da Patrulha atualiza por evento. A assinatura continua
+	/// vazia para preservar o zoom e o arrasto quando apenas a busca muda.
 	/// </summary>
 	private string ExtraDaAssinaturaDeNav(SheetState f) => "";
 }

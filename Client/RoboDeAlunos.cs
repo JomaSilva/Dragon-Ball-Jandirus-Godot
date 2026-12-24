@@ -29,7 +29,7 @@ namespace Jandirus.Client;
 ///   * quem e guiado ganha a aba "Mestre": o cartao do mestre com a posicao entre os colegas ("2º de 3") em cada
 ///     ensinamento, e um cartao por colega com as duas barras lado a lado -- e NADA mais do colega;
 ///   * A FORCA: nenhum numero de poder em lugar nenhum, com scouter ou sem. A unica leitura e a linha "poder
-///     relativo" da aba Sense, igual a dela, e so quando ela a mostraria (a skill, sem scouter, a pessoa ao alcance);
+///     relativo" da aba Sense, igual a dela, e so quando ela a mostraria (a skill e a pessoa ao alcance);
 ///   * os gestos dos cartoes (ajudar a transformar, dispensar, deixar o mestre) sao os verbs de sempre, apontados pra
 ///     AQUELA pessoa, e quem valida e o servidor -- inclusive o pacote forjado;
 ///   * a tela aberta acompanha: o progresso que muda no servidor chega sozinho; num mundo parado nao chega nada.
@@ -237,7 +237,7 @@ public partial class RoboDeAlunos : Node
 	///     uma porcentagem inteira e mais nada;
 	///   * quem nao esta no mundo so pode estar no caso "offline" (nao ha como sentir quem nao esta la);
 	///   * a FRASE de forca ("força: ...") so existe no cartao do caso "nao-sentida" -- o unico motivo que e DAQUELA
-	///     pessoa. Os do jogador ("sem-sense", "scouter") vao uma vez no alto da pagina
+	///     pessoa. O do jogador ("sem-sense") vai uma vez no alto da pagina
 	///     (<see cref="ProblemasDaForcaNoAlto"/>), e o "offline" ja esta na pilula.
 	/// </summary>
 	internal static List<string> ProblemasDeForca(CartaoLido c, bool online)
@@ -250,7 +250,7 @@ public partial class RoboDeAlunos : Node
 			return ruim;
 		}
 
-		string[] casos = ["sentida", "offline", "scouter", "sem-sense", "nao-sentida"];
+		string[] casos = ["sentida", "offline", "sem-sense", "nao-sentida"];
 		if (!casos.Contains(c.Forca)) { ruim.Add($"caso de forca desconhecido: '{c.Forca}'"); return ruim; }
 		if (temFrase != (c.Forca == "nao-sentida"))
 			ruim.Add(temFrase ? $"frase de forca no cartao no caso '{c.Forca}' (so o motivo que e da PESSOA se escreve no cartao dela)"
@@ -274,12 +274,11 @@ public partial class RoboDeAlunos : Node
 			.Select(l => l.GetMeta("forca_da_pagina").AsString())];
 
 	/// <summary>
-	/// A REGRA DO ALTO DA PAGINA: o motivo de nao haver leitura que e do JOGADOR aparece UMA vez ("scouter" ganha de
-	/// "sem-sense"), e quem sente Ki sem scouter nao tem nota nenhuma. Devolve o que esta errado.
+	/// A falta da skill e o unico motivo comum a todos os cartoes e so aparece uma vez.
 	/// </summary>
-	internal static List<string> ProblemasDaForcaNoAlto(IReadOnlyList<string> notas, bool temSense, bool scouterLigado)
+	internal static List<string> ProblemasDaForcaNoAlto(IReadOnlyList<string> notas, bool temSense)
 	{
-		string[] esperado = scouterLigado ? ["scouter"] : !temSense ? ["sem-sense"] : [];
+		string[] esperado = temSense ? [] : ["sem-sense"];
 		return notas.SequenceEqual(esperado)
 			? []
 			: [$"notas de forca no alto da pagina [{string.Join(",", notas)}], deviam ser [{string.Join(",", esperado)}]"];
@@ -668,7 +667,7 @@ public partial class RoboDeAlunos : Node
 
 	/// <summary>O botao de uma aba na barra do menu (os botoes de aba sao os de alternar, pelo texto).</summary>
 	private static Button? BotaoDaAba(MenuJogo menu, string aba) =>
-		Todos(menu).OfType<Button>().FirstOrDefault(b => b.ToggleMode && b.Text == aba && b.IsVisibleInTree());
+		menu.DestinoDeTeste453(aba);
 
 	/// <summary>A pagina da aba do discipulado que estiver aberta (ela tem dois nomes), ou nula.</summary>
 	private static Control? Pagina(MenuJogo menu) =>
@@ -970,7 +969,8 @@ public partial class RoboDeAlunos : Node
 		string sigGoten = verdade.Alunos.First(a => a.Quem.Nome == "Goten").Quem.Assinatura, sigKuririn = verdade.Alunos.First(a => a.Quem.Nome == "Kuririn").Quem.Assinatura;
 		foreach (double s in Ate(() => cli.Atributos.Tem(Protocol.Poder.Sense) && NaLista(cli, sigGohan, "Gohan").Length > 0 && NaLista(cli, sigTrunks, "Trunks").Length > 0, 8)) yield return s;
 		Afirmar("(montagem) a skill acende, e a lista do sentido de Ki (`S2C.Sentidos`) chega com o Gohan e o Trunks -- e SEM o Goten (40 tiles: fora do alcance)",
-				cli.Atributos.Tem(Protocol.Poder.Sense) && !cli.SentidosSaoDoScouter && NaLista(cli, sigGohan, "Gohan").Length > 0 && NaLista(cli, sigTrunks, "Trunks").Length > 0
+				cli.Atributos.Tem(Protocol.Poder.Sense) && cli.Sentidos.All(p => double.IsNaN(p.Bp))
+				&& NaLista(cli, sigGohan, "Gohan").Length > 0 && NaLista(cli, sigTrunks, "Trunks").Length > 0
 				&& NaLista(cli, sigGoten, "Goten").Length == 0, $"{cli.Sentidos.Count} presenca(s)");
 		foreach (double s in Ate(() => Lido(menu, "aluno", "Gohan").Forca == "sentida", 3)) yield return s;
 		gohan = Lido(menu, "aluno", "Gohan");
@@ -1008,29 +1008,39 @@ public partial class RoboDeAlunos : Node
 				naSense != null && naSense == noCartao && noCartao == NaLista(cli, sigGohan, "Gohan"), $"Sense '{naSense}', Alunos '{noCartao}', lista '{NaLista(cli, sigGohan, "Gohan")}'");
 		yield return 0.5;
 
-		// ---------------------------------------------------------------- O SCOUTER NAO VIRA NUMERO AQUI
-		Nota("--- 1c. com o scouter ligado: a aba Scan tem o numero; esta tela continua sem ---");
+		// (2026-12-20, o pedido 476) As duas leituras ao mesmo tempo. Confrontar o visor com a aba Sense e com os cartoes.
+		Nota("--- 1c. o scouter ligado deixa o Sense e as porcentagens de Alunos intactos ---");
 		Afirmar("(montagem) um scouter na mochila", srv.ScouterNaMochilaDeTeste(id));
+		menu.IrPara("Sense");
 		cli.SendVerbo("item_equipar", CatalogoDeItens.Scouter);
-		foreach (double s in Ate(() => cli.Atributos.Tem(Protocol.Poder.Scouter) && cli.SentidosSaoDoScouter && cli.Sentidos.Any(p => !double.IsNaN(p.Bp)), 8)) yield return s;
-		Afirmar("(montagem) o scouter liga pelo verb de producao, e a lista vira a do Scan: cada presenca com o BP exato",
-				cli.Atributos.Tem(Protocol.Poder.Scouter) && cli.SentidosSaoDoScouter && cli.Sentidos.Any(p => !double.IsNaN(p.Bp)), $"{cli.Sentidos.Count} leitura(s)");
-		foreach (double s in Ate(() => Lido(menu, "aluno", "Gohan").Forca == "scouter", 3)) yield return s;
-		gohan = Lido(menu, "aluno", "Gohan");
-		List<string> textos = Pagina(menu) is { } pgScan ? TextosDe(pgScan) : [];
-		List<string> numerosDoScan = [.. cli.Sentidos.Where(p => !double.IsNaN(p.Bp))
+		foreach (double s in Ate(() => cli.Atributos.Tem(Protocol.Poder.Scouter), 8)) yield return s;
+		if (!cli.VisorScouter) cli.AlternarScouter();
+		foreach (double s in Ate(() => cli.VisorScouter && cli.LeiturasScouter.Any(p => double.IsFinite(p.Bp)), 8)) yield return s;
+		List<string> numerosDoVisor = [.. cli.LeiturasScouter.Where(p => double.IsFinite(p.Bp))
 			.SelectMany(p => new[] { p.Bp.ToString("N0"), ((long)p.Bp).ToString(), ((long)p.Bp).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) })];
+		Afirmar("(montagem) o visor do scouter tem BP numerico",
+				cli.Atributos.Tem(Protocol.Poder.Scouter) && cli.VisorScouter && numerosDoVisor.Count > 0, $"{cli.LeiturasScouter.Count} leitura(s)");
+		string[] abasComVisor = menu.AbasDeTeste;
+		naSense = PoderNaAbaSense(menu, sigGohan, "Gohan");
+		Afirmar("AL476. Sense segue aberta, sem Scan e sem BP absoluto, com Gohan ao alcance e Goten fora",
+				menu.AbaDeTeste == "Sense" && abasComVisor.Contains("Sense") && !abasComVisor.Contains("Scan")
+				&& menu.PaginaDeTeste("Scan") == null && menu.ValorDesenhado("Sense", "Battle Power") == null
+				&& cli.Sentidos.All(p => double.IsNaN(p.Bp)) && NaLista(cli, sigGoten, "Goten").Length == 0
+				&& naSense is { Length: > 0 } && naSense == NaLista(cli, sigGohan, "Gohan"),
+				$"aba {menu.AbaDeTeste}, lista {string.Join(",", abasComVisor)}, Gohan {naSense}");
+		menu.IrPara(MenuJogo.AbaDeAlunos);
+		gohan = Lido(menu, "aluno", "Gohan");
+		List<string> textos = Pagina(menu) is { } pgVisor ? TextosDe(pgVisor) : [];
 		List<string> noAlto = Pagina(menu) is { } pgAlto ? ForcaNoAltoDaPagina(pgAlto) : [];
-		Afirmar("**com o scouter ligado a tela continua SEM NUMERO**: o alto da pagina diz (uma vez) que a leitura de poder e a da aba Scan, os cartoes ficam sem "
-				+ "linha de forca, e nenhum BP que o scouter le esta escrito aqui",
-				gohan.Forca == "scouter" && gohan.PoderRelativo.Length == 0 && PoderEscrito(textos).Count == 0
-				&& noAlto.SequenceEqual(["scouter"]) && textos.Count(t => t.StartsWith("Força: com o scouter ligado", StringComparison.Ordinal)) == 1
-				&& !textos.Any(t => numerosDoScan.Any(n => n.Length >= 4 && t.Contains(n))),
-				$"Gohan '{gohan.Forca}'; no alto [{string.Join(",", noAlto)}]; {string.Join("; ", PoderEscrito(textos))}");
-		cli.SendVerbo("item_equipar", CatalogoDeItens.Scouter);   // o mesmo verb desliga
-		foreach (double s in Ate(() => !cli.Atributos.Tem(Protocol.Poder.Scouter) && !cli.SentidosSaoDoScouter && NaLista(cli, sigGohan, "Gohan").Length > 0, 8)) yield return s;
-		foreach (double s in Ate(() => Lido(menu, "aluno", "Gohan").Forca == "sentida", 3)) yield return s;
-		Afirmar("...e desligado o scouter, a leitura do sentido de Ki volta ao cartao", Lido(menu, "aluno", "Gohan").Forca == "sentida", Lido(menu, "aluno", "Gohan").Forca);
+		Afirmar("AL476b. o cartao do aluno mantem a porcentagem de Sense e nenhum BP do visor entra nesta pagina",
+				gohan.Forca == "sentida" && gohan.PoderRelativo == naSense && Lido(menu, "aluno", "Goten").Forca == "nao-sentida"
+				&& noAlto.Count == 0 && PoderEscrito(textos).Count == 0 && !textos.Any(t => numerosDoVisor.Any(n => n.Length >= 4 && t.Contains(n))),
+				$"Gohan {gohan.PoderRelativo}, Sense {naSense}, no alto [{string.Join(",", noAlto)}], {string.Join(", ", PoderEscrito(textos))}");
+		cli.SendVerbo("item_equipar", CatalogoDeItens.Scouter);
+		foreach (double s in Ate(() => !cli.Atributos.Tem(Protocol.Poder.Scouter) && !cli.VisorScouter && cli.LeiturasScouter.Count == 0, 8)) yield return s;
+		Afirmar("AL476c. desequipar fecha o visor e preserva a leitura de Ki",
+				!cli.Atributos.Tem(Protocol.Poder.Scouter) && !cli.VisorScouter && cli.LeiturasScouter.Count == 0
+				&& Lido(menu, "aluno", "Gohan").Forca == "sentida" && Lido(menu, "aluno", "Gohan").PoderRelativo == NaLista(cli, sigGohan, "Gohan"));
 
 		// ---------------------------------------------------------------- A TELA ABERTA ACOMPANHA
 		Nota("--- 1d. a tela aberta acompanha o que muda no servidor; num mundo parado nao chega nada ---");
@@ -1258,6 +1268,10 @@ public partial class RoboDeAlunos : Node
 	{
 		Vector2 tela = GetViewport().GetVisibleRect().Size;
 
+		// (2026-12-20, o pedido 476) Como no arrasto do mouse, passe primeiro pelo indice compacto do 453.
+		// Pedir o minimo em um salto ainda mede o cabecalho largo do quadro anterior.
+		MenuEm(new Rect2(40, 40, 650, 400));
+		yield return 0.3;
 		MenuEm(new Rect2(40, 40, Janelas.MenuMinimo));
 		yield return 0.6;
 		Control? pg = Pagina(menu);
@@ -1266,7 +1280,8 @@ public partial class RoboDeAlunos : Node
 		(bool lado, bool um, float largura) = pg != null ? Arrumacao(pg, tipo) : (false, false, 0);
 		float pagina = menu.RolagemDeTeste.GetGlobalRect().Size.X;
 		Afirmar($"no menu MINIMO ({Janelas.MenuMinimo.X:0} x {Janelas.MenuMinimo.Y:0}) os cartoes ficam um por linha, cabem na largura da pagina e nao ha rolagem horizontal",
-				pg != null && Math.Abs(menu.RetanguloDeTeste.Size.X - Janelas.MenuMinimo.X) < 1f && um && !lado && largura <= pagina + 0.75f
+				pg != null && Math.Abs(menu.RetanguloDeTeste.Size.X - Janelas.MenuMinimo.X) < 1f
+				&& Math.Abs(menu.RetanguloDeTeste.Size.Y - Janelas.MenuMinimo.Y) < 1f && um && !lado && largura <= pagina + 0.75f
 				&& !menu.RolagemDeTeste.GetHScrollBar().Visible,
 				$"menu {menu.RetanguloDeTeste.Size}, maior cartao {largura:0} px, pagina {pagina:0} px, barra horizontal {menu.RolagemDeTeste.GetHScrollBar().Visible}");
 		Fotografar(fotoPequena, legendaPequena);
@@ -1623,42 +1638,42 @@ public partial class RoboDeAlunos : Node
 		];
 		(string, string)[] conhecidos = [("444", "Yamcha"), ("555", "Chaos"), ("666", "Gohan")];
 		Afirmar("a procura acha quem eu NAO conheco pela assinatura (80%) e quem eu conheco pelo nome (55%: o unico Yamcha que eu conheco e ele)",
-				GameClient.PoderRelativoNaLista(lista, false, "111", "Gohan", conhecidos) == 80f
-				&& GameClient.PoderRelativoNaLista(lista, false, "444", "Yamcha", conhecidos) == 55f);
+				GameClient.PoderRelativoNaLista(lista, "111", "Gohan", conhecidos) == 80f
+				&& GameClient.PoderRelativoNaLista(lista, "444", "Yamcha", conhecidos) == 55f);
 		Afirmar("**um HOMONIMO nao empresta a leitura**: a presenca 'Gohan' (33%) e do Gohan que eu conheco (o 666), e nao do meu aluno Gohan (o 111, que eu sinto "
 				+ "pela assinatura: 80%) -- nem de um terceiro Gohan (o 777), que nao esta na lista",
-				GameClient.PoderRelativoNaLista(lista, false, "666", "Gohan", conhecidos) == 33f
-				&& GameClient.PoderRelativoNaLista(lista, false, "111", "Gohan", conhecidos) == 80f
-				&& GameClient.PoderRelativoNaLista(lista, false, "777", "Gohan", conhecidos) == null);
+				GameClient.PoderRelativoNaLista(lista, "666", "Gohan", conhecidos) == 33f
+				&& GameClient.PoderRelativoNaLista(lista, "111", "Gohan", conhecidos) == 80f
+				&& GameClient.PoderRelativoNaLista(lista, "777", "Gohan", conhecidos) == null);
 		Afirmar("...um nome que eu NAO tenho na lista de conhecidos nao casa com presenca nenhuma, e quem nao esta na lista do sentido nao tem leitura",
-				GameClient.PoderRelativoNaLista(lista, false, "444", "Yamcha", []) == null
-				&& GameClient.PoderRelativoNaLista(lista, false, "888", "Tenshinhan", [("888", "Tenshinhan")]) == null);
+				GameClient.PoderRelativoNaLista(lista, "444", "Yamcha", []) == null
+				&& GameClient.PoderRelativoNaLista(lista, "888", "Tenshinhan", [("888", "Tenshinhan")]) == null);
 		Afirmar("...com DUAS presencas do mesmo nome (ou dois conhecidos com ele) nao da pra dizer qual e a pessoa: nenhuma leitura",
-				GameClient.PoderRelativoNaLista(lista, false, "555", "Chaos", conhecidos) == null
-				&& GameClient.PoderRelativoNaLista(lista, false, "444", "Yamcha", [("444", "Yamcha"), ("445", "Yamcha")]) == null);
-		Afirmar("...e no modo SCOUTER a funcao nao devolve nada, mesmo com a pessoa na lista (a tela nao e um medidor)",
-				GameClient.PoderRelativoNaLista(lista, true, "111", "Gohan", conhecidos) == null
-				&& GameClient.PoderRelativoNaLista([new() { Nome = "Yamcha", Assinatura = "", PoderRelativo = float.NaN, Bp = 2_400_000 }], true, "444", "Yamcha", conhecidos) == null
-				&& GameClient.PoderRelativoNaLista([new() { Nome = "Yamcha", Assinatura = "", PoderRelativo = float.NaN, Bp = 2_400_000 }], false, "444", "Yamcha", conhecidos) == null);
-		Afirmar("os quatro motivos de nao haver leitura, na ordem: fora do mundo > scouter ligado > sem a skill > o sentido nao le a pessoa -- e nenhuma das frases tem numero",
-				MenuJogo.CasoSemLeitura(false, true, true) == "offline" && MenuJogo.CasoSemLeitura(true, true, true) == "scouter"
-				&& MenuJogo.CasoSemLeitura(true, false, false) == "sem-sense" && MenuJogo.CasoSemLeitura(true, true, false) == MenuJogo.CasoNaoSentida
-				&& MenuJogo.FraseDaForcaNaPagina(true, false).Length == 0
-				&& PoderEscrito([MenuJogo.FraseDeNaoSentida, MenuJogo.FraseDaForcaNaPagina(false, false), MenuJogo.FraseDaForcaNaPagina(true, true)]).Count == 0);
+				GameClient.PoderRelativoNaLista(lista, "555", "Chaos", conhecidos) == null
+				&& GameClient.PoderRelativoNaLista(lista, "444", "Yamcha", [("444", "Yamcha"), ("445", "Yamcha")]) == null);
+		Afirmar("...o BP sozinho nao substitui a porcentagem nem uma assinatura ausente",
+				GameClient.PoderRelativoNaLista(lista, "", "Yamcha", conhecidos) == null
+				&& GameClient.PoderRelativoNaLista([new() { Nome = "Yamcha", Assinatura = "", PoderRelativo = float.NaN, Bp = 2_400_000 }],
+												 "444", "Yamcha", conhecidos) == null);
+		Afirmar("os motivos de nao haver leitura, na ordem: fora do mundo, sem a skill, o sentido nao le a pessoa. Nenhuma das frases tem numero",
+				MenuJogo.CasoSemLeitura(false, true) == "offline" && MenuJogo.CasoSemLeitura(false, false) == "offline"
+				&& MenuJogo.CasoSemLeitura(true, false) == "sem-sense" && MenuJogo.CasoSemLeitura(true, true) == MenuJogo.CasoNaoSentida
+				&& MenuJogo.FraseDaForcaNaPagina(true).Length == 0
+				&& PoderEscrito([MenuJogo.FraseDeNaoSentida, MenuJogo.FraseDaForcaNaPagina(false)]).Count == 0);
 
 		// ---- onde o motivo se escreve: o do jogador UMA vez no alto, o da pessoa no cartao dela ----
 		CartaoLido semSkill = certo with { Forca = "sem-sense", PoderRelativo = "" };
 		Afirmar("CONTROLE: o cartao de quem NAO sabe sentir Ki (sem linha e sem frase de forca) nao tem problema, e o alto da pagina com UMA nota tambem nao",
-				ProblemasDoCartaoDeAluno(semSkill, aluno).Count == 0 && ProblemasDaForcaNoAlto(["sem-sense"], false, false).Count == 0
-				&& ProblemasDaForcaNoAlto(["scouter"], false, true).Count == 0 && ProblemasDaForcaNoAlto([], true, false).Count == 0,
+				ProblemasDoCartaoDeAluno(semSkill, aluno).Count == 0 && ProblemasDaForcaNoAlto(["sem-sense"], false).Count == 0
+				&& ProblemasDaForcaNoAlto([], true).Count == 0,
 				string.Join("; ", ProblemasDoCartaoDeAluno(semSkill, aluno)));
 		Injeta("pega a frase do motivo que e do JOGADOR repetida num cartao ('força: você ainda não sabe sentir Ki' em cada aluno)",
 			   ProblemasDoCartaoDeAluno(semSkill with { Textos = [.. semSkill.Textos, "força: você ainda não sabe sentir Ki"] }, aluno).Count > 0);
 		Injeta("...pega o cartao de quem o sentido NAO le (esta no mundo, eu sinto Ki) sem a frase que diz isso",
 			   ProblemasDoCartaoDeAluno(semSkill with { Forca = "nao-sentida" }, aluno).Count > 0
 			   && ProblemasDoCartaoDeAluno(semSkill with { Forca = "nao-sentida", Textos = [.. semSkill.Textos, MenuJogo.FraseDeNaoSentida] }, aluno).Count == 0);
-		Injeta("...e a regra do alto da pagina pega a nota REPETIDA, a nota que falta, a nota de quem sente Ki sem scouter, e a nota errada com o scouter ligado",
-			   ProblemasDaForcaNoAlto(["sem-sense", "sem-sense"], false, false).Count > 0 && ProblemasDaForcaNoAlto([], false, false).Count > 0
-			   && ProblemasDaForcaNoAlto(["sem-sense"], true, false).Count > 0 && ProblemasDaForcaNoAlto(["sem-sense"], false, true).Count > 0);
+		Injeta("...e a regra do alto da pagina pega a nota repetida, a que falta, a de quem sente Ki e a do antigo bloqueio do scouter",
+			   ProblemasDaForcaNoAlto(["sem-sense", "sem-sense"], false).Count > 0 && ProblemasDaForcaNoAlto([], false).Count > 0
+			   && ProblemasDaForcaNoAlto(["sem-sense"], true).Count > 0 && ProblemasDaForcaNoAlto(["scouter"], true).Count > 0);
 	}
 }

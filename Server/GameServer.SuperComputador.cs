@@ -167,7 +167,7 @@ public sealed partial class GameServer
 	/// </summary>
 	private ServerPlayer CriarDroide(ServerPlayer dono)
 	{
-		string nome = SuperComputador.NomeDoDroide(dono.Name, _rng.Next(1, SuperComputador.MaxDoModelo + 1));
+		string nome = SuperComputador.NomeDoDroide(dono.NomeVisto, _rng.Next(1, SuperComputador.MaxDoModelo + 1));
 		Vec2 aFrente = dono.Pos + MeleeArea.Frente(dono.Facing) * ZoneCollision.TileSize;
 		Fighter f = _racas != null
 			? Jandirus.Core.Races.Birth.Nascer(_racas, SuperComputador.RacaDoDroide, "", _rng, nome)

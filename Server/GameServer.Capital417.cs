@@ -87,10 +87,16 @@ public sealed partial class GameServer
 		}
 	}
 
+	/// <summary>DEFEITO INJETADO (`--telas481`): o posto volta pro mesmo ponto do guia, como era. Falso em jogo, sempre.</summary>
+	internal static bool PostoNaFrenteDeTeste;
+
 	// (2026-12-16, o pedido 417) O servidor envia as coordenadas apenas para a conta dona. Sem a localizacao das orbitas ocultas.
 	private void VestirViagem417(ServerPlayer p, Vestes412 v)
 	{
-		if (GuiaPerto417(p) is { } guia) v.Pontos.Add((guia.Pos, guia.Name, 20));
+		// (2026-12-23, o pedido 481) O POSTO FICA UM TILE A ESQUERDA DO GUIA. Ia no mesmo ponto, e a cena o desenha por cima das pessoas: da Vovo Uranai
+		// e do Kai so as pernas apareciam.
+		if (GuiaPerto417(p) is { } guia)
+			v.Pontos.Add((guia.Pos - new Vec2(PostoNaFrenteDeTeste ? 0 : ZoneCollision.TileSize, 0), guia.Name, 20));
 		foreach (var n in _naves)
 		{
 			if (v.Capitais417.Count >= 256 || !CapitalMinha417(p, n)) continue;

@@ -183,8 +183,8 @@ public partial class RoboDasAbas
 		{
 			(Color cor, float frac) = Moda(foto, vitais == null ? new Rect2I() : Caixa(vitais.GetGlobalRect(), 4));
 			ChecaNoPixel("a chapa do cartao 'Vitais' na FOTO e a chapa clara do tema (a moda do retangulo esta na paleta)",
-						 foto != null, NaPaleta(cor) && Perto(cor, Tema.PainelClaro),
-						 $"moda {Hex(cor)} em {frac * 100:0}% do retangulo (paleta {Hex(Tema.PainelClaro)})");
+						 foto != null, NaPaleta(cor) && Perto(cor, new Color("132135")),
+						 $"moda {Hex(cor)} em {frac * 100:0}% do retangulo (paleta {Hex(new Color("132135"))})");
 		}
 		if (Ancestral<ScrollContainer>(pg) is { } rol2)
 		{

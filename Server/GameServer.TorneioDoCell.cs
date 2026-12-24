@@ -393,7 +393,7 @@ public sealed partial class GameServer
 		foreach (ServerPlayer p in ZoneList(t.Zona.Hash).ToList())
 		{
 			if (p.Id == t.Cell || p.Ficha.dead || p.Ficha.KO || EhCadaver(p) || !t.Arena.ContemEm(p.Pos)) continue;
-			if (!EhJogador(p) && !NpcDesafiaOCellDeTeste) continue;
+			if ((!EhJogador(p) && !NpcDesafiaOCellDeTeste) || HospedeEscondido(p)) continue;   // (483) quem esta dentro do Neo Tuffle nao sobe na arena
 			if (t.JaLutaram.Contains(p.Assinatura) || t.Barrados.Contains(p.Assinatura))
 			{
 				Avisar(p, t.Barrados.Contains(p.Assinatura) ? TorneioDoCell.SeMeteu : TorneioDoCell.JaLutou);
@@ -416,7 +416,7 @@ public sealed partial class GameServer
 	{
 		t.Desafiante = d.Id;
 		t.Assinatura = d.Assinatura;
-		t.NomeDoDesafiante = d.Name;
+		t.NomeDoDesafiante = d.NomeVisto;
 		t.NaArenaDesde.Remove(d.Id);
 		t.Ausente = t.Longe = 0;
 		t.AvisouOUltimoMinuto = false;
@@ -433,7 +433,7 @@ public sealed partial class GameServer
 		d.Combate.Letal = false;
 		cell.Combate.Letal = false;
 
-		DizerDoTorneioDoCell(TorneioDoCell.Desafio(cell.Name, d.Name));
+		DizerDoTorneioDoCell(TorneioDoCell.Desafio(cell.Name, d.NomeVisto));
 		t.Contagem = TorneioDoCell.SegundosDeContagem;
 		t.Prazo = 1;
 		t.Fase = FaseDoTorneioDoCell.Contagem;
@@ -476,7 +476,7 @@ public sealed partial class GameServer
 
 		if (TorneioDoCell.PerdePorSair(t.RegraDaArena, d.Voando, t.Arena.ContemEm(d.Pos)))
 		{
-			DizerNaArena(t, $"{d.Name} pisou fora da arena! RING-OUT!");
+			DizerNaArena(t, $"{t.NomeDoDesafiante} pisou fora da arena! RING-OUT!");
 			TerminarLutaDoCell(t, cell, d, "ring-out");
 			return;
 		}
@@ -533,7 +533,8 @@ public sealed partial class GameServer
 		if (_players.TryGetValue(quem, out ServerPlayer? intruso) && EhJogador(intruso) && t.Barrados.Add(intruso.Assinatura))
 		{
 			Avisar(intruso, TorneioDoCell.NaoPega(t.NomeDoDesafiante));
-			GD.Print($"[server] TORNEIO DO CELL: {intruso.Name} se meteu na luta de {t.NomeDoDesafiante} -- o golpe foi desfeito e ele esta fora");
+			GD.Print($"[server] TORNEIO DO CELL: {intruso.Name} se meteu na luta de {CorpoDaAssinatura(t.Assinatura)?.Name ?? t.NomeDoDesafiante} -- "
+				+ "o golpe foi desfeito e ele esta fora");
 		}
 	}
 
@@ -578,7 +579,7 @@ public sealed partial class GameServer
 		d.Combate.Letal = t.LetalDoDesafiante;
 		cell.Papel!.PresaDoRoteiro = 0;
 		cell.UltimoAgressor = d.Id;
-		DizerDoTorneioDoCell(TorneioDoCell.MortoNaLuta(cell.Name, d.Name));
+		DizerDoTorneioDoCell(TorneioDoCell.MortoNaLuta(cell.Name, t.NomeDoDesafiante));
 		t.Fase = FaseDoTorneioDoCell.Acabou;
 		cell.Combate.Morrer(ignorarSeguro: true);
 	}
@@ -760,14 +761,14 @@ public sealed partial class GameServer
 	/// vez: a volta Super Perfeita e da morte na luta, nao desta (`MorreuSemVolta`). O credito e de quem venceu -- e o heroi da saga, pelo funil
 	/// de sempre (`MorreuOChefe` -> `PagarOHeroi`) --, a Terra fica, e o torneio (se havia) acaba. (2026-10-20) Vale pro Super Perfeito tambem.
 	/// </summary>
-	private void KamehamehaDoCellPerdeu(ServerPlayer perdedor, ServerPlayer vencedor)
+	private void KamehamehaDoCellPerdeu(ServerPlayer perdedor, ServerPlayer vencedor, string nome)
 	{
 		if (CellSobreviveAoEmbateDeTeste || _kamehamehaDoCell is not { } k || perdedor.Id != k.Cell || perdedor.Ficha.dead) return;
 		_kamehamehaDoCell = null;
 		_cellSemVolta.Add(perdedor.Id);
 		perdedor.UltimoAgressor = vencedor.Id;
 		if (_sagas.Do(k.Elo)?.Chefes.Find(x => x.Corpo == perdedor.Id) is { } ec) ec.NoTorneio = false;
-		DizerDoTorneioDoCell(TorneioDoCell.CellDesintegrado(perdedor.Name, vencedor.Name));
+		DizerDoTorneioDoCell(TorneioDoCell.CellDesintegrado(perdedor.Name, nome));
 		EncerrarOTorneioDoCell();
 		perdedor.Combate.Morrer(ignorarSeguro: true);
 		GD.Print($"[server] TORNEIO DO CELL: o Kamehameha perdeu a disputa pra {vencedor.Name} -- o Cell morreu de vez e a Terra fica");
@@ -820,8 +821,6 @@ public sealed partial class GameServer
 	{
 		ServerPlayer? jr = NascerNpc(TorneioDoCell.MoldeDoCellJr, t.Zona, onde, ++_lugarDosCellJr);
 		if (jr?.Papel == null) return null;
-		jr.Visual.Corpo = TorneioDoCell.CorpoDoCellJr;
-		TrocarAparencias(jr);
 		// (2026-10-19) O LIVRO E O DO CELL -- *"literalmente um clone do cell original"*. O sorteio do molde compra as skills pelo BP de
 		// NASCIMENTO (`SorteioDeNpc.MarcosDe`), e o Cell Jr nasce com o BP do molde: na rodada d3 eram 12 skills contra as 22 do Cell. Aqui ele
 		// passa a saber o que o Cell sabe, no nivel do Cell; a que so o sorteio dele deu cai pro nivel 0 antes, e os dois aplicadores (os efeitos
@@ -868,7 +867,7 @@ public sealed partial class GameServer
 		float raio = TorneioDoCell.TilesDaPlateia * ZoneCollision.TileSize;
 		var l = new List<ServerPlayer>();
 		foreach (ServerPlayer p in ZoneList(t.Zona.Hash))
-			if (EhJogador(p) && p.Id != t.Desafiante && !p.Ficha.dead && !p.Ficha.KO && (p.Pos - t.Arena.Centro).LengthSquared <= raio * raio)
+			if (EhJogador(p) && !HospedeEscondido(p) && p.Id != t.Desafiante && !p.Ficha.dead && !p.Ficha.KO && (p.Pos - t.Arena.Centro).LengthSquared <= raio * raio)
 				l.Add(p);
 		l.Sort((a, b) => a.Id.CompareTo(b.Id));
 		return l;
@@ -930,7 +929,7 @@ public sealed partial class GameServer
 		if (ArenaNaoEsvaziaDeTeste) return;
 		foreach (ServerPlayer p in ZoneList(t.Zona.Hash).ToList())
 		{
-			if (p.Id == t.Cell || p.Id == t.Desafiante || !EhJogador(p) || p.Ficha.dead || !t.Arena.ContemEm(p.Pos)) continue;
+			if (p.Id == t.Cell || p.Id == t.Desafiante || !EhJogador(p) || p.Ficha.dead || !t.Arena.ContemEm(p.Pos) || HospedeEscondido(p)) continue;   // (483)
 			Avisar(p, TorneioDoCell.ArenaOcupada(t.NomeDoDesafiante));
 			Transportar(p, t.Zona, PontoForaDaArena(t, p.Pos));
 		}

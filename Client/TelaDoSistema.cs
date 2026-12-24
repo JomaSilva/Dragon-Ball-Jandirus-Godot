@@ -109,6 +109,7 @@ public partial class TelaDoSistema : Control
 	public override void _Ready()
 	{
 		MouseFilter = MouseFilterEnum.Stop;
+		ClipContents = true;
 		// MAIS ALTA QUE A CARTA (330): aqui o painel de detalhe divide a largura com o mapa, e com
 		// 330 os tres blocos do painel nao cabiam sem rolagem dentro do proprio painel.
 		CustomMinimumSize = new Vector2(0, 460);
@@ -183,15 +184,25 @@ public partial class TelaDoSistema : Control
 
 	public override void _EnterTree()
 	{
-		if (GameClient.Instance is { } cli) cli.NomesDosPlanetasMudaram += Sujar;
+		if (GameClient.Instance is { } cli)
+		{
+			cli.NomesDosPlanetasMudaram += Sujar;
+			cli.BuscaMudou += Sujar;
+		}
 	}
 
 	public override void _ExitTree()
 	{
-		if (GameClient.Instance is { } cli) cli.NomesDosPlanetasMudaram -= Sujar;
+		if (GameClient.Instance is { } cli)
+		{
+			cli.NomesDosPlanetasMudaram -= Sujar;
+			cli.BuscaMudou -= Sujar;
+		}
 	}
 
 	private int _processos, _desenhos, _mundosComArte;
+	internal int NivelDesenhado452 { get; private set; }
+	internal (bool Foco, bool Busca) RegiaoDesenhada452 { get; private set; }
 
 	/// <summary>Quantas vezes esta tela desenhou, e quantos `_Process` rodou. SO PRA BANCADA (`--diagmenuleve`).</summary>
 	public int DesenhosDeTeste => _desenhos;
@@ -230,10 +241,12 @@ public partial class TelaDoSistema : Control
 		AddChild(_barra);
 
 		var voltar = new Button { Text = "◀ voltar", TooltipText = "volta pra carta da galaxia" };
+		Holograma452.Botao(voltar);
 		voltar.Pressed += () => PediuVoltar?.Invoke();
 		_barra.AddChild(voltar);
 
 		var reenq = new Button { Text = "reenquadrar", TooltipText = "poe o sistema inteiro na tela" };
+		Holograma452.Botao(reenq);
 		reenq.Pressed += Reenquadrar;
 		_barra.AddChild(reenq);
 
@@ -260,6 +273,9 @@ public partial class TelaDoSistema : Control
 	private void Alternar(string rotulo, string dica, Func<bool> ler, Action<bool> escrever)
 	{
 		var c = new CheckBox { Text = rotulo, TooltipText = dica, ButtonPressed = ler() };
+		c.AddThemeColorOverride("font_color", Holograma452.Azul);
+		c.AddThemeColorOverride("font_pressed_color", Holograma452.Ciano);
+		c.AddThemeFontSizeOverride("font_size", 12);
 		c.Toggled += v => { escrever(v); QueueRedraw(); };
 		_barra.AddChild(c);
 	}
@@ -463,7 +479,9 @@ public partial class TelaDoSistema : Control
 		_mundosComArte = 0;
 		_seloDesenhado = Selo();
 
-		DrawRect(new Rect2(Vector2.Zero, Size), new Color("070912"));
+		Holograma452.Fundo(this, ParaTela(Vector2.Zero), _escala);
+		NivelDesenhado452 = 0;
+		RegiaoDesenhada452 = default;
 		if (!_tem)
 		{
 			// todo texto desta tela e desenhado a mao, e nao passa pela traducao do Godot: a lingua vem do `Idioma` (2026-10-22)
@@ -472,15 +490,20 @@ public partial class TelaDoSistema : Control
 			return;
 		}
 
+		// (2026-12-19, o pedido 452) Na vista local, o eixo da busca nao e necessariamente a estrela em exibicao.
+		BuscaGalactica? busca = GameClient.Instance?.BuscaAtual;
+		NivelDesenhado452 = busca?.Nivel ?? 0;
+		RegiaoDesenhada452 = Holograma452.Regioes(this, busca, v => ParaTela(Local(v)), _escala);
 		DesenharZonaHabitavel();
 		DesenharAneis();
 		DesenharEstrela();
 		for (int k = 0; k < _sis.Orbitas; k++) if (Visivel417(k)) DesenharPlaneta(k);
 		DesenharEu();
+		DrawRect(new Rect2(0, 0, Size.X, BarraAlta), new Color("061525f7"));
 		DesenharTitulo();
 		DesenharLegenda();
 		DesenharPainel();
-		DrawRect(new Rect2(Vector2.Zero, Size), Tema.Borda, false, 1);
+		Holograma452.Moldura(this);
 	}
 
 	/// <summary>
@@ -596,8 +619,9 @@ public partial class TelaDoSistema : Control
 		const int tam = 11;
 		string nomeVisto = GameClient.Instance?.NomeDoPlaneta(p) ?? p.Nome;   // o batizado, se houver
 		Vector2 medida = f.GetStringSize(nomeVisto, HorizontalAlignment.Left, -1, tam);
-		DrawString(f, c + new Vector2(-medida.X / 2f, r + tam + 3), nomeVisto,
-				   HorizontalAlignment.Left, -1, tam, p.Premade ? Tema.Texto : Tema.TextoFraco);
+		Vector2 onde = c + new Vector2(-medida.X / 2f, r + tam + 3);
+		DrawStringOutline(f, onde, nomeVisto, HorizontalAlignment.Left, -1, tam, 3, new Color("031120"));
+		DrawString(f, onde, nomeVisto, HorizontalAlignment.Left, -1, tam, p.Premade ? Tema.Texto : Holograma452.Azul);
 	}
 
 	/// <summary>
@@ -612,12 +636,7 @@ public partial class TelaDoSistema : Control
 		Vector2 l = eu - new Vector2(_sis.Estrela.Pos.X, _sis.Estrela.Pos.Y);
 		if (l.Length() > _sis.RaioDoSistema * 1.15) return;
 
-		Vector2 c = ParaTela(l);
-		DrawArc(c, 7, 0, Mathf.Tau, 20, Tema.Ki, 2f);
-		DrawLine(c + new Vector2(-11, 0), c + new Vector2(-4, 0), Tema.Ki, 1.5f);
-		DrawLine(c + new Vector2(4, 0), c + new Vector2(11, 0), Tema.Ki, 1.5f);
-		DrawLine(c + new Vector2(0, -11), c + new Vector2(0, -4), Tema.Ki, 1.5f);
-		DrawLine(c + new Vector2(0, 4), c + new Vector2(0, 11), Tema.Ki, 1.5f);
+		Holograma452.Posicao(this, ParaTela(l));
 	}
 
 	private void DesenharTitulo()
@@ -625,7 +644,8 @@ public partial class TelaDoSistema : Control
 		Font f = ThemeDB.FallbackFont;
 		string t = $"{_sis.NomeDaEstrela}  ·  estrela {ArteDeEstrela.NomeDaClasse(_sis.Estrela.Classe)}"
 				 + $"  ·  {_sis.Orbitas} mundo{(_sis.Orbitas == 1 ? "" : "s")}";
-		DrawString(f, new Vector2(10, BarraAlta + 15), Idioma.T(t), HorizontalAlignment.Left, -1, 13, Tema.Destaque);
+		DrawStringOutline(f, new Vector2(10, BarraAlta + 15), Idioma.T(t), HorizontalAlignment.Left, -1, 13, 3, new Color("031120"));
+		DrawString(f, new Vector2(10, BarraAlta + 15), Idioma.T(t), HorizontalAlignment.Left, -1, 13, Holograma452.Ciano);
 	}
 
 	/// <summary>
@@ -661,7 +681,8 @@ public partial class TelaDoSistema : Control
 		{
 			if (arte != null) DrawTextureRect(arte, new Rect2(8, y - 10, 13, 13), false);
 			else DrawRect(new Rect2(10, y - 8, 9, 9), cor);
-			DrawString(f, new Vector2(24, y), Idioma.T(texto), HorizontalAlignment.Left, -1, tam, Tema.TextoFraco);
+			DrawStringOutline(f, new Vector2(24, y), Idioma.T(texto), HorizontalAlignment.Left, -1, tam, 3, new Color("031120"));
+			DrawString(f, new Vector2(24, y), Idioma.T(texto), HorizontalAlignment.Left, -1, tam, Holograma452.Azul);
 			y -= 14;
 		}
 	}
@@ -687,8 +708,8 @@ public partial class TelaDoSistema : Control
 		Rect2 a = Area;
 		float largo = PainelUsado;
 		var caixa = new Rect2(Size.X - largo, a.Position.Y, largo, a.Size.Y);
-		DrawRect(caixa, new Color("0d1018ee"));
-		DrawLine(caixa.Position, caixa.Position + new Vector2(0, caixa.Size.Y), Tema.Borda, 1);
+		DrawRect(caixa, new Color("071928f5"));
+		DrawLine(caixa.Position, caixa.Position + new Vector2(0, caixa.Size.Y), new Color(Holograma452.Ciano, .65f), 1);
 
 		Font f = ThemeDB.FallbackFont;
 		float x = caixa.Position.X + 10, y = caixa.Position.Y + 18;
@@ -697,25 +718,25 @@ public partial class TelaDoSistema : Control
 		// as quatro portas de texto da ficha traduzem aqui, uma vez, e nao em cada uma das quinze linhas
 		void Titulo(string s)
 		{
-			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 13, Tema.Destaque);
+			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 13, Holograma452.Ciano);
 			y += 20;
 		}
 		void Bloco(string s)
 		{
 			y += 4;
-			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 10, Tema.BordaViva);
+			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 10, Holograma452.Ciano);
 			y += 14;
 		}
 		void Linha(string rotulo, string valor)
 		{
-			DrawString(f, new Vector2(x, y), Idioma.T(rotulo), HorizontalAlignment.Left, 92, 11, Tema.TextoFraco);
+			DrawString(f, new Vector2(x, y), Idioma.T(rotulo), HorizontalAlignment.Left, 92, 11, Holograma452.Azul);
 			DrawString(f, new Vector2(x + 96, y), Idioma.T(valor), HorizontalAlignment.Left, larguraUtil - 96, 11, Tema.Texto);
 			y += 15;
 		}
 		void Nota(string s)
 		{
 			y += 2;
-			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 10, Tema.TextoFraco);
+			DrawString(f, new Vector2(x, y), Idioma.Desenhar(s), HorizontalAlignment.Left, larguraUtil, 10, Holograma452.Azul);
 			y += 13;
 		}
 

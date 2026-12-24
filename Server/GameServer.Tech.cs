@@ -207,6 +207,10 @@ public sealed class Obra
 	/// <summary>Se for um laboratorio: em que estado esta a gestacao (ver <see cref="Gestacao"/>).</summary>
 	public Gestacao? Fornada;
 
+	// (2026-12-20, o pedido 467) A paleta e do tanque. Pode ser escolhida antes do primeiro DNA e ate o instante do parto.
+	[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+	public string? PaletaBio467;
+
 	/// <summary>
 	/// O ESTADO DE UMA MAQUINA PORTADA NA v0.2.1 (o bau, a base, o simulador...): numeros, textos e o que ela guarda.
 	/// Nulo em todo o resto, e nulo na maquina que ainda nao guardou nada -- ver <see cref="EstadoDeTech"/>, onde esta
@@ -684,7 +688,7 @@ public partial class GameServer
 	private void GravarMundo() => GravarMundoEm(CaminhoDoMundo);
 
 	/// <summary>Ver <see cref="CarregarMundoDeDisco"/> -- a irma, e pelo mesmo motivo.</summary>
-	private void GravarMundoEm(string caminho)
+	private bool GravarMundoEm(string caminho)
 	{
 		try
 		{
@@ -695,8 +699,9 @@ public partial class GameServer
 			System.IO.File.WriteAllText(caminho,
 				JsonSerializer.Serialize(_noChao.Where(o => !o.DoMapa).Concat(_obrasSemLugar).ToList(),
 										 new JsonSerializerOptions { IncludeFields = true, WriteIndented = true }));
+			return true;
 		}
-		catch (Exception e) { GD.PushWarning($"[server] nao gravei o mundo: {e.Message}"); }
+		catch (Exception e) { GD.PushWarning($"[server] nao gravei o mundo: {e.Message}"); return false; }
 	}
 
 	// =====================================================================
@@ -1295,7 +1300,7 @@ public partial class GameServer
 		// (2026-10-18) A MESMA CARA: a lista de corpos do Androide e o `GochekAndroid` seguido dos tres corpos humanos (`DmAppearanceScanner.
 		// Corpos`), entao o corpo humano `i` e o `i + 1` dela. Sem esta linha o convertido acordaria com a cara do GochekAndroid. E todo mundo
 		// em volta fica sabendo pelo `TrocarAparencias` -- o pacote leva a raca, e a cara e raca + indice.
-		pl.Visual.Corpo += 1;
+		VisualDoCorpo(pl).Corpo += 1;   // (2026-12-24, o pedido 483) num corpo tomado, a dele: a cara do Neo Tuffle mudava pra sempre
 		TrocarAparencias(pl);
 		pl.Ficha.AndroideInfinito = infinito;
 		pl.Ficha.AndroideAbsorcao = !infinito;
@@ -1359,13 +1364,13 @@ public partial class GameServer
 		// quatro agulhadas no MESMO nocauteado -- que anula a mecanica inteira (o preco do sistema e
 		// derrubar gente forte, no plural).
 		if (lab.Fornada.Amostras.Any(a => a.Assinatura == vitima.Assinatura))
-		{ Avisar(pl, $"o tanque ja tem uma amostra de {vitima.Name}."); return; }
+		{ Avisar(pl, $"o tanque ja tem uma amostra de {vitima.NomeVisto}."); return; }
 
 		Amostra amostra = AmostraDe(vitima);
 		lab.Fornada.Amostras.Add(amostra);
 		GravarMundo();
 
-		Avisar(pl, $"voce colhe DNA de {vitima.Name} ({Jandirus.Core.Races.NomeDaRaca.Bonito(vitima.Race)}) -- {amostra.Skills.Count} tecnica(s) "
+		Avisar(pl, $"voce colhe DNA de {vitima.NomeVisto} ({Jandirus.Core.Races.NomeDaRaca.Bonito(vitima.Race)}) -- {amostra.Skills.Count} tecnica(s) "
 				   + $"gravada(s) no tecido. Amostras: {lab.Fornada.Amostras.Count}/{BioMaxDna}.");
 		Avisar(vitima, "alguem enfia uma agulha em voce enquanto voce esta caido.");
 	}
@@ -1387,8 +1392,7 @@ public partial class GameServer
 			// tanque dizia "Faltam -7.9 minutos" ao criador morto. Passado o prazo, a frase diz o que a criatura espera.
 			if (falta <= 0)
 			{
-				Avisar(pl, EhOCriadorDaFornada(lab.Fornada, pl) && pl.Ficha.dead
-					? "a gestação terminou -- a criatura só desperta quando você estiver vivo."
+				Avisar(pl, EhOCriadorDaFornada(lab.Fornada, pl) && (pl.Ficha.dead || CorpoEmprestado417(pl)) ? PorQueACriaturaEspera(pl)
 					: "a gestação terminou -- a criatura desperta assim que quem fechou o tanque estiver online e vivo.");
 				return;
 			}
@@ -1463,6 +1467,62 @@ public partial class GameServer
 			? $"e ha um pulmao de vacuo na sopa: o DNA de {pulmao.Doador} ({SangueDe(pulmao)}) aguenta o "
 			  + "espaco, e o que sair dali vai aguentar tambem."
 			: "e nenhuma das amostras aguenta o vacuo -- o que sair dali sufoca no espaco como qualquer um.");
+	}
+
+	// (2026-12-20, o pedido 467) Ler e escrever exigem a mesma obra em alcance. Uma janela antiga nao pode pintar outro tanque.
+	private void CoresDoLaboratorio467(ServerPlayer pl, string arg)
+	{
+		if (!EhJogador(pl) || RecusaOComandoDeCorpo(pl)) return;
+		if (CorpoEmprestado417(pl) || pl.LookDeFusao != null || DisfarceDe(pl) != null || EmCena(pl))
+		{
+			Avisar(pl, "Você não pode editar o laboratório neste momento.");
+			return;
+		}
+		string[] partes = arg.Split(':', 2);
+		if (!int.TryParse(partes[0], out int id) || LabDeBio(pl) is not { Tipo: "Android_Creation_Mainframe" } lab || lab.Id != id)
+		{
+			Avisar(pl, "Aproxime-se do laboratório de Bio-Androide que você instalou.");
+			return;
+		}
+		if (LabTrancadoPra(pl, lab)) return;
+		if (lab.Fornada is { PrometidaEm: > 0 } g && !EhOCriadorDaFornada(g, pl))
+		{
+			Avisar(pl, "Só o personagem que iniciou a gestação pode alterar essas cores.");
+			return;
+		}
+		void Responder(bool salvou)
+		{
+			if (pl.Peer == null) return;
+			var w = Protocol.Begin(Protocol.S2C.CoresLab467);
+			w.Put(lab.Id);
+			w.Put(salvou);
+			w.Put(lab.PaletaBio467 ?? "");
+			pl.Peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+		}
+		if (partes.Length == 1)
+		{
+			Responder(false);
+			return;
+		}
+		if (Protocol.LerPaletaBio448(partes[1]) is not { } novas)
+		{
+			Avisar(pl, "Paleta de Bio-Androide inválida.");
+			return;
+		}
+		string? valor = novas.TemTintasBio448() ? Protocol.PaletaBio448(novas) : null;
+		if (lab.PaletaBio467 != valor)
+		{
+			string? antes = lab.PaletaBio467;
+			lab.PaletaBio467 = valor;
+			if (!GravarMundoEm(CaminhoDoMundo))
+			{
+				lab.PaletaBio467 = antes;
+				Avisar(pl, "Falha ao gravar as cores do laboratório. Tente novamente.");
+				return;
+			}
+		}
+		Responder(true);
+		Avisar(pl, "Cores do futuro Bio-Androide salvas no laboratório.");
 	}
 
 	private Obra? LabDeBio(ServerPlayer pl)
@@ -1625,18 +1685,25 @@ public partial class GameServer
 			// ELE PRECISA ESTAR ONLINE **E VIVO**. Morto tambem espera: no original o nascimento e o
 			// instante em que a criatura o mata, e nao da pra matar quem ja esta morto -- o parto
 			// fica aguardando o corpo se levantar. O tanque nao estraga.
-			if (criador == null || criador.Ficha.dead)
+			// (2026-12-24, o pedido 483) ...E NO PROPRIO CORPO: com ele dentro de um corpo tomado (ou fundido, ou na mente), o parto escrevia o nome, a
+			// cara e as tecnicas da criatura no personagem de verdade, e a saida so devolvia a ficha.
+			if (criador == null || criador.Ficha.dead || CorpoEmprestado417(criador))
 			{
 				// (2026-12-08, o pedido 329) O CRIADOR MORTO OUVE POR QUE A CRIATURA NAO DESPERTA, uma vez por fornada -- o dono: *"bota um
 				// aviso quando o cara estiver morto pras pessoas n se confundirem"*. E a mesma frase do tanque (`GestarBio`).
 				if (criador != null && _gestacoesAvisadasAoMorto.Add(g))
-					Avisar(criador, "a gestação terminou -- a criatura só desperta quando você estiver vivo.");
+					Avisar(criador, PorQueACriaturaEspera(criador));
 				continue;
 			}
 
 			NascerBioAndroide(criador, lab, g);
 		}
 	}
+
+	/// <summary>(2026-12-24, o pedido 483) O que o criador le quando o prazo acabou e a criatura nao pode nascer: o morto, ou quem nao esta no proprio corpo.</summary>
+	private static string PorQueACriaturaEspera(ServerPlayer criador) => criador.Ficha.dead
+		? "a gestação terminou -- a criatura só desperta quando você estiver vivo."
+		: "a gestação terminou -- a criatura só desperta quando você estiver inteiro no seu próprio corpo.";
 
 	/// <summary>
 	/// O NASCIMENTO. Porte de `dnl_bio_hatch` (`DNALabs.dm:449-500`), passo a passo e na mesma ordem.
@@ -1669,7 +1736,7 @@ public partial class GameServer
 	/// </summary>
 	private void NascerBioAndroide(ServerPlayer pl, Obra lab, Gestacao g)
 	{
-		string antes = pl.Name;
+		(string antes, string criador) = (pl.Name, pl.NomeVisto);
 		GuardarCriador417(pl);
 		double bp = Math.Max(Math.Round(g.MaiorBp * BioFracaoDoDoador), 1);
 
@@ -1683,7 +1750,7 @@ public partial class GameServer
 		AplicarColisaoDasObras(lab.Zona);
 		MandarObras(lab.Zona);
 
-		AnunciarNoMundo($"O tanque do Bio-Android Lab de {antes} se rompe. A CRIATURA DESPERTOU -- "
+		AnunciarNoMundo($"O tanque do Bio-Android Lab de {pl.NomeVisto} se rompe. A CRIATURA DESPERTOU -- "
 						+ "e a primeira coisa que ela fez foi matar o proprio criador.");
 
 		// --- a persona morre -------------------------------------------------
@@ -1694,7 +1761,7 @@ public partial class GameServer
 		// com ele durante o mes do tanque. Sem nome, ou com ele tomado, o de sempre.
 		string escolhido = g.Nome.Trim();
 		bool tomado = escolhido.Length > 0 && PorQueONomeDoBioNaoServe(escolhido, pl).Length > 0;
-		pl.Name = escolhido.Length > 0 && !tomado ? escolhido : $"Bio-Androide de {antes}";
+		pl.Name = escolhido.Length > 0 && !tomado ? escolhido : $"Bio-Androide de {criador}";   // (o pedido 484) o do anuncio
 		if (tomado) Avisar(pl, $"o nome {escolhido} foi tomado enquanto a criatura gestava -- ela desperta como {pl.Name}.");
 		MandarMeuNome(pl);   // (2026-10-31) o painel do canto do cliente dele lia o nome do login (o do criador) ate relogar
 		// (2026-10-25) ...e a tech do humano que ele era passa pro nome novo -- ver `PassarATechProNomeNovo`
@@ -1776,7 +1843,11 @@ public partial class GameServer
 		pl.Visual.Cabelo = "Bald";
 		pl.Visual.CorCabelo = null;
 		pl.Visual.Corpo = Jandirus.Core.Races.BioAndroids.IndiceDoCorpo(pl.Ficha.bio_stage);
+		// (2026-12-20, o pedido 467) Copiar so as cores do tanque, inclusive as ultimas mudancas durante a gestacao.
+		pl.LookDoMajin = null;
+		pl.Visual.CopiarCoresBio448(Protocol.LerPaletaBio448(lab.PaletaBio467 ?? "") ?? new());
 		pl.Visual.FormasDeFrost.Clear();
+		pl.Visual.LimparFrost466();
 		pl.Visual.Roupa.Clear();            // a carapaca E a roupa dele
 		_visual?.Sanear(pl.Visual, pl.Race, pl.Genero);
 
@@ -2004,9 +2075,9 @@ public partial class GameServer
 		string marcoDeTreino = Jandirus.Core.Races.BioAndroids.MarcoDoDegrau(alvo);
 		double novo = marcoDeTreino.Length > 0 ? f.ReachMilestone(marcoDeTreino) : 0;
 
-		pl.Visual.Corpo = Jandirus.Core.Races.BioAndroids.IndiceDoCorpo(alvo);
+		VisualDoCorpo(pl).Corpo = Jandirus.Core.Races.BioAndroids.IndiceDoCorpo(alvo);   // (2026-12-24, o pedido 483) o corpo em uso: na posse, o tomado
 		// (2026-12-18, o pedido 448) A roupa absorvida e uma copia da ficha que tambem precisa trocar de folha.
-		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = pl.Visual.Corpo;
+		if (pl.LookDoMajin != null) pl.LookDoMajin.Corpo = VisualDoCorpo(pl).Corpo;
 		f.Statify();
 		AplicarForma(pl);
 		f.Ki = f.MaxKi;                      // nova forma = Ki em 100% EXATOS
@@ -2062,8 +2133,8 @@ public partial class GameServer
 		if (novo > 0) Avisar(pl, $"voce rompeu um patamar: daqui pra frente treinar rende {novo:0.#}x.");
 
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o != pl) Avisar(o, $"o corpo de {pl.Name} INCHA e borbulha -- a biomassa absorvida "
-								   + $"esta reescrevendo a forma dele. {pl.Name} atingiu a {nome}!");
+			if (o != pl) Avisar(o, $"o corpo de {pl.NomeVisto} INCHA e borbulha -- a biomassa absorvida "
+								   + $"esta reescrevendo a forma dele. {pl.NomeVisto} atingiu a {nome}!");
 	}
 
 	/// <summary>
@@ -2336,6 +2407,7 @@ public partial class GameServer
 	/// <summary>O canal unico de tecnologia, do mesmo jeito que o de habilidade.</summary>
 	private void ComandoDeTech(ServerPlayer pl, string cmd, string arg)
 	{
+		if (cmd != "lista" && RecusarOHospede(pl)) return;   // (2026-12-24, o pedido 483) quem esta possuido le o catalogo, e nao mexe em nada
 		switch (cmd)
 		{
 			case "lista": MandarCatalogoDeObras(pl); break;

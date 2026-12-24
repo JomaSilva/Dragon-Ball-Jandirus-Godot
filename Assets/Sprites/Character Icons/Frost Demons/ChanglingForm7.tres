@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=161 format=3]
+[gd_resource type="SpriteFrames" load_steps=162 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Frost Demons/ChanglingForm7.png" id="1_atlas"]
 
@@ -637,6 +637,10 @@ region = Rect2(32, 384, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_158"]
 atlas = ExtResource("1_atlas")
 region = Rect2(64, 384, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_159"]
+atlas = ExtResource("1_atlas")
+region = Rect2(96, 384, 32, 32)
 
 [resource]
 animations = [{
@@ -1360,5 +1364,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_159")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

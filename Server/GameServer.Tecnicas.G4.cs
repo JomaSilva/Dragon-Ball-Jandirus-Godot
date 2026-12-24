@@ -130,18 +130,18 @@ public partial class GameServer
 		}
 		else
 			foreach (ServerPlayer o in _players.Values)
-				if (string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase)) { alvo = o; break; }
+				if (AtendePor(o, nome) || EhOOutroLado(pl, o) && string.Equals(o.Name, nome, StringComparison.OrdinalIgnoreCase)) { alvo = o; break; }
 
 		if (alvo == null) { Avisar(pl, $"não ha ninguém chamado '{nome}' no mundo agora."); return; }
 		if (alvo == pl) { Avisar(pl, "você ja sabe o que está pensando."); return; }
 		if (RecusaPeloMesmoIp(pl, alvo)) return;   // (2026-11-01, o pedido 212) -- ver `GameServer.MesmoIp.cs`
-		if (!AchoAEnergia(pl, alvo)) { Avisar(pl, $"não consigo achar a energia de {alvo.Name}!"); return; }   // (2026-10-18) e o ki divino
+		if (!AchoAEnergia(pl, alvo)) { Avisar(pl, $"não consigo achar a energia de {NomePra(pl, alvo)}!"); return; }   // (2026-10-18) e o ki divino
 
 		if (texto.Length == 0)
 		{
 			// (2026-12-07, o pedido 312) a janela DIRETA: a caixa da mensagem abre sem a lista
-			string aviso = string.Format("e o que você quer dizer a {0}? Escreva na janela de Telepatia.", alvo.Name);
-			MandarEscolhaDeTecnica(pl, EscolhaDaTelepatiaG4([alvo], direta: true), aviso);
+			string aviso = string.Format("e o que você quer dizer a {0}? Escreva na janela de Telepatia.", NomePra(pl, alvo));
+			MandarEscolhaDeTecnica(pl, EscolhaDaTelepatiaG4(pl, [alvo], direta: true), aviso);
 			return;
 		}
 
@@ -160,8 +160,11 @@ public partial class GameServer
 		texto = texto.Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ').Trim();
 		if (texto.Length == 0) { Avisar(pl, "não havia pensamento nenhum ali."); return; }
 
-		Avisar(alvo, $"{pl.Name} diz na sua mente, '{texto}'");
-		Avisar(pl, $"você diz na mente de {alvo.Name}, '{texto}'");
+		Avisar(alvo, $"{NomePra(alvo, pl)} diz na sua mente, '{texto}'");
+		// (2026-12-24, o pedido 484) DUAS MENTES NUM CORPO SO: quem vai de carona nao esta na lista de ninguem, e ouve o que se diz a fusao
+		if (FusaoDe(alvo.Id) is { } fundida && fundida.Dono == alvo && fundida.Passageiro != pl)
+			Avisar(fundida.Passageiro, $"{pl.NomeVisto} diz na sua mente, '{texto}'");
+		Avisar(pl, $"você diz na mente de {NomePra(pl, alvo)}, '{texto}'");
 		GD.Print($"[server] telepatia: {pl.Name} -> {alvo.Name}");
 	}
 
@@ -181,7 +184,25 @@ public partial class GameServer
 	/// pedido 312) E o crivo da lista E do `#id` do botao; o corpo de palco da bancada conta pela `MentesDoPalcoDeTeste` (nula em jogo).
 	/// </summary>
 	private bool MenteAoAlcanceG4(ServerPlayer pl, ServerPlayer o) =>
-		o != pl && (EhJogador(o) || MentesDoPalcoDeTeste?.Contains(o.Id) == true) && AchoAEnergia(pl, o);
+		o != pl && (EhJogador(o) || MentesDoPalcoDeTeste?.Contains(o.Id) == true) && AchoAEnergia(pl, o)
+		&& (o.NomeDaCarona.Length == 0 || EhOOutroLado(pl, o));
+
+	/// <summary>(2026-12-24, o pedido 484) Os dois estao na MESMA fusao? Um sabe quem o outro e: entre eles vale o nome de verdade.</summary>
+	private bool EhOOutroLado(ServerPlayer pl, ServerPlayer o) => o != pl && FusaoDe(pl.Id) is { } f && (f.Dono == o || f.Passageiro == o);
+
+	/// <summary>(2026-12-24, o pedido 484) O nome de <paramref name="o"/> pra <paramref name="quemLe"/>: o que se ve -- menos pra outra metade da fusao.</summary>
+	private string NomePra(ServerPlayer quemLe, ServerPlayer o) => EhOOutroLado(quemLe, o) ? o.Name : o.NomeVisto;
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) O CONVITE ACABA COM O NOME COM QUE COMECOU. A resposta pode vir de longe e um minuto depois: com o nome da hora, "Goku
+	/// recusou" contava a quem convidou "Baby" em que corpo ele entrou. Toda oferta anota aqui, e toda resposta le de <see cref="NomeNoConvite"/>.
+	/// </summary>
+	/// <param name="nome">O nome do convidado, quando a oferta o disse de outro jeito (o cartao do aluno).</param>
+	private static void AnotarOsNomes(ServerPlayer quem, ServerPlayer convidado, string? nome = null) =>
+		(quem.NomesDeConvite[convidado.Assinatura], convidado.NomesDeConvite[quem.Assinatura]) = (nome ?? convidado.NomeVisto, quem.NomeVisto);
+
+	private static string NomeNoConvite(ServerPlayer quemLe, ServerPlayer o) =>
+		o.Assinatura.Length > 0 && quemLe.NomesDeConvite.TryGetValue(o.Assinatura, out string? nome) ? nome : o.NomeVisto;
 
 	private void ListarMentesG4(ServerPlayer pl)
 	{
@@ -191,19 +212,19 @@ public partial class GameServer
 
 		if (achados.Count == 0) { Avisar(pl, "você estende a mente e não acha ninguém."); return; }
 
-		achados.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-		Avisar(pl, $"você alcanca {achados.Count} {(achados.Count == 1 ? "mente" : "mentes")}: {string.Join(", ", achados.Select(o => o.Name))}");
-		MandarEscolhaDeTecnica(pl, EscolhaDaTelepatiaG4(achados, direta: false));
+		achados.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(NomePra(pl, a), NomePra(pl, b)));
+		Avisar(pl, $"você alcanca {achados.Count} {(achados.Count == 1 ? "mente" : "mentes")}: {string.Join(", ", achados.Select(o => NomePra(pl, o)))}");
+		MandarEscolhaDeTecnica(pl, EscolhaDaTelepatiaG4(pl, achados, direta: false));
 	}
 
 	/// <summary>
 	/// (2026-12-07, o pedido 312) A JANELA DA TELEPATIA: uma opcao por mente (o nome cru, sem tradutor), que pede a mensagem e manda
 	/// `Telepathy:#id:mensagem`. Direta (uma mente so) quando o nome ja veio sem a mensagem.
 	/// </summary>
-	private static EscolhaDeTecnica EscolhaDaTelepatiaG4(IEnumerable<ServerPlayer> mentes, bool direta) =>
+	private EscolhaDeTecnica EscolhaDaTelepatiaG4(ServerPlayer pl, IEnumerable<ServerPlayer> mentes, bool direta) =>
 		new("Telepathy", "Telepatia", "Escolha a mente; depois escreva a mensagem.", direta,
-			[.. mentes.Select(o => OpcaoDeTecnica.ComTexto(o.Name, "", "Telepathy:#" + o.Id + ":",
-														  string.Format("o que dizer na mente de {0}?", o.Name), "", rotuloCru: true))]);
+			[.. mentes.Select(o => OpcaoDeTecnica.ComTexto(NomePra(pl, o), "", "Telepathy:#" + o.Id + ":",
+														  string.Format("o que dizer na mente de {0}?", NomePra(pl, o)), "", rotuloCru: true))]);
 
 	// =====================================================================
 	// REVIVE -- kai.dm:65 (racial) **e** OtherworldRankSkills.dm:217 (cargo)
@@ -274,7 +295,7 @@ public partial class GameServer
 		{
 			// as duas recusas do DM em uma: ou nao ha ninguem do lado, ou quem esta nao morreu
 			ServerPlayer? vivo = AlvoDeTecnica(pl, RaioDeUmTileG4, _ => true);
-			Avisar(pl, vivo != null ? $"{vivo.Name} não está morto." : "não ha nenhum morto ao seu lado.");
+			Avisar(pl, vivo != null ? $"{vivo.NomeVisto} não está morto." : "não ha nenhum morto ao seu lado.");
 			return;
 		}
 
@@ -283,7 +304,7 @@ public partial class GameServer
 		// recusado. So a reencarnacao do Enma desfaz isto.
 		if (alvo.Ficha.aged_out)
 		{
-			Avisar(pl, $"{alvo.Name} morreu de velhice -- nenhum poder traz de volta quem o tempo levou.");
+			Avisar(pl, $"{alvo.NomeVisto} morreu de velhice -- nenhum poder traz de volta quem o tempo levou.");
 			return;
 		}
 
@@ -315,9 +336,9 @@ public partial class GameServer
 		Persistir(alvo);
 
 		Avisar(pl, doAlem
-			? $"você traz {alvo.Name} de volta: a alma desce pro mundo dos vivos e acorda em casa."
-			: $"você traz {alvo.Name} de volta, e o corpo se refaz aos seus pes.");
-		Avisar(alvo, $"{pl.Name} trouxe você de volta ao mundo dos vivos!");
+			? $"você traz {alvo.NomeVisto} de volta: a alma desce pro mundo dos vivos e acorda em casa."
+			: $"você traz {alvo.NomeVisto} de volta, e o corpo se refaz aos seus pes.");
+		Avisar(alvo, $"{pl.NomeVisto} trouxe você de volta ao mundo dos vivos!");
 		GD.Print($"[server] {pl.Name} RESSUSCITOU {alvo.Name}"
 				 + (deCargo ? $" (volta n.{alvo.Ficha.ResurrectedCount}, pelo cargo)" : " (skill racial)"));
 
@@ -338,7 +359,7 @@ public partial class GameServer
 		// portador escolheu fazer. E a mesma escolha que a absorcao e o verb de admin ja fazem.
 		// ======================================================================================
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			Avisar(o, $"{pl.Name} troca a própria vida pela ressurreição de {alvo.Name}!");
+			Avisar(o, $"{pl.NomeVisto} troca a própria vida pela ressurreição de {alvo.NomeVisto}!");
 		pl.Combate?.Morrer(ignorarSeguro: true);
 		GD.Print($"[server] {pl.Name} MORREU pagando a volta de {alvo.Name}"
 				 + (deCargo ? $" (a {alvo.Ficha.ResurrectedCount}a, pelo cargo)" : " (skill racial)"));
@@ -472,7 +493,7 @@ public partial class GameServer
 		foreach (ServerPlayer c in caronas)
 		{
 			if (c.Zone.Hash == zona.Hash) CravarPosicao(c, ponto); else MoveToZone(c.Id, zona, ponto);
-			Avisar(c, $"{pl.Name} {fraseDaCarona}");
+			Avisar(c, $"{pl.NomeVisto} {fraseDaCarona}");
 		}
 	}
 
@@ -628,7 +649,7 @@ public partial class GameServer
 			// proximo login). O gancho de quem escreve a idade vem depois da vida e da morte do ponto, logo abaixo.
 			int idadeDeAntes = pl.Idade;
 			pl.Idade = cp.Idade;
-			pl.Ficha.Idade = cp.Idade;
+			pl.Ficha.Idade = IdadeDoCorpo(pl);
 
 			// `dead = cp.dead` -- E ISTO QUE DESFAZ A MORTE. Nos dois sentidos: um ponto cravado
 			// vivo ressuscita, e um ponto cravado MORTO mata de volta quem foi revivido depois.
@@ -801,10 +822,10 @@ public partial class GameServer
 		pl.Ficha.Statify();
 		Persistir(pl);
 
-		Avisar(pl, $"você sente o mal dentro da alma de {alvo.Name} e a puxa pra dentro de si "
+		Avisar(pl, $"você sente o mal dentro da alma de {alvo.NomeVisto} e a puxa pra dentro de si "
 				 + $"(+{ganho:N0} de poder, +{alvo.Ficha.MaxKi:0} de energia).");
 		Avisar(alvo, "você se sente drenado, como se a vida tivesse sido sugada do seu corpo.");
-		Falar(pl, Protocol.Fala.Emote, $"parece sugar a vida direto de {alvo.Name}!");
+		Falar(pl, Protocol.Fala.Emote, $"parece sugar a vida direto de {alvo.NomeVisto}!");
 		GD.Print($"[server] {pl.Name} sugou {alvo.Name}: +{ganho:0} BP");
 	}
 

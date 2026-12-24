@@ -9,7 +9,7 @@ namespace Jandirus.Client;
 /// abrir o menu P fora da janela do jogo em outra janela assim podendo colocar o menu P no segundo monitor"*.
 ///
 /// ============================ EMBUTIDO (o padrao) ============================
-/// Quem nunca mexeu ve o menu de sempre: centrado, 760 x 580, montado pelas MESMAS ancoras do `Montar` (e nao
+/// Quem nunca mexeu ve o menu de sempre: centrado, 950 x 620, montado pelas MESMAS ancoras do `Montar` (e nao
 /// por uma conta equivalente -- as bancadas medem esse retangulo). O primeiro arrasto troca as ancoras por um
 /// retangulo explicito, guardado como fracao da tela (<see cref="ArranjoDaInterface"/>) e preso nela pelo
 /// <see cref="Janelas.MenuNaTela"/> toda vez que e aplicado.

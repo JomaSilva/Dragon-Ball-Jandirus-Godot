@@ -7,15 +7,48 @@ uniform vec3 tons_bio448[8];
 uniform bool pele_seletiva = false;
 uniform sampler2D pele_neutra : filter_nearest, repeat_disable;
 
+// (2026-12-20, o pedido 475) Tail.png usa cinzas 122 e 192. O mesmo relevo alimenta corpo, borrao e miragem.
+// A raiz permanece na cintura. De frente o corpo esconde somente a parte
+// que passa por tras dele. O restante continua por cima do traje e sob a capa.
+uniform sampler2D frente_cauda : filter_nearest, repeat_disable;
+uniform vec4 recorte_cauda = vec4(0.0);
+
+vec4 ocultar_raiz(vec4 pixel, vec2 uv, vec2 passo) {
+	if (recorte_cauda.x != 0.0 && pixel.a > 0.0) {
+		vec2 local_cauda = floor(uv / passo) * vec2(sign(recorte_cauda.x), 1.0) + recorte_cauda.zw;
+		if (all(greaterThanEqual(local_cauda, vec2(0.0))) && all(lessThan(local_cauda, vec2(32.0)))) {
+			ivec2 xy = ivec2(local_cauda + abs(recorte_cauda.xy)) - ivec2(1, 0);
+			// Os vaos entre a mao e o quadril deixam ver a continuidade da cauda.
+			if (texelFetch(frente_cauda, xy, 0).a > 0.5) return vec4(0.0);
+		}
+	}
+	return pixel;
+}
+
+vec3 pintar_cauda(vec4 pixel, vec3 tom, int modo) {
+	if (pixel.a < 0.004) return vec3(0.0);
+	float luz = clamp((pixel.r * 255.0 - 122.0) / 70.0, 0.0, 1.0);
+	// Na pelagem do SSJ4, cinzas 122, 157 e 192 correspondem a 33, 66 e 99 em vermelho hexadecimal.
+	// A sombra laranja e a luz dourada são as da paleta dos cabelos SSJ.
+	if (modo == 6) return mix(vec3(255.0,147.0,66.0)/255.0, tom, luz);
+	if (modo == 5) return tom * mix(1.0 / 3.0, 1.0, luz);
+	if (modo == 3) return tom * mix(0.84, 1.0, luz);
+	// Recuperar a luminosidade do pelo original para o marrom, o mestico e os brancos do Instinto e do Beast.
+	float pelo = mix(49.0, 77.0, luz) / 255.0;
+	if (modo == 2) return tom * (pelo * 2.0);
+	return min(tom + vec3(pelo), vec3(1.0));
+}
+
 vec3 pintar_pele(vec3 original, vec2 lugar, vec3 tom) {
 	vec4 pele = texture(pele_neutra, lugar);
 	if (bio_seletivo448) {
 		int regiao = int(round(pele.a * 8.0));
-		if (regiao == 0) return original;
+		// (2026-12-22, o pedido 481) O amarelado do potencial soma por cima das familias, como soma na folha sem escolha. Fora dele o tom e zero.
+		if (regiao == 0) return min(original + tom, vec3(1.0));
 		vec3 escolhido = tons_bio448[regiao - 1];
-		if (escolhido.x < 0.0) return original;
+		if (escolhido.x < 0.0) return min(original + tom, vec3(1.0));
 		float luz = round(pele.r * 255.0);
-		return luz <= 192.0 ? escolhido * (luz / 192.0) : mix(escolhido, vec3(1.0), (luz - 192.0) / 209.0);
+		return (luz <= 192.0 ? escolhido * (luz / 192.0) : mix(escolhido, vec3(1.0), (luz - 192.0) / 209.0)) + tom;
 	}
 	if (pele.a < 0.5) return original;
 	// (2026-12-18, o pedido 430) O mapa do Janemba guarda o cinza das duas regioes em canais separados.

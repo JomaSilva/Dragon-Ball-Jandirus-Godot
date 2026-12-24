@@ -1,6 +1,6 @@
-[gd_resource type="SpriteFrames" load_steps=69 format=3]
+[gd_resource type="SpriteFrames" load_steps=70 format=3]
 
-[ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Frost Demons/Changeling Form 4.png" id="1_atlas"]
+[ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Frost Demons/Frostdemon Form 4.png" id="1_atlas"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_0"]
 atlas = ExtResource("1_atlas")
@@ -269,6 +269,10 @@ region = Rect2(64, 224, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_66"]
 atlas = ExtResource("1_atlas")
 region = Rect2(96, 224, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_67"]
+atlas = ExtResource("1_atlas")
+region = Rect2(128, 224, 32, 32)
 
 [resource]
 animations = [{
@@ -586,5 +590,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"blast_west",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_67")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

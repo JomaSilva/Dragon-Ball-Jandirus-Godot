@@ -343,7 +343,7 @@ public sealed partial class GameServer
 		// esta no z13, e a lista da zona seria a de dentro da sala -- a frase chegaria pra quem ele
 		// acabou de deixar pra tras, nao. E o mesmo `to_chat(view(HTC_EXIT_LOC), ...)` do DM.
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
-			if (o != pl) Avisar(o, $"{pl.Name} atravessa a porta da Sala do Tempo.");
+			if (o != pl) Avisar(o, $"{pl.NomeVisto} atravessa a porta da Sala do Tempo.");
 
 		ViajarVoluntario(pl, ZoneKey.Premade(ZonaDaSala), destino, aoLevar: c => AbrirSessaoDaSalaDaTerra(c, agora));
 		Avisar(pl, "você atravessa a porta da Sala do Tempo. Um ano se passa aqui a cada dia.");
@@ -484,11 +484,11 @@ public sealed partial class GameServer
 			return;
 		}
 
-		if (o.SalaAutorizada) { Avisar(pl, $"{o.Name} já está autorizado."); return; }
+		if (o.SalaAutorizada) { Avisar(pl, $"{o.NomeVisto} já está autorizado."); return; }
 
 		o.SalaAutorizada = true;
-		Avisar(pl, $"você faz a chave da Sala do Tempo pra {o.Name}. Ela vale por UMA entrada.");
-		Avisar(o, $"{pl.Name} autorizou a sua entrada na Sala do Tempo. A chave vale uma vez só.");
+		Avisar(pl, $"você faz a chave da Sala do Tempo pra {o.NomeVisto}. Ela vale por UMA entrada.");
+		Avisar(o, $"{pl.NomeVisto} autorizou a sua entrada na Sala do Tempo. A chave vale uma vez só.");
 	}
 
 	/// <summary>`Permission(mob/M in view(6))` (`ordered/EarthRanks.dm:140`): de quantos tiles se entrega a chave.</summary>
@@ -544,12 +544,13 @@ public sealed partial class GameServer
 			return;
 		}
 
+		string nome = porAdmin ? o.Name : o.NomeVisto;   // (2026-12-24, o pedido 484) o mesmo botao serve ao Guardiao e ao admin
 		if (!o.SalaPreso)
 		{
 			// (sem ninguem marcado, o botao manda o proprio id: o Guardiao solto, no Templo, quase sempre queria soltar OUTRO)
 			Avisar(pl, o == pl
 				? "você não está preso na Sala do Tempo -- pra soltar alguém, marque a pessoa antes (duplo clique nela)."
-				: $"{o.Name} não está preso na Sala do Tempo.");
+				: $"{nome} não está preso na Sala do Tempo.");
 			return;
 		}
 
@@ -558,10 +559,10 @@ public sealed partial class GameServer
 			Avisar(pl, "você destranca a porta da Sala do Tempo por dentro. Saia enquanto pode.");
 		else
 		{
-			Avisar(pl, $"você destranca a porta pra {o.Name}.");
+			Avisar(pl, $"você destranca a porta pra {nome}.");
 			Avisar(o, porAdmin
 				? "a porta da Sala do Tempo se destranca sozinha. Saia enquanto pode."
-				: $"{pl.Name} destranca a porta da Sala do Tempo. Saia enquanto pode.");
+				: $"{pl.NomeVisto} destranca a porta da Sala do Tempo. Saia enquanto pode.");
 		}
 		GD.Print($"[server] sala do tempo: {pl.Name} soltou {o.Name}"
 				 + (porAdmin ? " (por admin -- a valvula do risco)" : o == pl ? " (ele mesmo, por dentro)" : ""));
@@ -769,7 +770,7 @@ public sealed partial class GameServer
 		if (agora - NascimentoDoMundo(agora) >= MsAteASalaAbrir) return;
 		_salaAbertaPor = pl.Name;
 		SalvarSemente();
-		AnunciarNoMundo($"{pl.Name} chegou a 20 milhões de BP: a Sala do Tempo está aberta.");
+		AnunciarNoMundo($"{pl.NomeVisto} chegou a 20 milhões de BP: a Sala do Tempo está aberta.");
 		GD.Print($"[server] a Sala do Tempo abriu: {pl.Name} chegou a {pl.Ficha.BP:N0} de BP base");
 	}
 }

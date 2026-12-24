@@ -153,7 +153,7 @@ public sealed partial class GameServer
 	/// (`TrocarAparencias`): sem isso o cliente o desenharia com o corpo padrao, sem o cabelo nem as marcas.
 	/// </summary>
 	private ServerPlayer FigurantePalcoV21(ServerPlayer pl, string nome, string raca, Vec2 deslocamento, double bp,
-										   string cabelo = "", bool potencialDesperto = false)
+										   string cabelo = "", bool potencialDesperto = false, int corpo = 0)
 	{
 		var novo = new ServerPlayer
 		{
@@ -171,6 +171,7 @@ public sealed partial class GameServer
 		};
 		novo.Ficha.Class = "Normal";
 		novo.Class = "Normal";
+		novo.Visual.Corpo = corpo;
 		if (cabelo.Length > 0) novo.Visual.Cabelo = cabelo;
 		if (potencialDesperto) novo.Ficha.unlockPotential = 1;
 		PorNoMundo(novo);
@@ -223,11 +224,11 @@ public sealed partial class GameServer
 	/// Um figurante da raca e do penteado pedidos, a `tilesALeste` do jogador e duas fileiras abaixo dele (fora do
 	/// caminho da tecla E e dos tiros). Devolve o id.
 	/// </summary>
-	internal int PalcoV21_Figurante(int id, string raca, string cabelo, int tilesALeste, bool potencialDesperto = false)
+	internal int PalcoV21_Figurante(int id, string raca, string cabelo, int tilesALeste, bool potencialDesperto = false, int corpo = 0)
 	{
 		if (!_players.TryGetValue(id, out ServerPlayer? pl)) return 0;
 		return FigurantePalcoV21(pl, $"Figurante {raca}", raca, new Vec2(tilesALeste * ZoneCollision.TileSize, 2 * ZoneCollision.TileSize),
-								 5_000_000, cabelo, potencialDesperto).Id;
+								 5_000_000, cabelo, potencialDesperto, corpo).Id;
 	}
 
 	/// <summary>

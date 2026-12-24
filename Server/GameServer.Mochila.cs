@@ -31,7 +31,7 @@ public sealed partial class GameServer
 		// O QUE SE VESTE VAI NA ASSINATURA E NO PACOTE: a mochila mostra a fileira "vestindo" (ver
 		// `RoupaGuardada`), e tirar uma peca com a mochila ja igual a de antes nao pode ser um pacote engolido.
 		string sig = string.Join(';', pl.Mochila.Pilhas.Select(p => $"{p.Id}x{p.Quantidade}"))
-					 + "|" + string.Join(';', pl.Visual.Roupa.Select(p => $"{p.Caminho}#{p.Cor}"))
+					 + "|" + string.Join(';', pl.Visual.Roupa.Select(p => $"{p.Caminho}#{p.Cor}#{p.Cores470}"))
 					 + "|" + string.Join(';', esferas);
 		if (!forcar && sig == pl.SigMochila) return;
 		pl.SigMochila = sig;
@@ -337,7 +337,7 @@ public sealed partial class GameServer
 
 		Avisar(pl, tinha
 			? "você tira o scouter. Os números voltam a ser \"???\"."
-			: "o scouter liga com um bipe. Agora você lê o poder de quem olha.");
+			: "O scouter está ligado. Aperte G para abrir ou fechar o visor.");
 	}
 
 	/// <summary>

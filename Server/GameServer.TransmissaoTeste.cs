@@ -494,8 +494,8 @@ public sealed partial class GameServer
 		AplicarPoderes(eu);
 		ServerPlayer a = ItCorpo("GemeoIT", chao + new Vec2(3 * T, 0), 8_000, 1, "it_fio_a");
 		ServerPlayer b = ItCorpo("GemeoIT", chao + new Vec2(6 * T, 0), 8_000, 1, "it_fio_b");
-		(bool scan, List<Protocol.PresencaState> lista) = SentidosDe(eu);
-		NetDataWriter w = PacoteDeSentidos(scan, (byte)NivelDoSense(eu), lista);
+		var lista = SentidosDe(eu);
+		NetDataWriter w = PacoteDeSentidos((byte)NivelDoSense(eu), lista);
 		var r = new NetDataReader(w.CopyData());
 		r.GetByte();
 		List<Protocol.PresencaState> lido = r.GetSentidos().Lista;
@@ -506,7 +506,7 @@ public sealed partial class GameServer
 		TransmissaoSemIdNoFioDeTeste = true;
 		try
 		{
-			w = PacoteDeSentidos(scan, (byte)NivelDoSense(eu), SentidosDe(eu).Lista);
+			w = PacoteDeSentidos((byte)NivelDoSense(eu), SentidosDe(eu));
 			r = new NetDataReader(w.CopyData());
 			r.GetByte();
 			lido = r.GetSentidos().Lista;

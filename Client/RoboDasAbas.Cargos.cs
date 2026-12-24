@@ -134,7 +134,7 @@ public partial class RoboDasAbas
 		await Quadros(2);
 		Image? f1 = await Foto();
 		await Guardar("cargos-01-topo", f1);
-		ChapaDoCartaoNaPaleta("a chapa do primeiro cartao de cargo e a clara do tema (Tema.PainelClaro)", f1, cards.FirstOrDefault(), Tema.PainelClaro);
+		ChapaDoCartaoNaPaleta("a chapa do primeiro cartao de cargo e a clara do tema (azul do menu)", f1, cards.FirstOrDefault(), new Color("132135"));
 
 		(bool igual, int nodes) = await RemontaIgual(menu, pg);
 		Checa("DETERMINISMO: duas montagens da mesma lista dao a MESMA arvore de nodes", igual, $"{nodes} nodes");

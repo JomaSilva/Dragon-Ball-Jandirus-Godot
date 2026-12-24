@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=77 format=3]
+[gd_resource type="SpriteFrames" load_steps=78 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Namekians/Albino Namek.png" id="1_atlas"]
 
@@ -301,6 +301,10 @@ region = Rect2(224, 224, 32, 32)
 [sub_resource type="AtlasTexture" id="AtlasTexture_74"]
 atlas = ExtResource("1_atlas")
 region = Rect2(64, 256, 32, 32)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_75"]
+atlas = ExtResource("1_atlas")
+region = Rect2(96, 256, 32, 32)
 
 [resource]
 animations = [{
@@ -662,5 +666,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"wave_will_not_be_used_just_a_test_west",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_75")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

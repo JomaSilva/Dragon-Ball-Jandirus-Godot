@@ -222,7 +222,7 @@ public sealed partial class GameServer
 		// inteira, mesmo que sobrassem pedidos.
 		if (d.Id == "cancelar")
 		{
-			FecharAInvocacao(s.Id, $"{pl.Name} desiste do pedido, e {s.NomeDoDragao} some no céu.");
+			FecharAInvocacao(s.Id, $"{pl.NomeVisto} desiste do pedido, e {s.NomeDoDragao} some no céu.");
 			return;
 		}
 
@@ -254,7 +254,7 @@ public sealed partial class GameServer
 		{
 			Avisar(pl, $"{s.NomeDoDragao}: \"as esferas usam o SEU poder -- ele não pode amplificar a si "
 					 + "mesmo.\"");
-			AnunciarDesejo($"O pedido de {pl.Name} falha: quem criou as esferas não se amplifica com elas.");
+			AnunciarDesejo($"O pedido de {pl.NomeVisto} falha: quem criou as esferas não se amplifica com elas.");
 			// `return list(wishpower,TRUE)` -> `if(nl[2] == TRUE) break` (:173): a invocacao INTEIRA
 			// encerra, mesmo que sobrassem pedidos. E o castigo do original, e ele fica.
 			FecharAInvocacao(s.Id, $"{s.NomeDoDragao} se recolhe.");
@@ -301,8 +301,9 @@ public sealed partial class GameServer
 				Avisar(pl, $"{motivo} Nenhum pedido foi gasto.");
 				return false;
 			}
-			if (quem != pl) AnunciarDesejo($"{pl.Name} faz o pedido a {s.NomeDoDragao} para {quem.Name}!");
+			if (quem != pl) AnunciarDesejo($"{pl.NomeVisto} faz o pedido a {s.NomeDoDragao} para {quem.Name}!");
 		}
+		_presenteado = quem == pl ? null : quem;
 		bool deu = d.Id switch
 		{
 			"nada" => DesejoDeNada(pl, s),
@@ -326,9 +327,19 @@ public sealed partial class GameServer
 			Desejos.IdDaSalaMaisProxima => DesejoDaSalaMaisProxima(pl, s),
 			_ => false,
 		};
+		_presenteado = null;
 		if (!deu && quem != pl) Avisar(pl, $"o desejo não pôde ir para {quem.Name} -- nenhum pedido foi gasto.");
 		return deu;
 	}
+
+	/// <summary>(2026-12-24, o pedido 484) Quem esta ganhando de PRESENTE o desejo que outro pediu, enquanto ele se realiza.</summary>
+	private ServerPlayer? _presenteado;
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) O NOME NO ANUNCIO DO DESEJO: o que se ve. O do presente e o da lista de CONHECIDOS em que ele foi escolhido ("Kuririn"),
+	/// que diz a pessoa e nao o corpo: "faz o pedido para Goku", logo depois de clicar em Kuririn, contava quem era aquele Goku.
+	/// </summary>
+	private string NomeNoDesejo(ServerPlayer pl) => pl == _presenteado ? pl.Name : pl.NomeVisto;
 
 	/// <summary>
 	/// (2026-10-29) OS DESEJOS DE SI MESMO QUE PODEM IR PRA OUTRA PESSOA -- o pedido 168, o dono: *"Permita q todas as esferas comuns e black
@@ -384,7 +395,7 @@ public sealed partial class GameServer
 		double gordo = 1 + (Desejos.GordoDoDesejoVazio - 1) * FatorDoDragao(s);
 		s.Poder *= gordo;
 		SalvarEsferas();
-		AnunciarDesejo($"{pl.Name} não pede nada -- e as esferas de {s.NomeDoDragao} ficam mais fortes.");
+		AnunciarDesejo($"{pl.NomeVisto} não pede nada -- e as esferas de {s.NomeDoDragao} ficam mais fortes.");
 		Avisar(pl, $"o poder do set sobe para {s.Poder:N0}.");
 		return true;
 	}
@@ -400,7 +411,7 @@ public sealed partial class GameServer
 		double zeni = Desejos.ZeniDoDesejoNoDragao(FatorDoDragao(s), s.Desejos);
 		pl.Ficha.Zeni += zeni;
 		Persistir(pl);
-		AnunciarDesejo($"{pl.Name} pede RIQUEZA a {s.NomeDoDragao}!");
+		AnunciarDesejo($"{NomeNoDesejo(pl)} pede RIQUEZA a {s.NomeDoDragao}!");
 		Avisar(pl, $"você recebe {zeni:N0} zeni. No bolso: {pl.Ficha.Zeni:N0}.");
 		return true;
 	}
@@ -433,7 +444,7 @@ public sealed partial class GameServer
 		MandarSkills(pl, forcar: true);
 		Persistir(pl);
 
-		AnunciarDesejo($"{pl.Name} pede SABEDORIA a {s.NomeDoDragao}!");
+		AnunciarDesejo($"{NomeNoDesejo(pl)} pede SABEDORIA a {s.NomeDoDragao}!");
 		Avisar(pl, $"você ganha {marcos} Marcos. Livres agora: {pl.Livro?.MarcosLivres ?? 0}.");
 		return true;
 	}
@@ -469,7 +480,7 @@ public sealed partial class GameServer
 		MandarCatalogoDeObras(pl);
 		Persistir(pl);
 
-		AnunciarDesejo($"{pl.Name} pede CONHECIMENTO a {s.NomeDoDragao}!");
+		AnunciarDesejo($"{NomeNoDesejo(pl)} pede CONHECIMENTO a {s.NomeDoDragao}!");
 		Avisar(pl, $"um tratado inteiro se derrama na sua cabeça: {xp:N0} de estudo"
 				 + (subiu > 0 ? $" -- tecnologia sobe pra {pl.Ficha.techskill:0}." : "."));
 
@@ -490,7 +501,7 @@ public sealed partial class GameServer
 		pl.Ficha.techmod += Desejos.PontosDeInteligencia * FatorDoDragao(s);
 		Persistir(pl);
 
-		AnunciarDesejo($"{pl.Name} pede INTELIGÊNCIA a {s.NomeDoDragao}!");
+		AnunciarDesejo($"{NomeNoDesejo(pl)} pede INTELIGÊNCIA a {s.NomeDoDragao}!");
 		Avisar(pl, $"tudo parece mais simples: multiplicador de aprendizado agora {pl.Ficha.techmod:0.##}.");
 		return true;
 	}
@@ -510,10 +521,10 @@ public sealed partial class GameServer
 			: Desejos.IdadeDaJuventude;
 
 		int ficou = PorIdade(pl, idade);
-		AnunciarDesejo($"{pl.Name} pede JUVENTUDE a {s.NomeDoDragao}!");
+		AnunciarDesejo($"{pl.NomeVisto} pede JUVENTUDE a {s.NomeDoDragao}!");
 		Avisar(pl, $"os anos escorrem de você: o seu corpo volta a ter {ficou}."
 				 + (idade < Desejos.IdadeDaJuventude
-					? " (e um corpo de criança carrega menos poder que um adulto -- você escolheu isso.)"
+					? " (e um corpo tão novo carrega menos poder que um adulto -- você escolheu isso.)"
 					: ""));
 		return true;
 	}
@@ -539,9 +550,9 @@ public sealed partial class GameServer
 		if (alvo == null) return false;
 
 		int ficou = PorIdade(alvo, Desejos.IdadeDaJuventude);
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} a JUVENTUDE de {alvo.Name}!");
+		AnunciarDesejo($"{pl.NomeVisto} pede a {s.NomeDoDragao} a JUVENTUDE de {alvo.NomeVisto}!");
 		Avisar(alvo, $"os anos escorrem de você: o seu corpo volta a ter {ficou}.");
-		Avisar(pl, $"{alvo.Name} volta ao auge.");
+		Avisar(pl, $"{alvo.NomeVisto} volta ao auge.");
 		return true;
 	}
 
@@ -558,11 +569,11 @@ public sealed partial class GameServer
 	{
 		int antes = quem.Idade;
 		idade = (int)Jandirus.Core.Races.Envelhecimento.NoMaximoOAuge(quem.Ficha.Race, idade);
-		quem.Idade = idade;
+		(bool, bool) jovemAntes = DarAIdade(quem, idade);   // (2026-12-23, o pedido 482) a do corpo tambem
 		quem.MesesDaIdade = 0;
 		quem.IdadeContadaAteMs = RelogioDaIdadeMs();
 		quem.Ficha.Idade = idade;
-		AIdadeMudou(quem, antes);
+		AIdadeMudou(quem, antes, jovemAntes: jovemAntes);
 		quem.Ficha.Statify();
 		AplicarPoderes(quem);
 		MandarFicha(quem);
@@ -601,7 +612,7 @@ public sealed partial class GameServer
 		if (alvo == null) return false;
 
 		Ressuscitar(alvo, pl.Zone, new Vec2(pl.Pos.X, pl.Pos.Y + 2 * ZoneCollision.TileSize));
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} a VIDA de {alvo.Name}!");
+		AnunciarDesejo($"{pl.NomeVisto} pede a {s.NomeDoDragao} a VIDA de {alvo.NomeVisto}!");
 		Avisar(alvo, $"{s.NomeDoDragao} te arranca do Outro Mundo. Você está VIVO.");
 		return true;
 	}
@@ -626,7 +637,7 @@ public sealed partial class GameServer
 			Avisar(m, $"{s.NomeDoDragao} chama todos os mortos de volta -- e você atende.");
 		}
 
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} a VIDA DE TODOS! "
+		AnunciarDesejo($"{pl.NomeVisto} pede a {s.NomeDoDragao} a VIDA DE TODOS! "
 					 + $"{mortos.Count} guerreiro(s) voltam.");
 		return true;
 	}
@@ -677,11 +688,11 @@ public sealed partial class GameServer
 										  "quem você quer matar", RodapeDoAlcance);
 		if (alvo == null) return false;
 
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} a MORTE de {alvo.Name}!");
+		AnunciarDesejo($"{pl.NomeVisto} pede a {s.NomeDoDragao} a MORTE de {alvo.NomeVisto}!");
 
 		if (alvo.Ficha.expressedBP >= s.Poder * FatorDoDragao(s))
 		{
-			AnunciarDesejo($"...e {alvo.Name} é forte demais para as esferas. O desejo FALHA.");
+			AnunciarDesejo($"...e {alvo.NomeVisto} é forte demais para as esferas. O desejo FALHA.");
 			Avisar(alvo, "algo tentou apagar você do mundo -- e não conseguiu.");
 			return true;   // consumiu: o pedido foi feito, e falhar e o risco dele
 		}
@@ -689,7 +700,7 @@ public sealed partial class GameServer
 		alvo.Combate?.Morrer(ignorarSeguro: true);
 		MandarFicha(alvo);
 		Persistir(alvo);
-		AnunciarDesejo($"...e {alvo.Name} cai sem um som.");
+		AnunciarDesejo($"...e {alvo.NomeVisto} cai sem um som.");
 		GD.Print($"[esferas] {pl.Name} MATOU {alvo.Name} com um desejo (set {s.Etiqueta})");
 		return true;
 	}
@@ -732,7 +743,7 @@ public sealed partial class GameServer
 		if (!RessuscitarPlaneta(alvo.Zona))
 		{ Avisar(pl, $"{alvo.Nome} não está na lista de mortos. Nenhum pedido foi gasto."); return false; }
 
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} que {NomeDoPlaneta(alvo.Nome)} VOLTE A EXISTIR!");
+		AnunciarDesejo($"{pl.NomeVisto} pede a {s.NomeDoDragao} que {NomeDoPlaneta(alvo.Nome)} VOLTE A EXISTIR!");
 		return true;
 	}
 
@@ -755,7 +766,7 @@ public sealed partial class GameServer
 		(List<string> esquecidas, int voltaram) = ResetarAsSkills(pl);
 		MandarSkills(pl, forcar: true);
 		Persistir(pl);
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} um recomeço para as suas skills!");
+		AnunciarDesejo($"{pl.NomeVisto} pede a {s.NomeDoDragao} um recomeço para as suas skills!");
 		Avisar(pl, $"você esquece {esquecidas.Count} skill(s) e recebe {voltaram} Marco(s) de volta -- {pl.Livro.MarcosLivres} livre(s) agora.");
 		GD.Print($"[server] {pl.Name} resetou as skills pelo desejo a {s.NomeDoDragao}: {esquecidas.Count} esquecida(s), +{voltaram} marco(s)");
 		return true;
@@ -795,8 +806,8 @@ public sealed partial class GameServer
 
 		bool namek = EhNamekuseijinDoDesejo(pl);
 		AnunciarDesejo(namek
-			? $"{pl.Name} pede PODER a {s.NomeDoDragao} -- e o dragão solta o potencial dele, e dá muito mais!"
-			: $"{pl.Name} pede PODER a {s.NomeDoDragao} -- e o dragão solta o potencial que dormia nele!");
+			? $"{NomeNoDesejo(pl)} pede PODER a {s.NomeDoDragao} -- e o dragão solta o potencial dele, e dá muito mais!"
+			: $"{NomeNoDesejo(pl)} pede PODER a {s.NomeDoDragao} -- e o dragão solta o potencial que dormia nele!");
 		if (pl.Ficha.TemPotencialGuardado)
 			LiberarOPotencial(pl, pl, Desejos.LiberacaoDoPoder(FatorDoDragao(s)), autor: s.NomeDoDragao, comRecarga: false);
 		if (namek)
@@ -911,7 +922,7 @@ public sealed partial class GameServer
 		Persistir(quem);
 
 		string dragao = s?.NomeDoDragao ?? "SUPER SHENLONG";
-		AnunciarDesejo($"{quem.Name} trocou a própria VIDA por poder absoluto -- o ser mais forte do "
+		AnunciarDesejo($"{quem.NomeVisto} trocou a própria VIDA por poder absoluto -- o ser mais forte do "
 					 + $"universo caminha entre nós... por um ano. ({dragao})");
 		// O NUMERO SO PRA QUEM TEM SCOUTER, como no desejo de poder -- ver `PoderNaFrase`.
 		string poder = Jandirus.Core.Stats.PoderNaFrase.EmNumero(ScouterMostra(quem, quem, quem.Ficha.BP))
@@ -920,7 +931,7 @@ public sealed partial class GameServer
 		Avisar(quem, $"o poder absoluto queima nas suas veias: {poder}. O seu corpo tem "
 				   + $"{Esferas.SegundosDe(Desejos.AnosDoSupremo) / 3600.0:0.#} h reais antes de cobrar "
 				   + "o preço -- e dessa morte NÃO há retorno, apenas reencarnação.");
-		if (quem != pl) Avisar(pl, $"{quem.Name} aceitou o preço.");
+		if (quem != pl) Avisar(pl, $"{NomeNoConvite(pl, quem)} aceitou o preço.");   // (2026-12-24, o pedido 484) o nome da oferta
 
 		GD.Print($"[esferas] {quem.Name} recebeu o Strongest in the Universe (BP {quem.Ficha.BP:N0}, "
 			   + $"vence em {quem.Ficha.sw_doom_year:0})");
@@ -963,12 +974,12 @@ public sealed partial class GameServer
 
 		VestirCorpoSaiyajin(pl, molde);
 
-		AnunciarDesejo($"O céu range... {pl.Name} vestiu a carne de um mortal: o corpo de {molde.Name} "
+		AnunciarDesejo($"O céu range... {pl.NomeVisto} vestiu a carne de um mortal: o corpo de {molde.NomeVisto} "
 					 + $"agora é DELE. ({SetDoSuper.NomeDoDragao})");
 		// (2026-12-08, o pedido 327) a classe com o nome que o dono deu, e o ki divino continua dele (`DespertarDivino.KiDivinoEmUso`)
 		Avisar(pl, "o corpo é seu. Você é um Saiyajin de classe SAIYAN KAI: o ki divino continua seu, e tinge as suas "
 				 + "formas de ROSE em vez de azul.");
-		Avisar(molde, $"um arrepio percorre a sua espinha... {pl.Name} agora veste um corpo IGUAL ao seu.");
+		Avisar(molde, $"um arrepio percorre a sua espinha... {pl.NomeVisto} agora veste um corpo IGUAL ao seu.");
 		return true;
 	}
 
@@ -1018,10 +1029,11 @@ public sealed partial class GameServer
 		// ---- a carne: aparencia e genero (`K.icon = newicon`, o cabelo e `K.gender = T.gender`) ----
 		// A ROUPA NAO VAI JUNTO, e o DM tambem nao a leva: ele copia `oicon` (o corpo BASE, nunca o
 		// transformado), o cabelo e o genero. Roupa e do Kaioshin, e ele continua sendo ele.
-		Jandirus.Core.Appearance.Appearance nova = molde.Visual.Copiar();
+		// (2026-12-24, o pedido 484) o corpo que se ve: com o molde num corpo tomado, saia a cara do Neo Tuffle que estava dentro
+		Jandirus.Core.Appearance.Appearance nova = VisualDoCorpo(molde).Copiar();
 		nova.Roupa = k.Visual.Roupa;
 		k.Visual = nova;
-		k.Genero = molde.Genero;
+		k.Genero = GeneroDoCorpo(molde);
 
 		// ---- o poder e a idade ----
 		k.Ficha.BP = molde.Ficha.BP;
@@ -1031,7 +1043,7 @@ public sealed partial class GameServer
 		// velhice (`Envelhecimento.ChegouAoFimDaVida`) compara a idade com o auge DA RACA, e o auge do Kai e outro.
 		int idade = Math.Min(k.Idade, (int)Jandirus.Core.Races.Envelhecimento.IdadeAdulta);
 		if (idade < k.Idade) k.MesesDaIdade = 0;   // (2026-10-17) cortada no teto, a idade fica redonda, como o `min()` do DM
-		k.Idade = idade;
+		DarAIdade(k, idade);
 		k.Ficha.Idade = idade;
 
 		k.Ficha.Statify();
@@ -1092,7 +1104,7 @@ public sealed partial class GameServer
 	/// Quem esta diante do dragao pelo menos ve o ceu escurecer.
 	/// </summary>
 	private List<ServerPlayer> VivosAoAlcanceDoDragao(ServerPlayer pl) =>
-		[.. Pessoas.Where(o => o != pl && !o.Ficha.dead
+		[.. Pessoas.Where(o => o != pl && !o.Ficha.dead && !HospedeEscondido(o)
 			&& o.Zone.Hash == pl.Zone.Hash
 			&& Math.Abs(o.Pos.X - pl.Pos.X) <= Esferas.AlcanceDaInvocacao
 			&& Math.Abs(o.Pos.Y - pl.Pos.Y) <= Esferas.AlcanceDaInvocacao)];
@@ -1112,10 +1124,13 @@ public sealed partial class GameServer
 
 	/// <summary>
 	/// OS SAIYAJINS QUE SERVEM DE MOLDE ao desejo do Zamasu. O mundo inteiro, como no DM (`player_list`, :186):
-	/// ali o desejo nao fere ninguem -- o molde continua inteiro.
+	/// ali o desejo nao fere ninguem -- o molde continua inteiro. (2026-12-24, o pedido 484) Quem imita outra raca fica de fora: a lista de Saiyajins
+	/// com um Namekuseijin dizia que ele e outro.
 	/// </summary>
 	private List<ServerPlayer> SaiyajinsDeMolde(ServerPlayer pl) =>
-		[.. Pessoas.Where(o => o != pl && !o.Ficha.dead && EhSaiyajin(o))];
+		[.. Pessoas.Where(o => o != pl && !o.Ficha.dead && EhSaiyajin(o) && !HospedeEscondido(o) && o.NomeDaCarona.Length == 0
+							   && (DisfarceDe(o)?.Raca is null or "Saiyan" or "Legendary Saiyan"
+								   || (o.CorpoDaPosse != null && string.Equals(o.Ficha.ParentRace, "Saiyan", StringComparison.OrdinalIgnoreCase))))];
 
 	/// <summary>
 	/// OS MUNDOS QUE "CURAR UM PLANETA" PODE TRAZER DE VOLTA: os mortos do livro (`planetas-mortos.json`), com
@@ -1152,7 +1167,7 @@ public sealed partial class GameServer
 		texto = texto.Trim();
 		if (texto.Length > 1 && texto[0] == '#' && int.TryParse(texto.AsSpan(1), out int id))
 			return cands.Find(o => o.Id == id);
-		return cands.Find(o => string.Equals(o.Name, texto, StringComparison.OrdinalIgnoreCase));
+		return cands.Find(o => AtendePor(o, texto));   // (2026-12-24, o pedido 484) o nome que a lista mostrou
 	}
 
 	/// <summary>Sem nome, lista; com nome (ou `#id`), acha. Um lugar so, pras tres perguntas de alvo.</summary>
@@ -1166,7 +1181,7 @@ public sealed partial class GameServer
 
 		if (nome.Length == 0)
 		{
-			Avisar(pl, $"{pergunta}? {string.Join(", ", cands.Select(o => o.Name))}{rodape}");
+			Avisar(pl, $"{pergunta}? {string.Join(", ", cands.Select(o => o.NomeVisto))}{rodape}");
 			return null;
 		}
 
@@ -1214,9 +1229,9 @@ public sealed partial class GameServer
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
 			Avisar(o, o == pl
 				? "o poder emprestado consome você por completo -- o prazo do desejo venceu."
-				: $"o corpo de {pl.Name} se desfaz: o preço do desejo venceu.");
+				: $"o corpo de {pl.NomeVisto} se desfaz: o preço do desejo venceu.");
 
-		AnunciarDesejo($"O prazo cobrou {pl.Name}. O ser mais forte do universo não existe mais.");
+		AnunciarDesejo($"O prazo cobrou {pl.NomeVisto}. O ser mais forte do universo não existe mais.");
 		GD.Print($"[esferas] {pl.Name} morreu pela divida do Strongest in the Universe");
 		return true;
 	}

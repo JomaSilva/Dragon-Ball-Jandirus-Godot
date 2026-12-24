@@ -55,9 +55,20 @@ public partial class GameServer
 
 	// ---- o duelo em curso ----
 	private string _dueloDono = "", _dueloDesafiante = "";
+
+	/// <summary>
+	/// (2026-12-24, o pedido 484) Com que nome ele desafiou: o fim do duelo se ve a 1 Hz, e ai quem caiu fundido, ou num corpo tomado, ja e outro.
+	/// </summary>
+	private string _nomeDoDesafiante = "";
+
+	private string NomeDoDesafiante(ServerPlayer? quem) => quem == null ? "o desafiante" : _nomeDoDesafiante.Length > 0 ? _nomeDoDesafiante : quem.NomeVisto;
+
+
 	private long _dueloComeca, _dueloAcaba;
 
 	// ---- a tarefa do Deus (`god_task_*`) ----
+	// (2026-12-24, o pedido 484) o nome e o que a ameaca mostrava quando a tarefa nasceu, ate o fim dela: quem a acha e a conta, e o nome ao vivo
+	// contava em que corpo ela entrou -- ou quem morreu dentro dele, porque a tarefa se cumpre no segundo seguinte a morte.
 	private string _tarefaAlvo = "", _tarefaNomeDoAlvo = "";
 	private long _tarefaPrazo, _tarefaProxima;
 	private int _tarefaFalhas;
@@ -222,11 +233,12 @@ public partial class GameServer
 
 		_duelo.EmDuelo = true;                 // `god_duel_busy = 1`
 		_desafianteEsperando = pl.Conta;
+		_nomeDoDesafiante = pl.NomeVisto;
 		_prazoDaResposta = agora + PrazoDeResposta;
 
 		Duelo.RolarSemana(_duelo, agora);
 		Avisar(pl, "seu desafio foi entregue. Aguarde a resposta do Deus...");
-		Avisar(deus!, $"{pl.Name} te desafia FORMALMENTE pelo titulo de {Cargos.Get(CargoEmDisputa)?.Nome}! "
+		Avisar(deus!, $"{pl.NomeVisto} te desafia FORMALMENTE pelo titulo de {Cargos.Get(CargoEmDisputa)?.Nome}! "
 					+ $"Aceite agora ou adie (adiamentos usados: {_duelo.Adiamentos}/{Duelo.AdiamentosPermitidos} "
 					+ $"-- o 3o na semana e covardia e custa o titulo). Voce tem "
 					+ $"{PrazoDeResposta / 1000} segundos, e nao responder CONTA COMO ADIAR.");
@@ -270,7 +282,7 @@ public partial class GameServer
 
 		if (aceitou && !OsDoisPodemIrAoDuelo(pl, desafiante)) return;
 		if (aceitou) { ComecarDuelo(pl, desafiante); return; }
-		Adiar(pl, desafiante.Name);
+		Adiar(pl, NomeDoDesafiante(desafiante));
 	}
 
 	/// <summary>
@@ -301,7 +313,7 @@ public partial class GameServer
 		{
 			_desafianteEsperando = "";
 			_duelo.EmDuelo = false;
-			Avisar(deus, $"{desafiante.Name} não pode ser trazido até você. O desafio se desfaz.");
+			Avisar(deus, $"{NomeDoDesafiante(desafiante)} não pode ser trazido até você. O desafio se desfaz.");
 			Avisar(desafiante, $"o Deus aceitou, mas você não pode ser levado até ele: {doDesafiante} O desafio se desfaz.");
 			return false;
 		}
@@ -350,6 +362,7 @@ public partial class GameServer
 		_desafianteEsperando = "";
 		_dueloDono = deus.Conta;
 		_dueloDesafiante = desafiante.Conta;
+		_nomeDoDesafiante = desafiante.NomeVisto;
 		_dueloComeca = agora + Duelo.Contagem;
 		_dueloAcaba = _dueloComeca + Duelo.Prazo;
 		_duelo.EmDuelo = true;
@@ -369,7 +382,7 @@ public partial class GameServer
 
 		foreach (ServerPlayer o in _players.Values)
 			Mandar(o, Protocol.Fala.Sistema, "",
-				$"DUELO PELO TITULO DE GOD OF DESTRUCTION: {deus.Name} (Deus) VS {desafiante.Name} "
+				$"DUELO PELO TITULO DE GOD OF DESTRUCTION: {deus.NomeVisto} (Deus) VS {desafiante.NomeVisto} "
 				+ "(desafiante)! Sem fusao; apenas armas e roupas. Nocaute decide!", falante: null);
 
 		Avisar(deus, "cinco...");
@@ -403,7 +416,7 @@ public partial class GameServer
 		if (_desafianteEsperando.Length > 0 && agora > _prazoDaResposta)
 		{
 			ServerPlayer? deus = DeusNoJogo;
-			string nome = OnlinePorConta(_desafianteEsperando)?.Name ?? "o desafiante";
+			string nome = NomeDoDesafiante(OnlinePorConta(_desafianteEsperando));
 			if (deus != null) { Adiar(deus, nome); }
 			else { _desafianteEsperando = ""; _duelo.EmDuelo = false; }
 		}
@@ -454,7 +467,7 @@ public partial class GameServer
 
 	private void TerminarDuelo(FimDeDuelo fim, ServerPlayer? deus, ServerPlayer? desafiante, string nota)
 	{
-		string nomeDoDesafiante = desafiante?.Name ?? "o desafiante";
+		string nomeDoDesafiante = NomeDoDesafiante(desafiante);
 		_dueloDono = _dueloDesafiante = "";
 		_duelo.EmDuelo = false;
 		_duelo.UltimoDuelo = NowMs();       // `god_duel_last = world.realtime` (`:505`)
@@ -472,7 +485,7 @@ public partial class GameServer
 				_tarefaPlanetaChave = _tarefaPlanetaNome = "";
 				_tarefaFalhas = 0;
 				_tarefaProxima = NowMs() + IntervaloDeTarefa;
-				Entronizar(r, desafiante, $"{desafiante.Name} DERROTOU o God of Destruction em duelo formal!!");
+				Entronizar(r, desafiante, $"{nomeDoDesafiante} DERROTOU o God of Destruction em duelo formal!!", nomeDoDesafiante);
 			}
 		}
 		else
@@ -606,20 +619,21 @@ public partial class GameServer
 		long agora = NowMs();
 		_tarefaPlanetaChave = _tarefaPlanetaNome = "";
 		_tarefaAlvo = criminoso.Conta;
-		_tarefaNomeDoAlvo = criminoso.Name;
+		_tarefaNomeDoAlvo = criminoso.NomeVisto;
 		_tarefaPrazo = agora + IntervaloDeTarefa;
 		SalvarTitulo();
 		if (DeusNoJogo is not { } deus) return;
-		Avisar(deus, $"God of Destruction: a PATRULHA GALÁCTICA pede a sua intervenção -- {criminoso.Name} derrotou a Patrulha no nível máximo "
+		Avisar(deus, $"God of Destruction: a PATRULHA GALÁCTICA pede a sua intervenção -- {criminoso.NomeVisto} derrotou a Patrulha no nível máximo "
 				   + $"em {NomeDoPlaneta(criminoso.Zone.Name)}: um criminoso causando desequilíbrio no universo.");
-		Avisar(deus, $"God of Destruction: NOVA TAREFA -- ELIMINAR {criminoso.Name}: mate-o enquanto ele estiver online (se ele sair do jogo, a "
+		Avisar(deus, $"God of Destruction: NOVA TAREFA -- ELIMINAR {criminoso.NomeVisto}: mate-o enquanto ele estiver online (se ele sair do jogo, a "
 				   + $"tarefa é cancelada sem falha). Prazo: {Duelo.TempoQueFalta(_tarefaPrazo, agora)}.");
 	}
 
 	private void SortearTarefaDoDeus(long agora)
 	{
 		string deusConta = ContaDoDeus;
-		var vilaes = _players.Values.Where(p => p.Peer != null && EhAmeacaAoEquilibrio(p, deusConta)).ToList();
+		// (2026-12-24, o pedido 484) quem vai de carona numa fusao nao: a tarefa diria "ELIMINAR Gogeta", e a morte dela e a de quem controla
+		var vilaes = _players.Values.Where(p => p.Peer != null && p.NomeDaCarona.Length == 0 && EhAmeacaAoEquilibrio(p, deusConta)).ToList();
 
 		ServerPlayer? deus = DeusNoJogo;
 
@@ -647,7 +661,7 @@ public partial class GameServer
 
 		ServerPlayer v = vilaes[Random.Shared.Next(vilaes.Count)];
 		_tarefaAlvo = v.Conta;
-		_tarefaNomeDoAlvo = v.Name;
+		_tarefaNomeDoAlvo = v.NomeVisto;
 		_tarefaPrazo = agora + IntervaloDeTarefa;
 		SalvarTitulo();
 
@@ -657,7 +671,7 @@ public partial class GameServer
 			string porque = v.Ficha.planetasDestruidos >= MissoesDeCargo.MundosDoDestruidor
 				? $", que já destruiu {v.Ficha.planetasDestruidos} planetas -- uma ameaça ao equilíbrio"
 				: ", uma ameaça ao equilíbrio";
-			Avisar(deus, $"God of Destruction: NOVA TAREFA -- ELIMINAR {v.Name}{porque}: mate-o enquanto ele estiver "
+			Avisar(deus, $"God of Destruction: NOVA TAREFA -- ELIMINAR {v.NomeVisto}{porque}: mate-o enquanto ele estiver "
 					   + "online (se ele sair do jogo, a tarefa é cancelada sem falha).");
 			Avisar(deus, $"Prazo: {Duelo.TempoQueFalta(_tarefaPrazo, agora)}. Se o prazo acabar, você leva 1 falha (tem {_tarefaFalhas} de "
 					   + $"{FalhasQueDestituem}); com {FalhasQueDestituem} falhas, perde o título.");

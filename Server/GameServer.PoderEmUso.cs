@@ -175,19 +175,19 @@ public sealed partial class GameServer
 		double meuInteiro = PoderEmUso.SemABarra(pl.Ficha), dele = alvo.Ficha.expressedBP;
 		if (!(meuInteiro > 0) || dele >= meuInteiro)
 		{
-			Avisar(pl, $"{alvo.Name} não é mais fraco que você: não há o que baixar.");
+			Avisar(pl, $"{alvo.NomeVisto} não é mais fraco que você: não há o que baixar.");
 			return;
 		}
 		double fracao = Math.Clamp(dele / meuInteiro, PoderEmUso.Piso, PoderEmUso.Cheio);
 		if (!PoderEmUso.Baixar(pl.Ficha, fracao))
 		{
-			Avisar(pl, $"você já usa menos poder que {alvo.Name}: pra subir, carregue (tecla C) -- ou fique pronto.");
+			Avisar(pl, $"você já usa menos poder que {alvo.NomeVisto}: pra subir, carregue (tecla C) -- ou fique pronto.");
 			return;
 		}
 		AoMexerNoPoder(pl);
 		Avisar(pl, fracao <= PoderEmUso.Piso
-			? $"{alvo.Name} é fraco demais: você baixa o poder ao mínimo (1%) -- e ali o treino rende só 1/4."
-			: $"você baixa o poder ao de {alvo.Name}: {fracao * 100:0.#}% do seu.");
+			? $"{alvo.NomeVisto} é fraco demais: você baixa o poder ao mínimo (1%) -- e ali o treino rende só 1/4."
+			: $"você baixa o poder ao de {alvo.NomeVisto}: {fracao * 100:0.#}% do seu.");
 	}
 
 	private void AlternarProntidao(ServerPlayer pl)

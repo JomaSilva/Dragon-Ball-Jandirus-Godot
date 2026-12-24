@@ -52,8 +52,7 @@ public partial class MenuJogo
 	/// <summary>
 	/// O SCOUTER: a pilula de estado e o botao que manda o MESMO verbo da mochila (`item_equipar`,
 	/// que no servidor e o `Equipar` de `GameServer.Mochila.cs` -- ele ALTERNA o bit `Poder.Scouter`,
-	/// e por isso o mesmo botao liga e desliga). O cartao acende em laranja quando ligado: e o estado
-	/// que muda o menu inteiro (o BP vira numero na Stats, a aba Sense vira Scan).
+	/// e por isso o mesmo botao liga e desliga). O cartao acende em laranja quando ligado.
 	///
 	/// O BOTAO EXISTE SEMPRE e fica APAGADO sem o item: um botao que some nao ensina o que o cartao
 	/// faz, e a descricao embaixo dele diz o que falta.
@@ -73,10 +72,11 @@ public partial class MenuJogo
 		b.Pressed += () => GameClient.Instance?.SendVerbo("item_equipar", CatalogoDeItens.Scouter);
 		c.AddChild(BotaoComDescricao(b, !tem
 			? "precisa de um scouter na mochila (tecla I)"
-			: ligado ? "os números voltam a ser \"???\""
-			: "liga com um bipe: o poder de quem você olha vira número"));
+			: ligado ? "desliga o visor e o rádio"
+			: "liga o scouter e o rádio"));
 
-		Nota("Ligado, o Battle Power da aba Stats vira número e a aba Scan lê o poder de quem você olha. Ele acorda desligado a cada relog.", c);
+		Nota("Com o scouter ligado, aperte G para ver o BP efetivo e use Page Down para descer no ar. "
+			+ "O Sense continua disponível para quem aprendeu a habilidade.", c);
 
 		// O RADIO E DO SCOUTER, e mora no cartao dele: a frequencia, o botao que a troca e a tecla. Ver `MenuJogo.Radio.cs`.
 		BlocoDoRadio(tem, ligado, c);
@@ -186,6 +186,11 @@ public partial class MenuJogo
 	private void CartaoDosAparelhos(Inventario mochila, Control pai)
 	{
 		VBoxContainer c = Cartao("Aparelhos e roupas", pai);
+		// (2026-12-20, o pedido 470) A peca e escolhida a partir do que o personagem veste agora.
+		var cores = new Button { Name = "CoresRoupa470", Text = "Cores das roupas", CustomMinimumSize = new Vector2(0, 34) };
+		cores.Pressed += () => TelaDeCoresRoupa470.Instancia?.Abrir();
+		c.AddChild(cores);
+
 
 		foreach (string id in AparelhosDaAbaEquip)
 		{

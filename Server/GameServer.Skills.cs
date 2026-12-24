@@ -869,6 +869,7 @@ public partial class GameServer
 		// este metodo de novo na entrada e na saida da loucura e a saga (`Enlouquecer`, `Acordar`).
 		if (MenteFragmentada(pl)) p &= ~Protocol.Poder.Sense;
 		pl.Poderes = p | pl.PoderesConcedidos;
+		if (!TemScouter(pl)) FecharVisorScouter(pl);   // (2026-12-20, o pedido 476) mesmo se tirar e equipar entre tiques
 		pl.SigAtributos = "";   // forca o proximo pacote de atributos a sair com o bit novo
 	}
 
@@ -946,7 +947,8 @@ public partial class GameServer
 		// mostra e o que o servidor executa nunca podem ser duas listas. O porque esta em
 		// `Protocol.PorEstadoDeSkills`. E, no fim, AS QUE NAO DEVOLVEM MARCO ao ser esquecidas (desde o pedido 357,
 		// todas -- `SkillsSemReembolso`), pra o botao da ficha nao prometer o que este servidor nao paga.
-		Protocol.PorEstadoDeSkills(w, pl.Livro, TecnicasDe(pl), SkillsSemReembolso(pl));
+		Protocol.PorEstadoDeSkills(w, pl.Livro, TecnicasDe(pl), SkillsSemReembolso(pl),
+			Jandirus.Core.Combat.ArteDeProjetil.SorteioDoKamehameha(SementeDeArte(pl)));
 		return w;
 	}
 }

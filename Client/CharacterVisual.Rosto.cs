@@ -38,7 +38,7 @@ public partial class CharacterVisual
 	/// </summary>
 	public readonly record struct CamadaDeFrente(
 		Texture2D Quadro, Vector2 Lugar, Vector2 Deslocamento, Vector2 Escala, Color Cor, Vector3 Tinta, int ModoDaTinta, Color Rubro, bool Conduz, bool Olhos,
-		Texture2D? Pele = null, Vector3? Segunda = null, Vector3[]? Bio = null);
+		Texture2D? Pele = null, Vector3? Segunda = null, Vector3[]? Bio = null, AtlasTexture? FrenteCauda = null, bool EspelhoCauda = false);
 
 	// Os nomes entregues ao motor a cada leitura da pilha: um `StringName` guardado por nome (a `string` no lugar fabricaria um por chamada).
 	private static readonly StringName
@@ -68,7 +68,7 @@ public partial class CharacterVisual
 	/// escondido), senao o da ficha.
 	/// </summary>
 	private AnimatedSprite2D? CondutorDoRosto =>
-		_corpoDaForma != null && IsInstanceValid(_corpoDaForma) && _corpoDaForma.SpriteFrames != null && !Escondida(_corpoDaForma) ? _corpoDaForma : _corpo;
+		_corpoDaForma != null && IsInstanceValid(_corpoDaForma) && _corpoDaForma.SpriteFrames != null && !Escondida(_corpoDaForma, true) ? _corpoDaForma : _corpo;
 
 	/// <summary>
 	/// A PILHA DE FRENTE, de baixo pra cima (a ordem da <see cref="_camadas"/>, que o `Reordenar` mantem). A lista e de quem chama, e e
@@ -81,17 +81,25 @@ public partial class CharacterVisual
 		AnimatedSprite2D? condutor = CondutorDoRosto;
 		foreach (AnimatedSprite2D s in _camadas)
 		{
-			if (!IsInstanceValid(s) || s.SpriteFrames is not { } f || Escondida(s) || EhEfeito(s)) continue;
+			if (!IsInstanceValid(s) || s.SpriteFrames is not { } f || Escondida(s, true) || EhEfeito(s)) continue;
 			if (QuadroDeFrente(f) is not { } quadro) continue;
 
 			Tinta t = s.Material is ShaderMaterial m ? Tinta.Do(m) : Tinta.Nenhuma;
 			// (2026-12-14, o pedido 383) O Frost pode alternar quadros de 32 e 40. O espelho ancora o corpo
 			// pelos pes da folha dos olhos, mesmo quando a forma de repouso era a folha mais alta.
 			Vector2 recuo = s.Offset;
+			AtlasTexture? frenteCauda = null;
+			if (ReferenceEquals(s, _rabo) && CorpoDaCintura480?.SpriteFrames?.HasMeta("g480") == true)
+			{
+				recuo = Geracoes480.CinturaFrontal(Jovem480);
+				quadro = f.GetFrameTexture(Geracoes480.CaudaDaPose("default_south", Jovem480)!,0);
+				frenteCauda = QuadroDeFrente(CorpoDaCintura480.SpriteFrames) as AtlasTexture;
+			}
 			if (ReferenceEquals(s, condutor) && Jandirus.Core.Races.FormasDeFrost.EhFrost(_racaDaFicha))
 				recuo.Y = (32 - quadro.GetHeight()) * 0.5f;
 			saida.Add(new CamadaDeFrente(quadro, s.Position, recuo, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s),
-										 ReferenceEquals(s, condutor), ReferenceEquals(s, _olhos), t.Pele, t.Segunda, t.Bio));
+										 ReferenceEquals(s, condutor), ReferenceEquals(s, _olhos), t.Pele, t.Segunda, t.Bio, frenteCauda, frenteCauda != null
+										 	&& Geracoes480.EspelharCauda(Jovem480,0)));
 		}
 	}
 
@@ -105,11 +113,12 @@ public partial class CharacterVisual
 		long a = 17;
 		foreach (AnimatedSprite2D s in _camadas)
 		{
-			if (!IsInstanceValid(s) || s.SpriteFrames is not { } f || Escondida(s) || EhEfeito(s)) continue;
+			if (!IsInstanceValid(s) || s.SpriteFrames is not { } f || Escondida(s, true) || EhEfeito(s)) continue;
 
 			Tinta t = s.Material is ShaderMaterial m ? Tinta.Do(m) : Tinta.Nenhuma;
 			a = unchecked(a * 31 + (long)f.GetInstanceId());
-			a = unchecked(a * 31 + HashCode.Combine(s.Position, s.Offset, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo, RubroDa(s), t.Pele != null));
+			a = unchecked(a * 31 + HashCode.Combine(s.Position, ReferenceEquals(s, _rabo) ? Vector2.Zero : s.Offset, s.Scale, s.Modulate * s.SelfModulate, t.Cor, t.Modo,
+				RubroDa(s), t.Pele != null));
 			if (t.Segunda is { } outra) a = unchecked(a * 31 + outra.GetHashCode());
 			// (2026-12-18, o pedido 448) A mesma folha ganha outra paleta sem trocar o corpo. Comparar os tons, nao o endereco da lista.
 			if (t.Bio is { } paleta)
@@ -129,6 +138,11 @@ public partial class CharacterVisual
 		if (espelho.Material is not ShaderMaterial m) espelho.Material = m = new ShaderMaterial { Shader = ShaderTinta };
 		new Tinta(camada.Tinta, camada.ModoDaTinta, camada.Pele, camada.Segunda, camada.Bio).Escrever(m);
 		m.SetShaderParameter(UniKaioken, camada.Rubro);
+		// (Ensaio 480) Sem tinta, mostrar a iris da folha. O mesmo espelho tambem pode receber outra camada depois.
+		bool iris = camada.Olhos && camada.Quadro is AtlasTexture atlas && atlas.Atlas?.HasMeta("g480") == true;
+		m.SetShaderParameter("iris_geracoes", iris);
+		espelho.FlipH = camada.EspelhoCauda;
+		Geracoes480.OcluirRaiz(m, camada.FrenteCauda, camada.Quadro as AtlasTexture, camada.Deslocamento, camada.EspelhoCauda);
 	}
 
 	/// <summary>

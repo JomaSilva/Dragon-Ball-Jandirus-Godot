@@ -460,7 +460,7 @@ public partial class GameServer
 		if (!LigarBuff(alvo, BuffTimeTouchG2, "Toque do Tempo",
 					   new() { ["Tspeed"] = 2 }, duracaoMs: TimeTouchDuracaoMsG2))
 		{
-			Avisar(pl, $"{alvo.Name} ainda está carregando o seu último toque.");
+			Avisar(pl, $"{alvo.NomeVisto} ainda está carregando o seu último toque.");
 			return;
 		}
 
@@ -469,8 +469,8 @@ public partial class GameServer
 		EnvelhecerMeses(alvo, 1);
 
 		_prontoTimeTouchG2[pl.Id] = agora + TimeTouchRecargaMsG2;
-		Avisar(pl, $"você toca {alvo.Name} e empurra o tempo dele.");
-		Avisar(alvo, $"{pl.Name} te toca: o mundo desacelera em volta -- e você envelhece um pouco.");
+		Avisar(pl, $"você toca {alvo.NomeVisto} e empurra o tempo dele.");
+		Avisar(alvo, $"{pl.NomeVisto} te toca: o mundo desacelera em volta -- e você envelhece um pouco.");
 		GD.Print($"[server] {pl.Name}: Time Touch em {alvo.Name}");
 	}
 
@@ -638,7 +638,7 @@ public partial class GameServer
 
 		ResolverDesfecho(pl, alvo, r);
 		AnunciarGolpe(pl, alvo, r, 3);   // sempre o baque grande: e um golpe carregado
-		Avisar(pl, $"seu punho espiritual estoura em {alvo.Name} (-{custo:0.#} de fôlego).");
+		Avisar(pl, $"seu punho espiritual estoura em {alvo.NomeVisto} (-{custo:0.#} de fôlego).");
 	}
 
 	// =====================================================================

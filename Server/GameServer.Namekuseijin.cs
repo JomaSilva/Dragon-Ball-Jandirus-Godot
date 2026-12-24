@@ -70,6 +70,16 @@ public sealed partial class GameServer
 	private bool EhNamekNpcAbsorvivel(ServerPlayer alvo) =>
 		EhNpcDoMundo(alvo) && !alvo.Ficha.dead && Fusao.EhNamekuseijin(alvo.Race);
 
+	/// <summary>
+	/// (2026-12-24, o pedido 483) DENTRO DE OUTRO CORPO NAO HA FUSAO NAMEKUSEIJIN, de nenhum dos dois lados: a frase da recusa pra `eu`, ou "".
+	/// O Neo Tuffle que veste um Namekuseijin passava pela porta da raca: o absorvido perdia o personagem pra sempre, e o poder caia na copia --
+	/// que o hospedeiro permanente apaga no mesmo tique (o teto do pedido 201) e a posse comum perde na saida.
+	/// </summary>
+	private static string PorQueOCorpoEmprestadoNaoFunde(ServerPlayer eu, ServerPlayer outro) =>
+		eu.CorpoDaPosse != null ? "este corpo não é seu: dentro dele não há fusão Namekuseijin."
+		: outro.CorpoDaPosse != null ? "quem está dentro desse corpo não é um Namekuseijin: a fusão não acontece."
+		: "";
+
 	// =====================================================================
 	// 2. A ABSORCAO
 	// =====================================================================
@@ -93,6 +103,7 @@ public sealed partial class GameServer
 	private void AbsorverNamekuseijin(ServerPlayer dono, ServerPlayer absorvido)
 	{
 		if (RecusarPredacao(dono, absorvido)) return;   // (2026-12-16, o pedido 404) Antes do ganho e de apagar o NPC.
+		if (PorQueOCorpoEmprestadoNaoFunde(dono, absorvido) is { Length: > 0 } emprestado) { Avisar(dono, emprestado); return; }
 		bool ehJogador = EhPessoa(absorvido);
 
 		// ---- 0. O ALVO E MESMO UMA DAS DUAS COISAS QUE SE ABSORVE? -------------------------------
@@ -109,7 +120,7 @@ public sealed partial class GameServer
 		// ==================================================================================================
 		if (!ehJogador && !EhNamekNpcAbsorvivel(absorvido))
 		{
-			Avisar(dono, $"nao ha o que absorver em {absorvido.Name}.");
+			Avisar(dono, $"nao ha o que absorver em {absorvido.NomeVisto}.");
 			GD.PushWarning($"[server] ABSORCAO NAMEK: {absorvido.Name} chegou a consumacao sem ser nem "
 						 + "pessoa nem NPC do mundo -- o portao do convite deixou passar.");
 			return;
@@ -213,13 +224,16 @@ public sealed partial class GameServer
 		// ---- 7. O ABSORVIDO SOME --------------------------------------------------------------------
 		// E NINGUEM SE ENFURECE POR ISTO (dono, 2026-10-11: *"fusao namek n deveria dar o trigger na raiva"*): a
 		// fusao e consentida, e no DM tambem nao acende raiva (`Fusion.dm:301-310`). Ver `GameServer.Raiva.cs`.
-		string nomeDele = absorvido.Name;
+		string nomeDele = absorvido.NomeVisto;
+		// (2026-12-24, o pedido 483) O GANHO VAI PRO DISCO ANTES DE O OUTRO SAIR DELE: o absorvido some do save na hora, e o poder de quem absorveu
+		// so ia no salvamento seguinte (ate 2 min). O servidor que caisse no meio perdia os dois.
+		if (ehJogador) Persistir(dono);
 		if (ehJogador) ApagarOPersonagemParaSempre(absorvido, $"absorvido por {dono.Name}");
 		else RemoverNpc(absorvido);
 
 		// ---- 8. O QUE TODO MUNDO OUVE ---------------------------------------------------------------
 		foreach (ServerPlayer o in ZoneList(dono.Zone.Hash))
-			Avisar(o, $"{dono.Name} absorve {nomeDele} -- os dois viram um so, e nao ha volta.");
+			Avisar(o, $"{dono.NomeVisto} absorve {nomeDele} -- os dois viram um so, e nao ha volta.");
 
 		// O NUMERO SO PRA QUEM TEM SCOUTER (a regra principal do BP; ver `PoderNaFrase`): os outros ouvem o quanto
 		// cresceram. Lido DEPOIS do `AplicarPoderes` de cima, que e quem refaz o bit do scouter.
@@ -236,7 +250,7 @@ public sealed partial class GameServer
 				  + "e outra coisa."
 				: $"voce absorveu {nomeDele}, mas nao havia potencial guardado pra soltar -- ele se acumula treinando, meditando e lutando.");
 
-		GD.Print($"[server] ABSORCAO NAMEK ({(ehJogador ? "JOGADOR" : "NPC")}): {dono.Name} + {nomeDele} "
+		GD.Print($"[server] ABSORCAO NAMEK ({(ehJogador ? "JOGADOR" : "NPC")}): {dono.Name} + {absorvido.Name} "
 			   + $"| BP {bpAntes:N0} -> {dono.Ficha.BP:N0} (dele {bpDele:N0}; do banco {soltou:N0}) "
 			   + $"| {skillsGanhas} skills | super namek: {(ganhouAForma ? "sim" : "nao")}");
 	}
@@ -373,7 +387,7 @@ public sealed partial class GameServer
 
 		if (alvo.PersonagemConsumido)
 		{
-			porque = $"{alvo.Name} ja foi consumido por outra fusao.";
+			porque = $"{alvo.NomeVisto} ja foi consumido por outra fusao.";
 			return null;
 		}
 
@@ -381,21 +395,21 @@ public sealed partial class GameServer
 		// `Slot < 0` ou conta vazia -- e o `Persistir` ja os ignora pelo mesmo motivo.
 		if (alvo.Conta.Length == 0 || alvo.Slot < 0 || alvo.Slot >= AccountStore.Slots)
 		{
-			porque = $"{alvo.Name} nao tem um personagem gravado que possa ser consumido.";
+			porque = $"{alvo.NomeVisto} nao tem um personagem gravado que possa ser consumido.";
 			return null;
 		}
 
 		AccountSave? acc = ContaViva(alvo.Conta) ?? _store?.Carregar(alvo.Conta);
 		if (acc == null)
 		{
-			porque = $"a conta de {alvo.Name} nao foi encontrada -- e nao se apaga o que nao se achou.";
+			porque = $"a conta de {alvo.NomeVisto} nao foi encontrada -- e nao se apaga o que nao se achou.";
 			return null;
 		}
 
 		CharacterSave? c = acc.Slots[alvo.Slot];
 		if (c == null)
 		{
-			porque = $"o personagem de {alvo.Name} nao esta gravado em slot nenhum.";
+			porque = $"o personagem de {alvo.NomeVisto} nao esta gravado em slot nenhum.";
 			return null;
 		}
 
@@ -406,8 +420,9 @@ public sealed partial class GameServer
 		// ======================================================================================================
 		if (!string.Equals(c.Nome, alvo.Name, StringComparison.OrdinalIgnoreCase))
 		{
-			porque = $"o slot {alvo.Slot + 1} de {alvo.Conta} guarda '{c.Nome}', e nao {alvo.Name} -- "
-				   + "a fusao nao consome um personagem que ela nao conseguiu identificar.";
+			// (2026-12-24, o pedido 484) quem le isto e o OUTRO jogador: a conta, o slot e o nome do save sao do registro
+			GD.PushWarning($"[server] o slot {alvo.Slot + 1} de {alvo.Conta} guarda '{c.Nome}', e nao {alvo.Name}");
+			porque = "a fusao nao consome um personagem que ela nao conseguiu identificar.";
 			return null;
 		}
 

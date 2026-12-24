@@ -45,7 +45,7 @@ public partial class GosmaDesenhada : Node2D
 				_escondidos.Add(irmao);
 			}
 
-		if (FolhasPresas.Carregar(PedacosDoMajin.FolhaDosPedacos) is not { } folha || !folha.HasAnimation(Animacao))
+		if (FolhasPresas.Original(PedacosDoMajin.FolhaDosPedacos) is not { } folha || !folha.HasAnimation(Animacao))
 		{
 			GD.PushWarning($"[visual] a gosma nao tem a `{Animacao}` em {PedacosDoMajin.FolhaDosPedacos}");
 			return;

@@ -218,6 +218,9 @@ public partial class World : Node2D
 	// (2026-12-18, o pedido 447) O protocolo e os saves ficam no retangulo. Cada corpo tem uma unica imagem perto da camera.
 	private bool _planeta447;
 	public ZoneCollision? Mapa447 => _planeta447 ? _colisao : null;
+
+	/// <summary>(2026-12-23, o pedido 481) Quem esta neste ponto tem os pes na agua? A mesma pergunta do servidor (`GameServer.SobreAgua`).</summary>
+	internal bool NaAgua481(Vec2 ponto) => _colisao is { } mapa && MoveRules.NaAgua(mapa, ponto, _planeta447);
 	internal Vector2 Perto447(Vector2 de, Vector2 ponto)
 	{
 		if (Mapa447 is not { } mapa) return ponto;
@@ -812,6 +815,7 @@ public partial class World : Node2D
 			// sem aura nenhuma, e e o unico retorno que ele tem de que a tecla fez alguma coisa.
 			case "carregando":
 				if (_local?.GetNodeOrNull<CargaVisual>("Carga") is { } som) som.Som(ligado);
+				if (GameClient.Instance is { } eu481 && VisualDe(eu481.LocalId) is { } meu481) meu481.Reunindo = ligado;   // (2026-12-22, o pedido 481) a pose do C
 				break;
 
 			// ============================ O VOO TINHA FICADO MUDO ============================
@@ -1517,6 +1521,16 @@ public partial class World : Node2D
 		_looks.TryGetValue(id, out var l) && l.Ap.CorKi is { } c
 			? new Color(c.R / 255f, c.G / 255f, c.B / 255f)
 			: Aura.CorDoKiCru;
+
+	// (2026-12-20, o pedido 466) Copia da ultima ficha aceita. O hospedeiro de uma fusao nao edita o corpo combinado.
+	internal (string Raca, string Genero, Jandirus.Core.Appearance.Appearance Ap)? MeuFrost466()
+	{
+		if (GameClient.Instance is not { Connected: true } cli || !Jandirus.Core.Races.FormasDeFrost.EhFrost(cli.Atributos.Raca)
+			|| FusaoDaZona(cli.LocalId) != null || !_looks.TryGetValue(cli.LocalId, out var visto)
+			|| !Jandirus.Core.Races.FormasDeFrost.EhFrost(visto.Raca) || _nomes.GetValueOrDefault(cli.LocalId) != cli.LocalName
+			|| visto.Ap.FormasDeFrost.Count is not (3 or Jandirus.Core.Races.FormasDeFrost.Total)) return null;
+		return (visto.Raca, visto.Genero, visto.Ap.Copiar());
+	}
 
 	// (2026-12-18, o pedido 448) Previa baseada na ultima aparencia aceita na zona, inclusive depois do parto. Editar uma copia.
 	internal (string Raca, string Genero, Jandirus.Core.Appearance.Appearance Ap)? MeuBio448()
@@ -2785,7 +2799,14 @@ public partial class World : Node2D
 		// que volta na proxima visita, e guardada com a cama apagada voltaria sem a cama.
 		SoltarAltosSobTeto();
 		// (2026-12-15, o pedido 393) A cena volta para o cache com todas as fachadas, mesmo se o morador saiu pelo teleporte.
-		if (_zonaAtual is PlanetaPreFeito pre) pre.VisitarCasa(null);
+		if (_zonaAtual is PlanetaPreFeito pre)
+		{
+			pre.VisitarCasa(null);
+			pre.SoltarImagem459();
+			pre.Porta459 -= AoMudarPorta459;
+			pre.PerfisMudaram459 -= _veu.Invalidar;
+			pre.PedacoPintado -= ReaplicarEstragoNoPedaco;
+		}
 
 		if (_zonaAtual == null) return;
 
@@ -2990,7 +3011,6 @@ public partial class World : Node2D
 		// (2026-12-15, o pedido 393) Portas do arquivo e dos bairros usam os mesmos nodes e os mesmos pacotes.
 		List<PortaDoMapa> portas = e.Portas.Length > 0 && Godot.FileAccess.FileExists(e.Portas)
 			? PortasDaZona.Parse(Godot.FileAccess.GetFileAsString(e.Portas)) : [];
-		portas.AddRange(Bairros.Portas(e.Zona));
 		foreach (PortaDoMapa d in portas)
 		{
 			if (!ResourceLoader.Exists(d.Arte)) continue;
@@ -3001,15 +3021,47 @@ public partial class World : Node2D
 			if (_zonaAtual is PlanetaPreFeito pre445) MostrarPorta445(pre445, Bairros.CasaEm(e.Zona, d.X, d.Y));
 		}
 
+		// (2026-12-20, o pedido 459) O primeiro enquadramento ja saiu no Urgente. Acompanhar os seguintes.
+		if (_zonaAtual is PlanetaPreFeito pre && Bairros.De(e.Zona).Count > 0)
+		{
+			pre.Porta459 -= AoMudarPorta459;
+			pre.Porta459 += AoMudarPorta459;
+			pre.PerfisMudaram459 -= _veu.Invalidar;
+			pre.PerfisMudaram459 += _veu.Invalidar;
+			foreach (var porta in pre.PortasVivas459.Values) AoMudarPorta459(porta, true);
+		}
+
 		// (2026-12-15, o pedido 393) A zona pode ter terminado de carregar depois do retrato. O estrago ainda vem por cima.
 		if (GameClient.Instance is { } cli && cli.Zone.Name == e.Zona && Bairros.De(e.Zona).Count > 0)
 			foreach (var (x, y) in cli.PortasAbertasNoMapa)
-				if (Bairros.CasaEm(e.Zona, x, y)?.Porta == (x, y) && _portasPorCelula.TryGetValue((x, y), out var porta))
+				if (Bairros.CasaEm(e.Zona, x, y)?.Porta == (x, y))
 				{
 					_colisao?.Abrir(x, y);
 					_veu.Mapa?.Abrir(x, y);
-					porta.Definir(aberta: true, animar: false);
 				}
+	}
+
+	// (2026-12-20, o pedido 459) A passagem e a visao continuam sincronizadas mesmo sem o no da porta.
+	private void AoMudarPorta459(PortaDoMapa d, bool montar)
+	{
+		var xy = (d.X, d.Y);
+		if (!montar)
+		{
+			if (_portasPorCelula.Remove(xy, out var velha) && IsInstanceValid(velha))
+			{
+				velha.Visible = false;
+				velha.QueueFree();
+			}
+			return;
+		}
+		if (_zonaAtual is not PlanetaPreFeito pre || _portasPorCelula.ContainsKey(xy) || !ResourceLoader.Exists(d.Arte)) return;
+		if (ORetratoEDesteChao() && GameClient.Instance!.CenarioCaido.Contains(xy)) return;
+		var porta = Porta.Criar(d);
+		_portas.AddChild(porta);
+		_portasPorCelula[xy] = porta;
+		if (GameClient.Instance is { } cli && cli.Zone.Name == _zonaDoAtual.Name && cli.PortasAbertasNoMapa.Contains(xy))
+			porta.Definir(aberta: true, animar: false);
+		MostrarPorta445(pre, Bairros.CasaEm(_zonaDoAtual.Name, d.X, d.Y));
 	}
 
 	/// <summary>
@@ -4080,6 +4132,7 @@ public partial class World : Node2D
 				// carregando quando eu entrei nao "comecou" agora (ver `CargaVisual.Som`).
 				cg.Som(ZumbidoSegueAAuraDeTeste ? e.Carregando : e.Reunindo, retrato: true);
 			}
+			if (VisualDe(e.Id) is { } quemCarrega481) quemCarrega481.Reunindo = e.Reunindo;   // (2026-12-22, o pedido 481) a pose do C
 
 			// INVISIVEL: some, mas o no CONTINUA VIVO e recebendo posicao. Apagar o corpo faria
 			// ele reaparecer no lugar errado quando voltasse (o cliente teria perdido a
@@ -4299,6 +4352,7 @@ public partial class World : Node2D
 		// planeta novo, no lugar em que estava no velho. Ver `World.FilaDeNascimento.cs`. E AS VAGAS DESTE QUADRO TAMBEM: quem saiu da tela
 		// saiu da zona de antes, e a vaga dele nao e pros corpos do primeiro retrato da zona nova (a morte em massa que me leva junto).
 		_aNascer.Clear();
+		_folhasNoAr.Clear();
 		_saidasNoQuadro = 0;
 
 		// OS TIROS SAEM COM OS CORPOS, e pelo mesmo motivo: eles sao da zona que ficou pra tras.
@@ -4329,6 +4383,7 @@ public partial class World : Node2D
 		// E QUEM SAIU ANTES DE NASCER sai da fila de nascimento: sem esta linha o corpo de quem ja foi embora nasceria daqui a alguns
 		// quadros, parado onde o retrato o mostrou por ultimo, e ficaria ali ate a troca de zona.
 		_aNascer.Remove(id);
+		_folhasNoAr.Remove(id);
 		SombraDeQuemVoaAlto(id, null, mostrar: false);
 		_looks.Remove(id);
 		// E A QUE ESTAVA ESPERANDO A VIRADA, NA MESMA LINHA DO `_looks`. Quem SAIU nao tem aparencia
@@ -4495,6 +4550,13 @@ public partial class World : Node2D
 			return;
 		}
 
+		// (2026-12-23, o pedido 481) O GOLPE SEM RELATO (o vislumbre do embate, o saco de pancada): todas as telas desenham o mesmo, sem som.
+		if (gesto - (byte)Protocol.GestoDoCorpo.Golpe is >= 0 and < 4 and var golpe481)
+		{
+			VisualDe(quem)?.RestartState("attack", Protocol.AttackPoseMs / 1000.0, golpe481);
+			return;
+		}
+
 		VisualDe(quem)?.RestartState("blast");
 		AudioDirector.EfeitoNoLugar(corpo, Trilha.Kiai, 0.8f);
 		if (gesto == (byte)Protocol.GestoDoCorpo.KiaiComLamina)
@@ -4518,7 +4580,7 @@ public partial class World : Node2D
 		// SO NO GOLPE DE CORPO (2026-09-23). Um relato com ponto de impacto e um TIRO acertando: o atirador esta
 		// segurando o raio (ou ja soltou a bola), e reiniciar o `attack` dele a cada moida de 0,2 s o fazia
 		// tremer na pose. O `flick` do DM e do soco.
-		if (!h.TemPonto) VisualDe(h.Atacante)?.RestartState("attack", Protocol.AttackPoseMs / 1000.0);
+		if (!h.TemPonto) VisualDe(h.Atacante)?.RestartState("attack", Protocol.AttackPoseMs / 1000.0, h.Golpe);
 		// (2026-10-15) E O GOLPE QUE O SERVIDOR DEU POR MIM (a tecnica que soca sozinha -- o Lariat, o Zanzoken Rush): o corpo
 		// LOCAL nao recebe pose por snapshot, e o `RestartState` de cima durava um quadro (o `LerAcoes` passa por cima). Ver
 		// `LocalPlayer.GolpeDoServidor`, que nao encurta o soco do teclado.
@@ -6002,6 +6064,8 @@ public partial class World : Node2D
 
 		_looks[id] = (raca, genero, ap);
 		if (_visual == null) return;
+		// (2026-12-22, o pedido 481) as folhas novas comecam a ser montadas ja, e a fila de nascimento espera por elas
+		if (CharacterVisual.Adiantar(_visual, ap, raca, genero) is { } folhas) _folhasNoAr[id] = folhas; else _folhasNoAr.Remove(id);
 		// PELO MESMO `Corpo(id)` que a forma, a fala e o alvo usam: eram dois ramos escritos a mao
 		// aqui (um pro `_local`, outro pro `_remotos`), e essa era a terceira copia daquela busca.
 		if (Corpo(id) is { } corpo) VestirCorpoInteiro(id, corpo);

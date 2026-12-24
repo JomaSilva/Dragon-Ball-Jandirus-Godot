@@ -100,11 +100,14 @@ public partial class RoboDaCapa : Node
 		("C23", "AS DUAS CAPAS DE BALANCO DESENHADO NAO MUDAM: com a aura a `Clothes_HoodedCloak` e a `FlowingCape` ventam no `default_east` delas"),
 		("C24", "RABO440.1 cauda comum acima das roupas e abaixo das capas mesmo trocando, perdendo e recuperando"),
 		("C25", "RABO440.2 a roupa nao encobre a cauda, a capa cobre nos pixels em comum"),
-		("C26", "RABO440.3 sem a cauda comum vale a ordem original, inclusive na pelagem do SSJ4"),
+		("C26", "RABO440.3 sem cauda vale a ordem original, no SSJ4 a cauda vermelha usa a pilha comum"),
 		("C27", "CH442.1 dos cinco chapeus, so o verde esconde o cabelo no personagem e no retrato"),
 		("C28", "CH442.2 os dezoito trajes de cabeca fechada ocultam o cabelo ate sair"),
 		("C29", "CH442.3 bone, turbante, bandana e capa sem capuz ficam sob o cabelo"),
 		("C30", "CH442.4 foto das quatro direcoes com e sem cobertura"),
+		("C31", "RABO475.1 luz e sombra da cauda em cada forma e ao regenerar"),
+		("C32", "G480. As capas e o molde do corpo partilham poses e tempos por idade"),
+		("C33", "G480. A cauda de cada idade usa a paleta certa ao transformar e regenerar"),
 		("W1", "NO MUNDO, O MEU CORPO: o C com Ki Control acende a aura no servidor, a `CapaAoVento` no meu boneco e a capa venta"),
 		("W2", "NO MUNDO, EU SOLTO O C: a `CapaAoVento` apaga e a capa volta ao compasso do corpo parado"),
 		("W3", "NO MUNDO, O CORPO ALHEIO DE PE: o bit `Carregando` do snapshot acende a `CapaAoVento` dele e a capa venta"),
@@ -209,13 +212,24 @@ public partial class RoboDaCapa : Node
 
 		const string dados = "res://Assets/Data/visual.json";
 		_cat = Godot.FileAccess.FileExists(dados) ? VisualCatalog.Parse(Godot.FileAccess.GetFileAsString(dados)) : null;
-		if (Montagem("o catalogo visual carrega e as tres pecas sao do guarda-roupa", _cat != null
-					 && _cat.Roupas.Contains(Capuz) && _cat.Roupas.Contains(Esvoacante) && _cat.Roupas.Contains(Traje),
-					 dados))
-			OLaboratorio();
+		// O ciclo de 12 quadros de meditate e os sete de KO pertencem ao modelo antigo.
+		// Manter as provas sobre as folhas originais e conferir as novas no mesmo processo.
+		Geracoes480.OriginaisDaBancada = true;
+		try
+		{
+			if (Montagem("o catalogo visual carrega e as tres pecas sao do guarda-roupa", _cat != null
+						 && _cat.Roupas.Contains(Capuz) && _cat.Roupas.Contains(Esvoacante) && _cat.Roupas.Contains(Traje),
+						 dados))
+				OLaboratorio();
 
-		await OMundo();
+			await OMundo();
+			if (_cat != null) await PaletaDaCauda475();
+			if (_cat != null) await Chapeus442();
+		}
+		finally { Geracoes480.OriginaisDaBancada = false; }
+		if (_cat != null) ConferirCapas480();
 		if (_cat != null) await Cauda440();
+		if (_cat != null) await PaletaDaCauda475(nova:true);
 		if (_cat != null) await Chapeus442();
 	}
 
@@ -991,12 +1005,13 @@ public partial class RoboDaCapa : Node
 					bool ok = _cat!.Roupas.Contains(Folha(nome)) || _cat.EhArmadura(Folha(nome));
 					// (2026-12-18, o pedido 444) O verde continua acima das roupas, mas cobre o penteado inteiro.
 					bool verCabelo = aparece && nome != "Clothes_Heros_Hat";
-					var fios = Camada(b, Cabelo);
+					string caminho = Cabelos480.Encaixar(Cabelo, !Geracoes480.OriginaisDaBancada, false);
+					var fios = Camada(b, caminho);
 					var frente = new List<CharacterVisual.CamadaDeFrente>();
 					bool ComCabelo()
 					{
 						b.PilhaDeFrente(frente);
-						return frente.Any(c => c.Quadro is AtlasTexture a && a.Atlas?.ResourcePath == "res://Assets/Sprites/Hair/Hair_Goku.png");
+						return frente.Any(c => c.Quadro is AtlasTexture a && a.Atlas?.ResourcePath == caminho.GetBaseName() + ".png");
 					}
 					ok &= ComCabelo() == verCabelo;
 					for (int i = 0; i < 4; i++)
@@ -1007,7 +1022,7 @@ public partial class RoboDaCapa : Node
 							&& p.ZIndex == fios.ZIndex && (p.GetIndex() > fios.GetIndex()) == acima;
 					}
 					b.Vestir(_cat!, Ficha("", "Goku"), "Saiyan", "Male");
-					if (!ok || !ComCabelo() || !ReferenceEquals(fios, Camada(b, Cabelo)) || fios is not { Visible: true }) erros.Add(nome);
+					if (!ok || !ComCabelo() || !ReferenceEquals(fios, Camada(b, caminho)) || fios is not { Visible: true }) erros.Add(nome);
 				}
 				Regua(id, erros.Count == 0, $"{grupo.Length} pecas nas quatro direcoes. Divergencias [{string.Join(", ", erros)}]");
 			}
@@ -1038,7 +1053,141 @@ public partial class RoboDaCapa : Node
 				vis._Process(0.4);
 			}
 			using var img = await FotoDoPalco(tela);
-			Regua("C30", img.SavePng("user://dcapa-442-roupas.png") == Error.Ok, "seis linhas nas quatro direcoes");
+			Regua("C30", img.SavePng(Geracoes480.OriginaisDaBancada ? "user://dcapa-442-roupas.png" : "user://dcapa-480-roupas.png") == Error.Ok,
+				"seis linhas nas quatro direcoes");
+		}
+		finally { tela.QueueFree(); }
+	}
+
+	// (2026-12-20, o pedido 475) Foto dos corpos e amostra isolada da propria camada com o material que ela recebeu.
+	private void ConferirCapas480()
+	{
+		var fora = new List<string>();
+		foreach (bool jovem in new[]{ false, true })
+		foreach (string capa in VisualCatalog.Capas)
+		{
+			var b = Boneco();
+			try
+			{
+				b.Vestir(_cat!, new Appearance { Cabelo="Goku", Jovem480=jovem, Roupa=[new PecaDeRoupa(capa)] }, "Saiyan", "Male");
+				b.MostrarRabo(true);
+				var corpo = b.CamadasDeTeste().First(c => c.Nome=="corpo").Sprite.SpriteFrames;
+				var manto = Camada(b, capa)!;
+				var roupa = manto.SpriteFrames;
+				bool certo = manto.GetIndex() > Camada(b,CharacterVisual.SpriteDoRabo)!.GetIndex()
+					&& roupa.HasMeta("g480") && corpo.HasMeta("g480") && b.Jovem480==jovem;
+				foreach (string pose in Geracoes480.Poses.Keys)
+				{
+					int n = corpo.GetFrameCount(pose);
+					if (!roupa.HasAnimation(pose) || n != roupa.GetFrameCount(pose)) { certo=false; break; }
+					for(int k=0;k<n;k++) certo &= roupa.GetFrameDuration(pose,k)==corpo.GetFrameDuration(pose,k);
+				}
+				if(!certo) fora.Add(capa + (jovem ? " jovem" : " adulto"));
+			}
+			finally { b.QueueFree(); }
+		}
+		Regua("C32", fora.Count == 0 && VisualCatalog.Capas.Count>0, $"{VisualCatalog.Capas.Count} capas nas duas idades, divergencias [{string.Join(", ", fora)}]");
+	}
+
+	private async Tarefa PaletaDaCauda475(bool nova = false)
+	{
+		(string Id, string Sombra, string Luz)[] casos =
+		[
+			("", "4b280e", "763f16"), ("ssj1", "b7b720", "dada26"), ("ssj2", "b7b720", "dada26"), ("ssj3", "b7b720", "dada26"),
+			("legendary", "678d1a", "7ba81f"), ("ssg", "bc0811", "e00a14"), ("blue", "2b7ba7", "3392c7"), ("blue_evolution", "072476", "082b8d"),
+			("rose", "b0487c", "d15694"), ("beast", "e7ebf5", "ffffff"), ("ui_perfected", "eaeffc", "ffffff"), ("ultra_ego", "762aa0", "8c32be")
+		];
+		if (nova)
+		{
+			for(int i=1; i<=3; i++) casos[i]=(casos[i].Id,"ff9342","ffde24");
+			casos = [..casos, ("ssj4","330000","990000"), ("grade2","ff9342","ffde24"), ("grade3","ff9342","ffde24"), ("ssj1", "b7b720","dada26")];
+		}
+		const int lado = 200;
+		int altura = lado * ((casos.Length+3)/4);
+		var esperados = new (int Sombra, int Luz)[casos.Length];
+		var tela = new SubViewport { World2D = new World2D(), Size = new Vector2I(4 * lado, altura + 32), Disable3D = true };
+		AddChild(tela);
+		tela.CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Nearest;
+		tela.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+		try
+		{
+			var falhas = new List<string>();
+			for (int i = 0; i < casos.Length; i++)
+			{
+				string id = casos[i].Id;
+				var canto = new Vector2((i % 4) * lado, (i / 4) * lado);
+				tela.AddChild(new ColorRect { Position = canto, Size = new Vector2(lado, lado), Color = new Color((i + i / 4) % 2 == 0 ? "496a83" : "537890") });
+				var pai = new Node2D { Position = canto + new Vector2(lado / 2, lado / 2), Scale = new Vector2(5, 5) };
+				tela.AddChild(pai);
+				var v = new CharacterVisual();
+				pai.AddChild(v);
+				v.SetProcess(false);
+				v.Vestir(_cat!, new Appearance { Cabelo = "Goku", Jovem480 = nova && (i%2==1 || id=="ssj4"),
+					Roupa = [new PecaDeRoupa("res://Assets/Sprites/Clothes/Clothes_TankTopandPants.tres")] },
+					"Saiyan", "Male");
+				v.MostrarRabo(true);
+				var forma = id.Length == 0 ? null : Jandirus.Core.Forms.Catalogo.Def(id);
+				if (id.Length > 0 && forma == null) falhas.Add(id + " ausente");
+				v.CorpoDaForma(forma);
+				if(nova && i==casos.Length-1) v.MarcarFormaDominada(true);
+				v.VestirCabeloDaForma(forma);
+				if (i % 2 == 0)
+				{
+					v.MostrarRabo(false);
+					if (id=="ssj4")
+					{
+						if (Camada(v,CharacterVisual.SpriteDoRabo) is not { Visible:true }) falhas.Add(id + " sem cauda");
+					}
+					else if (Camada(v, CharacterVisual.SpriteDoRabo) != null) falhas.Add(id + " amputada");
+					v.MostrarRabo(true);
+				}
+				v.SetMotion(Facing.South, false);
+				v.SetPose(Protocol.Pose.Normal);
+				v._Process(0.4);
+				if (Camada(v, CharacterVisual.SpriteDoRabo) is not { Visible: true } rabo) { falhas.Add(id + " invisivel"); continue; }
+				var tex = rabo.SpriteFrames.GetFrameTexture("walk_south", 0);
+				esperados[i] = (25,10);
+				if (nova)
+				{
+					if (rabo.SpriteFrames != FolhasPresas.Original(CharacterVisual.SpriteDoRabo))
+						falhas.Add(id + " recurso diferente de Tail.tres");
+					using var cinza=tex.GetImage();
+					int escuros=0, claros=0;
+					for(int y=0;y<32;y++) for(int x=0;x<32;x++)
+					{
+						Color pix=cinza.GetPixel(x,y);
+						if(pix.A8==0) continue;
+						if(pix.R8==122) escuros++;
+						if(pix.R8==192) claros++;
+					}
+					if ((escuros,claros)!=esperados[i]) falhas.Add(id + " mudou os pixels do original");
+				}
+				// Mede os 35 pixels de Tail.png isoladamente. O recorte fica ligado no boneco vestido.
+				var amostra = (ShaderMaterial)rabo.Material.Duplicate();
+				Geracoes480.OcluirRaiz(amostra, null, null, Vector2.Zero);
+				tela.AddChild(new Sprite2D
+				{
+					Position = new Vector2(16 + i * 32, altura + 16), Texture = tex, Material = amostra
+				});
+			}
+			using var img = await FotoDoPalco(tela);
+			using var foto = img.GetRegion(new Rect2I(0, 0, lado * 4, altura));
+			bool salva = foto.SavePng(nova ? "user://dcapa-480-formas.png" : "user://dcapa-475-formas.png") == Error.Ok;
+			for (int i = 0; i < casos.Length; i++)
+			{
+				(string id, string sombra, string luz) = casos[i];
+				int sombras = 0, luzes = 0;
+				for (int y = altura; y < altura + 32; y++)
+				for (int x = i * 32; x < (i + 1) * 32; x++)
+				{
+					Color pixel = img.GetPixel(x, y);
+					bool Perto(Color c) => Math.Abs(pixel.R8 - c.R8) <= 1 && Math.Abs(pixel.G8 - c.G8) <= 1 && Math.Abs(pixel.B8 - c.B8) <= 1;
+					if (Perto(new Color(sombra))) sombras++;
+					if (Perto(new Color(luz))) luzes++;
+				}
+				if ((sombras,luzes)!=esperados[i]) falhas.Add($"{id} {sombras}/{luzes} pedido {esperados[i]}");
+			}
+			Regua(nova?"C33":"C31", salva && falhas.Count == 0, falhas.Count == 0 ? $"{casos.Length} paletas, seis regeneracoes" : string.Join(", ", falhas));
 		}
 		finally { tela.QueueFree(); }
 	}
@@ -1061,7 +1210,8 @@ public partial class RoboDaCapa : Node
 				b.MostrarRabo(true);
 				com &= Antes(roupa, justa) && Antes(justa, cauda) && Antes(cauda, manto);
 				b.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Ssj4);
-				sem &= Camada(b, cauda) is { Visible: false } && Antes(manto, roupa);
+				com &= Camada(b, cauda) is { Visible: true } && Antes(justa, cauda) && Antes(cauda, manto)
+					&& b.TintaDoRaboDeTeste is { } rubra && rubra.IsEqualApprox(new Vector3(0.6f, 0f, 0f));
 				b.CorpoDaForma(Jandirus.Core.Forms.CorpoDeForma.Nenhum);
 				com &= Camada(b, cauda) is { Visible: true } && Antes(justa, cauda) && Antes(cauda, manto);
 				b.Vestir(_cat!, Ficha(justa, manto, roupa), "Halfbreed", "Male");

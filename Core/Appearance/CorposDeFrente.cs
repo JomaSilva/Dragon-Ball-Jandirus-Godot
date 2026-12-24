@@ -15,15 +15,18 @@ namespace Jandirus.Core.Appearance;
 ///
 /// AQUI E NAO NO `visual.json` porque aquele arquivo e reescrito inteiro pelo extrator (`DmAppearanceScanner.Escrever`): uma lista
 /// escrita a mao la sumiria na proxima extracao (o mesmo motivo do `VisualCatalog.Capas`).
+///
+/// (2026-12-23, o pedido 481) SO FICAM AQUI OS CORPOS QUE CONSERVAM A ARTE ANTIGA. As 44 folhas que ganharam arte nova sairam: ela soca e
+/// atira de perfil, e toda peca do catalogo tem os mesmos quadros dela. O Dabura do pedido 421 entrou. O robo mede a folha que o jogo veste.
 /// </summary>
 public static class CorposDeFrente
 {
-    /// <summary>Socam E atiram de frente (105 folhas).</summary>
+    /// <summary>Socam E atiram de frente (62 folhas).</summary>
     private static readonly string[] NosDois =
     [
-        "res://Assets/Sprites/Character Icons/Aliens/Alien 10.tres",
+        "res://Assets/Sprites/Capangas421/Dabura.tres",
         "res://Assets/Sprites/Character Icons/Aliens/Alien 4.tres",
-        "res://Assets/Sprites/Character Icons/Aliens/Alien 6.tres",
+
         "res://Assets/Sprites/Character Icons/Aliens/Alien 8.tres",
         "res://Assets/Sprites/Character Icons/Aliens/Alien 9.tres",
         "res://Assets/Sprites/Character Icons/Aliens/Alien, Burter.tres",
@@ -32,24 +35,9 @@ public static class CorposDeFrente
         "res://Assets/Sprites/Character Icons/Aliens/BuffFrog.tres",
         "res://Assets/Sprites/Character Icons/Aliens/CavemanAlien.tres",
         "res://Assets/Sprites/Character Icons/Aliens/Hatchiyack.tres",
-        "res://Assets/Sprites/Character Icons/Aliens/Konatsu.tres",
-        "res://Assets/Sprites/Character Icons/Aliens/Race Ginyu.tres",
-        "res://Assets/Sprites/Character Icons/Aliens/Race Kui.tres",
         "res://Assets/Sprites/Character Icons/Aliens/Zora.tres",
-        "res://Assets/Sprites/Character Icons/Android 18 Base.tres",
-        "res://Assets/Sprites/Character Icons/BaseBlackFemale.tres",
-        "res://Assets/Sprites/Character Icons/BaseBlackMale.tres",
-        "res://Assets/Sprites/Character Icons/BaseTanFemale.tres",
-        "res://Assets/Sprites/Character Icons/BaseTanMale.tres",
-        "res://Assets/Sprites/Character Icons/BaseWhiteFemale.tres",
-        "res://Assets/Sprites/Character Icons/BaseWhiteMale.tres",
-        "res://Assets/Sprites/Character Icons/Beerus (God of Destruction).tres",
-        "res://Assets/Sprites/Character Icons/Bioandroids/Bio Android 1.tres",
-        "res://Assets/Sprites/Character Icons/Bioandroids/Bio Android 2.tres",
-        "res://Assets/Sprites/Character Icons/Bioandroids/Bio Android 3.tres",
-        "res://Assets/Sprites/Character Icons/Bioandroids/Bio Android 6.tres",
-        "res://Assets/Sprites/Character Icons/Black Male.tres",
-        "res://Assets/Sprites/Character Icons/Demons/Base_Skully.tres",
+
+
         "res://Assets/Sprites/Character Icons/Demons/Demon1.tres",
         "res://Assets/Sprites/Character Icons/Demons/Demon2.tres",
         "res://Assets/Sprites/Character Icons/Demons/Demon4.tres",
@@ -92,40 +80,16 @@ public static class CorposDeFrente
         "res://Assets/Sprites/Character Icons/Frost Demons/Frostdemon.tres",
         "res://Assets/Sprites/Character Icons/Frost Demons/Koola Final Form.tres",
         "res://Assets/Sprites/Character Icons/Frost Demons/Mecha Frieza.tres",
-        "res://Assets/Sprites/Character Icons/Immecka.tres",
         "res://Assets/Sprites/Character Icons/Jiren.tres",
-        "res://Assets/Sprites/Character Icons/Kanassan.tres",
-        "res://Assets/Sprites/Character Icons/Majins/Female Majin.tres",
-        "res://Assets/Sprites/Character Icons/Majins/Majin.tres",
-        "res://Assets/Sprites/Character Icons/Majins/Majin1.tres",
-        "res://Assets/Sprites/Character Icons/Majins/female majin base (small).tres",
-        "res://Assets/Sprites/Character Icons/Makyojin.tres",
         "res://Assets/Sprites/Character Icons/MetaF.tres",
         "res://Assets/Sprites/Character Icons/MetaM.tres",
         "res://Assets/Sprites/Character Icons/Metamori.tres",
-        "res://Assets/Sprites/Character Icons/Namekians/Albino Namek.tres",
-        "res://Assets/Sprites/Character Icons/Namekians/Namek Young.tres",
         "res://Assets/Sprites/Character Icons/Namekians/NamekOld - Guru Style.tres",
-        "res://Assets/Sprites/Character Icons/NewBlackFemale.tres",
-        "res://Assets/Sprites/Character Icons/NewBlackMale.tres",
-        "res://Assets/Sprites/Character Icons/NewPaleFemale.tres",
-        "res://Assets/Sprites/Character Icons/NewPaleMale.tres",
-        "res://Assets/Sprites/Character Icons/NewTanFemale.tres",
-        "res://Assets/Sprites/Character Icons/NewTanMale.tres",
-        "res://Assets/Sprites/Character Icons/Spirit Doll.tres",
-        "res://Assets/Sprites/Character Icons/Tan Male.tres",
-        "res://Assets/Sprites/Character Icons/Whis.tres",
-        "res://Assets/Sprites/Character Icons/White Male.tres",
-        "res://Assets/Sprites/Character Icons/Whitefemale.tres",
+
         "res://Assets/Sprites/Character Icons/Yukenojin.tres",
         "res://Assets/Sprites/Character Icons/spacepirate.tres",
-        "res://Assets/Sprites/Clothes/SSj4_Body.tres",
         "res://Assets/Sprites/DU/Mobs/Baby Boy.tres",
         "res://Assets/Sprites/DU/Mobs/Baby Girl.tres",
-        "res://Assets/Sprites/DU/Mobs/Black Male Muscular 3.tres",
-        "res://Assets/Sprites/DU/Mobs/Kid Buu.tres",
-        "res://Assets/Sprites/DU/Mobs/Tan Male Muscular 3.tres",
-        "res://Assets/Sprites/DU/Mobs/White Male Muscular 2.tres",
     ];
 
     /// <summary>So o SOCO e de frente; o tiro sai de lado (2).</summary>
@@ -145,9 +109,9 @@ public static class CorposDeFrente
         "res://Assets/Sprites/Character Icons/Frost Demons/Changling - Form 3.tres",
     ];
 
-    /// <summary>As folhas de corpo que SOCAM de frente (107).</summary>
+    /// <summary>As folhas de corpo que SOCAM de frente (64).</summary>
     public static readonly IReadOnlySet<string> NoSoco = new HashSet<string>([.. NosDois, .. SoNoSoco], StringComparer.Ordinal);
 
-    /// <summary>As folhas de corpo que ATIRAM de frente (110).</summary>
+    /// <summary>As folhas de corpo que ATIRAM de frente (67).</summary>
     public static readonly IReadOnlySet<string> NoTiro = new HashSet<string>([.. NosDois, .. SoNoTiro], StringComparer.Ordinal);
 }

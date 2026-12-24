@@ -469,11 +469,29 @@ public partial class Transformacao : Node2D
 	/// </summary>
 	private bool _poseTravada;
 
+	// (2026-12-20, o pedido 473) Tanto na estreia quanto na cena curta, contar ate a troca real, sem incluir o pos-efeito.
+	private const double SegundosDeEnrage = 2.0;
+	private double _viradaDeRaiva;
+	private bool _pediuEnrage;
+
+	internal static double ViradaDeRaiva(FormaDef? forma, Cinematica cena) =>
+		Catalogo.NasceDaRaiva(forma) ? cena.SegundosAteAVirada : 0;
+
+	private void AtualizarEnrage()
+	{
+		double falta = _viradaDeRaiva - _t;
+		bool pedir = _poseTravada && !_virou && falta > 0 && falta <= SegundosDeEnrage;
+		if (pedir == _pediuEnrage) return;
+		_pediuEnrage = pedir;
+		_alvo.GetNodeOrNull<CharacterVisual>("Visual")?.PedirEnrage(pedir);
+	}
+
 	/// <inheritdoc cref="_poseTravada"/>
 	private void DestravarAPose()
 	{
 		if (!_poseTravada) return;
 		_poseTravada = false;
+		if (_pediuEnrage && IsInstanceValid(_alvo)) AtualizarEnrage();
 		if (IsInstanceValid(_alvo)) _alvo.GetNodeOrNull<CharacterVisual>("Visual")?.TravarPose(false);
 	}
 
@@ -965,6 +983,8 @@ public partial class Transformacao : Node2D
 		{
 			visualDaPose.TravarPose(true);
 			_poseTravada = true;
+			_viradaDeRaiva = ViradaDeRaiva(_forma, _cena);
+			AtualizarEnrage();
 		}
 
 		// (2026-10-19) A CAMADA DA CENA ACENDE NA LARGADA -- a aura ameacadora vermelha do descontrole do Mutante
@@ -1771,6 +1791,8 @@ public partial class Transformacao : Node2D
 			DestravarAPose();
 		}
 		// --- dispara os beats que venceram ---
+		if (_poseTravada && _viradaDeRaiva > 0) AtualizarEnrage();
+
 		Pedaco("antes dos beats");
 		int beatsAntes = _proximo;
 		while (_proximo < _cena.Beats.Length && _cena.Beats[_proximo].Em <= _t)
@@ -3395,8 +3417,8 @@ public partial class Transformacao : Node2D
 				// OS DEGRAUS QUE A CENA VESTE NO CAMINHO (so a do SSJ3, hoje) e, por ultimo, a forma.
 				if (Array.Exists(_cena.Beats, b => b.Faz.HasFlag(Efeito.VesteDegrau)))
 					foreach (FormaDef degrau in Cinematicas.EscadaDaCena(_forma))
-						foreach (string folha in vis.FolhasDaForma(degrau)) FolhasPresas.Adiantar(folha);
-				foreach (string folha in vis.FolhasDaForma(_forma)) FolhasPresas.Adiantar(folha);
+						vis.AdiantarAForma(degrau);
+				vis.AdiantarAForma(_forma);
 			}
 		}
 

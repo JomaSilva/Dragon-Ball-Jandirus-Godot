@@ -23,6 +23,12 @@ public partial class EscolhaDeFormasDoFrost : VBoxContainer
 	/// <summary>Um corpo trocou, ou a aba aberta trocou -- quem desenha a previa redesenha.</summary>
 	public event Action? Mudou;
 
+	// (2026-12-20, o pedido 466) Clicar na mesma miniatura preserva as tintas da posicao.
+	internal event Action<int>? TrocouCorpo466;
+	internal event Action? EditarCores466;
+	private readonly Button _cores466;
+	private readonly ScrollContainer _rolagem466;
+
 	private readonly Label _aviso;
 	private readonly GridContainer _abas, _grade;
 
@@ -57,7 +63,11 @@ public partial class EscolhaDeFormasDoFrost : VBoxContainer
 		_grade = new GridContainer { Columns = 6 };
 		_grade.AddThemeConstantOverride("h_separation", 6);
 		_grade.AddThemeConstantOverride("v_separation", 6);
-		AddChild(CreationScreen.Rolagem(_grade, 260));
+		_rolagem466 = CreationScreen.Rolagem(_grade, 260);
+		AddChild(_rolagem466);
+		_cores466 = new Button { Name = "CoresFrost466", Text = "Cores do Frost Demon", CustomMinimumSize = new Vector2(0, 34), Visible = false };
+		_cores466.Pressed += () => EditarCores466?.Invoke();
+		AddChild(_cores466);
 	}
 
 	/// <summary>
@@ -66,6 +76,8 @@ public partial class EscolhaDeFormasDoFrost : VBoxContainer
 	/// <param name="emJogo">A porta do `Icer_Form_Settings` -- o aviso de cima fala de trocar, e nao de nascer.</param>
 	public void Abrir(string classe, List<string> corpos, bool emJogo)
 	{
+		_cores466.Visible = !emJogo;
+		_rolagem466.CustomMinimumSize = new Vector2(0, emJogo ? 260 : 220);
 		_corpos = corpos;
 		_degraus = FormasDeFrost.DegrausDe(classe);
 		SlotAberto = 0;
@@ -107,7 +119,11 @@ public partial class EscolhaDeFormasDoFrost : VBoxContainer
 				b.Pressed += () =>
 				{
 					if (SlotAberto >= _corpos.Count) return;
-					_corpos[SlotAberto] = alvo;
+					if (_corpos[SlotAberto] != alvo)
+					{
+						_corpos[SlotAberto] = alvo;
+						TrocouCorpo466?.Invoke(SlotAberto);
+					}
 					CreationScreen.MarcarSelecionado(_grade, b);
 					Mudou?.Invoke();
 				};
@@ -120,7 +136,7 @@ public partial class EscolhaDeFormasDoFrost : VBoxContainer
 	}
 
 	/// <summary>O rotulo curto da aba: as cascas com a porcentagem (os chips "SUPRESSAO 1..4" do DM), o resto pelo nome do degrau.</summary>
-	private static string NomeDaAba(int degrau) => degrau <= FormasDeFrost.UltimaSupressao
+	internal static string NomeDaAba(int degrau) => degrau <= FormasDeFrost.UltimaSupressao
 		? $"{degrau}ª Forma · {FormasDeFrost.Multiplicador(degrau) * 100:0}%"
 		: FormasDeFrost.Nome(degrau);
 
@@ -162,7 +178,9 @@ public partial class EscolhaDeFormasDoFrost : VBoxContainer
 	public string AvisoDeTeste => _aviso.Text;
 
 	/// <summary>Abre a aba deste slot como o clique nela abriria. Pra bancada (o robo fotografa a escolha de cada degrau).</summary>
-	public void AbrirAbaDeTeste(int slot)
+	public void AbrirAbaDeTeste(int slot) => AbrirAba466(slot);
+
+	internal void AbrirAba466(int slot)
 	{
 		if (slot < 0 || slot >= _abas.GetChildCount() || _abas.GetChild(slot) is not Button b) return;
 		b.ButtonPressed = true;

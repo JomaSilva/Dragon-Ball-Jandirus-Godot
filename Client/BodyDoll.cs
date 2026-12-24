@@ -162,31 +162,55 @@ internal sealed class LeitorDeSilhueta(bool ferimentos = false)
     }
 }
 
-// O PNG tem 4 corpos por linha, 8 regioes por corpo, depois as duas molduras e a cauda comum.
+// (Ensaio 480) Cada base tem oito membros e uma cauda recortada atras deles. As duas molduras fecham o atlas.
 // O indice e da folha base. Roupa, cabelo e forma temporaria nao mudam a anatomia.
 internal readonly record struct Silhueta(int Numero, bool Rabo)
 {
     internal const string Arte = "res://Assets/Sprites/Misc/HUD/Silhuetas437.png";
     internal static readonly Vector2 Tamanho = new(96, 96);
     private static readonly Rect2 Quadro = new(Vector2.Zero, Tamanho);
-    private const int Fundo = 121 * 8;
+    private static int Fundo => Indices.Count * 9;
     private const string Padrao = "res://Assets/Sprites/Character Icons/NewPaleMale.tres";
     private static readonly Dictionary<string, int> Indices = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, int>>(
         Godot.FileAccess.GetFileAsString("res://Assets/Data/silhuetas437.json"))!;
     private static readonly Texture2D Folha = GD.Load<Texture2D>(Arte);
+
+    // (2026-12-20, o pedido 468) A tinta dos membros e o clique continuam na grade de 32. Os tracos usam os 96 pixels do painel.
+    // Vinte e duas colunas na ordem de silhuetas437.json. A segunda metade inclui os contornos da cauda.
+    private static readonly Texture2D Detalhes = GD.Load<Texture2D>("res://Assets/Sprites/Misc/HUD/Detalhes468.png");
+    private Rect2 Tracos()
+    {
+        int baseDoCorpo = Numero - 1;
+        int indice = baseDoCorpo + (Rabo ? Indices.Count : 0);
+        return new Rect2(new Vector2(indice % 22, indice / 22) * Tamanho, Tamanho);
+    }
     private static Image? _pixels;
 
     internal bool Conhecida => Numero != 0;
 
+    // (2026-12-22, o pedido 481) O vilao de folha propria usa a silhueta de quem tem o mesmo corpo: a forma do Frost, a mulher, o corpo jovem.
+    private const string Icones = "res://Assets/Sprites/Character Icons/";
+    private static string Parecido(string caminho) => caminho.GetFile().GetBaseName() switch
+    {
+        "Freeza forma 1" => Icones + "Frost Demons/Changling - Form 1.tres",
+        "Freeza forma 2" => Icones + "Frost Demons/Changling - Form 2.tres",
+        "Freeza forma 3" => Icones + "Frost Demons/Changling - Form 3.tres",
+        "Freeza forma final" => Icones + "Frost Demons/Changeling Form 4.tres",
+        "Mecha Freeza" => Icones + "Frost Demons/Mecha Frieza.tres",
+        "Android 18 Base" => Icones + "NewPaleFemale.tres",
+        "Alien, Guldo" or "Cell Jr" => "J41",
+        _ => caminho
+    };
+
     internal static Silhueta DaFolha(string caminho, bool rabo)
     {
         if (caminho.Length == 0) return default;
-        int i = Indices.GetValueOrDefault(caminho, Indices[Padrao]);
+        int i = Indices.GetValueOrDefault(Parecido(caminho), Indices[Padrao]);
         return new(i + 1, rabo);
     }
 
     private static Vector2I Origem(int quadro) => new(quadro % 32 * 32, quadro / 32 * 32);
-    private int Celula(int parte) => parte == 8 ? Fundo + 2 : (Numero - 1) * 8 + parte;
+    private int Celula(int parte) => (Numero - 1) * 9 + parte;
 
     internal void Desenhar(Control painel, Color[] cores, bool mira = false)
     {
@@ -197,6 +221,7 @@ internal readonly record struct Silhueta(int Numero, bool Rabo)
         if (!Conhecida) return;
         if (Rabo) Pintar(Celula(8), cores[8]);
         for (int i = 0; i < 8; i++) Pintar(Celula(i), cores[i]);
+        painel.DrawTextureRectRegion(Detalhes, Quadro, Tracos(), Colors.White);
     }
 
     internal int Parte(int x, int y)

@@ -130,8 +130,7 @@ public partial class GameServer
 		if (nome == nameof(Fighter.Idade))
 		{
 			int antes = alvo.Idade;
-			alvo.Idade = (int)alvo.Ficha.Idade;
-			AIdadeMudou(alvo, antes);
+			AIdadeMudou(alvo, antes, jovemAntes: DarAIdade(alvo, (int)alvo.Ficha.Idade));
 		}
 		Persistir(alvo);
 		Avisar(adm, $"[admin] {alvo.Name}: {dito}");

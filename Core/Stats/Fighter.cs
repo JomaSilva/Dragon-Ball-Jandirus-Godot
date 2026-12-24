@@ -663,6 +663,23 @@ public sealed partial class Fighter
 		return true;
 	}
 
+	/// <summary>(2026-12-24, o pedido 483) A defesa que o Ki Shield deixou no save ja saiu desta ficha? O save de antes chega falso.</summary>
+	public bool DefesaDoEscudoTirada;
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) O KI SHIELD ACESO IA PRO SAVE: quem saia do jogo com ele voltava com o bonus na defesa e sem o escudo, e cada
+	/// volta somava outro. Estes dois campos descansam em 1, e no jogo so o escudo e os buffs da sessao os escrevem. UMA VEZ, pela marca, e nao
+	/// em todo login: o `/set` do admin escreve neles de proposito. Devolve se tirou alguma coisa.
+	/// </summary>
+	public bool TirarADefesaDoEscudo()
+	{
+		if (DefesaDoEscudoTirada) return false;
+		DefesaDoEscudoTirada = true;
+		if (Tphysdef == 1 && Tkidef == 1) return false;
+		Tphysdef = Tkidef = 1;
+		return true;
+	}
+
 	// =====================================================================
 	// SOMAS DIRETAS (zeni cru, nao razao -- nunca vire "Nx" numa UI)
 	// =====================================================================

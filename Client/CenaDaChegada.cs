@@ -43,7 +43,8 @@ public partial class CenaDaChegada : CanvasLayer
 	internal string NomeDeTeste => _nome.Text;
 	internal string OndeDeTeste => _onde.Text;
 	internal string FraseDeTeste => _frase.Text;
-	internal bool RetratoDeTeste => _retrato != null && IsInstanceValid(_retrato) && _retrato.IsVisibleInTree();
+	internal bool RetratoDeTeste => _retrato != null && IsInstanceValid(_retrato) && _retrato.IsVisibleInTree() && _retrato.FolhaDoCorpo != null;
+	internal string[] CamadasDoRetratoDeTeste => RetratoDeTeste ? _retrato!.CamadasAcesasDeTeste() : [];
 	internal bool PrendeOMouseDeTeste => FindChildren("*", nameof(Control), true, false).OfType<Control>()
 		.Any(c => c.MouseFilter != Control.MouseFilterEnum.Ignore);
 
@@ -74,10 +75,10 @@ public partial class CenaDaChegada : CanvasLayer
 		linha.AddChild(moldura);
 		if (Catalogo != null)
 		{
-			_retrato = new CharacterVisual { Name = "Retrato", Position = new Vector2(100, 150), Scale = new Vector2(6, 6) };
-			moldura.AddChild(_retrato);
-			_retrato.Vestir(Catalogo, Chegada.Visual, Chegada.Raca, Chegada.Genero);
-			_porteDoYakon425 = _retrato.PorteDoYakon425;
+			CharacterVisual retrato = _retrato = new CharacterVisual { Name = "Retrato", Position = new Vector2(100, 150), Scale = new Vector2(6, 6) };
+			moldura.AddChild(retrato);
+			// (2026-12-23, o pedido 481) quem recebe a cena pode nunca ter visto as folhas deste chefe
+			retrato.VestirQuandoDer(Catalogo, Chegada.Visual, Chegada.Raca, Chegada.Genero, () => _porteDoYakon425 = retrato.PorteDoYakon425);
 		}
 
 		var textos = Ignorar(new VBoxContainer { CustomMinimumSize = new Vector2(540, 0), Alignment = BoxContainer.AlignmentMode.Center });

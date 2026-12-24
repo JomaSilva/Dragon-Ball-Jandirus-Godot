@@ -306,8 +306,8 @@ public partial class RoboDasAbas
 			fotoDoCeu = await Foto();
 			if (ceu != null && GodotObject.IsInstanceValid(ceu)) break;
 		}
-		ChapaDoCartaoNaPaleta("a chapa do cartao Céu e a clara do tema (Tema.PainelClaro)", fotoDoCeu,
-							  ceu != null && GodotObject.IsInstanceValid(ceu) ? ceu : null, Tema.PainelClaro);
+		ChapaDoCartaoNaPaleta("a chapa do cartao Céu e a clara do tema (azul do menu)", fotoDoCeu,
+							  ceu != null && GodotObject.IsInstanceValid(ceu) ? ceu : null, new Color("132135"));
 		if (Ancestral<ScrollContainer>(pg) is { } aoTopo) aoTopo.ScrollVertical = 0;
 
 		// O CEU ANDA, e a regua do determinismo compara DUAS FOTOS da arvore com uma remontagem FORCADA no meio. Ela
@@ -353,9 +353,20 @@ public partial class RoboDasAbas
 			_naoMedidos.Add($"World: quantas vezes a pagina se refaz sozinha (a lua cheia deste mundo esta a {faltaPraCheia:0} s -- sem contagem longa nao ha o que medir)");
 		else
 		{
+			// A ficha pode chegar menos de uma vez por segundo no host. Consultar o cache
+			// cinco vezes por segundo como no cliente ativo, sem forcar nenhuma remontagem.
+			async System.Threading.Tasks.Task Janela453()
+			{
+				ulong inicio = Time.GetTicksMsec();
+				while (Time.GetTicksMsec() - inicio < JanelaDeRemontagem * 1000)
+				{
+					await Segundos(.2);
+					menu.ConferirCache453();
+				}
+			}
 			int teto = (int)Math.Ceiling(JanelaDeRemontagem / Math.Max(decimoDeHora, 0.5)) + 1;
 			int antesDaJanela = menu.RemontagensDeTeste;
-			await Segundos(JanelaDeRemontagem);
+			await Janela453();
 			int sozinhas = menu.RemontagensDeTeste - antesDaJanela;
 			Checa($"parado na aba World por {JanelaDeRemontagem:0} s, a pagina se refaz no maximo {teto} vez(es) -- so quando o texto do ceu muda",
 				  sozinhas <= teto, $"{sozinhas} remontagem(ns); um decimo de hora daqui dura {decimoDeHora:0.0} s");
@@ -363,7 +374,7 @@ public partial class RoboDasAbas
 			{
 				MenuJogo.CheiaEmSegundosNaAssinaturaDeTeste = true;
 				antesDaJanela = menu.RemontagensDeTeste;
-				await Segundos(JanelaDeRemontagem);
+				await Janela453();
 				int comDefeito = menu.RemontagensDeTeste - antesDaJanela;
 				Injeta("(defeito injetado: a lua cheia em SEGUNDOS na assinatura) a pagina volta a se refazer a cada segundo, e a regua de cima REPROVA",
 					   comDefeito > teto, $"{comDefeito} remontagem(ns) em {JanelaDeRemontagem:0} s (teto {teto})");

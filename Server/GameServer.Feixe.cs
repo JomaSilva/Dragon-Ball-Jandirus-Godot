@@ -361,9 +361,9 @@ public sealed partial class GameServer
 		LadoDeKi oOutro = d.A.Quem.Id == golpeado.Id ? d.B : d.A;
 		oOutro.ApertosPendentes += EmbateDeKi.ApertosQueUmGolpeCusta;
 		Avisar(golpeado, agressor != null
-			? $"o golpe de {agressor.Name} abala sua firmeza na disputa!"
+			? $"o golpe de {agressor.NomeVisto} abala sua firmeza na disputa!"
 			: "o golpe abala sua firmeza na disputa!");
-		Avisar(oOutro.Quem, $"{golpeado.Name} vacila -- o encontro pende pro seu lado!");
+		Avisar(oOutro.Quem, $"{golpeado.NomeVisto} vacila -- o encontro pende pro seu lado!");
 	}
 
 	/// <summary>
@@ -374,7 +374,7 @@ public sealed partial class GameServer
 	private bool RecusarAgarrarQuemDisputa(ServerPlayer quemAgarra, ServerPlayer alvo)
 	{
 		if (!_emEmbateDeKi.ContainsKey(alvo.Id)) return false;
-		Avisar(quemAgarra, $"{alvo.Name} esta numa colisao de ki -- nao da pra agarrar quem esta preso nela.");
+		Avisar(quemAgarra, $"{alvo.NomeVisto} esta numa colisao de ki -- nao da pra agarrar quem esta preso nela.");
 		return true;
 	}
 }

@@ -403,7 +403,7 @@ public sealed partial class GameServer
 	{
 		int antes = pl.Idade;
 		pl.Idade++;
-		pl.Ficha.Idade = pl.Idade;
+		pl.Ficha.Idade = IdadeDoCorpo(pl);
 		pl.Ficha.ContarOsAnos(1);   // o mesmo ano do AgeCheck (`Aging.dm:125-139`), que ate 2026-10-25 tambem somava o potencial oculto
 		pl.Ficha.Statify();
 		pl.SigAtributos = "";
@@ -581,7 +581,7 @@ public sealed partial class GameServer
 
 		string dono = DonoDoCargo("guardian");
 		Avisar(pl, (carga != null
-						? $"a porta não se abre: {NomeVisivel(carga)} passou do limite, está preso na Sala do Tempo e está dentro de você. "
+						? $"a porta não se abre: {NomePra(pl, carga)} passou do limite, está preso na Sala do Tempo e está dentro de você. "
 						: "a porta não se abre: você passou do limite e está preso na Sala do Tempo. ")
 				   + (dono.Length > 0
 						? $"Só o Guardião da Terra ({dono}) -- ou um administrador -- solta."

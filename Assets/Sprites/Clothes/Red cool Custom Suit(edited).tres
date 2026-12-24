@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=101 format=3]
+[gd_resource type="SpriteFrames" load_steps=102 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Clothes/Red cool Custom Suit(edited).png" id="1_atlas"]
 
@@ -398,6 +398,10 @@ region = Rect2(224, 288, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(256, 288, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_99"]
+atlas = ExtResource("1_atlas")
+region = Rect2(288, 288, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -762,7 +766,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_89")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -805,5 +809,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"ko",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_99")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

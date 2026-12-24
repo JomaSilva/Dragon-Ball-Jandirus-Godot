@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=112 format=3]
+[gd_resource type="SpriteFrames" load_steps=113 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Character Icons/Frost Demons/Changeling Koola Form 4.png" id="1_atlas"]
 
@@ -442,6 +442,10 @@ region = Rect2(288, 288, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(320, 288, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_110"]
+atlas = ExtResource("1_atlas")
+region = Rect2(0, 320, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -867,5 +871,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"attack_west",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_110")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

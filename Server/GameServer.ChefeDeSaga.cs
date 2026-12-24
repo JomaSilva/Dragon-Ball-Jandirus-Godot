@@ -54,7 +54,11 @@ public partial class GameServer
 		// `S2C.PeerLook` ao lado da aparencia (`Items.EquipamentoNoCorpo`) --, e sem este byte o Raditz, o Nappa e o Vegeta chegavam de
 		// scouter no mundo e sem ele no retrato da cena (a r1 do ag/saiyajinpele, foto `dsaiyajin-5-nappa-chega`). O bit 1, o mesmo do byte
 		// de marcas do `PacoteDeAparencia`.
-		w.Put((byte)(Jandirus.Core.Items.EquipamentoNoCorpo.ScouterNoRosto((chefe.PoderesConcedidos & Protocol.Poder.Scouter) != 0) ? 2 : 0));
+		// (2026-12-23, o pedido 481) O bit 6 e a folha nova do Freeza de saga, tambem o mesmo de la.
+		// (o pedido 482) Os bits 2 e 3 sao o tamanho, o 4 o cabelo branco e o 5 o corpo jovem: o campeao do wipe volta como o jogador o deixou.
+		w.Put((byte)((Jandirus.Core.Items.EquipamentoNoCorpo.ScouterNoRosto((chefe.PoderesConcedidos & Protocol.Poder.Scouter) != 0) ? 2 : 0)
+			| (chefe.Visual.Freeza480 ? 64 : 0) | (JovemNaTela(chefe) ? 32 : 0) | (int)TamanhoNaTela(chefe) << Protocol.BitDoTamanhoNoLook
+			| (Jandirus.Core.Races.Envelhecimento.PassouDoAuge(chefe.Ficha.Race, chefe.IdadeDoRosto ?? chefe.Idade) ? 16 : 0)));
 
 		int para = 0;
 		foreach (ServerPlayer o in Jogadores)
@@ -161,6 +165,7 @@ public partial class GameServer
 		}
 		if (maisForte == null) return;
 		Fighter m = maisForte.Ficha;
+		AfirmarOTamanho(npc);   // (2026-12-23, o pedido 482) antes de fixar: o numero do chefe e o do molde, em qualquer tamanho
 		npc.Ficha.PericiasNoMaximo(PericiaDoChefe, jogadores);
 		// (2026-10-30, o pedido 176) O BILLS FICA 25% ACIMA TAMBEM NO STAT DE COMBATE, depois do teto suave, stat por stat sobre o maior de quem
 		// joga -- o `FixarAtributos` logo abaixo roda o `Statify`, que aplica o piso. So ele: nos viloes de saga o mesmo piso os deixaria mais

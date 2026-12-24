@@ -488,6 +488,8 @@ public static class ArteDeKiNoCliente
 	/// <summary>Esta arte tem estilo PROPRIO (e nao o neutro)? Pra bancada: toda entrada do enum tem que ter.</summary>
 	public static bool TemEstilo(ArteDeKi a) => Feixes.ContainsKey(a) || Bolas.ContainsKey(a);
 
+	internal static bool EFeixe(ArteDeKi a) => Feixes.ContainsKey(a);
+
 	// =====================================================================
 	// A CARGA NA MAO -- os nove desenhos da `BlastCharges.dmi`
 	// =====================================================================

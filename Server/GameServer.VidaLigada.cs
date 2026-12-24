@@ -131,7 +131,7 @@ public partial class GameServer
 		Persistir(deus);
 		AvisarComUrgencia(deus, FraseDaMorteDoDeus);
 		foreach (ServerPlayer o in ZoneList(deus.Zone.Hash))
-			if (o != deus) Avisar(o, $"{deus.Name} cai sem que ninguém o toque: a vida dele estava ligada à dos Kaioshins.");
+			if (o != deus) Avisar(o, $"{deus.NomeVisto} cai sem que ninguém o toque: a vida dele estava ligada à dos Kaioshins.");
 		GD.Print($"[vidaligada] {deus.Name}, o Deus da Destruicao, morreu com o ultimo Kaioshin");
 	}
 

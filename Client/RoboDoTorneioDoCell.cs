@@ -19,8 +19,8 @@ namespace Jandirus.Client;
 ///      e o jogador que vence -- o Super Perfeito desintegrado, a Terra inteira;
 ///   C. (2026-10-20) O CELL CACA OS ANDROIDES: o Cell Imperfeito, com o jogador mais perto, vai no 17 (prioridade maxima), derruba um
 ///      androide e o absorve -- o Semi-Perfeito; e na cena da transformacao ele fica parado, sem raio na mao e intocavel;
-///   A. OS ANDROIDES: o Scan e o Sense com um humano e tres androides (os dois tipos do jogador e o 17 NPC) -- so o humano aparece; e o
-///      contra-exemplo, o Scan de antes, com os tres;
+///   A. OS ANDROIDES: o visor do scouter e o Sense com um humano e tres androides (os dois tipos do jogador e o 17 NPC) -- so o humano aparece; e o
+///      contra-exemplo, o visor com os tres;
 ///   N. NAMEK: o Freeza de Namek caido quando o prazo vence -- sem Death Ball; e o contra-exemplo, o jogo de antes: a esfera sobre o corpo caido.
 ///   F. (2026-10-20) O FREEZA NA CENA DA PROPRIA TRANSFORMACAO: na troca de corpo e na forma final ele fica parado, sem raio na mao e intocavel.
 ///   D. (2026-10-20) O DOBRO DO JOGADOR MAIS FORTE: com 1,9 bilhao, doze segundos de Kamehameha na cara do Super Perfeito de 5 -- ele de pe; e o
@@ -74,7 +74,7 @@ public partial class RoboDoTorneioDoCell : Node
 	{
 		if (MenuJogo.Instancia is not { } menu) return;
 		if (!menu.Visible) menu.Abrir();
-		if (Botao(menu, aba) is { } b) b.EmitSignal(BaseButton.SignalName.Pressed);
+		if (menu.DestinoDeTeste453(aba) is { } b) b.EmitSignal(BaseButton.SignalName.Pressed);
 	}
 
 	private static Button? Botao(Node n, string texto)
@@ -160,7 +160,8 @@ public partial class RoboDoTorneioDoCell : Node
 		Fotografar("tc-3-cell-fora-da-arena-e-os-7-cell-jr");
 
 		// (2026-10-20) A CABECA DO CELL JR, de perto e de frente -- o dono: *"os cell jr tao com o topo da cabeça cortados"*. Um Cell Jr parado, dois
-		// tiles a leste de mim, olhando pro sul: o quadro que a minha tela desenha (a textura importada) comeca na linha 0, como o de costas.
+		// tiles a leste de mim, olhando pro sul: o quadro que a minha tela desenha (a textura importada) comeca na mesma linha do de costas.
+		// (2026-12-23, o pedido 481) Era "na linha 0". A folha nova dele comeca na 4 dos dois lados, e a pergunta do dono e a crista inteira.
 		int jrDeFrente = srv.PalcoTC_CellJrDeFrente(eu);
 		CharacterVisual? jrNaTela = null;
 		for (int i = 0; i < 30 && jrDeFrente != 0 && (jrNaTela = mundo.CorpoDeTeste(jrDeFrente)?.GetNodeOrNull<CharacterVisual>("Visual")) == null; i++)
@@ -169,10 +170,14 @@ public partial class RoboDoTorneioDoCell : Node
 		bool naTela = jrNaTela != null && IsInstanceValid(jrNaTela);
 		string pose = naTela ? jrNaTela!.AnimacaoDeTeste : "";
 		int topo = PrimeiraLinhaComDesenho(naTela ? jrNaTela!.QuadroDoCorpoDeTeste(primeiro: true) : null);
+		Image? costas = naTela ? jrNaTela!.FolhaDoCorpo?.GetFrameTexture("default_north", 0)?.GetImage() : null;
+		costas?.Convert(Image.Format.Rgba8);
+		int topoDasCostas = PrimeiraLinhaComDesenho(costas);
 		Fotografar("tc-3b-cell-jr-de-frente-cabeca-inteira");
 		Afirmar("**O CELL JR DE FRENTE TEM A CABECA INTEIRA** (*\"os cell jr tao com o topo da cabeça cortados\"*): o quadro que a minha tela desenha "
-				+ "comeca na linha 0, com as pontas da crista -- a arte do DM comecava na 3",
-				naTela && pose.EndsWith("south", StringComparison.Ordinal) && topo == 0, $"cell Jr {jrDeFrente}; pose {pose}; primeira linha com desenho {topo}");
+				+ "comeca na mesma linha do de costas, com as pontas da crista -- a arte do DM comecava tres linhas abaixo",
+				naTela && pose.EndsWith("south", StringComparison.Ordinal) && topo >= 0 && topo == topoDasCostas,
+				$"cell Jr {jrDeFrente}; pose {pose}; primeira linha com desenho {topo}, de costas {topoDasCostas}");
 		srv.PalcoTC_LimparOCellJrDeFrente();
 
 		srv.PalcoTC_NocautearOCell();
@@ -358,34 +363,43 @@ public partial class RoboDoTorneioDoCell : Node
 	}
 
 	// =====================================================================
-	// A. OS ANDROIDES FORA DO SCAN E DO SENSE
+	// A. OS ANDROIDES FORA DO VISOR E DO SENSE (2026-12-20, o pedido 476)
 	// =====================================================================
 	private IEnumerable OsAndroides(GameClient cli, GameServer srv, int eu)
 	{
-		GD.Print("[dtorneiocell] --- A: os androides fora do Scan e do Sense ---");
+		GD.Print("[dtorneiocell] --- A: os androides fora do visor do scouter e do Sense ---");
+		FecharOMenu();
 		bool montou = srv.PalcoAN_Montar(eu);
-		for (int i = 0; i < 40 && !(cli.SentidosSaoDoScouter && NaLista(cli, "Humano")); i++) yield return 0.2;
-		AbrirAba("Scan");
+		bool Equipado() => cli.Atributos.Tem(Jandirus.Net.Protocol.Poder.Scouter);
+		bool Leu(string nome) => cli.LeiturasScouter.Any(p => srv.PalcoAl_Nome(p.Corpo) == nome);
+		bool Marcou(string nome) => Hud.Visor476 is { } v && v.IsVisibleInTree() && v.Etiquetas.Any(e => srv.PalcoAl_Nome(e.Corpo) == nome);
+		string Leituras() => string.Join(", ", cli.LeiturasScouter.Select(p => $"{srv.PalcoAl_Nome(p.Corpo)}#{p.Corpo}"));
+		string[] androides = ["Numero 18", "Numero 19", "Androide 17"];
+		for (int i = 0; i < 40 && !Equipado(); i++) yield return 0.2;
+		if (!cli.VisorScouter) cli.AlternarScouter();
+		for (int i = 0; i < 40 && !Marcou("Humano"); i++) yield return 0.2;
 		yield return 1.0;
-		Afirmar("**O SCAN SEM OS ANDROIDES**: o Humano aparece; o androide de energia infinita, o de absorcao e o 17 NPC nao",
-				montou && cli.SentidosSaoDoScouter && NaLista(cli, "Humano") && !NaLista(cli, "Numero 18") && !NaLista(cli, "Numero 19")
-				&& !NaLista(cli, "Androide 17"), Lista(cli));
-		Fotografar("an-1-scan-sem-androides");
+		Afirmar("**O VISOR SEM OS ANDROIDES**. O Humano aparece. Ficam de fora os de energia infinita e de absorcao e o 17 NPC.",
+				montou && cli.VisorScouter && Leu("Humano") && Marcou("Humano") && androides.All(n => !Leu(n) && !Marcou(n)), Leituras());
+		Fotografar("an-1-visor-sem-androides");
 
 		srv.PalcoAN_Defeito(true);
-		for (int i = 0; i < 30 && !NaLista(cli, "Numero 18"); i++) yield return 0.2;
-		yield return 0.6;
-		bool apareceram = NaLista(cli, "Numero 18") && NaLista(cli, "Numero 19") && NaLista(cli, "Androide 17");
-		Fotografar("an-2-contra-exemplo-scan-de-antes-com-androides");
-		srv.PalcoAN_Defeito(false);
-		Afirmar("   CONTRA-EXEMPLO (o Scan de antes): os tres androides aparecem -- a regua de cima reprovaria", apareceram, Lista(cli));
+		bool TodosVisiveis() => androides.All(n => Leu(n) && Marcou(n));
+		try
+		{
+			for (int i = 0; i < 30 && !TodosVisiveis(); i++) yield return 0.2;
+			yield return 0.6;
+			Fotografar("an-2-contra-exemplo-visor-com-androides");
+			Afirmar("   CONTRA-EXEMPLO. Com o defeito os tres androides aparecem no visor.", TodosVisiveis(), Leituras());
+		}
+		finally { srv.PalcoAN_Defeito(false); }
 
 		srv.PalcoAN_Sense(eu);
-		for (int i = 0; i < 40 && !(!cli.SentidosSaoDoScouter && NaLista(cli, "Humano")); i++) yield return 0.2;
+		for (int i = 0; i < 40 && (cli.VisorScouter || !NaLista(cli, "Humano")); i++) yield return 0.2;
 		AbrirAba("Sense");
 		yield return 1.0;
 		Afirmar("**O SENSE SEM OS ANDROIDES**: o Humano e sentido; nenhum dos tres androides",
-				!cli.SentidosSaoDoScouter && NaLista(cli, "Humano") && !NaLista(cli, "Numero 18") && !NaLista(cli, "Numero 19")
+				!cli.VisorScouter && cli.LeiturasScouter.Count == 0 && NaLista(cli, "Humano") && !NaLista(cli, "Numero 18") && !NaLista(cli, "Numero 19")
 				&& !NaLista(cli, "Androide 17"), Lista(cli));
 		Fotografar("an-3-sense-sem-androides");
 		FecharOMenu();

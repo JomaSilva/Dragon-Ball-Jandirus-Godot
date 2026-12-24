@@ -47,8 +47,9 @@ public sealed partial class GameServer
 	/// </summary>
 	// (2026-10-16) O MORTO DE PE NOCAUTEADO SE REVISTA -- a alma do alem (e o jogador morto la). O dono: *"n ta dando pra revistar
 	// npcs mortos quando vc nocauteia eles, diz q n tem ninguem no alcance"*. Era o `!dead` cru; o cadaver continua de fora.
+	// (2026-12-24, o pedido 483) E O HOSPEDE DO NEO TUFFLE NAO: caido dentro dele, era sempre o mais perto, e o Tuffle abria a mochila de quem dirigia.
 	private bool PodeSerSaqueado(ServerPlayer o) =>
-		o.Combate != null
+		o.Combate != null && !HospedeEscondido(o)
 		&& (EhCarcaca(o) || (o.Ficha.KO && !MortoCaido(o) && !o.ECadaver && o.DonoDoCorpoLargado == 0));
 
 	/// <summary>

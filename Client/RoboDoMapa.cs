@@ -126,6 +126,34 @@ public partial class RoboDoMapa : Node
 		return foto.GetPixel(x, y);
 	}
 
+	// (2026-12-19, o pedido 457) Mede a arte na foto, independente do centro e do raio informados pelo proprio radar.
+	private void ConferirAparelho457(RadarNaTela radar, Image antes, Image depois)
+	{
+		Vector2 centro = new(85, 95);
+		int metal = 0, claras = 0, escuras = 0, mudou = 0;
+		Color verdeClaro = new("529800"), verdeEscuro = new("3a6402");
+		for (int y = 0; y < 170; y++)
+		for (int x = 0; x < 170; x++)
+		{
+			Vector2 local = new(x, y);
+			float d = local.DistanceSquaredTo(centro);
+			Vector2 tela = radar.GlobalPosition + local;
+			Color a = Pixel(antes, tela), b = Pixel(depois, tela);
+			if (d > 68 * 68 && d < 77 * 77 && a.R > 0.65f && a.G > 0.65f && a.B > 0.65f && Perto(a, b, 0.02f)) metal++;
+			if (d < 14 * 14 || d > 58 * 58) continue;
+			if (Perto(a, verdeClaro, 0.025f)) claras++;
+			if (Perto(a, verdeEscuro, 0.025f)) escuras++;
+			if (Math.Abs(a.B - b.B) > 0.25f) mudou++;
+		}
+		Afirmar("RAD457.1. aro de metal fixo e os dois tons da grade original", metal > 800 && claras > 2000 && escuras > 2000,
+				$"{metal} de metal, {claras} claros, {escuras} escuros");
+		Afirmar("RAD457.2. o feixe se move e as sete esferas ficam dentro do vidro", mudou > 50 && radar.Centro.DistanceTo(centro) < 1
+				&& radar.PontosDeTeste.Count == 7 && radar.PontosDeTeste.All(p => p.Onde.DistanceTo(centro) < 56), $"{mudou} px mudaram");
+		Afirmar("RAD457.3. o vidro e o aro aceitam clique, os cantos e as laterais do botao deixam clicar no mundo",
+				radar._HasPoint(centro) && radar._HasPoint(new Vector2(12, 95)) && !radar._HasPoint(new Vector2(60, 15))
+				&& !radar._HasPoint(new Vector2(110, 15)) && !radar._HasPoint(new Vector2(168, 168)));
+	}
+
 	private static double Mediana(List<double> v)
 	{
 		if (v.Count == 0) return 0;
@@ -316,6 +344,8 @@ public partial class RoboDoMapa : Node
 		int imagem = (lado + MapaDoLugar.BlocoPara(lado, lado) - 1) / MapaDoLugar.BlocoPara(lado, lado);
 		string nome = "Colosso-" + seed;
 		Nota($"    seed {seed}: {MundoProcedural.DaSeed(seed, nome).Descricao()}");
+		// (2026-12-19, o pedido 457) O Colosso de 80x matava o cartografo antes do radar. Um morto larga as esferas.
+		double maestriaAntes = srv.CravarMaestriaDeGravidadeDeTeste(cli.LocalId, 100);
 		bool pousou = false;
 		for (int i = 0; i < 100 && !pousou; i++)
 		{
@@ -358,6 +388,9 @@ public partial class RoboDoMapa : Node
 		// C. NO ESPACO NAO HA MAPA
 		// =====================================================================
 		Nota("--- C. o espaco ---");
+		// (2026-12-19, o pedido 457) Deixa as sete vermelhas neste planeta para testar as sete amarelas sozinhas na Terra.
+		// Uma vermelha podia nascer por sorte na Terra e aparecer como oitavo sinal. O servidor continua enviando as duas cores.
+		Afirmar("RAD457.5. as esferas negras ficaram no Colosso", srv.PalcoEN_SeteAoLado(cli.LocalId) == Esferas.Total);
 		srv.MoveToZone(cli.LocalId, srv.ZonaDoEspaco, new Vec2(123456f, -65432f));
 		yield return 2.5;
 		mapa = MapaDaAba();
@@ -372,6 +405,7 @@ public partial class RoboDoMapa : Node
 				!Todos(menu.PaginaDeTeste("World")!).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.StartsWith("Clique no mapa", StringComparison.Ordinal)));
 		yield return 0.3;
 		Fotografar("mapa-03-espaco");
+		srv.CravarMaestriaDeGravidadeDeTeste(cli.LocalId, maestriaAntes);
 
 		srv.MoveToZone(cli.LocalId, ZoneKey.Premade("Earth"), No(291, 97));
 		yield return 5.0;
@@ -463,6 +497,12 @@ public partial class RoboDoMapa : Node
 					!Perto(fundo, RadarNaTela.Amarelo, 0.2f) && fundo.G > fundo.R && fundo.G > fundo.B, fundo.ToHtml());
 		}
 
+		// (2026-12-19, o pedido 457) Duas leituras da tela, com um quarto de volta entre elas.
+		yield return RadarDeEsferas.SegundosPorVolta / 4.0;
+		Image? depoisDoFeixe = Fotografar("radar-01b-varredura");
+		Afirmar("RAD457.0. duas capturas do aparelho em funcionamento", foto != null && depoisDoFeixe != null);
+		if (foto != null && depoisDoFeixe != null) ConferirAparelho457(radar, foto, depoisDoFeixe);
+
 		// ---- o clique troca o alcance ----
 		int antes = radar.AlcanceDeTeste;
 		Vector2 centroNaTela = radar.GlobalPosition + radar.Centro + new Vector2(20, 24);
@@ -481,6 +521,14 @@ public partial class RoboDoMapa : Node
 				&& radar.PontosDeTeste.Count > 6 && !radar.PontosDeTeste[6].NaBorda, $"{radar.PontosDeTeste.Count(p => p.NaBorda)} na borda");
 		Fotografar("radar-03-alcance-50");
 		radar.TrocarOAlcance();
+
+		// (2026-12-19, o pedido 457) O botao fica fora do antigo circulo. Exercita o clique real pela janela.
+		Vector2 botao = radar.GlobalPosition + new Vector2(85, 5);
+		foreach (bool apertado in new[] { true, false })
+			GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = apertado, Position = botao, GlobalPosition = botao }, true);
+		yield return 0.3;
+		Afirmar("RAD457.4. o botao no topo tambem troca o alcance", radar.AlcanceDeTeste == 500, $"{radar.AlcanceDeTeste}");
+		if (radar.AlcanceDeTeste == 500) { radar.TrocarOAlcance(); radar.TrocarOAlcance(); }
 
 		// ---- a esfera na mao ----
 		srv.CarregarEsferaDeFoto(cli.LocalId, 7);
@@ -534,6 +582,7 @@ public partial class RoboDoMapa : Node
 		}
 		Fotografar("radar-05-perdeu-o-radar");
 		srv.LimparEsferasDeFoto();
+		srv.PalcoEN_Encerrar();
 	}
 
 	/// <summary>

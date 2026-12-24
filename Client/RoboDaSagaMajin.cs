@@ -682,7 +682,7 @@ public partial class RoboDaSagaMajin : Node
 
 	/// <summary>A folha que a reconstrucao TEM de tocar pra este corpo: a dele, se tiver a `regenerate`; senao a da `Majin1`.</summary>
 	private static string FolhaQueSeRefaz(string folhaDoCorpo) =>
-		FolhasPresas.Carregar(folhaDoCorpo) is { } f && f.HasAnimation(PedacosDoMajin.AnimDaReconstrucao) ? folhaDoCorpo : PedacosDoMajin.FolhaDosPedacos;
+		FolhasPresas.Original(folhaDoCorpo) is { } f && f.HasAnimation(PedacosDoMajin.AnimDaReconstrucao) ? folhaDoCorpo : PedacosDoMajin.FolhaDosPedacos;
 
 	// =====================================================================
 	// 11..13) ABSORVER TIRA DA PURA; O NPC FICA NO RELOG (dono, 2026-10-23); EXPELIR A DEVOLVE

@@ -58,7 +58,7 @@ public sealed partial class GameServer
 		add("", "O acordo exige 15 de convívio de ambos, dura até alguém encerrar e impede trocas por 6 h após o aceite.");
 		if (p.ConviteRival417 > agora && _players.TryGetValue(p.Proponente417, out var remetente) && PodemPactuar417(p, remetente, agora))
 		{
-			add("treino:aceitar:" + p.CodigoRival417, $"Aceitar o convite de {remetente.Name}");
+			add("treino:aceitar:" + p.CodigoRival417, $"Aceitar o convite de {remetente.NomeVisto}");
 			add("treino:recusar:" + p.CodigoRival417, "Recusar o convite");
 		}
 		bool perto = false;
@@ -67,10 +67,10 @@ public sealed partial class GameServer
 			if (p == outro || !AoAlcanceDaTeclaE(p, outro) || !Presente417(outro) || MesmoIp(p, outro)) continue;
 			perto = true;
 			if (PodemPactuar417(p, outro, agora))
-				add("treino:convidar:" + outro.Id, $"Convidar {outro.Name} para rival de treino");
+				add("treino:convidar:" + outro.Id, $"Convidar {outro.NomeVisto} para rival de treino");
 			else if (Livre417(outro, agora))
-				add("", $"{outro.Name} • convívio mútuo {Afinidade417(p, outro)}/15");
-			else add("", $"{outro.Name} já tem rival ou aguarda para trocar.");
+				add("", $"{outro.NomeVisto} • convívio mútuo {Afinidade417(p, outro)}/15");
+			else add("", $"{outro.NomeVisto} já tem rival ou aguarda para trocar.");
 		}
 		if (!perto) add("", "Aproxime-se de outro jogador para enviar o convite.");
 	}
@@ -99,7 +99,7 @@ public sealed partial class GameServer
 			alvo.Proponente417 = p.Id;
 			alvo.ConviteRival417 = agora + 60_000;
 			alvo.CodigoRival417 = Guid.NewGuid().ToString("N");
-			Avisar(alvo, $"{p.Name} quer ser seu rival. Abra Rivais e treino perto dele e responda em 60 s.");
+			Avisar(alvo, $"{p.NomeVisto} quer ser seu rival. Abra Rivais e treino perto dele e responda em 60 s.");
 			Avisar(p, "Convite enviado. Fiquem perto até o aceite.");
 			return;
 		}
@@ -112,8 +112,8 @@ public sealed partial class GameServer
 		MudarPar417(outro, p, chave, agora);
 		Persistir(p);
 		Persistir(outro);
-		Avisar(p, $"Acordo confirmado com {outro.Name}.");
-		Avisar(outro, $"Acordo confirmado com {p.Name}.");
+		Avisar(p, $"Acordo confirmado com {outro.NomeVisto}.");
+		Avisar(outro, $"Acordo confirmado com {p.NomeVisto}.");
 	}
 
 	// (2026-12-16, o pedido 417) Cada lado tem de ter atacado o outro nos ultimos 3 s. O PvP comum conserva sua propria janela.

@@ -543,7 +543,9 @@ public partial class GameServer
 		foreach (string pedaco in arg.Split('|'))
 			escolhidos.Add(int.TryParse(pedaco, out int i) && i >= 0 && i < FormasDeFrost.Catalogo.Length
 				? FormasDeFrost.Catalogo[i] : "");
-		pl.Visual.FormasDeFrost = FormasDeFrost.Sanear(pl.Ficha.Class, escolhidos);
+		var cara = VisualDoCorpo(pl);   // (2026-12-24, o pedido 483) a do corpo em uso: num Frost tomado, a troca ia pra cara do Neo Tuffle
+		cara.TrocarFormasFrost466(FormasDeFrost.Sanear(pl.Ficha.Class, escolhidos));
+		pl.LookDoMajin?.TrocarFormasFrost466([.. cara.FormasDeFrost]);
 
 		// DE VOLTA A FORMA INICIAL, como o `formchoose` do DM ("aplica e reverte pra forma inicial", `icer.dm:82`). Sem cena: trocar de
 		// corpo pelo menu nao e um gesto de luta, e o repouso nao tem cinematica.
@@ -558,6 +560,6 @@ public partial class GameServer
 		ReapresentarAparencia(pl);
 		Persistir(pl);
 		Avisar(pl, "os corpos das suas formas foram trocados.");
-		GD.Print($"[server] {pl.Name} trocou os corpos das formas: {string.Join(", ", pl.Visual.FormasDeFrost)}");
+		GD.Print($"[server] {pl.Name} trocou os corpos das formas: {string.Join(", ", cara.FormasDeFrost)}");
 	}
 }

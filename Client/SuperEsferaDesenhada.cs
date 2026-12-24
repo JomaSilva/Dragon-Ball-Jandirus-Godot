@@ -14,27 +14,9 @@ namespace Jandirus.Client;
 /// tela".
 /// ======================================================================================
 ///
-/// ============================ A ARTE E A DO ORIGINAL ============================
-/// `Icons/SuperDragonball.dmi` do DM (`obj/items/SuperDragonBall`, `ProceduralSpace.dm:1495-1497`): sete estados,
-/// "1".."7", de 64x64, um por numero de estrelas. Ja estava convertida no port (`SuperDragonball.png` + `.tres`,
-/// sete animacoes de um quadro) e nunca tinha sido usada.
-/// ================================================================================
-///
-/// ============================ O TAMANHO: O DISCO E O ALCANCE ============================
-/// No DM o icone tem 64 px (dois tiles) e a descricao diz "do tamanho de um PLANETOIDE". Aqui ele e desenhado com
-/// o raio do proprio alcance (<see cref="SuperEsferas.AlcanceDeReivindicar"/>, que e tambem o de invocar: 2 tiles),
-/// ou seja 128 px de diametro -- a arte ampliada 2x, exata. Duas razoes:
-///
-///   * e um PLANETOIDE: menor que o menor planeta (220 px de diametro) e grande o bastante pra se ver assim que
-///     entra no quadro. No zoom padrao (3) a tela mostra 427x240 px de mundo: o disco ocupa pouco mais da metade
-///     da ALTURA (o menor planeta, 92%) e um oitavo da area -- o corpo, o ceu em volta e o HUD continuam a vista
-///     (as fotos `desejos-07` e `desejos-08` da `--diagdesejos`);
-///   * o que se ve e o que vale: o corpo esta "ao lado" (pode reivindicar, pode chamar o dragao) exatamente
-///     quando esta encostado no disco. Um disco menor que o alcance deixaria o jogador adivinhando a distancia;
-///     um maior o poria dentro da bola sem saber se ja chegou.
-///
-/// O raio SAI da constante do Core, e nao de um numero daqui: se o alcance mudar, o desenho muda junto.
-/// ========================================================================================
+/// (2026-12-21, o pedido 479) A mesma arte das sete vermelhas de Namek, recortada nos 28 px visiveis.
+/// O disco tem o diametro da Terra. O limite desenhado e tambem o de iniciar e manter a disputa.
+/// A invocacao do dragao continua a exigir a proximidade do centro.
 ///
 /// ============================ LUZ PROPRIA: ELA NAO ESCURECE COM O ESPACO ============================
 /// O espaco nao tem ceu (`Ceu.SemCeu`: "crepusculo parado"), e o ambiente dele -- o `CanvasModulate` da
@@ -58,7 +40,7 @@ public partial class SuperEsferaDesenhada : Node2D
 	private const string Folha = "res://Assets/Sprites/SuperDragonball.tres";
 
 	/// <summary>
-	/// O raio do disco, em pixels de mundo: o alcance de reivindicar (e de invocar). Ver o cabecalho.
+	/// O raio do disco, em pixels de mundo: o alcance de reivindicar. Ver o cabecalho.
 	/// </summary>
 	public const float Raio = SuperEsferas.AlcanceDeReivindicar;
 
@@ -117,7 +99,7 @@ public partial class SuperEsferaDesenhada : Node2D
 			{
 				Name = "Disco",
 				Texture = quadro,
-				// PELO DIAMETRO, como o planeta: o quadro tem 64 px e o disco tem dois raios.
+				// PELO DIAMETRO, como o planeta: o quadro tem 28 px e o disco tem dois raios.
 				Scale = Vector2.One * (Raio * 2f / quadro.GetWidth()),
 				TextureFilter = TextureFilterEnum.Nearest,
 				UseParentMaterial = true,
@@ -169,7 +151,7 @@ public partial class SuperEsferaDesenhada : Node2D
 	/// <see cref="Numero"/>, que e o que se pediu. Zero sem arte.
 	/// </summary>
 	public int EstrelasDesenhadas =>
-		_disco?.Texture is AtlasTexture { Region: var r } && r.Size.X > 0 ? (int)(r.Position.X / r.Size.X) + 1 : 0;
+		_disco?.Texture is AtlasTexture { Region: var r } && r.Size.X > 0 ? (int)(r.Position.X / 32) + 1 : 0;
 
 	/// <summary>O diametro do disco como esta desenhado, em pixels de mundo.</summary>
 	public float DiametroDesenhado => _disco is { Texture: { } t } ? t.GetWidth() * _disco.Scale.X : Raio * 2f;

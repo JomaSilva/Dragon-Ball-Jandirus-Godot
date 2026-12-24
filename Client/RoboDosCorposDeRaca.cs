@@ -240,10 +240,10 @@ public partial class RoboDosCorposDeRaca : Node
 				 + $"(*\"deve usar o cabelo q era no DM\"*) -- corpo {(andr.Count > 0 ? Folha(andr[0]) : "?")}, roupa "
 				 + $"[{string.Join(", ", v17?.RoupasNoCorpoDeTeste() ?? [])}], cabelo {v17?.CabeloDeTeste} {v17?.TintaDoCabeloDeTeste}");
 		Conferir(v18 != null && Folha(andr[1]) == "Android 18 Base" && v18.RoupasNoCorpoDeTeste().Count == 0 && !v18.OlhosVisiveisDeTeste
-				 && v18.CabeloDeTeste.Contains("Hair_Long", StringComparison.Ordinal)
+				 && v18.CabeloDeTeste.Contains("Android18", StringComparison.Ordinal)
 				 && v18.TintaDoCabeloDeTeste is { Modo: 0 } t18 && t18.Tinta.DistanceTo(new Vector3(255, 222, 120) / 255f) < 0.01f,
 				 "6b. A ANDROIDE 18 (*\"a 18 vai ter o corpo base da 18\"*): a folha dela, sem roupa por cima e sem os olhos de gente (a folha "
-				 + $"traz os dela), com o cabelo `Long` loiro do DM -- corpo {(andr.Count > 1 ? Folha(andr[1]) : "?")}, "
+				 + $"traz os dela), com o corte `Android 18` no loiro do DM -- corpo {(andr.Count > 1 ? Folha(andr[1]) : "?")}, "
 				 + $"{v18?.RoupasNoCorpoDeTeste().Count} peca(s), olhos {v18?.OlhosVisiveisDeTeste}, cabelo {v18?.CabeloDeTeste} {v18?.TintaDoCabeloDeTeste}");
 		Fotografar("user://androides-1.png");
 		srv.PalcoCorpos_Tirar(andr);
@@ -468,8 +468,12 @@ public partial class RoboDosCorposDeRaca : Node
 			Conferir(false, "CR432.1. A grade precisa da armadura 3 e da bandana separadas, com miniaturas.");
 			return;
 		}
+		// (2026-12-23, o pedido 481) A ficha continua dizendo `Hair_Goku.tres`, e a cabeca nova veste a folha do corte na idade da previa: a camada
+		// do cabelo se acha pelo PNG dela. A folha nova da roupa conserva o caminho antigo.
+		string Fio() => $"res://Assets/Sprites/Generations/Cabelos/{(vis.Jovem480 ? "Jovem" : "Adulto")}/Goku.png";
 		int Posicao(string caminho) => vis.GetChildren().OfType<AnimatedSprite2D>()
-			.FirstOrDefault(s => s.IsVisibleInTree() && !s.IsQueuedForDeletion() && s.SpriteFrames?.ResourcePath == caminho)?.GetIndex() ?? -1;
+			.FirstOrDefault(s => s.IsVisibleInTree() && !s.IsQueuedForDeletion()
+				&& s.SpriteFrames?.ResourcePath == (caminho == cabelo ? Fio() : caminho))?.GetIndex() ?? -1;
 		bool Vestiu(params string[] itens) => vis.CabeloDeTeste == cabelo && Posicao(cabelo) >= 0
 			&& vis.RoupasNoCorpoDeTeste().SequenceEqual(itens) && itens.All(i => Posicao(i) >= 0);
 		var grade = tres.GetParent().GetChildren().OfType<Button>().ToList();
@@ -522,7 +526,7 @@ public partial class RoboDosCorposDeRaca : Node
 			return;
 		}
 		bool MesmoCabelo(bool aceso) => IsInstanceValid(fios) && fios.GetParent() == vis && !fios.IsQueuedForDeletion()
-			&& fios.SpriteFrames?.ResourcePath == cabelo && vis.CabeloDeTeste == cabelo && vis.TemCabeloDeTeste
+			&& fios.SpriteFrames?.ResourcePath == Fio() && vis.CabeloDeTeste == cabelo && vis.TemCabeloDeTeste
 			&& vis.TemCabeloVisivelDeTeste == aceso && fios.IsVisibleInTree() == aceso;
 		bool DeChapeu() => chapeu.ButtonPressed && Vestiu(a3, chapeu442) && MesmoCabelo(true)
 			&& Posicao(a3) < Posicao(cabelo) && Posicao(cabelo) < Posicao(chapeu442);

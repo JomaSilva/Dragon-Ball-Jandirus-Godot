@@ -482,9 +482,10 @@ public sealed partial class GameServer
 	/// <summary>O pacote `C2S.Bloco`: erguer ou desmanchar UMA celula.</summary>
 	private void ComandoDeBloco(ServerPlayer pl, byte acao, int cx, int cy, int numero, string senha)
 	{
-		if (acao == Protocol.BlocoDesmanchar) { DesmancharBloco(pl, cx, cy); return; }
+		bool assiste = RecusarOHospede(pl);   // (2026-12-24, o pedido 483) quem esta possuido nao ergue nem desmancha; a resposta la de baixo continua indo
+		if (acao == Protocol.BlocoDesmanchar) { if (!assiste) DesmancharBloco(pl, cx, cy); return; }
 
-		bool subiu = ErguerBloco(pl, numero, cx, cy, senha);
+		bool subiu = !assiste && ErguerBloco(pl, numero, cx, cy, senha);
 
 		// UMA RESPOSTA POR PEDIDO DE ERGUER, tenha a peca subido ou nao: o cliente conta as pecas que mandou e
 		// ainda nao foram respondidas, e as desconta do saldo que mostra. Ver `GameServer.CustoDeObra.cs`.

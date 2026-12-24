@@ -133,6 +133,15 @@ public partial class GameServer
 			// lista de roupa/cabelo --, e o `Sanear` do catalogo reescreve a lista que recebe: dois
 			// corpos apontando pra mesma instancia foi um bug ja registrado no clone.
 			Visual = pl.Visual.Copiar(),
+
+			// (2026-12-23, o pedido 482) E O QUE COBRE ESSA APARENCIA: a hora de bebe, o corpo do hospede do Neo Tuffle, o rosto imitado, a cara da
+			// fusao e a roupa da vitima do Majin. Sem eles, quem mergulhava deixava no chao outra cara, de outra idade e de outro tamanho.
+			BebeRestanteS = pl.BebeRestanteS,
+			CorpoDaPosse = pl.CorpoDaPosse,
+			Disfarce = pl.Disfarce,
+			LookDeFusao = pl.LookDeFusao,
+			NomeDeFusao = pl.NomeDeFusao,
+			LookDoMajin = pl.LookDoMajin,
 		};
 
 		// ============================ ELE ENTRA NA ZONA E **NAO** NO `_players` ============================
@@ -182,6 +191,16 @@ public partial class GameServer
 
 		MoveToZone(pl.Id, destino, pos);
 		return true;
+	}
+
+	/// <summary>
+	/// (2026-12-24, o pedido 483) ONDE ESTA O CORPO DE VERDADE DESTE JOGADOR: o que ele largou (em transe, no leme, olhando a nave de fora)
+	/// enquanto existir no mundo; sem ele, onde o jogador esta. Nulo = ele esta numa mente, e o corpo la de fora ja nao existe.
+	/// </summary>
+	private (ZoneKey Zona, Vec2 Pos)? OndeEstaOCorpo(ServerPlayer pl)
+	{
+		if (pl.BonecoLargado is { } b && ZoneList(b.Zone.Hash).Contains(b)) return (b.Zone, b.Pos);
+		return NaMente(pl) ? null : (pl.Zone, pl.Pos);
 	}
 
 	/// <summary>

@@ -1629,9 +1629,9 @@
       "roupa": [],
       "_roupa": "(2026-10-24, dono: 'a 18 vai ter o corpo base da 18') A folha dela JA E A ROUPA (Android 18 Base: vestida e com os olhos desenhados) -- nenhuma peca por cima. Antes: npc_wear_simple(M18, /obj/items/clothes/ShortSleeveShirt) -- BossEvents.dm:508.",
       "corpo": "Android 18 Base",
-      "cabelo": "Long",
+      "cabelo": "Android 18",
       "corDoCabelo": [255, 222, 120],
-      "_corpo": "(2026-10-24) A folha propria (Core/Npc/Androides.cs: indice reservado, sem a camada de olhos de gente) e o npc_apply_hair(M18, \"Long\", BEV_A18_HAIR) do DM (BossEvents.dm:88-90, :506: 'loira via codigo') -- o dono: 'deve usar o cabelo q era no DM'.",
+      "_corpo": "(2026-10-24) A folha propria (Core/Npc/Androides.cs: indice reservado, sem a camada de olhos de gente) e o npc_apply_hair(M18, \"Long\", BEV_A18_HAIR) do DM (BossEvents.dm:88-90, :506: 'loira via codigo') -- o dono: 'deve usar o cabelo q era no DM'. (2026-12-23, o pedido 481) A folha foi redesenhada na base nova, com 193 quadros (`PaletaCorpo481`, V201), e o cabelo passou do Long pro corte 'Android 18', no mesmo loiro: o dono escolheu os dois com as fotos na mao ('coloque essa cabelo ... nessa 18').",
       "marcosBase": 6, "marcosPorDecada": 2.0,
       "_dadas": "(2026-10-30, o pedido 187) a Afterimage Technique DADA ao androide_18 -- o dono: \"faca todo vilao de saga e o bills terem after image desbloqueado\". Pelo molde, e nao pela vocacao, que so a compra as vezes (sorteio); o Bills a compra sempre (todasDaVocacao). A IA pisca com ela (GameServer.PiscadaDaIa); a familia K da --chefesteste cobra.",
       "dadas": ["/datum/skill/ki/Ki_Wave", "/datum/skill/ki/Afterimage"],
@@ -1731,7 +1731,7 @@
       "generos": ["Male"],
       "corpo": "Pui Pui",
       "cabelo": "Bald",
-      "_aparencia": "(2026-11-13, o pedido 232) O dono: 'o sprite do pui pui fica no [Aliens/Alien 6.png]' -- a folha num indice reservado (`Npc.CapangasDoBabidi`), sem os olhos de gente por cima (ela ja traz os dela). Sem `roupa`: a folha ja vem vestida, e chefe sem roupa cravada nasce so com o corpo. `cabelo` Bald: a raca Alien sortearia um penteado.",
+      "_aparencia": "(2026-11-13, o pedido 232) O dono: 'o sprite do pui pui fica no [Aliens/Alien 6.png]' -- a folha num indice reservado (`Npc.CapangasDoBabidi`), sem os olhos de gente por cima (ela ja traz os dela). Sem `roupa`: a folha ja vem vestida, e chefe sem roupa cravada nasce so com o corpo. `cabelo` Bald: a raca Alien sortearia um penteado. (2026-12-23, o pedido 481) A folha foi redesenhada pra ele na base nova, com 193 quadros (`PaletaCorpo481`, V203).",
       "escadaAutomatica": false,
       "ascendePorDecisao": false,
       "marcosBase": 6,
@@ -1824,7 +1824,7 @@
       "racas": ["Hakaishin"],
       "generos": ["Male"],
       "roupa": ["Beerus Inspired Suit (DU)"],
-      "_roupa": "A folha dele (Character Icons/Beerus (God of Destruction)) vem SEM ROUPA: quem o veste e esta peca, pela camada de roupa de todo corpo. E a mesma que todo jogador recebe ao ganhar o titulo de Deus da Destruicao (GameServer.ReconciliarOTrajeDoDeus). Ela mora na lista 'armaduras' do visual.json: vestivel, e fora da grade de roupas da criacao.",
+      "_roupa": "A folha dele (Character Icons/Beerus (God of Destruction)) vem SEM ROUPA: quem o veste e esta peca, pela camada de roupa de todo corpo. E a mesma que todo jogador recebe ao ganhar o titulo de Deus da Destruicao (GameServer.ReconciliarOTrajeDoDeus). Ela mora na lista 'armaduras' do visual.json: vestivel, e fora da grade de roupas da criacao. (2026-12-23, o pedido 481) A folha dele foi redesenhada na base nova (`PaletaCorpo481`, V204), e a peca tambem, pela imagem que o dono mandou.",
       "marcosBase": 8, "marcosPorDecada": 2.2,
       "dadas": ["/datum/skill/ki/Ki_Wave"],
       "vocacao": ["/datum/skill/tree/Body", "/datum/skill/tree/Mind", "/datum/skill/tree/Spirit"],
@@ -1852,7 +1852,7 @@
       "ascendePorDecisao": false,
       "inteligencia": 100, "agressividade": 40, "coragem": 100, "furia": 20,
       "estagios": [ { "bp": 1000000000000 } ],
-      "_nota": "WHIS, o Anjo que acompanha o Bills (dono, 2026-10-11; NAO existe no DM). Existe enquanto o cargo 'angel' estiver VAGO. Fora de luta fica ao lado do Bills (e anda com ele); quando o Bills luta, assiste de longe, comentando comida (GameServer.GuiarOWhis). Ninguem o enfrenta por conta propria: fora da aula dele ele e intocavel. O 'bp' do degrau e so a FICHA DE NASCIMENTO (o orcamento de skills do sorteio, SorteioDeNpc.MarcosDe -- por isso ficou no trilhao); o poder de repouso e o que o servidor crava, CEM TRILHOES (dono, 2026-10-23: BillsEWhis.PoderDoWhis) -- no treino o servidor crava o TRIPLO do poder de quem o chamou, a cada tique, e liga o Ultra Instinto dele a 100% sem queda e sem forma (Core/Npc/BillsEWhis.cs, GameServer.BillsTreino.cs). Sem 'roupa': a folha dele ja vem vestida, e chefe sem roupa cravada nao entra no sorteio racial."
+      "_nota": "WHIS, o Anjo que acompanha o Bills (dono, 2026-10-11; NAO existe no DM). Existe enquanto o cargo 'angel' estiver VAGO. Fora de luta fica ao lado do Bills (e anda com ele); quando o Bills luta, assiste de longe, comentando comida (GameServer.GuiarOWhis). Ninguem o enfrenta por conta propria: fora da aula dele ele e intocavel. O 'bp' do degrau e so a FICHA DE NASCIMENTO (o orcamento de skills do sorteio, SorteioDeNpc.MarcosDe -- por isso ficou no trilhao); o poder de repouso e o que o servidor crava, CEM TRILHOES (dono, 2026-10-23: BillsEWhis.PoderDoWhis) -- no treino o servidor crava o TRIPLO do poder de quem o chamou, a cada tique, e liga o Ultra Instinto dele a 100% sem queda e sem forma (Core/Npc/BillsEWhis.cs, GameServer.BillsTreino.cs). Sem 'roupa': a folha dele ja vem vestida, e chefe sem roupa cravada nao entra no sorteio racial. (2026-12-23, o pedido 481) Ela foi redesenhada na base nova, pela foto que o dono mandou (`PaletaCorpo481`, V205)."
     }
   ]
 }

@@ -52,7 +52,7 @@ public static class Sobrancelhas
 	public static Vector3? CorDaArte(string folhaDoCabelo)
 	{
 		Ler("um corpo");
-		return _cores!.TryGetValue(folhaDoCabelo, out Vector3 c) ? c : null;
+		return _cores!.TryGetValue(folhaDoCabelo, out Vector3 c) ? c : Cabelos480.CorDaArte(folhaDoCabelo);
 	}
 
 	/// <summary>

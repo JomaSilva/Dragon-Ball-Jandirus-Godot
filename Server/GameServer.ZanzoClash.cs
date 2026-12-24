@@ -421,8 +421,8 @@ public sealed partial class GameServer
 		string quanto(double m) => m > 1.001
 			? $" Voce e mais forte: cada acerto seu vale {m:0.##}."
 			: (razao > 1.001 ? " Ele e mais forte: cada acerto dele vale mais." : "");
-		Avisar(a, $"ZANZO CLASH contra {b.Name}! Aperte as letras que aparecerem.{quanto(e.MultA)}");
-		Avisar(b, $"ZANZO CLASH contra {a.Name}! Aperte as letras que aparecerem.{quanto(e.MultB)}");
+		Avisar(a, $"ZANZO CLASH contra {b.NomeVisto}! Aperte as letras que aparecerem.{quanto(e.MultA)}");
+		Avisar(b, $"ZANZO CLASH contra {a.NomeVisto}! Aperte as letras que aparecerem.{quanto(e.MultB)}");
 		GD.Print($"[server] ZANZO CLASH: {a.Name} x {b.Name} (vantagem x{razao:0.##} pra "
 				 + $"{(bpA >= bpB ? a.Name : b.Name)})");
 	}
@@ -852,6 +852,7 @@ public sealed partial class GameServer
 			_invisiveis.Remove(p.Id);
 			p.AtaqueAte = agora + Protocol.AttackPoseMs;
 			MandarVislumbre(p, true);
+			AnunciarGolpeDesenhado481(p);
 		}
 	}
 
@@ -1003,8 +1004,8 @@ public sealed partial class GameServer
 		MandarFicha(venc);
 		MandarFicha(perd);
 
-		Avisar(venc, $"voce foi mais rapido. {perd.Name} nao te viu.");
-		Avisar(perd, $"{venc.Name} sumiu... e apareceu atras de voce.");
+		Avisar(venc, $"voce foi mais rapido. {perd.NomeVisto} nao te viu.");
+		Avisar(perd, $"{venc.NomeVisto} sumiu... e apareceu atras de voce.");
 		GD.Print($"[server] ZANZO CLASH acabou: {venc.Name} {(venc == e.A ? e.PtsA : e.PtsB):0.#}"
 				 + $"x{(perd == e.A ? e.PtsA : e.PtsB):0.#} {perd.Name}");
 

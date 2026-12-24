@@ -94,7 +94,7 @@ public sealed partial class GameServer
 				List<(int X, int Y)> ruinas = cmd == "obra" ? Ruinas412(q) : [];
 				aceito = Negociar412(p, () => ComandoPraca412(p, q, cmd, arg, texto, cidade, agora, ruinas.Count != 0, t));
 				if (aceito && ruinas.Count > 0) Reerguer412(q.Zona, ruinas);
-				if (aceito && cmd == "mandato") Anunciar412($"{p.Name} assumiu a prefeitura de {q.Nome} por 24 horas.");
+				if (aceito && cmd == "mandato") Anunciar412($"{p.NomeVisto} assumiu a prefeitura de {q.Nome} por 24 horas.");
 				if (aceito && cmd is "obra" or "receber" or "premio") Premiar412(p, cidade ? "cidade" : "contratos");
 			}
 			if (aceito)

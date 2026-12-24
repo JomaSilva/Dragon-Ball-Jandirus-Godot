@@ -17,7 +17,7 @@ namespace Jandirus.Client;
 /// TELA, e nao o numero que mandou.
 ///
 /// O QUE ELE COBRA, por familia:
-///   1. o PADRAO e o de sempre (menu centrado 760 x 580, chat 540 x 280, paineis a 100%, nada desenhado a mais),
+///   1. o PADRAO e o de sempre (menu centrado 950 x 620, chat 540 x 280, paineis a 100%, nada desenhado a mais),
 ///      e ABRIR AS OPCOES nao mexe nele;
 ///   2. ARRASTAR o menu pela barra do titulo; ele nao sai da tela; o clique numa borda nao vaza pro mundo;
 ///   3. REDIMENSIONAR pequeno (as quatro bordas e o canto; todas as abas continuam dentro do painel, com rolagem)
@@ -382,6 +382,7 @@ public partial class RoboDeJanelas : Node
 
 	// ---------------------------------------------------------------------- 1. o padrao
 	private Rect2 _menuDeFabrica, _chatDeFabrica;
+	private float _larguraUtil453;
 	private string _dicaDoLugar = "";
 
 	private IEnumerable F1_OPadrao(MenuJogo menu, Chat chat, Hud hud, Vector2 tela)
@@ -398,9 +399,10 @@ public partial class RoboDeJanelas : Node
 		menu.IrPara("Stats");
 		yield return 0.5;
 
+		_larguraUtil453 = menu.RolagemDeTeste.Size.X;
 		_menuDeFabrica = new Rect2(((tela - Janelas.MenuDeFabrica) / 2f).Round(), Janelas.MenuDeFabrica);
 		_chatDeFabrica = new Rect2(12, tela.Y - 292, 540, 280);
-		Afirmar("PADRAO: o menu P abre centrado, 760 x 580 -- o retangulo de sempre", Igual(menu.RetanguloDeTeste, _menuDeFabrica),
+		Afirmar("PADRAO: o menu P abre centrado, 950 x 620 -- o retangulo de sempre", Igual(menu.RetanguloDeTeste, _menuDeFabrica),
 				$"{menu.RetanguloDeTeste} | esperado {_menuDeFabrica}");
 		Afirmar("PADRAO: o chat fica onde sempre ficou (a 12 px das bordas, 540 x 280)",
 				Chat.RetanguloNaTela is { } c0 && Igual(c0, _chatDeFabrica), $"{Chat.RetanguloNaTela} | esperado {_chatDeFabrica}");
@@ -460,8 +462,8 @@ public partial class RoboDeJanelas : Node
 		DesacertarOsDeslizadores(pausa);
 		pausa.Abrir();
 		yield return 0.3;
-		Afirmar("ABRIR AS OPCOES nao mexe em nada: o arranjo continua o de fabrica, e a secao Interface mostra 760 x 580, 540 x 280, 100% e 100%",
-				Janelas.Arranjo.EDeFabrica() && pausa.ValorDeInterfaceDeTeste("menu-l") == "760 px" && pausa.ValorDeInterfaceDeTeste("menu-a") == "580 px"
+		Afirmar("ABRIR AS OPCOES nao mexe em nada: o arranjo continua o de fabrica, e a secao Interface mostra 950 x 620, 540 x 280, 100% e 100%",
+				Janelas.Arranjo.EDeFabrica() && pausa.ValorDeInterfaceDeTeste("menu-l") == "950 px" && pausa.ValorDeInterfaceDeTeste("menu-a") == "620 px"
 				&& pausa.ValorDeInterfaceDeTeste("chat-l") == "540 px" && pausa.ValorDeInterfaceDeTeste("chat-a") == "280 px"
 				&& pausa.ValorDeInterfaceDeTeste("status") == "100%" && pausa.ValorDeInterfaceDeTeste("corpo") == "100%"
 				&& Igual(menu.RetanguloDeTeste, _menuDeFabrica) && hud.EscalaDoStatusDeTeste == 1f,
@@ -576,6 +578,11 @@ public partial class RoboDeJanelas : Node
 		Arrastar(canto, canto - new Vector2(3000, 3000));
 		yield return 0.3;
 		Rect2 pequeno = menu.RetanguloDeTeste;
+		var busca453 = menu.BuscaDeTeste;
+		float largura453 = busca453.GetThemeFont("font").GetStringSize(busca453.PlaceholderText, HorizontalAlignment.Left, -1,
+			busca453.GetThemeFontSize("font_size")).X + busca453.GetThemeStylebox("normal").GetMinimumSize().X;
+		Afirmar("453 no menu minimo a dica da busca cabe inteira", busca453.PlaceholderText == "Buscar no menu" &&
+			largura453 <= busca453.Size.X, $"dica {largura453}, campo {busca453.Size.X}");
 		Afirmar("REDIMENSIONAR pelo canto: puxado pra alem do minimo, o menu para em 520 x 320 -- e o canto oposto nao sai do lugar",
 				Igual(pequeno.Size, Janelas.MenuMinimo) && Igual(pequeno.Position, Vector2.Zero), $"{pequeno}");
 		Afirmar("...com o menu mexido a pagina ganha rolagem horizontal (e ela que deixa o menu ficar mais estreito que a aba)",
@@ -685,7 +692,11 @@ public partial class RoboDeJanelas : Node
 			yield return 0.25;
 			Rect2 cartao = abriu ? _cartaoAberto!.GetGlobalRect() : default;
 			Afirmar("PEOPLE no menu GRANDE: o cartao aberto se estica com a pagina (os detalhes ocupam a largura nova), sem rolagem horizontal",
-					abriu && cartao.Size.X > Janelas.MenuDeFabrica.X && cartao.End.X <= menu.RolagemDeTeste.GetGlobalRect().End.X + 0.75f
+					// A pagina cresceu se so a area dos fatos superar a largura util inteira de fabrica.
+					// Manter o limite original e conferir tambem o alinhamento com a borda direita.
+					abriu && cartao.Size.X > Math.Max(760f, _larguraUtil453)
+					&& menu.RolagemDeTeste.GetGlobalRect().End.X - cartao.End.X <= 24f
+					&& cartao.End.X <= menu.RolagemDeTeste.GetGlobalRect().End.X + 0.75f
 					&& !menu.RolagemDeTeste.GetHScrollBar().Visible, $"abriu {abriu} | cartao {cartao} | pagina {menu.RolagemDeTeste.GetGlobalRect()}");
 			Fotografar("janelas-04-grande-people-cartao-aberto");
 		}
@@ -766,7 +777,8 @@ public partial class RoboDeJanelas : Node
 
 		// ---- O CONTEUDO ESTA VIVO ----
 		// (a) o clique de MOUSE na tela da janela troca de aba
-		Button? abaKi = Todos(menu).OfType<Button>().FirstOrDefault(b => b.Text == "Ki" && b.ToggleMode);
+		Button? abaKi = menu.DestinoDeTeste453("Ki");
+		yield return 0.25;
 		if (abaKi != null) Clicar(abaKi.GetGlobalRect().GetCenter(), tela: janela);
 		yield return 0.3;
 		Afirmar("VIVO: um clique de mouse na tela da janela troca de aba (a aba \"Ki\" abre la dentro)",
@@ -989,7 +1001,8 @@ public partial class RoboDeJanelas : Node
 				menu.JanelaDeTeste == null && !menu.Destacado && !a.MenuDestacado && menu.Visible && Igual(menu.RetanguloDeTeste, embutido)
 				&& MenuJogo.NaFrenteDoJogo && menu.BotaoDeDestacarDeTeste.Text == "Destacar" && (!IsInstanceValid(janela) || janela.IsQueuedForDeletion()),
 				$"{menu.RetanguloDeTeste} | destacado {menu.Destacado}");
-		Button? abaBody = Todos(menu).OfType<Button>().FirstOrDefault(b => b.Text == "Body" && b.ToggleMode);
+		Button? abaBody = menu.DestinoDeTeste453("Body");
+		yield return 0.25;
 		if (abaBody != null) Clicar(abaBody.GetGlobalRect().GetCenter());
 		yield return 0.3;
 		Afirmar("...e continua vivo la: um clique de mouse na tela do JOGO troca de aba", menu.AbaDeTeste == "Body" && menu.PaginaDeTeste("Body") is { } pgB && pgB.IsVisibleInTree(),
@@ -1573,7 +1586,7 @@ public partial class RoboDeJanelas : Node
 		menu.IrPara("Stats");
 		yield return 0.5;
 		Rect2 status = Hud.RetanguloDoStatus ?? default, corpo = Hud.RetanguloDoCorpo ?? default;
-		Afirmar("\"RESTAURAR A INTERFACE PADRAO\" devolve TUDO ao de fabrica: o menu ENCAIXADO e centrado 760 x 580, o chat 540 x 280, os paineis a 100%",
+		Afirmar("\"RESTAURAR A INTERFACE PADRAO\" devolve TUDO ao de fabrica: o menu ENCAIXADO e centrado 950 x 620, o chat 540 x 280, os paineis a 100%",
 				a.EDeFabrica() && Igual(menu.RetanguloDeTeste, _menuDeFabrica) && Chat.RetanguloNaTela is { } c && Igual(c, _chatDeFabrica)
 				&& hud.EscalaDoStatusDeTeste == 1f && hud.EscalaDoCorpoDeTeste == 1f && Igual(status.Position, new Vector2(14, 14)) && Igual(status.Size, hud.BaseDoStatusDeTeste)
 				&& Math.Abs(corpo.End.X - (tela.X - 14)) <= 0.75f && !hud.FonteAcompanhaDeTeste(true) && !menu.Destacado && menu.JanelaDeTeste == null

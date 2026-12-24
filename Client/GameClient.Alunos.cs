@@ -113,13 +113,12 @@ public partial class GameClient
 	/// <summary>
 	/// **QUANTO ESTA PESSOA TEM DO MEU PODER, PELO MEU SENTIDO DE KI** -- ou nulo se eu nao a estou sentindo agora.
 	///
-	/// E A LEITURA DA ABA SENSE, e nao uma segunda: a lista e a que o servidor ja me mandou (`GameServer.SentidosDe`),
-	/// com as condicoes dele -- so pra quem tem a skill, so de quem esta ao alcance dela, e sem numero nenhum (com o
-	/// scouter ligado a lista vira a da aba Scan, a razao nao vem, e esta funcao devolve nulo: a tela de alunos nao
-	/// e um medidor). Aqui so se ACHA a pessoa na lista -- ver <see cref="PoderRelativoNaLista"/>.
+	/// (2026-12-20, o pedido 476) O cartao usa apenas o Sense. Sem a skill, desconsidere ate a lista anterior.
 	/// </summary>
 	public float? PoderRelativoSentido(string assinatura, string nome) =>
-		PoderRelativoNaLista(Sentidos, SentidosSaoDoScouter, assinatura, nome, Conhecidos.Select(k => (k.Assinatura, k.Nome)));
+		Atributos.Tem(Protocol.Poder.Sense)
+			? PoderRelativoNaLista(Sentidos, assinatura, nome, Conhecidos.Select(k => (k.Assinatura, k.Nome)))
+			: null;
 
 	/// <summary>
 	/// A PROCURA do <see cref="PoderRelativoSentido"/>, sobre listas dadas -- pura, pra bancada poder cobra-la com
@@ -132,10 +131,10 @@ public partial class GameClient
 	/// UNICO Gohan que eu conheco tem a assinatura dele. Homonimo, nome que eu conheco de outra pessoa, duas
 	/// presencas que casam: nao da pra dizer que e ela, e a resposta e nenhuma (melhor nenhuma leitura que a de outro).
 	/// </summary>
-	internal static float? PoderRelativoNaLista(IReadOnlyList<Protocol.PresencaState> sentidos, bool doScouter, string assinatura, string nome,
+	internal static float? PoderRelativoNaLista(IReadOnlyList<Protocol.PresencaState> sentidos, string assinatura, string nome,
 												IEnumerable<(string Assinatura, string Nome)> conhecidos)
 	{
-		if (doScouter || assinatura.Length == 0) return null;
+		if (assinatura.Length == 0) return null;
 
 		// O NOME E DELA? So se, entre quem eu conheco, esse nome for de uma pessoa so -- e essa pessoa for ela.
 		bool oNomeEDela = false;

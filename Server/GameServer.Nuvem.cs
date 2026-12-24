@@ -131,7 +131,7 @@ public partial class GameServer
 			// Divergir aqui seria pior que a divergencia: um corpo KO empurrado pra cima da nuvem do
 			// Templo cairia na Terra, de onde ninguem o veria voltar -- e quem o empurrou nao teria
 			// como saber que foi isso que aconteceu.
-			if (pl.Ficha.KO) continue;
+			if (pl.Ficha.KO || HospedeEscondido(pl)) continue;   // (2026-12-24, o pedido 483) o hospede do Neo Tuffle nao tem pes: quem voa ou cai e o Tuffle
 
 			// A CARENCIA E COMPARTILHADA COM AS PASSAGENS, de proposito. Quem acabou de atravessar uma
 			// passagem pode chegar EM CIMA de nuvem (a volta do Ceu cai no z6, que e todo nuvem), e

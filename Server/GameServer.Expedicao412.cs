@@ -64,7 +64,7 @@ public sealed partial class GameServer
 				g.Prazo = agora + 600000;
 				EntrarNaAventura412(p, g);
 				if (_m412.Aventuras.Descobridores.TryAdd(tema, p.Name))
-					Anunciar412($"{p.Name} foi a primeira pessoa a explorar {nome}.");
+					Anunciar412($"{p.NomeVisto} foi a primeira pessoa a explorar {nome}.");
 				MenuGrupo412(p, g, "", "", t);
 				return;
 			}

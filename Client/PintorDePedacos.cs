@@ -236,6 +236,11 @@ public sealed class PintorDePedacos
 		if (longe.Count > 0)
 			GD.Print($"[pedacos] soltei {longe.Count}, ficam {_pintados.Count}");
 
+		// (2026-12-20, o pedido 459) Um salto pode deixar pedidos sem uma unica celula iniciada.
+		// Manter os parciais em guarda. Repor os ainda nao iniciados so se a camera ainda os pedir.
+		for (int i = _fila.Count - 1; i >= 0; i--)
+			if (!_pintados.ContainsKey(_fila[i])) _fila.RemoveAt(i);
+
 		foreach (var quer in pedidos[..n])
 			for (int cy = quer.Position.Y; cy < quer.End.Y; cy++)
 				for (int cx = quer.Position.X; cx < quer.End.X; cx++)

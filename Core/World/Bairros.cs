@@ -182,11 +182,15 @@ public static class Bairros
 	{
 		foreach (var bairro in De(zona))
 			foreach (var c in bairro.Casas)
-			{
-				string porta = bairro.Fachadas![c.Material].Porta.Atlas;
-				string pasta = porta == "Door4" ? "DU/Map" : "Turfs/Objects";
-				yield return new PortaDoMapa(c.Porta.X, c.Porta.Y, $"res://Assets/Sprites/{pasta}/{porta}.tres");
-			}
+				yield return Porta(bairro, c);
+	}
+
+	// (2026-12-20, o pedido 459) O cliente materializa uma porta de cada vez, na mesma soleira do servidor.
+	public static PortaDoMapa Porta(CidadeProcedural bairro, CidadeProcedural.Casa c)
+	{
+		string porta = bairro.Fachadas![c.Material].Porta.Atlas;
+		string pasta = porta == "Door4" ? "DU/Map" : "Turfs/Objects";
+		return new PortaDoMapa(c.Porta.X, c.Porta.Y, $"res://Assets/Sprites/{pasta}/{porta}.tres");
 	}
 
 	// (2026-12-15, o pedido 393) Piso opaco sob os moveis. A cor acompanha a fachada de cada planeta.

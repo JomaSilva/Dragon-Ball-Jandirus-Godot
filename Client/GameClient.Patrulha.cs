@@ -1,3 +1,5 @@
+using Jandirus.Core.World;
+using Jandirus.Net;
 using LiteNetLib.Utils;
 
 namespace Jandirus.Client;
@@ -9,6 +11,25 @@ namespace Jandirus.Client;
 /// </summary>
 public partial class GameClient
 {
+	// (2026-12-19, o pedido 452) O proprio mapa usa a mesma grade do servidor. Nao chega uma lista de mundos nem a ficha de outros pilotos.
+	public BuscaGalactica? BuscaAtual { get; private set; }
+	public event Action? BuscaMudou;
+
+	internal static BuscaGalactica? LerBusca452(NetDataReader leitor, ulong seed)
+	{
+		int nivel = leitor.GetByte();
+		if (nivel == 0 || nivel > Jandirus.Core.Npc.PatrulhaGalactica.NivelMaximo) return null;
+		var centro = leitor.GetVec();
+		return BuscaGalactica.CentroValido(centro) ? BuscaGalactica.Criar(seed, centro, nivel) : null;
+	}
+
+	internal void PorBusca452(BuscaGalactica? busca)
+	{
+		if (ReferenceEquals(BuscaAtual, busca)) return;
+		BuscaAtual = busca;
+		BuscaMudou?.Invoke();
+	}
+
 	/// <summary>O que o cliente sabe da missao: membro, a frase, e o endereco do planeta na carta (quando ele esta nela).</summary>
 	public readonly record struct MissaoDaPatrulhaVista(bool Membro, bool TemMissao, string Texto, bool NaCarta, int Sx, int Sy, int Orbita, ulong Semente);
 

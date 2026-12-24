@@ -311,7 +311,7 @@ public partial class GameServer
 			// ABAIXO DO REQUISITO, pelo segundo caminho: a mesma regra, e a frase tambem e uma.
 			if (e.OuviuQueNaoAlcancaNaLuta) return;
 			e.OuviuQueNaoAlcancaNaLuta = true;
-			Avisar(quem, $"você sente no golpe um ki que não é deste mundo -- o de {deus.Name} é divino. "
+			Avisar(quem, $"você sente no golpe um ki que não é deste mundo -- o de {deus.NomeVisto} é divino. "
 						 + "O seu corpo ainda não o alcança: falta poder de BASE pra ele despertar em você.");
 			return;
 		}
@@ -322,7 +322,7 @@ public partial class GameServer
 		if (!e.OuviuDaLuta)
 		{
 			e.OuviuDaLuta = true;
-			Avisar(quem, $"o ki de {deus.Name} é divino, e o seu corpo já o alcança: cada golpe trocado com ele "
+			Avisar(quem, $"o ki de {deus.NomeVisto} é divino, e o seu corpo já o alcança: cada golpe trocado com ele "
 						 + "acorda o seu. Lute de verdade -- bater em quem não revida não ensina nada.");
 		}
 		Expor(quem, cabe, FonteDaExposicao.Luta);
@@ -422,7 +422,7 @@ public partial class GameServer
 		foreach (ServerPlayer o in ZoneList(pl.Zone.Hash))
 		{
 			if ((o.Pos - pl.Pos).LengthSquared > RaioDaVista * RaioDaVista) continue;
-			if (o != pl) Avisar(o, $"{pl.Name} é tomado por uma luz que não é deste mundo: o KI DIVINO despertou nele!");
+			if (o != pl) Avisar(o, $"{pl.NomeVisto} é tomado por uma luz que não é deste mundo: o KI DIVINO despertou nele!");
 			if (o.Peer == null) continue;
 			o.Peer.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 			telas++;
@@ -713,7 +713,7 @@ public partial class GameServer
 		alvo.RitualDeusAte = NowMs() + DuracaoDoRitualMs;
 		EntrarNaForma(alvo, ssg);
 		HabilidadesMudaram(alvo);
-		string frase = $"{doadores} Saiyajins de coração justo dão a {alvo.Name} a própria energia -- e ela vira o poder de um DEUS: o SUPER SAIYAJIN GOD!";
+		string frase = $"{doadores} Saiyajins de coração justo dão a {alvo.NomeVisto} a própria energia -- e ela vira o poder de um DEUS: o SUPER SAIYAJIN GOD!";
 		Avisar(alvo, frase);
 		AvisarPertoG3(alvo, RaioDaVista, frase, excetoCentro: true);
 		Avisar(alvo, $"o poder é emprestado: por {DuracaoDoRitualMs / 60_000} minutos você tem o Super Saiyajin God (e o ki divino dele). Depois, "

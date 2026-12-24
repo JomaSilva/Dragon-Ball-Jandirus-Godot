@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=113 format=3]
+[gd_resource type="SpriteFrames" load_steps=114 format=3]
 
 [ext_resource type="Texture2D" path="res://Assets/Sprites/Clothes/Android17 Suit.png" id="1_atlas"]
 
@@ -446,6 +446,10 @@ region = Rect2(3488, 0, 32, 32)
 atlas = ExtResource("1_atlas")
 region = Rect2(3520, 0, 32, 32)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_111"]
+atlas = ExtResource("1_atlas")
+region = Rect2(0, 32, 32, 32)
+
 [resource]
 animations = [{
 "frames": [{
@@ -845,7 +849,7 @@ animations = [{
 "texture": SubResource("AtlasTexture_89")
 }],
 "loop": true,
-"name": &"enrage",
+"name": &"enrage_original",
 "speed": 10.0
 }, {
 "frames": [{
@@ -924,5 +928,13 @@ animations = [{
 }],
 "loop": true,
 "name": &"it",
+"speed": 10.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_111")
+}],
+"loop": true,
+"name": &"enrage",
 "speed": 10.0
 }]

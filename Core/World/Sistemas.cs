@@ -1022,3 +1022,199 @@ public static class Sistemas
 		return h;
 	}
 }
+
+
+/// <summary>
+/// (2026-12-19, o pedido 452) Uma so projecao da carta para a IA e o Nav. Consulta apenas estrelas da grade, sem
+/// construir mapas de superficie. As coordenadas sao galacticas, inclusive quando o crime e na superficie.
+/// </summary>
+public sealed class BuscaGalactica
+{
+	public int Nivel { get; }
+	public Vec2 Centro { get; }
+	public Vec2 Eixo { get; }
+	public SistemaSolar Sistema => SistemasNaBusca[0];
+	public IReadOnlyList<SistemaSolar> SistemasNaBusca { get; }
+	public int QuantosNoFoco { get; }
+	public bool FocoNoPlaneta => Nivel == 1;
+	public float RaioDaBusca { get; }
+	public float RaioEscuro { get; }
+	public float RaioDoFoco => RaioEscuro;
+
+	private BuscaGalactica(int nivel, Vec2 centro, Vec2 eixo, List<SistemaSolar> sistemas, int foco, int total)
+	{
+		Nivel = nivel;
+		Centro = centro;
+		Eixo = eixo;
+		QuantosNoFoco = foco;
+		SistemasNaBusca = sistemas.GetRange(0, total).AsReadOnly();
+		RaioDaBusca = Limite(sistemas, total);
+		RaioEscuro = nivel switch
+		{
+			1 => 900f,
+			2 when Sistema.Estrela.Pos.Equals(eixo) => (float)Sistema.RaioDoSistema,
+			_ => Limite(sistemas, foco)
+		};
+		ContornoClaro = Contorno(sistemas, total, RaioDaBusca);
+		if (foco > 1 || (foco == 1 && !Eixo.Equals(Sistema.Estrela.Pos)))
+			ContornoEscuro = Contorno(sistemas, foco, RaioEscuro);
+	}
+
+	// (2026-12-19, o pedido 452) A borda passa no espaco livre entre as orbitas sempre que ha folga.
+	private float Limite(List<SistemaSolar> ordem, int n)
+	{
+		float dentro = 0, fora = float.MaxValue;
+		for (int i = 0; i < ordem.Count; i++)
+		{
+			var s = ordem[i];
+			float d = Vec2.Distance(s.Estrela.Pos, Eixo);
+			if (i < n) dentro = Math.Max(dentro, d + (float)s.RaioDoSistema);
+			else fora = Math.Min(fora, d - (float)s.RaioDoSistema);
+		}
+		if (dentro < fora) return (dentro + fora) * 0.5f;
+		return (Vec2.Distance(ordem[n - 1].Estrela.Pos, Eixo) + Vec2.Distance(ordem[n].Estrela.Pos, Eixo)) * 0.5f;
+	}
+
+	public IReadOnlyList<Vec2>? ContornoClaro { get; }
+	public IReadOnlyList<Vec2>? ContornoEscuro { get; }
+
+	// (2026-12-19, o pedido 452) Se duas estrelas ficam quase a mesma distancia, uma circunferencia
+	// cortaria orbitas. Ajustar so o arco que cruza um sistema, entre a ultima orbita de dentro e a
+	// primeira de fora. O leque de cada vertice inclui os dois trechos adjacentes, inclusive entre amostras.
+	private IReadOnlyList<Vec2>? Contorno(List<SistemaSolar> ordem, int n, float raio)
+	{
+		var margem = new List<(Vec2 Pos, float Tamanho, bool Dentro)>();
+		for (int i = 0; i < ordem.Count; i++)
+		{
+			Vec2 p = ordem[i].Estrela.Pos - Eixo;
+			if (Math.Abs(p.Length - raio) > 2 * Sistemas.RaioSistemaTeto) continue;
+			margem.Add((p, (float)ordem[i].RaioDoSistema, i < n));
+		}
+		if (!margem.Any(v => Math.Abs(v.Pos.Length - raio) <= v.Tamanho)) return null;
+
+		const int passos = 256;
+		const float passo = MathF.Tau / passos;
+		float sen = MathF.Sin(passo), cos = MathF.Cos(passo), corda = MathF.Cos(passo * 0.5f);
+		Span<float> distancias = stackalloc float[passos];
+		Span<float> pisos = stackalloc float[passos];
+		Span<float> tetos = stackalloc float[passos];
+		for (int i = 0; i < passos; i++)
+		{
+			var (y, x) = MathF.SinCos(i * passo);
+			float min = 0, max = float.MaxValue;
+			foreach (var (p, tamanho, dentro) in margem)
+			{
+				float d = p.X * x + p.Y * y;
+				if (d <= 0) continue;
+				float lado = MathF.Abs(p.Y * x - p.X * y);
+				float normal = MathF.Max(0, lado * cos - d * sen);
+				if (normal > tamanho) continue;
+				float meio = normal > 0 ? d * cos + lado * sen : p.Length;
+				float meia = MathF.Sqrt(tamanho * tamanho - normal * normal);
+				if (dentro) min = MathF.Max(min, (meio + meia) / corda);
+				else max = MathF.Min(max, meio - meia);
+			}
+			if (min > max) min = max = (min + max) * 0.5f;
+			pisos[i] = min;
+			tetos[i] = max;
+			distancias[i] = Math.Clamp(raio, min, max);
+		}
+		// (2026-12-19, o pedido 452) Arredondar os recortes sem sair do corredor livre entre orbitas.
+		for (int volta = 0; volta < 10; volta++)
+		{
+			float anterior = distancias[^1], primeiro = distancias[0];
+			for (int i = 0; i < passos; i++)
+			{
+				float proximo = i + 1 == passos ? primeiro : distancias[i + 1];
+				float atual = distancias[i];
+				distancias[i] = Math.Clamp((anterior + 2 * atual + proximo) * .25f, pisos[i], tetos[i]);
+				anterior = atual;
+			}
+		}
+		var pontos = new Vec2[passos];
+		for (int i = 0; i < passos; i++)
+		{
+			var (y, x) = MathF.SinCos(i * passo);
+			pontos[i] = Eixo + new Vec2(x, y) * distancias[i];
+		}
+		return Array.AsReadOnly(pontos);
+	}
+
+	// (2026-12-19, o pedido 452) Um unico segmento por teste, o mesmo que o cliente desenha.
+	private bool Contem(Vec2 pos, float raio, IReadOnlyList<Vec2>? pontos)
+	{
+		Vec2 v = pos - Eixo;
+		if (pontos == null) return v.LengthSquared <= raio * raio;
+		float angulo = MathF.Atan2(v.Y, v.X);
+		if (angulo < 0) angulo += MathF.Tau;
+		int i = (int)(angulo * (pontos.Count / MathF.Tau)) % pontos.Count;
+		Vec2 a = pontos[i], aresta = pontos[(i + 1) % pontos.Count] - a;
+		return aresta.X * (pos.Y - a.Y) >= aresta.Y * (pos.X - a.X);
+	}
+
+	public int Faixa(Vec2 pos)
+	{
+		bool foco = FocoNoPlaneta ? (pos - Centro).LengthSquared <= RaioEscuro * RaioEscuro : Contem(pos, RaioEscuro, ContornoEscuro);
+		if (foco) return 2;
+		return Contem(pos, RaioDaBusca, ContornoClaro) ? 1 : 0;
+	}
+
+	// (2026-12-19, o pedido 452) Ancoras como a Terra podem ter a estrela do outro lado da divisa da celula.
+	// Em espaco aberto o eixo continua no avistamento. Nunca se desloca ate uma estrela distante.
+	private static Vec2 EixoDe(ulong seed, Vec2 centro)
+	{
+		var perto = new List<SistemaSolar>(9);
+		Sistemas.PorPerto(seed, centro, perto);
+		foreach (var s in perto)
+			if (Vec2.Distance(s.Estrela.Pos, centro) <= s.RaioDoSistema) return s.Estrela.Pos;
+		return centro;
+	}
+
+	private static List<SistemaSolar> Vizinhos(ulong seed, Vec2 eixo, int total)
+	{
+		var id = SistemaId.De(eixo);
+		var sistemas = new List<SistemaSolar>();
+		// (2026-12-19, o pedido 452) Busca em aneis. So termina quando nem a orbita mais externa do proximo anel
+		// conseguiria entrar na conta. O desempate por celula e identico no cliente e no servidor.
+		for (int r = 0; ; r++)
+		{
+			for (int y = -r; y <= r; y++)
+			for (int x = -r; x <= r; x++)
+			{
+				if (Math.Abs(x) != r && Math.Abs(y) != r) continue;
+				if (Sistemas.Do(seed, id.Sx + x, id.Sy + y) is { } s) sistemas.Add(s);
+			}
+			if (sistemas.Count <= total) continue;
+			sistemas.Sort((a, b) =>
+			{
+				int d = (a.Estrela.Pos - eixo).LengthSquared.CompareTo((b.Estrela.Pos - eixo).LengthSquared);
+				if (d != 0) return d;
+				int x = a.Id.Sx.CompareTo(b.Id.Sx);
+				return x != 0 ? x : a.Id.Sy.CompareTo(b.Id.Sy);
+			});
+			if (Vec2.Distance(sistemas[total].Estrela.Pos, eixo) + Sistemas.RaioSistemaTeto < r * Sistemas.CelulaPx) return sistemas;
+		}
+	}
+	// (2026-12-19, o pedido 452) Uma coordenada fora da grade nao pode iniciar a varredura em aneis.
+	public static bool CentroValido(Vec2 p) =>
+		Math.Abs(p.X) < (int.MaxValue - 1024) * Sistemas.CelulaPx && Math.Abs(p.Y) < (int.MaxValue - 1024) * Sistemas.CelulaPx;
+
+	public static BuscaGalactica Criar(ulong seed, Vec2 centro, int nivel)
+	{
+		if (!CentroValido(centro)) throw new ArgumentOutOfRangeException(nameof(centro));
+		if (nivel < 1 || nivel > Npc.PatrulhaGalactica.NivelMaximo) throw new ArgumentOutOfRangeException(nameof(nivel));
+		var eixo = EixoDe(seed, centro);
+		var (foco, total) = Alcance452(nivel);
+		return new BuscaGalactica(nivel, centro, eixo, Vizinhos(seed, eixo, total), foco, total);
+	}
+
+	// (2026-12-19, o pedido 452) Alcance por nivel em sistemas estelares. Incluem o proprio sistema.
+	private static (int, int) Alcance452(int nivel) => nivel switch
+	{
+		1 => (0, 4),
+		2 => (1, 7),
+		3 => (3, 13),
+		4 => (6, 21),
+		_ => (11, 33)
+	};
+}

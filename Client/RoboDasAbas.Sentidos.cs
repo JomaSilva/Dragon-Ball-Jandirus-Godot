@@ -4,7 +4,7 @@ using Jandirus.Net;
 namespace Jandirus.Client;
 
 /// <summary>
-/// A familia de provas das abas Sense/Scan da `--diagabas`. Ver o cabecalho de `RoboDasAbas.cs`.
+/// A familia de provas da aba Sense da `--diagabas`. Ver o cabecalho de `RoboDasAbas.cs`.
 ///
 /// O QUE ELA AFIRMA, nas duas metades: SEM `Poder.Sense` a aba NAO esta na barra (o contrato do `Abas()`);
 /// COM a skill -- dada pelo verb de admin `dar skill`, que e o `Give (Skill)` do original, porque a bancada
@@ -60,7 +60,7 @@ public partial class RoboDasAbas
 			await Quadros(3);   // a aba remonta pela assinatura na proxima ficha (5 Hz)
 			List<Protocol.PresencaState> lista = cli.Sentidos;
 			Checa("no modo Sense o fio NAO traz BP absoluto: todo `Bp` e NaN (o sigilo do GameServer.Sigilo)",
-				  !cli.SentidosSaoDoScouter && SemNumeroAbsoluto(lista), $"{lista.Count} presencas");
+				  cli.NivelDoSense > 0 && SemNumeroAbsoluto(lista), $"{lista.Count} presencas");
 			Injeta("uma presenca com Bp = 123 injetada na lista reprova a prova de sigilo",
 				   !SemNumeroAbsoluto([.. lista, new Protocol.PresencaState { Nome = "intruso", Bp = 123 }]));
 
@@ -74,7 +74,7 @@ public partial class RoboDasAbas
 			Checa($"a aba desenha um cartao por presenca ({lista.Count}) -- ou a frase do DM quando nao ha nenhuma",
 				  cartoes == lista.Count && (lista.Count > 0 || Rotulo(pg, "Você não sente nenhuma presença notável.") != null),
 				  $"{cartoes} cartoes, {lista.Count} presencas");
-			Checa("nenhuma linha 'Battle Power' na aba Sense (o numero so existe no Scan)", menu.ValorDesenhado("Sense", "Battle Power") == null);
+			Checa("nenhuma linha 'Battle Power' na aba Sense", menu.ValorDesenhado("Sense", "Battle Power") == null);
 			if (lista.Count > 0)
 			{
 				string? poder = menu.ValorDesenhado("Sense", "poder relativo");

@@ -488,8 +488,8 @@ public sealed partial class GameServer
 		long ms = (long)(Math.Max(prazoS, 1) * 1000);
 		LigarBuff(alvo, id, "Grilhao", new Dictionary<string, double> { ["Tspeed"] = -debuff }, duracaoMs: ms);
 
-		Avisar(pl, $"voce prende as pernas de {alvo.Name} por {prazoS:0}s (-{debuff:0.##} de velocidade).");
-		Avisar(alvo, $"{pl.Name} prende suas pernas numa aura de interferencia: voce fica mais lento por {prazoS:0}s.");
+		Avisar(pl, $"voce prende as pernas de {alvo.NomeVisto} por {prazoS:0}s (-{debuff:0.##} de velocidade).");
+		Avisar(alvo, $"{pl.NomeVisto} prende suas pernas numa aura de interferencia: voce fica mais lento por {prazoS:0}s.");
 		GD.Print($"[G11] {pl.Name} grilhou {alvo.Name} (-{debuff:0.##} Tspeed por {prazoS:0}s)");
 	}
 
@@ -586,13 +586,13 @@ public sealed partial class GameServer
 			Soltar(quem, MotivoDaSoltura.Escapou);
 			// `damage_mob(grabber,dmg)` (`Martial Skill Attacks.dm:316`): o golpe e o de quem se solta -- nao-letal, para no piso.
 			Espalhar(quem, dano, pl.Combate?.Letal == true);
-			AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} se solta do aperto de {quem.Name} com uma cambalhota!");
+			AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} se solta do aperto de {quem.NomeVisto} com uma cambalhota!");
 			GD.Print($"[G11] {pl.Name} escapou de {quem.Name} pelo Flip (chance {chance:0.##} x {pl.ContadorDaLuta:0})");
 			return;
 		}
 
 		pl.ContadorDaLuta += 5;
-		AvisarPertoG3(pl, RaioDaVista, $"{pl.Name} se debate contra o aperto de {quem.Name}!");
+		AvisarPertoG3(pl, RaioDaVista, $"{pl.NomeVisto} se debate contra o aperto de {quem.NomeVisto}!");
 	}
 
 	// =====================================================================
@@ -642,13 +642,14 @@ public sealed partial class GameServer
 		// A CARGA E A MESMA DA FINAL EXPLOSION (a classe, o dicionario e o pulso de 10 Hz): o que e desta
 		// e o passo de 5 (`chargecounter += 5`, `:259`), o limiar de 20, e cair ao soltar o agarrao.
 		long agora = NowMs();
+		string nome = pl.NomeVisto;   // (2026-12-24, o pedido 484) quem solta a carga por ter caido ja pode ter outro nome
 		_cargaG3[pl.Id] = new CargaG3
 		{
 			Verbo = "Self_Destruct", Nome = "autodestruicao",
 			Contador = 1, Passo = 5, Limiar = CargaLetalDaAutodestruicaoG11,
 			AvisoLetal = "a carga passou de vinte: detonar agora tem 75% de chance de te levar junto.",
 			PrecisaAgarrar = true,                // `if(sding && (!grabbee || KO))` -> "lost control" (`:238-246`, `:263-268`)
-			AoCair = CancelarAutodestruicaoG11,
+			AoCair = quem => CancelarAutodestruicaoG11(quem, nome),
 			Ancora = pl.Pos,                      // `move = 0` (`:237`) virou ancora, como a Final Explosion
 			ComecouMs = agora, ProximoMs = agora + CargaPassoMs,
 		};
@@ -659,11 +660,11 @@ public sealed partial class GameServer
 		GD.Print($"[G11] {pl.Name} comecou a carregar a autodestruicao");
 	}
 
-	private void CancelarAutodestruicaoG11(ServerPlayer pl)
+	private void CancelarAutodestruicaoG11(ServerPlayer pl, string? nome = null)
 	{
 		_cargaG3.Remove(pl.Id);
 		MandarEfeito(pl, "carga_final", 0);
-		AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.Name} perde o controle da situacao.");
+		AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{nome ?? pl.NomeVisto} perde o controle da situacao.");
 	}
 
 	private void DetonarG11(ServerPlayer pl, CargaG3 carga)
@@ -674,7 +675,7 @@ public sealed partial class GameServer
 		ServerPlayer? mz = QuemEuSeguro(pl);
 		if (mz == null)
 		{
-			AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.Name} perde o controle da situacao.");
+			AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.NomeVisto} perde o controle da situacao.");
 			return;
 		}
 
@@ -682,7 +683,7 @@ public sealed partial class GameServer
 		double baixo = Math.Max(mz.Ficha.expressedBP * mz.Ficha.Ekidef, 1e-9);
 		double power = f.expressedBP * f.Ekioff / baixo * (5 * carga.Contador);   // `:184-185`
 
-		AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.Name} esta explodindo!!");
+		AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.NomeVisto} esta explodindo!!");
 		MandarEfeito(pl, "explosao_final", 600);
 
 		int pegos = 0;
@@ -707,7 +708,7 @@ public sealed partial class GameServer
 			&& !f.dead && pl.Combate.Morrer())
 		{
 			morreu = true;
-			AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.Name} morre na propria autodestruicao!");
+			AvisarPertoG3(pl, 20 * ZoneCollision.TileSize, $"{pl.NomeVisto} morre na propria autodestruicao!");
 		}
 
 		// `usr.grabbee=null; grabMode=0` (`:216-218`) -- a unica porta de soltura do port
@@ -828,7 +829,7 @@ public sealed partial class GameServer
 			long ms = (long)(20 * f.Ekiskill / Math.Max(a.Ficha.Ephysoff, 1e-9) * 100);
 			_paralisadoAte[a.Id] = agora + ms;
 			MandarEfeito(a, "paralisia", ms);
-			Avisar(a, $"{pl.Name} congela o tempo em volta de voce: suas pernas param ({ms / 1000.0:0.#}s).");
+			Avisar(a, $"{pl.NomeVisto} congela o tempo em volta de voce: suas pernas param ({ms / 1000.0:0.#}s).");
 			pegos++;
 		}
 		if (pegos > 0) f.Ki *= 0.5;   // UMA vez (o `:16` cobrava dentro do `for`) -- ver o cabecalho
@@ -873,15 +874,15 @@ public sealed partial class GameServer
 			}
 			var achados = new List<ServerPlayer>();
 			foreach (ServerPlayer o in _players.Values)
-				if (o != pl && EhPessoa(o) && AchoAEnergia(pl, o)) achados.Add(o);
+				if (o != pl && EhPessoa(o) && o.NomeDaCarona.Length == 0 && AchoAEnergia(pl, o)) achados.Add(o);   // (o pedido 484) uma fusao, uma energia
 			if (achados.Count == 0)
 			{
 				Avisar(pl, "nao ha nenhuma energia que de pra seguir agora.");
 				return;
 			}
-			Avisar(pl, $"energias que voce consegue seguir: {string.Join(", ", achados.Select(o => o.Name))}.");
+			Avisar(pl, $"energias que voce consegue seguir: {string.Join(", ", achados.Select(o => o.NomeVisto))}.");
 			var janela = new EscolhaDeTecnica("Observe", "Observar", "Escolha de quem seguir a energia.", false,
-				[.. achados.Select(o => OpcaoDeTecnica.Simples(o.Name, "", "Observe:#" + o.Id, rotuloCru: true))]);
+				[.. achados.Select(o => OpcaoDeTecnica.Simples(o.NomeVisto, "", "Observe:#" + o.Id, rotuloCru: true))]);
 			MandarEscolhaDeTecnica(pl, janela);
 			return;
 		}
@@ -889,10 +890,11 @@ public sealed partial class GameServer
 		// (2026-12-07, o pedido 312) `#id` e o botao da janela, com os MESMOS crivos do nome (pessoa, mesmo ip, energia)
 		ServerPlayer? alvo = null;
 		foreach (ServerPlayer o in _players.Values)
-			if (EhPessoa(o) && (id is { } quem ? o.Id == quem : string.Equals(o.Name, arg, StringComparison.OrdinalIgnoreCase))) { alvo = o; break; }
+			if (EhPessoa(o) && (id is { } quem ? o.Id == quem : AtendePor(o, arg))) { alvo = o; break; }
 		// ...e pelo `#id` quem nao existe e quem nao se acha recebem a MESMA recusa (como na Telepathy): um cliente mexido nao varre ids
 		// pra contar quem esta escondido
-		if (id != null && (alvo == null || !AchoAEnergia(pl, alvo))) { Avisar(pl, "voce nao consegue achar a energia dessa pessoa!"); return; }
+		if (id != null && (alvo == null || alvo.NomeDaCarona.Length > 0 || !AchoAEnergia(pl, alvo)))
+		{ Avisar(pl, "voce nao consegue achar a energia dessa pessoa!"); return; }
 		if (alvo == null) { Avisar(pl, $"nao ha ninguem chamado '{arg}' no mundo agora."); return; }
 		if (RecusaPeloMesmoIp(pl, alvo)) return;   // (2026-11-01, o pedido 212) -- ver `GameServer.MesmoIp.cs`
 		if (!AchoAEnergia(pl, alvo)) { Avisar(pl, "voce nao consegue achar a energia dessa pessoa!"); return; }   // (2026-10-18) e o ki divino
@@ -902,7 +904,7 @@ public sealed partial class GameServer
 		Fighter f = alvo.Ficha;
 		string condicao = f.dead ? "MORTO" : f.KO ? "caido" : f.IsInFight ? "em combate" : f.med ? "meditando" : f.train ? "treinando" : "de pe";
 
-		Avisar(pl, $"-- voce projeta a mente ate {alvo.Name} --");
+		Avisar(pl, $"-- voce projeta a mente ate {alvo.NomeVisto} --");
 		// (2026-12-09, o pedido 358) *"tira o poente no espaco"*: no Espaco nao ha ceu -- o relogio de la e o `SemCeu`, o crepusculo parado
 		// que o `NomeDaHora` chama de "poente" -- e a linha diz so o lugar (e o voo). Nos planetas a hora continua; os interiores (tambem
 		// `SemCeu`) ficam como estavam: o dono so falou do espaco.
@@ -913,7 +915,7 @@ public sealed partial class GameServer
 
 		var perto = new List<string>();
 		foreach (ServerPlayer o in ZoneList(alvo.Zone.Hash))
-			if (o != alvo && !EhCadaver(o) && Vec2.Distance(o.Pos, alvo.Pos) <= RaioDaVista) perto.Add(o.Name);
+			if (o != alvo && !EhCadaver(o) && !HospedeEscondido(o) && Vec2.Distance(o.Pos, alvo.Pos) <= RaioDaVista) perto.Add(o.NomeVisto);
 		Avisar(pl, perto.Count == 0 ? "  nao ha ninguem em volta." : $"  em volta: {string.Join(", ", perto)}.");
 		Avisar(pl, "  (aperte Observar de novo pra soltar a projecao.)");
 	}
@@ -944,7 +946,7 @@ public sealed partial class GameServer
 		}
 		if (Vec2.Distance(alvo.Pos, pl.Pos) > RaioDeUmTileG4)
 		{
-			Avisar(pl, $"{alvo.Name} precisa estar ao seu lado (um tile).");
+			Avisar(pl, $"{alvo.NomeVisto} precisa estar ao seu lado (um tile).");
 			return;
 		}
 		if (!EhPessoa(alvo)) { Avisar(pl, "so gente tem potencial adormecido pra despertar."); return; }
@@ -952,9 +954,10 @@ public sealed partial class GameServer
 		if (PorQueNaoLibera(alvo, comRecarga: true, proprio: false) is { } recusa) { Avisar(pl, recusa); return; }
 
 		_ofertasDePotencialG11[alvo.Conta] = (pl.Conta, NowMs() + PrazoDaOfertaDePotencialMsG11);
+		AnotarOsNomes(pl, alvo);
 		_ofertasDeRitual.Remove(alvo.Conta);   // (2026-10-23) um convite so por alvo: o do ritual usa este cartao (RitualDoKaioshin.cs)
-		Avisar(pl, $"voce oferece a {alvo.Name} despertar o potencial adormecido. Agora e com {alvo.Name}.");
-		Avisar(alvo, $"{pl.Name} quer despertar os seus poderes escondidos. "
+		Avisar(pl, $"voce oferece a {alvo.NomeVisto} despertar o potencial adormecido. Agora e com {alvo.NomeVisto}.");
+		Avisar(alvo, $"{pl.NomeVisto} quer despertar os seus poderes escondidos. "
 				   + $"(aceite ou recuse na aba Other, em {PrazoDaOfertaDePotencialMsG11 / 1000}s)");
 	}
 
@@ -975,10 +978,11 @@ public sealed partial class GameServer
 		if (!aceitou)
 		{
 			Avisar(pl, "voce recusa a oferta.");
-			if (ofertante != null) Avisar(ofertante, $"{pl.Name} recusou a sua oferta.");
+			if (ofertante != null) Avisar(ofertante, $"{NomeNoConvite(ofertante, pl)} recusou a sua oferta.");   // (2026-12-24, o pedido 484)
 			return;
 		}
-		LiberarOPotencial(pl, ofertante ?? pl, GainKnobs.LiberaOJogador, autor: ofertante?.Name ?? o.Quem);
+		if (ofertante == null) GD.Print($"[potencial] a oferta que {pl.Name} aceitou era da conta {o.Quem}, que ja saiu do jogo");
+		LiberarOPotencial(pl, ofertante ?? pl, GainKnobs.LiberaOJogador, autor: ofertante == null ? "alguém" : null);
 	}
 
 	// (2026-12-16, o pedido 417) A confirmacao pertence ao corpo online. O painel nunca aceita um alvo nem um multiplicador do cliente.
@@ -1003,14 +1007,14 @@ public sealed partial class GameServer
 		// (2026-10-26) A PORTA DELE e o Android Upgrade (`upgradeDeAndroide`, o pedido 95c) -- ver `KitsDeAndroide.Upgrade`.
 		if (f.AndroideAbsorcao && !upgradeDeAndroide && !AbsorcaoLiberaDeTeste)
 			return proprio ? "o seu corpo de androide de absorção não libera potencial assim -- só um upgrade de tecnologia solta o que ele guarda."
-						   : $"o corpo de androide de absorção de {alvo.Name} não libera potencial assim -- só um upgrade de tecnologia solta o que ele guarda.";
+						   : $"o corpo de androide de absorção de {alvo.NomeVisto} não libera potencial assim -- só um upgrade de tecnologia solta o que ele guarda.";
 		long falta = f.liberarPotencialEm - NowMs();
 		if (comRecarga && falta > 0)
 			return proprio ? $"o seu potencial ainda se assenta da última liberação: espere {Jandirus.Core.Ranks.RitualDoKaioshin.HorasEMinutos(falta)}."
-						   : $"o potencial de {alvo.Name} ainda se assenta da última liberação: espere {Jandirus.Core.Ranks.RitualDoKaioshin.HorasEMinutos(falta)}.";
+						   : $"o potencial de {alvo.NomeVisto} ainda se assenta da última liberação: espere {Jandirus.Core.Ranks.RitualDoKaioshin.HorasEMinutos(falta)}.";
 		if (exigeBanco && !f.TemPotencialGuardado)
 			return proprio ? "não há potencial guardado em você pra soltar -- ele se acumula treinando, meditando e lutando."
-						   : $"não há potencial guardado em {alvo.Name} pra soltar -- ele se acumula treinando, meditando e lutando.";
+						   : $"não há potencial guardado em {alvo.NomeVisto} pra soltar -- ele se acumula treinando, meditando e lutando.";
 		return null;
 	}
 
@@ -1065,7 +1069,11 @@ public sealed partial class GameServer
 		// (2026-10-13) O POTENCIAL DESPERTO APARECE NA PELE DO NAMEKUSEIJIN -- ver `Catalogo.PotencialMarcaAPele`.
 		if (primeira) ReapresentarOCorpo(alvo);
 
-		AvisarPertoG3(alvo, RaioDaVista, $"{autor ?? quem.Name} desperta o potencial de {alvo.Name}!");
+		// (2026-12-24, o pedido 484) O PRESENTE DO DRAGAO o mundo leu com o nome de VERDADE: se ele esta noutro corpo, a frase de quem esta perto dele
+		// contava quem ele e. So ele le.
+		string desperta = $"{autor ?? quem.NomeVisto} desperta o potencial de {alvo.NomeVisto}!";
+		if (alvo == _presenteado && alvo.NomeVisto != alvo.Name) Avisar(alvo, desperta);
+		else AvisarPertoG3(alvo, RaioDaVista, desperta);
 		if (banco >= 1)
 		{
 			Avisar(alvo, $"o potencial que você guardou se liberta: {vezes:0.##}x o que estava guardado.");
@@ -1136,7 +1144,7 @@ public sealed partial class GameServer
 		_doacaoG11[pl.Id] = doacao;
 		_poderDadoAteG11[pl.Id] = agora + TravaDaDoacaoMsG11;
 		MandarEfeito(pl, "dando_poder", -1);
-		AvisarPertoG3(pl, 12 * ZoneCollision.TileSize, $"{pl.Name} transfere a propria energia pra {alvo.Name}!!");
+		AvisarPertoG3(pl, 12 * ZoneCollision.TileSize, $"{pl.NomeVisto} transfere a propria energia pra {alvo.NomeVisto}!!");
 		// A PRIMEIRA DOSE SAI NO APERTO: o `while` do DM roda a primeira volta ANTES do primeiro
 		// `sleep(2)` (`:41-48`); as seguintes vem do efetor, a cada 0,2 s.
 		DoseDaDoacaoG11(pl, doacao, alvo);
@@ -1451,14 +1459,17 @@ public sealed partial class GameServer
 	{
 		if (!pl.Livro.Sabe(SkillTimeStoreG11)) { _diaDoTimeStoreG11.Remove(pl.Id); return; }
 
-		if (f.stuckage <= 0) f.stuckage = pl.Idade;
-		if (pl.Idade != (int)f.stuckage || Math.Abs(f.Idade - f.stuckage) > 1e-9)
+		if (f.stuckage <= 0) f.stuckage = IdadeDoCorpo(pl);
+		if (IdadeDoCorpo(pl) != (int)f.stuckage || Math.Abs(f.Idade - f.stuckage) > 1e-9)
 		{
 			int antes = pl.Idade;
-			pl.Idade = (int)f.stuckage;
+			(bool, bool) jovemAntes = (JovemNaTela(pl), CorpoJovemDeVerdade(pl));
+			// (2026-12-23, o pedido 482) o preso no tempo e o CORPO: na posse, o do hospede. A idade do Neo Tuffle e dele, e sai de la com ele
+			if (pl.CorpoDaPosse is { } corpo) corpo.DiferencaDeIdade = (int)f.stuckage - pl.Idade;
+			else DarAIdade(pl, (int)f.stuckage);
 			f.Idade = f.stuckage;
 			pl.SigAtributos = "";
-			AIdadeMudou(pl, antes);   // (2026-12-02, o pedido 281) so quando a idade mudou -- ver `GameServer.Calendario.cs`
+			AIdadeMudou(pl, antes, jovemAntes: jovemAntes);   // (2026-12-02, o pedido 281) so quando a idade mudou -- ver `GameServer.Calendario.cs`
 		}
 
 		double dia = RelogioDaZona(ZoneKey.Premade("Earth")).DiaLocal(TempoDoMundo);

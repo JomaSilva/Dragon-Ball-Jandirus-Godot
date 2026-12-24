@@ -205,7 +205,7 @@ public sealed partial class GameServer
 		{
 			pl.Poderes = (pl.Poderes | Protocol.Poder.Sense) & ~Protocol.Poder.Scouter;
 			pl.Niveis.Por(sense, AlcanceUniverso);
-			return SentidosDe(pl).Lista.Any(o => o.Chefe && o.Zona == z.Name);
+			return SentidosDe(pl).Any(o => o.Chefe && o.Zona == z.Name);
 		}
 		try
 		{

@@ -4,7 +4,7 @@ using Jandirus.Net;
 namespace Jandirus.Client;
 
 /// <summary>
-/// (2026-10-19) A BUSCA E O RASTRO NA ABA SENSE/SCAN -- a regra em `RastroDoSense`, o HUD em `RastroNaTela`. A aba (`MenuJogo.Sentidos.cs`)
+/// (2026-10-19) A BUSCA E O RASTRO NA ABA SENSE -- a regra em `RastroDoSense`, o HUD em `RastroNaTela`. A aba (`MenuJogo.Sentidos.cs`)
 /// so chama estas pecas: a caixa "procurar pessoa pelo nome...", o cartao "Rastro" e o nome clicavel de cada presenca.
 ///
 /// MORAM NUM ARQUIVO PROPRIO de proposito: o robo `--diagsenserastro` le a dica da caixa e o defeito injetado da busca global, e um arquivo

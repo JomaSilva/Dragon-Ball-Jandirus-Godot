@@ -65,6 +65,24 @@ public static partial class Teclas
 	}
 
 	internal static bool Apertou417(string id) => Input.IsActionJustPressed(NomeNoMotor(id)) && Disponivel417(id, pulso: true);
+	// (2026-12-20, o pedido 476) So o G simples muda de funcao. Uma ligacao personalizada tem precedencia.
+	internal static bool ParaOVisor476(InputEventKey tecla) =>
+		Resolver417(tecla) == Key.G && (Bate("descer", tecla) || DonoDe(Key.G) == null);
+
+	internal static bool Descer476(bool comScouter)
+	{
+		if (!Segura417("descer")) return false;
+		if (!comScouter || Array.IndexOf(Teclado("descer"), Key.G) < 0) return true;
+		// Se G e Page Down estao juntos, soltar um nao deve cancelar o outro.
+		foreach (Key k in Teclado("descer"))
+		{
+			if (k == Key.G) continue;
+			if (_toques417.TryGetValue(k & ~Mods417, out var toque) && !toque.Solta && toque.Dono == k) return true;
+			if (Input.IsPhysicalKeyPressed(k & ~Mods417) && !_toques417.ContainsKey(k & ~Mods417)) return true;
+		}
+		return false;
+	}
+
 	internal static bool Segura417(string id) => Input.IsActionPressed(NomeNoMotor(id)) && Disponivel417(id);
 	internal static float Forca417(string id)
 	{

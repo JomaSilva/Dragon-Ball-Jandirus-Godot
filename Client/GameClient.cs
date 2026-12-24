@@ -49,6 +49,8 @@ public partial class GameClient : Node
 	// jogador local nunca e criado (so os remotos, que chegam por snapshot)
 	public Vec2 LocalSpawn { get; private set; }
 	public string LocalName { get; private set; } = "";
+	// (2026-12-19, o pedido 453) A mesma variante do disparo, para a miniatura no menu P.
+	public Jandirus.Core.Combat.ArteDeKi ArteDoKamehameha { get; private set; } = Jandirus.Core.Combat.ArteDeKi.Kamehameha1;
 	/// <summary>(2026-10-31) O nome deste personagem mudou no meio da sessao (o bio-androide recem-nascido) -- ver `Protocol.S2C.MeuNome`.</summary>
 	public event Action? MeuNomeMudou;
 	public int Ping => _peer?.Ping ?? 0;
@@ -62,6 +64,8 @@ public partial class GameClient : Node
 
 	public event Action<int, ZoneKey, Vec2, string>? Joined;      // id, zona, spawn, nome
 	public event Action<List<EntityState>>? SnapshotReceived;
+	// (2026-12-19, o pedido 451) O corpo local precisa do numero do passo e da permissao para refazer os seguintes.
+	internal event Action<uint, Vec2, bool>? PosicaoCorrigida451;
 	public event Action<Vec2>? Corrected;                          // servidor recusou meu passo
 	public event Action<int>? PeerLeft;
 
@@ -343,6 +347,7 @@ public partial class GameClient : Node
 			// A DESPEDIDA DE UM PAR VELHO NAO E SOBRE O PAR DE AGORA: quem saiu e discou de novo antes de
 			// ela ser lida ja tem outra conexao de pe, e ela nao pode ser apagada (nem virar queda).
 			if (_peer != null && !ReferenceEquals(peer, _peer)) return;
+			EsquecerScouter();
 			_peer = null;
 
 			// SAIR NAO E CAIR: o `Desconectar` daqui (ou o proprio LiteNetLib dizendo que a chamada foi
@@ -447,7 +452,9 @@ public partial class GameClient : Node
 	public void Desconectar()
 	{
 		// A DESPEDIDA QUE VEM A SEGUIR E A QUE EU PEDI -- ver `QuedaPendente`.
+		PorBusca452(null);
 		_saiuPorVontade = _peer != null;
+		EsquecerScouter();
 		_peer?.Disconnect();
 		_peer = null;
 	}
@@ -474,10 +481,11 @@ public partial class GameClient : Node
 	/// `--diagcparado` cobra que a descarga do C repita o subir e o descer de quem os segurava.</summary>
 	public (bool Subir, bool Descer) AlturaDoUltimoConfiavelDeTeste { get; private set; }
 
-	public void SendState(Vec2 pos, Facing facing, bool moving, bool correndo = false,
+	// (2026-12-19, o pedido 451) Cada envio, inclusive a descarga confiavel do C, marca o fim de um trecho no cliente.
+	public uint SendState(Vec2 pos, Facing facing, bool moving, bool correndo = false,
 						  bool subir = false, bool descer = false, bool confiavel = false)
 	{
-		if (!Connected) return;
+		if (!Connected) return 0;
 		var w = Protocol.Begin(Protocol.C2S.InputState);
 		w.Put(++_seq);
 		// A HORA EM QUE `pos` VALE, no MEU relogio DE QUADRO -- o mesmo em que o `LocalPlayer` integrou
@@ -505,6 +513,7 @@ public partial class GameClient : Node
 		// SAI AGORA: o `Send` so enfileira, e a thread de logica dormia ate 15 ms antes de por o
 		// input no fio -- numa grade que nao divide os 33,3 ms do envio. Ver o `UpdateTime`.
 		_net.TriggerUpdate();
+		return _seq;
 	}
 
 	/// <summary>
@@ -551,11 +560,11 @@ public partial class GameClient : Node
 	/// servidor -- este cliente nem sabe o BP de quem esta na frente. A animacao roda na hora
 	/// pra o controle nao ter atraso, mas ela nao promete acerto nenhum.
 	/// </summary>
-	public void SendAction(Protocol.Golpe golpe = Protocol.Golpe.Leve)
+	public void SendAction(Protocol.Golpe golpe = Protocol.Golpe.Leve, int desenho = 0)
 	{
 		if (!Connected) return;
 		var w = Protocol.Begin(Protocol.C2S.Action);
-		w.Put((byte)golpe);
+		w.Put((byte)((int)golpe | (desenho << 4)));   // (2026-12-22, o pedido 481) com o golpe que eu desenhei -- ver `Protocol.ProximoGolpe`
 		_peer!.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
 	}
 
@@ -1384,6 +1393,17 @@ public partial class GameClient : Node
 	internal void SendCoresBio448(Jandirus.Core.Appearance.Appearance paleta) =>
 		SendVerbo("bio_cores", Protocol.PaletaBio448(paleta));
 
+	// (2026-12-20, o pedido 466) Salvar a paleta nao reaplica os corpos nem volta a forma inicial.
+	internal void SendCoresFrost466(Jandirus.Core.Appearance.Appearance paleta) =>
+		SendVerbo("frost_cores", Protocol.PaletaFrost466(paleta));
+
+	// (2026-12-20, o pedido 470) Uma peca vestida de cada vez. O servidor confere a peca original.
+	internal void SendRoupa470(int slot, Jandirus.Core.Appearance.PecaDeRoupa antes, Jandirus.Core.Appearance.PecaDeRoupa depois)
+	{
+		string pedido = Protocol.Roupa470(slot, antes, depois);
+		if (pedido.Length > 0) SendVerbo("roupa_cores", pedido);
+	}
+
 	public void SendVerbo(string cmd, string arg = "")
 	{
 		// ANTES do `Connected`: o que esta sob varredura e o que a TELA tentou mandar, e um botao
@@ -1544,17 +1564,31 @@ public partial class GameClient : Node
 	public event Action? ConhecidosMudaram;
 
 	/// <summary>
-	/// QUEM EU SINTO (ou quem o scouter le) -- a lista da aba Sense/Scan, do jeito que veio no fio.
-	///
-	/// Chega a no maximo 1 Hz e so quando muda (ver `Protocol.S2C.Sentidos`). <see cref="SentidosSaoDoScouter"/>
-	/// diz de qual dos dois modos a lista e: com o scouter ligado cada presenca traz o BP exato; sem ele o
-	/// BP vem NaN e so a razao viaja (ver `GameServer.Sigilo`). A aba desenha o que veio e nada mais -- ela
-	/// nao tem de onde tirar poder alheio, e e assim que o sigilo se sustenta.
+	/// (2026-12-20, o pedido 476) O Sense traz a razao mesmo com o aparelho ligado. O BP de terceiros so vai para o visor.
 	/// </summary>
 	public List<Protocol.PresencaState> Sentidos { get; private set; } = [];
-	public bool SentidosSaoDoScouter { get; private set; }
+	private uint _geracaoScouter;
+	internal bool VisorScouter { get; private set; }
+	internal IReadOnlyList<Protocol.LeituraScouter> LeiturasScouter { get; private set; } = [];
 
-	/// <summary>(2026-10-18) O NIVEL DO MEU SENSE -- o alcance que eu tenho (`SenseEmNiveis`); 0 no modo Scan.</summary>
+	private void EsquecerScouter()
+	{
+		VisorScouter = false;
+		LeiturasScouter = [];
+	}
+
+	internal void AlternarScouter()
+	{
+		if (!Connected || !Atributos.Tem(Protocol.Poder.Scouter)) return;
+		VisorScouter = !VisorScouter;
+		LeiturasScouter = [];
+		var w = Protocol.Begin(Protocol.C2S.VisorScouter);
+		w.Put(VisorScouter);
+		w.Put(++_geracaoScouter);
+		_peer!.Send(w, Protocol.ChannelReliable, DeliveryMethod.ReliableOrdered);
+	}
+
+	/// <summary>Nivel de alcance atual do Sense.</summary>
 	public int NivelDoSense { get; private set; }
 
 	/// <summary>(2026-10-21) O NIVEL DO MEU INSTANT TRANSMISSION. 0 = nao tenho a skill; a aba nao desenha o botao.</summary>
@@ -2163,7 +2197,9 @@ public partial class GameClient : Node
 		{
 			case Protocol.S2C.JoinAccepted:
 			{
+				EsquecerScouter();
 				LocalId = reader.GetInt();
+				PorBusca452(null);
 				// (2026-10-18) QUEM ENTRA, ENTRA NO PROPRIO CORPO: a posse e de sessao, e um servidor que caiu no meio dela nao mandou o fim.
 				PossuidoPor = 0;
 				Zone = reader.GetZone();
@@ -2235,6 +2271,17 @@ public partial class GameClient : Node
 				break;
 			}
 
+			case Protocol.S2C.CoresLab467:
+			{
+				int lab = reader.GetInt();
+				bool salvo = reader.GetBool();
+				string tons = reader.GetString(Protocol.MaxArgDeVerbo);
+				if (salvo) TelaDeCoresBio448.Instancia?.ConfirmarLaboratorio467(lab, tons);
+				else if (Obras.Any(o => o.Id == lab && o.Lab == 2 && o.Aparafusada))
+					TelaDeCoresBio448.Instancia?.AbrirLaboratorio467(lab, Protocol.LerPaletaBio448(tons) ?? new());
+				break;
+			}
+
 			case Protocol.S2C.MeuNome:
 				// (2026-10-31) O NOME NOVO DESTE PERSONAGEM (o bio-androide recem-nascido) -- ver `Protocol.S2C.MeuNome`. O aviso redesenha o
 				// painel do canto na hora: a ficha so chega quando muda, e um corpo parado podia ficar com o nome velho.
@@ -2256,6 +2303,8 @@ public partial class GameClient : Node
 				// ZERO NAO E UM TIPO, e virar nulo AQUI e o que impede o resto do cliente de carregar um
 				// `TipoDeFusao` invalido: os valores sao os `FType` do DM (1, 2, 3) e nao ha o 0.
 				byte tipoFus = reader.GetByte();
+				ap.Tamanho = (Tamanho)(tipoFus >> Protocol.BitDoTamanhoNoLook & 3);   // (2026-12-23, o pedido 482) o tamanho escolhido na criacao
+				tipoFus &= 3;
 				// AS MARCAS DO CORPO, o ultimo byte (2026-10-13): o bit 0 e o potencial desperto na pele. Vai na
 				// PROPRIA ficha visual -- ver `Appearance.PotencialNaPele` pro porque de ela nao viajar no `GetAppearance`.
 				// O BIT 1 E O SCOUTER NO ROSTO, e depois do byte vem a folha dos pesos que o corpo veste (vazia = nenhum)
@@ -2275,6 +2324,8 @@ public partial class GameClient : Node
 				// bebe, sem nada por cima (`Appearance.Bebe`).
 				byte marcas2 = reader.GetByte();
 				ap.Bebe = (marcas2 & 1) != 0;
+				ap.Freeza480 = (marcas2 & 64) != 0;
+				ap.Jovem480 = !ap.Bebe && (marcas2 & 32) != 0;   // (2026-12-22, o pedido 481) antes da idade de adulto da raca
 				ap.CabeloDoTuffle = (marcas2 & 2) != 0;   // o bit 1: o corpo que o Neo Tuffle veste, de cabelo branco-acinzentado
 				ap.CorpoDoTuffle = (marcas2 & 4) != 0;   // (2026-10-20) o bit 2: o Neo Tuffle no proprio corpo, na folha do Baby e careca
 				ap.Corpulento = (marcas2 & 8) != 0;   // (2026-11-05, o pedido 230i) o bit 3: o corpo 20% maior do molde (o Recoome)
@@ -2567,7 +2618,12 @@ public partial class GameClient : Node
 				{
 					byte tipo = reader.GetByte();
 					string pedido = reader.GetString(96), nome = reader.GetString(96), raca = reader.GetString(32), genero = reader.GetString(16);
-					Jandirus.Core.Appearance.Appearance? foto = reader.GetBool() ? reader.GetAppearance() : null;
+					byte fotoETamanho = reader.GetByte();
+					int temFoto = fotoETamanho & 3;
+					Jandirus.Core.Appearance.Appearance? foto = temFoto > 0 ? reader.GetAppearance() : null;
+					if (foto != null)
+						(foto.Jovem480, foto.Freeza480, foto.Tamanho, foto.CabeloDeVelho) =
+							(temFoto == 2, temFoto == 3, (Tamanho)(fotoETamanho >> Protocol.BitDoTamanhoNoLook & 3), (fotoETamanho & 16) != 0);
 					l.Add(new OponenteDaMente(tipo, pedido, nome, raca, genero, foto));
 				}
 				if (abrir) OponentesDaMente = l;
@@ -2685,8 +2741,8 @@ public partial class GameClient : Node
 				var l = new List<LargadoInfo>(n);
 				for (int i = 0; i < n; i++)
 					l.Add(new LargadoInfo(reader.GetInt(), (Jandirus.Core.Items.TipoDeLargado)reader.GetByte(),
-						// 64, como o `GetInventario`: o livro e a roupa guardada carregam os dados NO ID.
-						reader.GetString(64), reader.GetDouble(), new Vector2(reader.GetFloat(), reader.GetFloat()), reader.GetString(160)));
+						// (2026-12-20, o pedido 470) Mesmo teto do `GetInventario`: o livro e a roupa guardada carregam os dados NO ID.
+						reader.GetString(Protocol.MaxIdDaPilha470), reader.GetDouble(), new Vector2(reader.GetFloat(), reader.GetFloat()), reader.GetString(160)));
 				Largados = l;
 				ChaoMudou?.Invoke();
 				break;
@@ -3048,12 +3104,20 @@ public partial class GameClient : Node
 			case Protocol.S2C.MestreEAlunos: LerMestreEAlunos(reader); break;
 			case Protocol.S2C.Aliados: LerAliados(reader); break;   // (2026-10-21) a aba Allies: os aliados e as amizades -- ver `GameClient.Aliados.cs`
 
+			case Protocol.S2C.VisorScouter:
+			{
+				var (geracao, zona, leituras) = reader.GetVisorScouter();
+				if (VisorScouter && geracao == _geracaoScouter && zona == Zone.Hash && Atributos.Tem(Protocol.Poder.Scouter))
+					LeiturasScouter = leituras;
+				break;
+			}
+
 			case Protocol.S2C.Sentidos:
 			{
 				// A LISTA INTEIRA, como os conhecidos: o servidor so a manda quando ela muda, e ela SUBSTITUI
 				// a anterior -- quem saiu do alcance simplesmente nao esta mais nela.
 				(bool scan, byte nivel, List<Protocol.PresencaState> lista) = reader.GetSentidos();
-				SentidosSaoDoScouter = scan;
+				if (scan) break;
 				NivelDoSense = nivel;
 				Sentidos = lista;
 				SentidosMudaram?.Invoke();
@@ -3247,6 +3311,10 @@ public partial class GameClient : Node
 				// `PutAppearance`, como no `S2C.PeerLook`). Servidor mais velho que nao o manda = sem scouter, e nada lido alem do fim.
 				byte marcasDoChefe = reader.AvailableBytes > 0 ? reader.GetByte() : (byte)0;
 				visualDoChefe.ScouterNoRosto = (marcasDoChefe & 2) != 0;
+				visualDoChefe.Freeza480 = (marcasDoChefe & 64) != 0;   // (2026-12-23, o pedido 481) a folha nova do Freeza de saga
+				visualDoChefe.Jovem480 = (marcasDoChefe & 32) != 0;   // (o pedido 482) e a idade e o tamanho do campeao do wipe
+				visualDoChefe.Tamanho = (Tamanho)(marcasDoChefe >> Protocol.BitDoTamanhoNoLook & 3);
+				visualDoChefe.CabeloDeVelho = (marcasDoChefe & 16) != 0;
 				ChefeChegou?.Invoke(new ChegadaDeChefe(idDoChefe, nomeDoChefe, planetaDoChefe, fraseDoChefe, racaDoChefe, generoDoChefe, visualDoChefe));
 				break;
 			}
@@ -3305,7 +3373,8 @@ public partial class GameClient : Node
 				// A CAUDA: o estado das arvores. Lida pelo mesmo leitor que a bancada do servidor usa
 				// pra desmontar o pacote -- uma leitura so, pra que "o cliente le" e "o servidor
 				// escreveu" nunca sejam duas versoes do mesmo layout.
-				(SkillsDestravadas, SkillsArvores, VerbosAtivos, SkillsSemReembolso) = Protocol.LerEstadoDeSkills(reader);
+				(SkillsDestravadas, SkillsArvores, VerbosAtivos, SkillsSemReembolso) = Protocol.LerEstadoDeSkills(reader, out var kame453);
+				ArteDoKamehameha = kame453;
 				SkillsMudaram?.Invoke();
 				break;
 			}
@@ -3380,8 +3449,8 @@ public partial class GameClient : Node
 				var leva = new List<Jandirus.Core.Items.Pilha>(n);
 				for (int i = 0; i < n; i++)
 				{
-					// 64, como o `GetInventario`: o livro e a roupa guardada carregam os dados NO ID.
-					string idDoItem = reader.GetString(64);
+					// (2026-12-20, o pedido 470) Mesmo teto do `GetInventario`: o livro e a roupa guardada carregam os dados NO ID.
+					string idDoItem = reader.GetString(Protocol.MaxIdDaPilha470);
 					int quantos = reader.GetUShort();
 					if (idDoItem.Length > 0 && quantos > 0) leva.Add(new Jandirus.Core.Items.Pilha(idDoItem, quantos));
 				}
@@ -3399,6 +3468,7 @@ public partial class GameClient : Node
 
 			case Protocol.S2C.Atributos:
 				Atributos = Protocol.AtributosState.Read(reader);
+				if (!Atributos.Tem(Protocol.Poder.Scouter)) EsquecerScouter();
 				AtributosRecebidos?.Invoke(Atributos);
 				break;
 
@@ -3426,14 +3496,22 @@ public partial class GameClient : Node
 			{
 				uint seq = reader.GetUInt();
 				Vec2 pos = reader.GetVec();
-				if (seq < SeqConfirmada) break;   // correcao atrasada: a atual ja e mais nova
+				// (2026-12-19, o pedido 451) Sem a marca continua sendo uma ordem absoluta, inclusive em servidores antigos.
+				bool repetir451 = reader.AvailableBytes > 0 && reader.GetByte() == 1;
+				if (seq < SeqConfirmada || (repetir451 && seq == SeqConfirmada)) break;
 				SeqConfirmada = seq;
+				PosicaoCorrigida451?.Invoke(seq, pos, repetir451);
 				Corrected?.Invoke(pos);
 				break;
 			}
 
 			case Protocol.S2C.PeerLeft:
-				PeerLeft?.Invoke(reader.GetInt());
+
+				// (2026-12-20, o pedido 476) Saida confirmada no mesmo canal das leituras. Descontar ja, sem esperar outro tique.
+				int saiu476 = reader.GetInt();
+				if (VisorScouter && LeiturasScouter is List<Protocol.LeituraScouter> ativos476)
+					ativos476.RemoveAll(leitura => leitura.Corpo == saiu476);
+				PeerLeft?.Invoke(saiu476);
 				break;
 
 			// TROCOU DE PLANETA: o estrago do anterior nao vale aqui. O servidor manda a lista da
@@ -3462,6 +3540,7 @@ public partial class GameClient : Node
 			// (2026-12-12, o pedido 367) O SERVIDOR TIROU A MINHA TAG DE COMBATE (eu matei quem brigava comigo) -- ver `World.FimDoCombateDoServidor`.
 			case Protocol.S2C.FimDoCombate: FimDoCombate?.Invoke(); break;
 			// (2026-10-31, o pedido 198i) A MISSAO DA PATRULHA de quem e da Patrulha -- ver `GameClient.Patrulha.cs`.
+			case Protocol.S2C.BuscaDaPatrulha: PorBusca452(LerBusca452(reader, SeedDoUniverso)); break;
 			case Protocol.S2C.MissaoDaPatrulha: LerMissaoDaPatrulha(reader); break;
 
 			// QUAL CORPO ESTA AOS MEUS PES -- o alvo da tecla E pra enterrar. Zero = nenhum.
@@ -3472,6 +3551,7 @@ public partial class GameClient : Node
 
 			case Protocol.S2C.ZoneChanged when LimparCenario():
 			{
+				LeiturasScouter = [];
 				Zone = reader.GetZone();
 				Vec2 spawn = reader.GetVec();
 

@@ -666,7 +666,7 @@ public sealed partial class GameServer
 		else Jandirus.Core.Skills.EnsinoDeSkill.Ensinar(livro, danca);
 		MandarSkills(pl, forcar: true);
 		Persistir(pl);
-		AnunciarDesejo($"{pl.Name} pede a {s.NomeDoDragao} os passos da Dança da Fusão!");
+		AnunciarDesejo($"{NomeNoDesejo(pl)} pede a {s.NomeDoDragao} os passos da Dança da Fusão!");
 		Avisar(pl, "você aprende a Dança da Fusão. Pode dançar com qualquer raça. Os dois precisam saber a dança e ter poderes parecidos.");
 		return true;
 	}

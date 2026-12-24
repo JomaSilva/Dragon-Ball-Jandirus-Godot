@@ -311,7 +311,7 @@ public sealed partial class GameServer
 			return;
 		}
 
-		pl.Visual.CorKi = cor;
+		VisualDoCorpo(pl).CorKi = cor;   // (2026-12-24, o pedido 483) a do corpo em uso, que e a que todos veem
 		Persistir(pl);
 		ReapresentarAparencia(pl);
 		Avisar(pl, $"seu ki agora sai em ({cor.R}, {cor.G}, {cor.B}).");

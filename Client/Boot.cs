@@ -149,7 +149,24 @@ public partial class Boot : Node2D
 		}
 
 #if DEBUG
+		// (2026-12-20, o pedido 471) Ensaio independente dos trajes de NPC.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--coresnpc471") >= 0)
+		{
+			_ = ConferirCores471();
+			return;
+		}
+		// (2026-12-21, o pedido 480) Fotos e sequencia de movimentos na copia de avaliacao.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--geracoes480") >= 0)
+		{
+			AddChild(new RoboDasGeracoes480 { Name = "RoboDasGeracoes480" });
+			return;
+		}
 		// (2026-12-18, o pedido 449) Conferir as paletas e os pixels das formas na janela, sem mundo.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--atlas480") >= 0)
+		{
+			AddChild(new RoboAtlas480 { Name = "RoboAtlas480" });
+			return;
+		}
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--cabelos449") >= 0)
 		{
 			AddChild(new RoboCabelos449 { Name = "RoboCabelos449" });
@@ -1165,6 +1182,10 @@ public partial class Boot : Node2D
 		AddChild(new TelaDeFormasDoFrost { Name = "FormasDoFrost" });
 		// (2026-12-18, o pedido 448) As seis paletas pertencem ao corpo do jogador que saiu do laboratorio.
 		AddChild(new TelaDeCoresBio448 { Name = "CoresDoBio" });
+		// (2026-12-20, o pedido 466) A criacao tem sua propria instancia, anterior a entrada no mundo.
+		AddChild(new TelaDeCoresFrost466 { Name = "CoresDoFrost" });
+		AddChild(new TelaDeCoresRoupa470 { Name = "CoresDasRoupas" });
+		AddChild(new TelaDeCoresCorpo481 { Name = "CoresDoCorpo" });   // (2026-12-22, o pedido 481)
 		// (2026-10-23) A TELA DO KAI KAI: os planetas conhecidos, aberta pela lista que o servidor manda ao verbo sem destino. Vive montada
 		// e invisivel. Ver `TelaDoKaiKai`.
 		AddChild(new TelaDoKaiKai { Name = "KaiKai" });
@@ -1766,6 +1787,12 @@ public partial class Boot : Node2D
 		// Sobe junto do `--biovivo` do servidor. Ver RoboDeBioRetrato.
 #if DEBUG
 		// (2026-12-18, o pedido 448) O editor de cores exercitado no host.
+		// (2026-12-20, o pedido 466) Criacao e menu P com o mesmo modelo em duas posicoes.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--cores466") >= 0)
+			AddChild(new RoboDasCoresFrost466 { Name = "ProvaCores466" });
+		// (2026-12-23, o pedido 481) A criacao, as cores no menu P e as lutas com os corpos novos, num host.
+		if (Array.IndexOf(OS.GetCmdlineArgs(), "--telas481") >= 0)
+			AddChild(new RoboDasTelas481 { Name = "ProvaTelas481", Papel = Arg(OS.GetCmdlineArgs(), "--duas481") ?? "" });
 		if (Array.IndexOf(OS.GetCmdlineArgs(), "--cores448") >= 0)
 			AddChild(new RoboDasCoresBio448 { Name = "ProvaCores448" });
 #endif
@@ -2881,4 +2908,86 @@ public partial class Boot : Node2D
 	// golpe. A chamada mudou de lugar la em cima (depois do `Settings.Carregar`, porque agora ela
 	// precisa saber o que o jogador religou).
 	// ==============================================================================
+
+#if DEBUG
+	// (2026-12-20, o pedido 471) --coresnpc471. Usa a fabrica do servidor sem abrir uma partida ou tocar nos saves.
+	private async System.Threading.Tasks.Task ConferirCores471()
+	{
+		int ok = 0, erros = 0;
+		void Prova(bool passa, string nome)
+		{
+			if (passa) ok++;
+			else { erros++; GD.PrintErr($"[coresnpc471] FALHA {nome}"); }
+		}
+
+		var tela = new SubViewport { World2D = new World2D(), Disable3D = true, Size = new Vector2I(960, 576) };
+		AddChild(tela);
+		tela.CanvasItemDefaultTextureFilter = Viewport.DefaultCanvasItemTextureFilter.Nearest;
+		tela.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+		tela.RenderTargetClearMode = SubViewport.ClearMode.Always;
+		try
+		{
+			var cat = Core.Appearance.VisualCatalog.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/visual.json"));
+			var moldes = Core.Npc.CatalogoDeMoldes.Parse(Godot.FileAccess.GetFileAsString("res://Assets/Data/npcs.json"));
+			Core.Appearance.Appearance Visual(Core.Npc.MoldeDeNpc m, string raca, ulong s) =>
+				Server.GameServer.Instance!.VisualDeTeste471(cat, m, raca, "Male", s);
+			foreach (var m in moldes.Todos.Where(m => m.EhChefe))
+			{
+				var roupa = Visual(m, m.Racas.FirstOrDefault() ?? "Human", 18).Roupa;
+				Prova(roupa.Select(p => p.Caminho).SequenceEqual(m.Roupa.Select(cat.Peca))
+					&& roupa.All(p => p.Cor == null && string.IsNullOrEmpty(p.Cores470)), "N471.1 chefe " + m.Id);
+			}
+			foreach (string id in new[] { "cidadao", "vilao_avulso" })
+			{
+				var m = moldes.Get(id)!;
+				bool familia = true, mesmas = true, repetiu = true;
+				var paletas = new HashSet<string>();
+				foreach (string raca in new[] { "Saiyan", "Human", "Yardrat", "Namekian", "Frost Demon" })
+				for (ulong s = 1; s <= 32; s++)
+				{
+					var roupa = Visual(m, raca, s).Roupa;
+					var baseDaRaca = Core.Npc.RoupaDeNpc.Vestir(cat, raca, "Male", s);
+					mesmas &= roupa.Select(p => p.Caminho).SequenceEqual(baseDaRaca.Select(p => p.Caminho));
+					repetiu &= roupa.SequenceEqual(Visual(m, raca, s).Roupa);
+					foreach (var p in roupa)
+					{
+						int n = Core.Appearance.PaletaRoupa470.Canais(p.Caminho);
+						familia &= n > 0 && p.Valida470() && (n == 1 && p.Cor != null || Enumerable.Range(0, n).All(i => p.Cor470(i) != null));
+						if (raca == "Yardrat") paletas.Add(p.Cores470);
+					}
+				}
+				Prova(mesmas && repetiu, "N471.2 pecas e semente " + id);
+				Prova(familia && paletas.Count > 1, "N471.3 familias e variedade " + id);
+			}
+
+			string[] ids = ["raditz", "nappa", "vegeta_saiyajin", "androide_17", "recoome"];
+			string[] racas = ["Human", "Saiyan", "Yardrat", "Human", "Saiyan"];
+			string[] grupos = ["Chefes de saga", "Cidadãos", "Vilões"];
+			for (int l = 0; l < 3; l++)
+			{
+				int y = l * 192;
+				tela.AddChild(new ColorRect { Position = new Vector2(0, y), Size = new Vector2(960, 192), Color = new Color(l == 1 ? "243950" : "182c40") });
+				var titulo = new Label { Text = grupos[l], Position = new Vector2(22, y + 10) };
+				titulo.AddThemeFontSizeOverride("font_size", 20);
+				titulo.AddThemeColorOverride("font_color", new Color("ffbc58"));
+				tela.AddChild(titulo);
+				for (int i = 0; i < 5; i++)
+				{
+					var m = moldes.Get(l == 0 ? ids[i] : l == 1 ? "cidadao" : "vilao_avulso")!;
+					string raca = l == 0 ? m.Racas[0] : racas[i];
+					var v = new CharacterVisual { Position = new Vector2(96 + 192 * i, y + 106), Scale = Vector2.One * 4, ProcessMode = ProcessModeEnum.Disabled };
+					tela.AddChild(v);
+					v.Vestir(cat, Visual(m, raca, (ulong)(i + 12 * l + 1)), raca, "Male");
+					v.SetMotion(Core.World.Facing.South, false);
+				}
+			}
+			for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+			using var foto = tela.GetTexture().GetImage();
+			Prova(foto.SavePng("user://coresnpc471-paletas.png") == Error.Ok, "N471.4 foto");
+		}
+		catch (Exception e) { Prova(false, e.ToString()); }
+		finally { tela.QueueFree(); }
+		GD.Print($"[coresnpc471] ===== {ok} OK, {erros} FALHA(S) =====");
+	}
+#endif
 }

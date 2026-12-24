@@ -125,10 +125,19 @@ public partial class PedacosDoMajin : Node2D
 	/// A FOLHA DA RECONSTRUCAO: a do corpo, se ela tem a `regenerate`; senao a da `Majin1`. Nula sem nenhuma das duas -- e
 	/// ai o corpo so reaparece.
 	/// </summary>
-	public static SpriteFrames? FolhaDaReconstrucao(SpriteFrames? doCorpo) =>
-		doCorpo != null && doCorpo.HasAnimation(AnimDaReconstrucao) ? doCorpo
-		: FolhasPresas.Carregar(FolhaDosPedacos) is { } majin1 && majin1.HasAnimation(AnimDaReconstrucao) ? majin1
-		: null;
+	public static SpriteFrames? FolhaDaReconstrucao(SpriteFrames? doCorpo)
+	{
+		// (2026-12-21, o pedido 480) O Majin conserva sua propria regenerate, inclusive nas duas bases femininas.
+		// (2026-12-23, o pedido 481) O Kid Boo tambem: a folha dele mora em DU/Mobs, e pela pasta ele se refazia com o corpo da Majin1.
+		if (doCorpo != null && doCorpo.HasMeta("g480") && doCorpo.ResourcePath.EndsWith(".tres", StringComparison.Ordinal)
+			&& (!SoDaPastaMajinsDeTeste || doCorpo.ResourcePath.Contains("/Majins/", StringComparison.Ordinal)))
+			doCorpo = FolhasPresas.Original(doCorpo.ResourcePath);
+		if (doCorpo != null && doCorpo.HasAnimation(AnimDaReconstrucao)) return doCorpo;
+		return FolhasPresas.Original(FolhaDosPedacos) is { } majin1 && majin1.HasAnimation(AnimDaReconstrucao) ? majin1 : null;
+	}
+
+	/// <summary>DEFEITO INJETADO (--geracoes480): so quem mora na pasta Majins se refaz com o proprio corpo. Falso em jogo, sempre.</summary>
+	internal static bool SoDaPastaMajinsDeTeste;
 
 	/// <summary>Os segundos desde o nascimento desta cena, no relogio de parede.</summary>
 	private double Idade => (Time.GetTicksUsec() - _nasceuUsec) / 1e6;
@@ -184,7 +193,7 @@ public partial class PedacosDoMajin : Node2D
 		_encontro = Math.Max(SegundosDoEstouro + 1,
 			Jandirus.Core.Combat.CombatState.SegundosDesfeito - SegundosDoLaco - SegundosDaEntrada);
 
-		if (FolhasPresas.Carregar(FolhaDosPedacos) is not { } folha) return;
+		if (FolhasPresas.Original(FolhaDosPedacos) is not { } folha) return;
 		var tintaDosPedacos = CharacterVisual.TintaDosPedacos(Tinta);
 		var sorte = new RandomNumberGenerator { Seed = (ulong)Math.Max(Semente, 1) };
 		float tile = Jandirus.Core.World.ZoneCollision.TileSize;
@@ -315,7 +324,7 @@ public partial class PedacosDoMajin : Node2D
 			SpriteFrames = folha,
 			Animation = AnimDaReconstrucao,
 			Centered = true,
-			Material = ReferenceEquals(folha, FolhaDoCorpo) ? Tinta : CharacterVisual.TintaDosPedacos(Tinta),
+			Material = ReferenceEquals(folha, FolhaDoCorpo) ? Tinta : CharacterVisual.TintaDosPedacos(Tinta, folha.ResourcePath),
 			SelfModulate = Pele,
 		};
 		// ANCORADO COMO O BONECO: folha maior que a celula encosta pela base e pela esquerda (`CharacterVisual.Ancorar`).

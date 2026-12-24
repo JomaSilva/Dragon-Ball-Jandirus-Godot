@@ -635,7 +635,7 @@ public partial class GameServer
 	{
 		Dominio d = FincarDominio(pl, p, pl.Pos);
 		SomarReputacao(p.Nome, pl, Conquista.RepPorReivindicarEmPaz, "reivindicacao-pacifica");
-		AnunciarConquista($"O povo de {NomeVisivel(p.Nome)} aclama {pl.Name} como protetor e soberano do planeta!");
+		AnunciarConquista($"O povo de {NomeVisivel(p.Nome)} aclama {pl.NomeVisto} como protetor e soberano do planeta!");
 		Avisar(pl, "colete o tributo na sua bandeira -- e apareça: domínio sem soberano por perto se perde.");
 		GD.Print($"[conquista] {pl.Name} reivindicou {p.Nome} {d.Endereco} em paz");
 	}
@@ -741,7 +741,7 @@ public partial class GameServer
 		}
 
 		if (InvasaoAqui(pl.Zone) is { } inv)
-			Avisar(pl, $"  INVASÃO EM ANDAMENTO por {NomeDoCorpo(inv.Invasor)} -- 'Arrancar bandeira' a frustra.");
+			Avisar(pl, $"  INVASÃO EM ANDAMENTO por {inv.NomeDoInvasor} -- 'Arrancar bandeira' a frustra.");
 
 		double rep = ReputacaoDe(p.Nome, pl.Conta);
 		Avisar(pl, $"  sua reputação com este povo: {rep:0} ({Reputacao.Faixa(rep)})");

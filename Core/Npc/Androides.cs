@@ -11,7 +11,9 @@ namespace Jandirus.Core.Npc;
 ///   * A 18 tem uma FOLHA PROPRIA (`Android 18 Base`), ja vestida e com os olhos ciano desenhados, que ninguem escolhe na criacao: ela nao
 ///     esta no catalogo de corpos, e viaja num INDICE RESERVADO do `Appearance.Corpo` (<see cref="CorpoDa18"/>), pelo caminho do Guru
 ///     (<see cref="Patriarca.Corpo"/>). Sem roupa (a folha ja e a roupa dela) e sem a camada de olhos de gente (como o Saibaman,
-///     `VisualCatalog.CorpoTemRosto`); o cabelo e o `Long` loiro "via codigo" do DM (`:506`, `BEV_A18_HAIR` 255,222,120, `:88-90`).
+///     `VisualCatalog.CorpoTemRosto`); o cabelo e loiro "via codigo", na cor do DM (`:506`, `BEV_A18_HAIR` 255,222,120, `:88-90`).
+///     (2026-12-23, o pedido 481) A folha foi redesenhada na base nova, com 193 quadros (`PaletaCorpo481`, V201), e o corte `Long` do DM deu
+///     lugar ao `Android 18` do catalogo -- o dono, com as duas fotos na mao: *"coloque essa cabelo q to enviando agora, nessa 18"*.
 /// =========================================================================
 /// </summary>
 public static class Androides

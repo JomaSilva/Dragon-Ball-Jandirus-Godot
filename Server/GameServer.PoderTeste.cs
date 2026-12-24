@@ -205,8 +205,8 @@ public partial class GameServer
 		ServerPlayer olho = PwOlho("OlhoDoPoder", Em(c, 6, 0));
 
 		double cheio = eu.Ficha.expressedBP;
-		float senseAntes = Acha(SentidosDe(vidente).Lista, eu)?.PoderRelativo ?? float.NaN;
-		double scanAntes = Acha(SentidosDe(olho).Lista, eu)?.Bp ?? double.NaN;
+		float senseAntes = Acha(SentidosDe(vidente), eu)?.PoderRelativo ?? float.NaN;
+		double scanAntes = Acha(LeiturasSn(olho), eu)?.Bp ?? double.NaN;
 		double ganhoAntes = eu.Ficha.FightGainMult(vidente.Ficha);
 		AfirmarPw("(montagem) com o poder inteiro: o Sense do vizinho le uma porcentagem, o scouter le o numero, e lutar com um igual rende 1x",
 				  cheio > 5 && senseAntes > 0 && PertoPw(scanAntes, Math.Round(cheio, MidpointRounding.AwayFromZero), 1e-6) && PertoPw(ganhoAntes, 1, 1e-9),
@@ -221,10 +221,10 @@ public partial class GameServer
 		AfirmarPw("...e continua em 40% depois do tique de ficha (`expressedBP = (...) * powerMod`, base.dm:135)",
 				  PertoPw(eu.Ficha.expressedBP, cheio * 0.4, Math.Max(1, cheio * 0.001)), $"{eu.Ficha.expressedBP:0} vs {cheio * 0.4:0}");
 
-		float senseDepois = Acha(SentidosDe(vidente).Lista, eu)?.PoderRelativo ?? float.NaN;
+		float senseDepois = Acha(SentidosDe(vidente), eu)?.PoderRelativo ?? float.NaN;
 		AfirmarPw("o SENSE de quem esta perto le o poder CONTIDO: 40% da leitura de antes",
 				  PertoPw(senseDepois, senseAntes * 0.4, 1.01), $"{senseAntes}% -> {senseDepois}%");
-		double scanDepois = Acha(SentidosDe(olho).Lista, eu)?.Bp ?? double.NaN;
+		double scanDepois = Acha(LeiturasSn(olho), eu)?.Bp ?? double.NaN;
 		AfirmarPw("o SCOUTER de quem esta perto le o numero contido (40% do que lia)",
 				  PertoPw(scanDepois, scanAntes * 0.4, Math.Max(1, scanAntes * 0.001)), $"{scanAntes:0} -> {scanDepois:0}");
 		Percepcao p = LerPercepcao(vidente, eu, eu.Pos, quemAtira: false);
@@ -262,22 +262,22 @@ public partial class GameServer
 
 		// ---- A BARRA NAO ESCONDE (regra do dono, 2026-10-12) ----
 		ServerPlayer fraco = PwCorpo("FracoContido", Em(c, 2, 0), 300, comAPorta: true);
-		bool sentidoAntes = Acha(SentidosDe(vidente).Lista, fraco) != null, lidoAntes = Acha(SentidosDe(olho).Lista, fraco) != null;
+		bool sentidoAntes = Acha(SentidosDe(vidente), fraco) != null, lidoAntes = Acha(LeiturasSn(olho), fraco) != null;
 		ApertarEOuvir(fraco, "Power_Control:1");
 		PwTique(fraco);
 		AfirmarPw("(montagem) o fraco que se segura a 1% expressa 5 ou menos -- o que no DM o tiraria do Sense e do scouter (HtmlUI.dm:370 e :411)",
 				  sentidoAntes && lidoAntes && PertoPw(fraco.Ficha.powerMod, 0.01, 1e-9) && fraco.Ficha.expressedBP <= BpMinimoSentivel,
 				  $"sentido {sentidoAntes}, lido {lidoAntes}, expresso {fraco.Ficha.expressedBP:0.##}");
-		Protocol.PresencaState? noScouter = Acha(SentidosDe(olho).Lista, fraco);
+		Protocol.LeituraScouter? noScouter = Acha(LeiturasSn(olho), fraco);
 		AfirmarPw("**A BARRA NAO ESCONDE**: a 1% ele CONTINUA no Sense do vizinho, no scouter (com o numero baixo que a barra lhe da) e ao alcance da telepatia",
-				  Acha(SentidosDe(vidente).Lista, fraco) != null && noScouter != null && AchoAEnergiaG4(fraco)
+				  Acha(SentidosDe(vidente), fraco) != null && noScouter != null && AchoAEnergiaG4(fraco)
 				  && PertoPw(noScouter?.Bp ?? double.NaN, Math.Round(fraco.Ficha.expressedBP, MidpointRounding.AwayFromZero), 1e-6),
-				  $"sense {Acha(SentidosDe(vidente).Lista, fraco) != null}, scouter {noScouter?.Bp}, telepatia {AchoAEnergiaG4(fraco)}");
+				  $"sense {Acha(SentidosDe(vidente), fraco) != null}, scouter {noScouter?.Bp}, telepatia {AchoAEnergiaG4(fraco)}");
 		PoderEmUso.BarraEscondeDeTeste = true;
 		try
 		{
 			AfirmarPw("(defeito injetado: o piso medido COM a barra) a prova de cima REPROVA -- o fraco que se segura some das tres listas, como no jogo de antes",
-					  Acha(SentidosDe(vidente).Lista, fraco) == null && Acha(SentidosDe(olho).Lista, fraco) == null && !AchoAEnergiaG4(fraco));
+					  Acha(SentidosDe(vidente), fraco) == null && Acha(LeiturasSn(olho), fraco) == null && !AchoAEnergiaG4(fraco));
 		}
 		finally { PoderEmUso.BarraEscondeDeTeste = false; }
 
@@ -286,17 +286,17 @@ public partial class GameServer
 		// mesmo de perto -- e a barra continua sem esconder ninguem.
 		ServerPlayer tita = StCorpoEm("TitaContido", "Namek", 300);
 		vidente.Niveis.Por(Jandirus.Core.Skills.SenseEmNiveis.Path, Jandirus.Core.Skills.SenseEmNiveis.Universo);
-		bool naGalaxiaAntes = Acha(SentidosDe(vidente).Lista, tita) != null;
+		bool naGalaxiaAntes = Acha(SentidosDe(vidente), tita) != null;
 		tita.Ficha.powerMod = 0.01;
 		PwTique(tita);
 		AfirmarPw("o que se segura continua no SENSE DE LONGE (o universo): a 1% ele expressa 5 ou menos, e segue na lista de outro planeta",
-				  naGalaxiaAntes && tita.Ficha.expressedBP <= BpMinimoSentivel && Acha(SentidosDe(vidente).Lista, tita) != null,
+				  naGalaxiaAntes && tita.Ficha.expressedBP <= BpMinimoSentivel && Acha(SentidosDe(vidente), tita) != null,
 				  $"antes {naGalaxiaAntes}; expresso {tita.Ficha.expressedBP:0.##}");
 		PoderEmUso.BarraEscondeDeTeste = true;
 		try
 		{
 			AfirmarPw("(defeito injetado: o piso medido COM a barra) a prova de cima REPROVA -- contido, ele some do Sense de longe",
-					  Acha(SentidosDe(vidente).Lista, tita) == null);
+					  Acha(SentidosDe(vidente), tita) == null);
 		}
 		finally { PoderEmUso.BarraEscondeDeTeste = false; }
 		vidente.Niveis.Por(Jandirus.Core.Skills.SenseEmNiveis.Path, 0);
@@ -400,7 +400,7 @@ public partial class GameServer
 		double regenAntes = eu.Ficha.KIregen;
 		AfirmarPw("(montagem) de pe e calmo: \"usando todo o poder\" (Using Full Power), e o Sense, o scouter e a telepatia do vizinho o acham",
 				  PoderEmUso.Estado(eu.Ficha) == EstadoDoPoder.PoderTotal && PoderEmUso.Porcento(eu.Ficha) == 100
-				  && Acha(SentidosDe(vidente).Lista, eu) != null && Acha(SentidosDe(olho).Lista, eu) != null && AchoAEnergiaG4(eu));
+				  && Acha(SentidosDe(vidente), eu) != null && Acha(LeiturasSn(olho), eu) != null && AchoAEnergiaG4(eu));
 
 		List<string> f = ApertarEOuvir(eu, "prontidao");
 		AfirmarPw("**RELAXAR TRAVA O PODER EXPRESSO EM 5, NA HORA** (o dono: \"cair pra 5 de poder de luta sempre\"), e diz o que fez",
@@ -409,9 +409,9 @@ public partial class GameServer
 		PwTique(eu);
 		AfirmarPw("...e ele fica em 5 depois do tique de ficha, com a barra onde estava (100%)",
 				  PertoPw(eu.Ficha.expressedBP, 5, 1e-9) && PertoPw(eu.Ficha.powerMod, 1, 1e-9), $"expresso {eu.Ficha.expressedBP:0.##}, powerMod {eu.Ficha.powerMod}");
-		AfirmarPw("**O SENSE NAO O ACHA**", Acha(SentidosDe(vidente).Lista, eu) == null, Nomes(SentidosDe(vidente).Lista));
+		AfirmarPw("**O SENSE NAO O ACHA**", Acha(SentidosDe(vidente), eu) == null, Nomes(SentidosDe(vidente)));
 		AfirmarPw("**O SCOUTER TAMBEM NAO**, pelo caminho de producao: o scan pula quem nao tem energia que se sinta, e relaxado e 5",
-				  Acha(SentidosDe(olho).Lista, eu) == null, Nomes(SentidosDe(olho).Lista));
+				  Acha(LeiturasSn(olho), eu) == null, Nomes(LeiturasSn(olho)));
 		AfirmarPw("a telepatia, o observar e a Transmissao nao acham a energia dele", !AchoAEnergiaG4(eu));
 		Percepcao p = LerPercepcao(vidente, eu, eu.Pos, quemAtira: false);
 		AfirmarPw("**EXTREMAMENTE FRACO**: a IA de um NPC le 5 -- e e com esses 5 que ele bate e apanha (o dano le o poder expresso)",
@@ -423,7 +423,7 @@ public partial class GameServer
 		{
 			PwTique(eu);
 			AfirmarPw("(defeito injetado: relaxar nao esconde) as provas de cima REPROVAM -- o \"relaxado\" expressa o poder inteiro e esta no Sense e no scouter",
-					  eu.Ficha.relaxado && eu.Ficha.expressedBP > 5 && Acha(SentidosDe(vidente).Lista, eu) != null && Acha(SentidosDe(olho).Lista, eu) != null,
+					  eu.Ficha.relaxado && eu.Ficha.expressedBP > 5 && Acha(SentidosDe(vidente), eu) != null && Acha(LeiturasSn(olho), eu) != null,
 					  $"expresso {eu.Ficha.expressedBP:0}");
 		}
 		finally { PoderEmUso.RelaxadoNaoEscondeDeTeste = false; }
@@ -450,7 +450,7 @@ public partial class GameServer
 		PwTique(eu);
 		AfirmarPw("**QUEM RELAXA CONTINUA RELAXADO**: uma invisibilidade que liga e desliga (ela apaga o `isconcealed` ao acabar) nao mostra o poder de quem relaxou -- relaxar e um campo proprio da ficha",
 				  sumiu && !EstaOculto(eu.Id) && !eu.Ficha.isconcealed && eu.Ficha.relaxado && PertoPw(eu.Ficha.expressedBP, 5, 1e-9)
-				  && Acha(SentidosDe(vidente).Lista, eu) == null,
+				  && Acha(SentidosDe(vidente), eu) == null,
 				  $"sumiu {sumiu}; relaxado {eu.Ficha.relaxado}; expresso {eu.Ficha.expressedBP:0.##}");
 
 		// ---- ficar pronto ----
@@ -458,7 +458,7 @@ public partial class GameServer
 		AfirmarPw("apertar de novo: PRONTO -- o poder expresso volta inteiro na hora (`powerMod=1`, :52), e o Sense e o scouter o acham de novo",
 				  !eu.Ficha.relaxado && PertoPw(eu.Ficha.powerMod, 1, 1e-9) && PoderEmUso.Estado(eu.Ficha) == EstadoDoPoder.PoderTotal && Disse(f, "pronto")
 				  && PertoPw(eu.Ficha.expressedBP, cheio, Math.Max(1, cheio * 0.001))
-				  && Acha(SentidosDe(vidente).Lista, eu) != null && Acha(SentidosDe(olho).Lista, eu) != null,
+				  && Acha(SentidosDe(vidente), eu) != null && Acha(LeiturasSn(olho), eu) != null,
 				  $"relaxado {eu.Ficha.relaxado}, expresso {eu.Ficha.expressedBP:0} | {Ultimos(f)}");
 
 		eu.Ficha.powerMod = 0.4;
@@ -470,11 +470,11 @@ public partial class GameServer
 
 		// ---- 5, sempre: o forte relaxa igual ao fraco ----
 		ServerPlayer forte = PwCorpo("ForteRelaxado", Em(c, 2, 0), 5_000_000, comAPorta: true);
-		bool forteLido = Acha(SentidosDe(olho).Lista, forte) != null;
+		bool forteLido = Acha(LeiturasSn(olho), forte) != null;
 		ApertarEOuvir(forte, "prontidao");
 		PwTique(forte);
 		AfirmarPw("**5, SEMPRE**: um corpo de 5 milhoes relaxado expressa os mesmos 5 e some do scouter (no jogo de antes relaxar era 1% do poder -- 50 mil, a vista de todos)",
-				  forteLido && PertoPw(forte.Ficha.expressedBP, 5, 1e-9) && Acha(SentidosDe(olho).Lista, forte) == null,
+				  forteLido && PertoPw(forte.Ficha.expressedBP, 5, 1e-9) && Acha(LeiturasSn(olho), forte) == null,
 				  $"lido antes {forteLido}; expresso {forte.Ficha.expressedBP:0.##}");
 		ApertarEOuvir(forte, "prontidao");
 
@@ -543,7 +543,7 @@ public partial class GameServer
 			Carregar(eu, true);
 			for (int i = 0; i < 30; i++) TickDaCarga(eu, dt);
 			AfirmarPw("(defeito injetado: a carga nao acorda) a prova de cima REPROVA -- o corpo passa dos 100% de Ki relaxado, com 5 de poder e fora do scouter",
-					  eu.Ficha.relaxado && eu.Ficha.Ki > eu.Ficha.MaxKi && Acha(SentidosDe(olho).Lista, eu) == null,
+					  eu.Ficha.relaxado && eu.Ficha.Ki > eu.Ficha.MaxKi && Acha(LeiturasSn(olho), eu) == null,
 					  $"relaxado {eu.Ficha.relaxado}; Ki {eu.Ficha.Ki / eu.Ficha.MaxKi * 100:0.##}%");
 			PararCarga(eu);
 		}
@@ -674,13 +674,13 @@ public partial class GameServer
 		ServerPlayer alvo = PwCorpo("Medido", Em(c, 3, 0), 37_000, comAPorta: false);
 		double doAlvo = alvo.Ficha.expressedBP;
 
-		float aVista = Acha(SentidosDe(espiao).Lista, alvo)?.PoderRelativo ?? float.NaN;
+		float aVista = Acha(SentidosDe(espiao), alvo)?.PoderRelativo ?? float.NaN;
 		AfirmarPw("(montagem) a vista, o Sense do espiao le o alvo em porcentagem do proprio poder EXPRESSO (HtmlUI.dm:375)",
 				  PertoPw(aVista, Math.Round(doAlvo / espiao.Ficha.expressedBP * 100, MidpointRounding.AwayFromZero), 1e-6), $"{aVista}%");
 
 		ApertarEOuvir(espiao, "prontidao");
 		PwTique(espiao);
-		float escondido = Acha(SentidosDe(espiao).Lista, alvo)?.PoderRelativo ?? float.NaN;
+		float escondido = Acha(SentidosDe(espiao), alvo)?.PoderRelativo ?? float.NaN;
 		double vazaria = Math.Round(doAlvo / 5 * 100, MidpointRounding.AwayFromZero);
 		AfirmarPw("**RELAXADO, O SENSE NAO VIRA SCOUTER**: a leitura NAO e `expresso do outro / 5` (de onde o BP do outro sairia por uma conta de cabeca)",
 				  espiao.Ficha.relaxado && PoderEmUso.Escondido(espiao.Ficha) && !float.IsNaN(escondido) && !PertoPw(escondido, vazaria, 1) && !PertoPw(escondido * 5 / 100, doAlvo, 1),
@@ -690,7 +690,7 @@ public partial class GameServer
 		SenseContraOPisoDeTeste = true;
 		try
 		{
-			float vazou = Acha(SentidosDe(espiao).Lista, alvo)?.PoderRelativo ?? float.NaN;
+			float vazou = Acha(SentidosDe(espiao), alvo)?.PoderRelativo ?? float.NaN;
 			AfirmarPw("(defeito injetado: o Sense mede contra o piso) a prova de cima REPROVA -- a porcentagem vezes 5 e o BP exato do alvo",
 					  PertoPw(vazou * 5 / 100, doAlvo, 1), $"{vazou}% x 5 / 100 = {vazou * 5 / 100:0} (o alvo expressa {doAlvo:0})");
 		}

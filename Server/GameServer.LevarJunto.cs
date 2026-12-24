@@ -101,8 +101,8 @@ public sealed partial class GameServer
 		if (esferasRecusam && !LevarJuntoIgnoraEsferaDeTeste
 			&& PorQueAsEsferasPrendem(carga) is { Length: > 0 })
 		{
-			Avisar(pl, $"{carga.Name} carrega Esferas do Dragão, e elas não saem do planeta: você {FraseDaEsferaDoAgarrado}.");
-			AvisarSePessoa(carga, $"{pl.Name} não atravessa com você: as Esferas do Dragão que você carrega não saem daqui.");
+			Avisar(pl, $"{carga.NomeVisto} carrega Esferas do Dragão, e elas não saem do planeta: você {FraseDaEsferaDoAgarrado}.");
+			AvisarSePessoa(carga, $"{pl.NomeVisto} não atravessa com você: as Esferas do Dragão que você carrega não saem daqui.");
 			return false;
 		}
 
@@ -179,25 +179,25 @@ public sealed partial class GameServer
 		ServerPlayer? carga = AgarradoQueViaja(pl);
 		if (carga == null) return "";
 
-		if (carga.Ficha.dead) return $"{carga.Name} não entra na Sala do Tempo: mortos não treinam. Você também não entra.";
-		if (carga.Ficha.KO) return $"{carga.Name} não entra na Sala do Tempo: mal se sustenta de pé. Você também não entra.";
-		if (carga.Voando) return $"{carga.Name} está no ar. Pouse antes de atravessar a porta da Sala do Tempo. Você também não entra.";
+		if (carga.Ficha.dead) return $"{carga.NomeVisto} não entra na Sala do Tempo: mortos não treinam. Você também não entra.";
+		if (carga.Ficha.KO) return $"{carga.NomeVisto} não entra na Sala do Tempo: mal se sustenta de pé. Você também não entra.";
+		if (carga.Voando) return $"{carga.NomeVisto} está no ar. Pouse antes de atravessar a porta da Sala do Tempo. Você também não entra.";
 		// (2026-11-01, o pedido 222) e o piso de 20 milhoes de poder base vale pra quem vai agarrado -- ver `BpBaseMinimoDaSala`
-		if (!PoderBaseDaSala(carga)) return $"{carga.Name} não tem os 20 milhões de poder base que a Sala do Tempo pede. Você também não entra.";
+		if (!PoderBaseDaSala(carga)) return $"{carga.NomeVisto} não tem os 20 milhões de poder base que a Sala do Tempo pede. Você também não entra.";
 
 		if (daTerra && carga.SalaPreso)
-			return $"{carga.Name} ficou preso na sessão anterior da Sala do Tempo. Você também não entra.";
+			return $"{carga.NomeVisto} ficou preso na sessão anterior da Sala do Tempo. Você também não entra.";
 
 		int ocupadas = daTerra ? QuantosNaSala() : QuantosNaSalaDePlaneta(SalaDePlaneta.Interior(pl.Zone));
 		if (ocupadas + 1 >= LotacaoDaSala)
 			return $"a Sala do Tempo não cabe vocês dois: já tem {ocupadas} pessoa(s), e o máximo é {LotacaoDaSala}. Você também não entra.";
 
 		if (daTerra && !carga.SalaAutorizada)
-			return $"{carga.Name} não tem a chave do Guardião da Terra. Você também não entra.";
+			return $"{carga.NomeVisto} não tem a chave do Guardião da Terra. Você também não entra.";
 
 		long falta = FimDaRecargaDasSalas(carga) - NowMs();
 		if (falta > 0)
-			return $"{carga.Name} ainda não se recuperou da distorção temporal. Você também não entra.";
+			return $"{carga.NomeVisto} ainda não se recuperou da distorção temporal. Você também não entra.";
 
 		return "";
 	}

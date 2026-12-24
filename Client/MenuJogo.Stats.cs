@@ -39,8 +39,7 @@ public partial class MenuJogo
 	{
 		GameClient? cli = GameClient.Instance;
 
-		// "???" SEM SCOUTER. E a regra do original e ela e do JOGO, nao da interface: ninguem
-		// le o proprio poder de luta em numero sem um aparelho que meca.
+		// O servidor decide se o jogador le o proprio BP com o scouter ou pelo nivel do Sense.
 		//
 		// COM scouter sai o expresso E o base, e as duas metades sao literais do DM
 		// (HtmlUI.dm:178-181: `[FullNum(round(expressedBP))] (base [FullNum(round(BP))])` no ramo
@@ -101,7 +100,7 @@ public partial class MenuJogo
 			? "Ninguém lê o próprio poder de luta sem um aparelho que meça, ou sem o Sense no nível do sistema. Ligue um scouter na aba Equip."
 			: double.IsNaN(f.ExpressedBP) || double.IsNaN(f.BP)
 				? "O scouter não lê poder acima de 100 milhões, nem ki divino: o que ele não alcança aparece como ???."
-				: "O poder que o mundo lê (expresso) e o que o treino sobe (base). Só existe em número com o scouter ligado.";
+				: "O BP expresso é o seu poder atual. O treino aumenta o BP base.";
 
 	// =====================================================================
 	// VITAIS -- as barras do HUD, lidas dos MESMOS campos
@@ -378,7 +377,11 @@ public partial class MenuJogo
 		// 5% a menos por ano inteiro alem, piso de x0,10).
 		string raca = _atributos.Raca ?? "";
 		int anos = _atributos.Idade;
-		Linha("Idade", $"{anos} anos  ·  {Jandirus.Core.Races.Envelhecimento.Fase(raca, anos)}", null, c);
+		Linha("Idade", $"{Jandirus.Core.Races.Envelhecimento.Anos(anos)}  ·  {Jandirus.Core.Races.Envelhecimento.Fase(raca, anos)}", null, c);
+		// (2026-12-23, o pedido 482) O TAMANHO QUE VALE AGORA nos atributos, e por que ele nao e o escolhido na criacao
+		Linha("Tamanho", Jandirus.Core.Races.Tamanhos.Porte(_atributos.Tamanho)
+						 + (_atributos.Tamanho == _atributos.TamanhoEscolhido ? ""
+							: _atributos.Tamanho == Jandirus.Core.Races.Tamanho.Pequeno ? "  ·  corpo de criança" : "  ·  pela forma"), null, c);
 		if (Jandirus.Core.Races.Envelhecimento.PassouDoAuge(raca, anos))
 			Linha("Velhice", $"ganho de BP {(f.Morto ? 1 : Jandirus.Core.Races.Envelhecimento.GanhoDaIdade(raca, anos)):0.##}x  ·  "
 						   + $"custo de Ki {Jandirus.Core.Races.Envelhecimento.KiDaIdade(raca, anos):0.##}x", null, c);
